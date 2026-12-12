@@ -46,6 +46,7 @@ const AthletesSection = lazyWithRetry(() => import('./admin/AthletesSection.jsx'
 const PeopleSection = lazyWithRetry(() => import('./admin/PeopleSection.jsx'))
 const AuditSection = lazyWithRetry(() => import('./admin/AuditSection.jsx'))
 const StaffApplicationsSection = lazyWithRetry(() => import('./admin/StaffApplicationsSection.jsx'))
+const SystemStatusSection = lazyWithRetry(() => import('./admin/SystemStatusSection.jsx'))
 const AnalyticsSection = lazyWithRetry(() => import('./admin/AnalyticsSection.jsx'))
 const EventsSection = lazyWithRetry(() => import('./admin/EventsSection.jsx'))
 const MembershipsSection = lazyWithRetry(() => import('./admin/MembershipsSection.jsx'))
@@ -872,6 +873,10 @@ export default function AdminPage({
           ticketEvents={adminEvents}
         />
       )
+    }
+
+    if (section === 'system-status') {
+      return <SystemStatusSection />
     }
 
     if (section === 'analytics') {

@@ -6,6 +6,7 @@ import { runEmailDispatchJob } from '../jobs/emailDispatchJob.js'
 import { runTicketRevealMailJob } from '../jobs/ticketRevealMailJob.js'
 import { runMembershipRenewalJob } from '../jobs/membershipRenewalJob.js'
 import { runOpsWatchdogJob } from '../jobs/opsWatchdogJob.js'
+import { opsAlerts, readOpsHealth } from '../modules/ops/opsHealth.js'
 import { runMercadoPagoOAuthRefreshJob } from '../jobs/mercadoPagoOAuthRefreshJob.js'
 import { runPaymentOrderExpiryJob } from '../jobs/paymentOrderExpiryJob.js'
 import { runPaymentRecoveryJob } from '../jobs/paymentRecoveryJob.js'
@@ -369,6 +370,25 @@ export function createAdminMaintenanceRoutes({
       running = false
     }
     res.json({ status: 'completed', jobs: report })
+  })
+
+  // Estado del sistema del panel: la misma foto que usan las alarmas por mail.
+  // Sólo lectura; la lectura de auditoría es el permiso de «Sistema».
+  const healthGuard = requirePermission('admin.audit.read', { prisma: getPrisma() })
+  router.get('/health', ...healthGuard, staffLimiter, async (_req, res) => {
+    res.set('Cache-Control', 'no-store')
+    const health = await readOpsHealth({
+      client: getSupabaseAdmin?.(),
+      prisma: getPrisma?.(),
+      schedule: jobSchedule(env),
+      now: new Date(now()),
+    })
+    res.json({
+      ...health,
+      // Sin el secreto no corren ni los crons de Vercel ni el reloj de la base.
+      scheduler: { cronSecretConfigured: Boolean(env.CRON_SECRET) },
+      alerts: opsAlerts(health).map(({ key, line }) => ({ key, line })),
+    })
   })
 
   return router

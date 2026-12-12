@@ -802,6 +802,7 @@ export const ADMIN_NAV_GROUPS = [
       ['roles', 'admin.nav.roles', 'KeyRound'],
       ['audit', 'admin.nav.audit', 'ScrollText'],
       ['analytics', 'admin.nav.analytics', 'Activity'],
+      ['system-status', 'admin.nav.systemStatus', 'HeartPulse'],
     ],
   },
   {

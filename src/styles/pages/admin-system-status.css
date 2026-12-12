@@ -1,0 +1,224 @@
+/* =============================================
+   ESTADO DEL SISTEMA — panel admin
+   Lectura operativa: primero si hay algo para revisar, después cada chequeo
+   en una línea (punto + texto, el mismo patrón que el resto del admin) y al
+   final las tareas automáticas. Monocromo: el único color es el punto.
+   ============================================= */
+
+.admin-system-status {
+  display: grid;
+  gap: var(--space-lg, 24px);
+  min-width: 0;
+}
+
+.admin-system-status__header {
+  align-items: flex-end;
+  border-bottom: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  padding-bottom: 14px;
+}
+
+.admin-system-status__title {
+  display: grid;
+  gap: 6px;
+  max-width: 56ch;
+  min-width: 0;
+}
+
+.admin-system-status__title h1 {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(22px, 3vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  margin: 0;
+}
+
+.admin-system-status__title p,
+.admin-system-status__refresh span,
+.admin-system-status__muted {
+  color: var(--admin-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-system-status__refresh {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.admin-system-status__refresh button {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 8px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  transition: border-color var(--motion-fast, 160ms) var(--ease-out, ease);
+}
+
+.admin-system-status__refresh button:hover:not(:disabled) {
+  border-color: var(--admin-ink);
+}
+
+.admin-system-status__refresh button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.admin-system-status__refresh button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.admin-system-status__load-error,
+.admin-system-status__error-text {
+  color: var(--admin-status-danger);
+  font-size: 13px;
+  margin: 0;
+}
+
+.admin-system-status__alerts {
+  display: grid;
+  gap: 8px;
+  max-width: 80ch;
+}
+
+.admin-system-status__alerts h2,
+.admin-system-status__jobs h2 {
+  color: var(--admin-ink);
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.admin-system-status__alerts p {
+  color: var(--admin-muted);
+  font-size: 14px;
+  margin: 0;
+}
+
+.admin-system-status__alerts ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.admin-system-status__alerts li {
+  color: var(--admin-ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.admin-system-status__alerts li::marker {
+  color: var(--admin-status-warning);
+}
+
+/* Chequeos: una fila por tema, etiqueta a la izquierda y estado a la derecha. */
+.admin-system-status__checks {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  margin: 0;
+}
+
+.admin-system-status__checks > div {
+  border-bottom: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 4px 24px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px 0;
+}
+
+@media (min-width: 768px) {
+  .admin-system-status__checks > div {
+    align-items: baseline;
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+  }
+}
+
+.admin-system-status__checks dt {
+  color: var(--admin-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-system-status__checks dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.admin-system-status__status {
+  --status-tone: var(--admin-muted);
+
+  align-items: baseline;
+  color: var(--admin-ink);
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 500;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.admin-system-status__status::before {
+  background: var(--status-tone);
+  border-radius: 50%;
+  content: '';
+  flex: none;
+  height: 7px;
+  transform: translateY(-1px);
+  width: 7px;
+}
+
+.admin-system-status__status.is-ok {
+  --status-tone: var(--admin-status-success);
+}
+
+.admin-system-status__status.is-warn {
+  --status-tone: var(--admin-status-warning);
+}
+
+.admin-system-status__status.is-bad {
+  --status-tone: var(--admin-status-danger);
+}
+
+.admin-system-status__jobs {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-system-status__job {
+  display: grid;
+  gap: 2px;
+}
+
+.admin-system-status__job strong {
+  color: var(--admin-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.admin-system-status__job span {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-system-status__refresh button {
+    transition: none;
+  }
+}
