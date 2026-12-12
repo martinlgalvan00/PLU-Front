@@ -6,7 +6,8 @@ import { APP_UPDATE_READY_EVENT, isAppUpdateReady } from '../../lib/appUpdateNot
 /**
  * Aviso de versión nueva. Aparece solo cuando la actualización no se aplicó
  * sola porque el usuario ya estaba usando la página (checkinServiceWorkerUpdate.js):
- * recargar ahí podría llevarse un formulario a medio completar, así que decide él.
+ * recargar ahí podría llevarse un formulario a medio completar, así que decide él
+ * (o se aplica sola al pasar a otra vista pública: appUpdateNavigation.js).
  * Mismo dibujo que el aviso de sesión, sin cuenta regresiva: no se cierra solo.
  */
 export default function AppUpdateNotice() {
