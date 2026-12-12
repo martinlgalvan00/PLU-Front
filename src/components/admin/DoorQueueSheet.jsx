@@ -961,7 +961,7 @@ export default function DoorQueueSheet({
                   <li key={`${attendee.name}-${index}`}>
                     <span>
                       {attendee.name}
-                      {attendee.dniTail ? ` · DNI ${attendee.dniTail}` : ''}
+                      {attendee.dniTail ? ` · DNI\u00a0${attendee.dniTail}` : ''}
                     </span>
                     {attendee.gateCode ? (
                       <span className="door-queue__gate-code">
@@ -1326,7 +1326,8 @@ function attendeeSummary(order) {
   if (attendees.length <= 2) {
     return attendees
       .map((attendee) =>
-        [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`]
+        // Espacio duro: «DNI» y sus dígitos no se separan en dos renglones.
+        [attendee.ticketType, attendee.dniTail && `DNI\u00a0${attendee.dniTail}`]
           .filter(Boolean)
           .join(' · '),
       )
