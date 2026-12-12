@@ -1747,7 +1747,7 @@ export function createTicketRoutes({
     k: z.string().trim().min(1).max(200).optional(),
   })
 
-  async function resendFoundOrder(found, missingMessage) {
+  async function resendFoundOrder(found, missingMessage, { resend = true } = {}) {
     if (!found?.order) throw new HttpError(404, missingMessage)
     if (found.order.status !== 'aprobado') {
       throw new HttpError(409, 'La entrada todavía no está acreditada.')
@@ -1759,7 +1759,7 @@ export function createTicketRoutes({
         event: found.event ?? found.order.event ?? null,
         duplicate: false,
       },
-      { resend: true },
+      { resend },
     )
     return { status: confirmationMailStatus(result) }
   }
@@ -1856,7 +1856,8 @@ export function createTicketRoutes({
         const orderId = parseOrderId(req)
         await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
         const found = await repo().findOrderForConfirmation({ orderId })
-        res.json(await resendFoundOrder(found, 'Orden no encontrada.'))
+        // Reenvío del staff: no lo bloquea el autoservicio del comprador del día.
+        res.json(await resendFoundOrder(found, 'Orden no encontrada.', { resend: 'staff' }))
       } catch (error) {
         next(error)
       }
