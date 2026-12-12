@@ -823,6 +823,30 @@
   margin-bottom: var(--space-md);
 }
 
+/* En el teléfono, un solo renglón deslizable: los filtros ocupaban dos y
+   «Sin comprobante» quedaba sola abajo, empujando la lista. El filtro cortado
+   en el borde avisa que hay más. Con mouse (más ancho) siguen en renglones:
+   un scroll horizontal sin barra esconde filtros. */
+@media (max-width: 640px) {
+  .door-queue__filters {
+    flex-wrap: nowrap;
+    /* El margen negativo compensa el padding, que deja ver el foco. */
+    margin: -3px -3px calc(var(--space-md) - 3px);
+    /* Con overflow, la grilla de la hoja (alto fijo) lo encogía a una franja:
+       un contenedor con scroll pierde su alto mínimo automático. 50 = filtro
+       de 44 + el padding de arriba y abajo. */
+    min-height: 50px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 3px;
+    scrollbar-width: none;
+  }
+
+  .door-queue__filters::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .door-queue__filter {
   align-items: center;
   background: transparent;
