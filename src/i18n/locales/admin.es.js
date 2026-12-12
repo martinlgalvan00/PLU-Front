@@ -2651,6 +2651,7 @@ export default {
       athletes_only: 'Solo atletas inscriptos',
       athletes_coaches: 'Atletas y coaches',
       staff_only: 'Staff técnico',
+      gate_control: 'Control de ingreso (segunda puerta)',
     },
     scopeHint: {
       gate_tickets:
@@ -2660,6 +2661,8 @@ export default {
       athletes_coaches:
         'Pasan atletas inscriptos y entrenadores con entrada paga. La afiliación sola no alcanza.',
       staff_only: 'No escanea credenciales: la zona es de control interno.',
+      gate_control:
+        'Una puerta después de la principal. Quien ya entró hoy por otra puerta pasa en verde sin gastar nada; quien todavía no entró, entra por acá como en la principal.',
     },
     memberStatus: {
       invited: 'Sin activar',

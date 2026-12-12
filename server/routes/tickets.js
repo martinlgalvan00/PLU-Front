@@ -179,6 +179,7 @@ import { requirePermission } from '../middleware/auth.js'
 import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
+import { checkinZoneScope, enteredToday, isGateControl } from '../../shared/securityZoneScope.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -3360,7 +3361,8 @@ export function createTicketRoutes({
       where: { id: zoneId },
       select: { scope: true },
     })
-    return zone?.scope ?? null
+    // El control de ingreso (segunda puerta) valida como la puerta general.
+    return checkinZoneScope(zone?.scope ?? null)
   }
 
   /**
@@ -4352,7 +4354,7 @@ export function createTicketRoutes({
       await stationDoorListAttempts.record(attemptKey, false)
       const client = getSupabaseAdmin?.()
       if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
-      const zoneScope = user.securityZone?.scope ?? null
+      const zoneScope = checkinZoneScope(user.securityZone?.scope ?? null)
       const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
       const list = projectStationDoorList(rows, { zoneScope })
       const audit = await client.from('domain_audit_logs').insert({
@@ -4423,7 +4425,7 @@ export function createTicketRoutes({
     async (req, res, next) => {
       const body = req.validatedBody
       const gate = resolveGateLabel(req)
-      const zoneScope = req.auth.user.securityZone?.scope ?? null
+      const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
       // El id local del ingreso en la cola del puesto es su clave: el mismo en
       // cada reenvío. Una cola vieja sin id válido sigue por el camino previo.
       const stationDevice = body.deviceId ? `station:${body.deviceId}` : null
@@ -4621,7 +4623,10 @@ export function createTicketRoutes({
         const { event, closesAt } = await eventRead
         timing.mark('event')
         const gate = resolveGateLabel(req)
-        const zoneScope = req.auth.user.securityZone?.scope ?? null
+        // Segunda puerta (control de ingreso): valida y registra como la
+        // general; sólo cambia el "ya ingresó" de hoy (más abajo).
+        const gateControl = isGateControl(req.auth.user.securityZone?.scope)
+        const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
         const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
         const scan = {
           eventId: event.id,
@@ -4783,8 +4788,12 @@ export function createTicketRoutes({
         ])
         timing.mark('finish')
         res.set('Server-Timing', timing.header())
+        // En el control de ingreso, quien ya entró hoy (por cualquier puerta)
+        // pasa en verde y no se escribe nada. El rastro queda como "ya usada":
+        // es lo que pasó. Un ingreso de otro día sigue sin pasar.
+        const verifiedEntry = gateControl && outcome === 'already_used' && enteredToday(previous?.at)
         res.json({
-          outcome,
+          outcome: verifiedEntry ? 'entry_verified' : outcome,
           ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
           // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto

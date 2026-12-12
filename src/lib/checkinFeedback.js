@@ -12,6 +12,8 @@ const FEEDBACK_BY_OUTCOME = {
   not_found: 'error',
   invalid: 'error',
   checkin_ok: 'checkin_ok',
+  // Control de ingreso (segunda puerta): ya entró hoy por otra puerta y pasa.
+  entry_verified: 'checkin_ok',
   // Validado contra la lista descargada, sin conexión -- distinto de
   // checkin_ok (confirmado por el servidor) para que el operador note
   // auditivamente que todavía falta sincronizar este ingreso.

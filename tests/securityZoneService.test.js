@@ -259,3 +259,20 @@ describe('zonesTicketsCanOpen', () => {
     expect(zonesTicketsCanOpen()).not.toContain('staff_only')
   })
 })
+
+describe('securityZoneService — control de ingreso (segunda puerta)', () => {
+  it('se elige como tipo de zona y lee lo mismo que la puerta general', async () => {
+    const { getZoneScopeOptions, STATION_ZONE_SCOPES } = await import('../src/services/securityZoneService.js')
+    expect(STATION_ZONE_SCOPES).toContain('gate_control')
+    expect(getZoneScopeOptions((key) => key).map(([scope]) => scope)).toContain('gate_control')
+    expect(validateZoneForm({ name: 'Puerta 2', scope: 'gate_control' }).isValid).toBe(true)
+    expect(buildZonePayload({ name: 'Puerta 2', scope: 'gate_control' }).scope).toBe('gate_control')
+    expect(getZoneScopeCredentials('gate_control')).toEqual(getZoneScopeCredentials('gate_tickets'))
+  })
+
+  it('una entrada nunca declara esa zona: no es algo que abra una credencial', async () => {
+    const { zonesTicketsCanOpen } = await import('../src/services/securityZoneService.js')
+    expect(ZONE_SCOPES).not.toContain('gate_control')
+    expect(zonesTicketsCanOpen()).not.toContain('gate_control')
+  })
+})

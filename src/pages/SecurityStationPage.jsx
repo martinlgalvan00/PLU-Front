@@ -69,6 +69,7 @@ import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
+import { checkinZoneScope, enteredToday, isGateControl } from '../../shared/securityZoneScope.js'
 import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
@@ -84,6 +85,8 @@ const NO_SCAN = { outcome: null, person: null, previous: null }
 // Estados propios del puesto que se dibujan como los del servidor: título
 // corto (`securityGate.station.brief.*`) e indicación debajo (`briefNext`).
 const STATION_BRIEF = new Set([
+  // Control de ingreso (segunda puerta): ya entró hoy por otra puerta. Verde.
+  'entry_verified',
   // Ingreso que quedó en duda y se reconoció: ámbar con "hace X s".
   'replayed_admission',
   'offline',
@@ -248,7 +251,10 @@ export default function SecurityStationPage({
   // La de la sesión manda; si no la trae, la que esta cuenta dejó guardada.
   // El puesto se monta por evento y cuenta (key en SecurityGatePage).
   const [initialZone] = useState(() => initialStationZone({ eventSlug, accountId, sessionZone }))
-  const zoneScopeRef = useRef(initialZone)
+  // Lo que valida y registra usa el alcance de la puerta general cuando el
+  // puesto es un control de ingreso; la zona real se recuerda tal cual.
+  const zoneScopeRef = useRef(checkinZoneScope(initialZone))
+  const gateControlRef = useRef(isGateControl(initialZone))
   useEffect(() => {
     rememberStationZone(eventSlug, accountId, initialZone)
   }, [accountId, eventSlug, initialZone])
@@ -383,8 +389,9 @@ export default function SecurityStationPage({
       updateDeadline(data.closesAt)
       if (lockedRef.current) return
       if (data.zoneScope !== undefined) {
-        zoneScopeRef.current = data.zoneScope ?? null
-        rememberStationZone(eventSlug, accountId, zoneScopeRef.current)
+        zoneScopeRef.current = checkinZoneScope(data.zoneScope ?? null)
+        gateControlRef.current = isGateControl(data.zoneScope)
+        rememberStationZone(eventSlug, accountId, data.zoneScope ?? null)
       }
       setAccess('ready')
       markDegraded(false)
@@ -896,6 +903,16 @@ export default function SecurityStationPage({
           }
         }
         if (!activeRef.current || lockedRef.current) return
+        // Control de ingreso sin señal: la lista (o este teléfono) dice que ya
+        // entró hoy. Con señal lo decide el servidor (entry_verified).
+        if (
+          gateControlRef.current &&
+          result.outcome === 'already_used' &&
+          result.local &&
+          (enteredToday(result.previous?.at) || (result.byThisPhone && result.person?.kind === 'athlete'))
+        ) {
+          result = { ...result, outcome: 'entry_verified' }
+        }
         if (result.outcome === 'identified') {
           // Pitido corto de "leído": quien escanea sabe sin mirar que ya está la ficha.
           playCheckinFeedback('identified', feedback)
@@ -1028,7 +1045,7 @@ export default function SecurityStationPage({
     'uncertain',
     'preview_uncertain',
   ].includes(status)
-  const passed = status === 'checked_in'
+  const passed = status === 'checked_in' || status === 'entry_verified'
   const waiting = status === 'ready' || status === 'loading'
   const StatusIcon = status === 'identified'
     ? UserCheck
