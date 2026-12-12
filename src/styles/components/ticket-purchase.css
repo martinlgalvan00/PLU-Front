@@ -108,9 +108,37 @@
 }
 
 .ticket-purchase__submit-error {
-  font-size: 13px;
+  align-items: flex-start;
   color: var(--color-danger-text);
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  gap: 2px;
   margin: 0;
+}
+
+.ticket-purchase__submit-error > p {
+  margin: 0;
+}
+
+/* Camino para resolver el error: texto subrayado, no otro botón que compita
+   con el de comprar. El alto llega a 44 px para el dedo. */
+.ticket-purchase__submit-error-help {
+  background: none;
+  border: 0;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ticket-purchase__submit-error-help:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 /* ─── Confirmación ───────────────────────────────────────────────── */
