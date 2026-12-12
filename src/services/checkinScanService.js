@@ -201,7 +201,18 @@ export function applyTicketZoneOutcome(resolved, zoneScope, { gateSibling = null
   if (credentialOpensZone(scopes, zoneScope)) return resolved
   // 12/12 (20280130): en la puerta general entra con su credencial hermana.
   if (zoneScope === 'gate_tickets' && gateSibling) {
-    return { ...resolved, admitVia: admitViaFor(resolved.row ?? resolved.ticket, gateSibling) }
+    const admitVia = admitViaFor(resolved.row ?? resolved.ticket, gateSibling)
+    // Un juego es una persona: si su Espectador ya entró, ya ingresó.
+    if (gateSibling.checkedInAt || gateSibling.status === 'usada') {
+      return {
+        ...resolved,
+        outcome: 'already_used',
+        canCheckIn: false,
+        usedBy: 'bundle_sibling',
+        siblingCredentialLabel: gateSibling.credentialLabel ?? null,
+      }
+    }
+    return { ...resolved, admitVia }
   }
   return { ...resolved, outcome: 'wrong_zone', canCheckIn: false }
 }
@@ -392,7 +403,7 @@ export async function resolveRegistrationScan({ code, eventSlug }, ctx) {
 
 export async function resolveTicketScan(
   rawCode,
-  { defaultEventSlug, zoneScope, staff = false, timeoutMs } = {},
+  { defaultEventSlug, zoneScope, staff = false, timeoutMs, gateSiblingFor = null } = {},
 ) {
   try {
     let qrToken
@@ -431,6 +442,7 @@ export async function resolveTicketScan(
           ? 'expired'
           : checkinOutcomeFromStatus(status)
 
+    const row = { ...buildTicketRow(mapped), bundle }
     return applyTicketZoneOutcome(
       {
         kind: 'ticket',
@@ -441,9 +453,11 @@ export async function resolveTicketScan(
         status,
         validity,
         // Juego de QRs de la misma entrada: sólo lo trae el preview de staff.
-        row: { ...buildTicketRow(mapped), bundle },
+        row,
       },
       zoneScope,
+      // 12/12: el Espectador del juego, de la lista del panel.
+      { gateSibling: zoneScope === 'gate_tickets' ? (gateSiblingFor?.(row) ?? null) : null },
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {

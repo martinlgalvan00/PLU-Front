@@ -1102,6 +1102,7 @@ export function useCheckInWorkspace({
               staff: canCheckIn,
               zoneScope,
               timeoutMs: DOOR_TIMEOUT_MS,
+              gateSiblingFor: (row) => findBundleGateSibling(allRows, row),
             }),
           onNetwork: (late) => {
             if (isStale() || checkInLockRef.current || scanSettledRef.current) return

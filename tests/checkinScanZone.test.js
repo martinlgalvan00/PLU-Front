@@ -142,3 +142,15 @@ describe('12/12: el ENTRENADOR entra por la general con su Espectador', () => {
     expect(result.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
   })
 })
+
+describe('12/12: el escaneo del panel con el Espectador ya usado', () => {
+  it('si su Espectador ya entró, el ENTRENADOR en la general ya ingresó', () => {
+    const coach = { credentialLabel: 'ENTRENADOR', credentialScopes: ['athletes_coaches'] }
+    const used = { credentialLabel: 'Espectador', credentialScopes: ['gate_tickets'], status: 'usada', checkedInAt: '2026-12-12T10:00:00Z' }
+    const resolved = { kind: 'ticket', outcome: 'ready', canCheckIn: true, row: coach, ticket: {} }
+    const result = applyTicketZoneOutcome(resolved, 'gate_tickets', { gateSibling: used })
+    expect(result.outcome).toBe('already_used')
+    expect(result.canCheckIn).toBe(false)
+    expect(result.usedBy).toBe('bundle_sibling')
+  })
+})
