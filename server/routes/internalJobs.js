@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { Router } from 'express'
 import { runDomainMaintenanceJob } from '../jobs/domainMaintenanceJob.js'
+import { runTicketOrderReminderJob } from '../jobs/ticketOrderReminderJob.js'
 import { runEmailDispatchJob } from '../jobs/emailDispatchJob.js'
 import { runTicketRevealMailJob } from '../jobs/ticketRevealMailJob.js'
 import { runMembershipRenewalJob } from '../jobs/membershipRenewalJob.js'
@@ -67,6 +68,15 @@ function buildJobDefinitions(run) {
       everyMs: 10 * MINUTE,
       enabled: (env) => env.TICKET_REVEAL_JOB_ENABLED !== 'false',
       run: (ctx) => run.ticketReveal({ client: ctx.client, env: ctx.env }),
+    },
+    // Recordatorios al comprador de una compra de entradas sin terminar: foto
+    // de la transferencia, efectivo en la sede y reserva vencida. Un mail por
+    // hito (idempotencia del outbox), así que correrlo seguido no repite.
+    {
+      key: 'ticket-order-reminder',
+      everyMs: 30 * MINUTE,
+      enabled: (env) => env.TICKET_ORDER_REMINDER_JOB_ENABLED !== 'false',
+      run: (ctx) => run.ticketOrderReminder({ client: ctx.client, env: ctx.env }),
     },
     // Vacía la cola de emails en 'retrying': sin esto, un fallo transitorio de
     // Brevo deja el email muerto.
@@ -136,6 +146,7 @@ function resolveRunners(runners = {}) {
     domainMaintenance: runners.domainMaintenance ?? runDomainMaintenanceJob,
     emailDispatch: runners.emailDispatch ?? runEmailDispatchJob,
     ticketReveal: runners.ticketReveal ?? runTicketRevealMailJob,
+    ticketOrderReminder: runners.ticketOrderReminder ?? runTicketOrderReminderJob,
     membershipRenewal: runners.membershipRenewal ?? runMembershipRenewalJob,
     mercadoPagoOAuthRefresh: runners.mercadoPagoOAuthRefresh ?? runMercadoPagoOAuthRefreshJob,
     paymentOrderExpiry: runners.paymentOrderExpiry ?? runPaymentOrderExpiryJob,
