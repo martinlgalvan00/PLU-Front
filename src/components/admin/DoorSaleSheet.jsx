@@ -123,6 +123,7 @@ export default function DoorSaleSheet({
   const proofHintId = useId()
   const proofErrorId = useId()
   const firstFieldRef = useRef(null)
+  const formRef = useRef(null)
 
   const activeTypes = useMemo(() => ticketTypes.filter((type) => type?.active), [ticketTypes])
   const onlyTypeId = activeTypes.length === 1 ? activeTypes[0].id : ''
@@ -174,6 +175,18 @@ export default function DoorSaleSheet({
     setFieldErrors(({ proof: _omit, ...rest }) => rest)
   }
 
+  // Con errores, el foco va al primero (en el teléfono suele quedar fuera de
+  // la pantalla, arriba o abajo del botón).
+  function focusFirstInvalid() {
+    window.requestAnimationFrame(() => {
+      formRef.current
+        ?.querySelector(
+          '[aria-invalid="true"] input, input[aria-invalid="true"], .door-sale__proof.is-invalid input',
+        )
+        ?.focus()
+    })
+  }
+
   function validate() {
     const errors = {}
     const attendees = [{ fullName: person.fullName, dni: person.dni, ticketTypeId }]
@@ -203,7 +216,10 @@ export default function DoorSaleSheet({
     const errors = validate()
     setFieldErrors(errors)
     setFailure(null)
-    if (Object.keys(errors).length > 0) return
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalid()
+      return
+    }
 
     const payload = {
       eventSlug,
@@ -221,6 +237,7 @@ export default function DoorSaleSheet({
         const message = result?.error ?? ''
         if (result?.stage === 'validate' && channel === TRANSFER) {
           setFieldErrors({ proof: message })
+          focusFirstInvalid()
         } else {
           setFailure({ message, canDiscard: Boolean(result?.canDiscard) })
         }
@@ -286,16 +303,25 @@ export default function DoorSaleSheet({
     </>
   ) : (
     <>
+      {/* A la vista antes de cobrar: un mail mal tipeado deja a la persona sin
+          la entrada en el teléfono. Fuera de la región viva: no se anuncia
+          tecla por tecla. */}
+      {email ? (
+        <p className="door-sale__send-to">{t('admin.ticketOrders.doorSale.sendTo', { email })}</p>
+      ) : null}
       <div className="admin-sheet__summary door-sale__summary" aria-live="polite">
         <span>{t('admin.ticketOrders.doorSale.total')}</span>
         <strong>{unitPrice != null ? money(unitPrice, locale, currency) : '—'}</strong>
-        {email ? (
-          <small className="door-sale__send-to">
-            {t('admin.ticketOrders.doorSale.sendTo', { email })}
-          </small>
-        ) : null}
       </div>
-      <Button type="button" variant="secondary" disabled={working} onClick={onClose}>
+      {/* En el teléfono se cierra con la X de la cabecera: el pie queda en una
+          sola fila, total y cobro. */}
+      <Button
+        type="button"
+        variant="secondary"
+        className="door-sale__cancel"
+        disabled={working}
+        onClick={onClose}
+      >
         {t('admin.ticketOrders.doorSale.cancel')}
       </Button>
       <Button
@@ -366,7 +392,13 @@ export default function DoorSaleSheet({
           </p>
         </div>
       ) : (
-        <form id={formId} className="door-sale__form" noValidate onSubmit={handleSubmit}>
+        <form
+          ref={formRef}
+          id={formId}
+          className="door-sale__form"
+          noValidate
+          onSubmit={handleSubmit}
+        >
           {draft ? (
             <div className="door-sale__draft" role="status">
               <RotateCcw size={16} aria-hidden />

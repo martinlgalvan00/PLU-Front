@@ -108,6 +108,32 @@ export default {
 export const Listo = {}
 
 /**
+ * Cuenta que vende en la puerta: "Vender" en la cabecera abre la hoja de
+ * venta en puerta (DoorSaleSheet tiene sus propios estados).
+ */
+export const ConVentaEnPuerta = {
+  args: {
+    eventTitle: 'Pitbull Classic 2026',
+    ticketTypes: [
+      {
+        id: 'tt-pg-2d',
+        name: 'PÚBLICO GENERAL 2 DÍAS (Incluye el ingreso los dos días del evento)',
+        price: 24000,
+        manualPrice: 20000,
+        active: true,
+      },
+    ],
+    onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
+    onDiscardDoorSale: async () => ({ ok: true }),
+    getDoorSaleDraft: () => null,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Venta en puerta' })).toBeVisible()
+  },
+}
+
+/**
  * Tutorial: primera vez, el aviso lo ofrece; abierto, la cámara se apaga y
  * están los capítulos, los colores y las credenciales. Volver deja el puesto
  * como estaba.
