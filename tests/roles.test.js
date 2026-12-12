@@ -232,7 +232,7 @@ describe('roles', () => {
       ).toBe(true)
     })
 
-    it('el coordinador de puerta no cae en el escáner ni cobra', () => {
+    it('el coordinador de puerta no cae en el escáner y habilita entradas sin abrir Finanzas', () => {
       const coordinator = {
         roleKey: 'coordinador_seguridad',
         eventScoped: true,
@@ -244,9 +244,12 @@ describe('roles', () => {
         'admin.checkin.audit',
         'admin.event_team.write',
         'admin.checkin.override',
+        'admin.tickets.enable',
       ])
-      // Sin plata: no habilita órdenes de entradas ni ve comprobantes.
-      expect(canEnableTicketOrders(coordinator)).toBe(false)
+      // 12/12, decisión del usuario: todo Seguridad aprueba QRs, también al
+      // escanear (migración 20280126120000). Cobros sigue cerrado: la sección
+      // de abajo sigue siendo sólo Eventos.
+      expect(canEnableTicketOrders(coordinator)).toBe(true)
       // Excepción del 12/12: la venta en puerta (con su comprobante) sí.
       expect(canSellAtDoor(coordinator)).toBe(true)
       expect(getAllowedAdminSections(coordinator)).toEqual(['events'])

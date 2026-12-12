@@ -126,6 +126,16 @@ const COORDINATOR_ALLOWED = [
   // inscripción con motivo, sobre su evento (tests/api.doorAthletes.test.js).
   'GET /api/tickets/door-athletes/:eventSlug',
   'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
+  // Habilitar entradas (12/12, migración 20280126120000): lo mismo que el
+  // puesto sobre una orden de su evento -- acreditar, rechazar, reabrir,
+  // saldar y ver el comprobante. Cobros sigue afuera
+  // (tests/api.securityAdminPermissions.test.js).
+  'GET /api/tickets/orders/:orderId/proof',
+  'GET /api/tickets/orders/:orderId/proof-url',
+  'POST /api/tickets/orders/:orderId/approve',
+  'POST /api/tickets/orders/:orderId/reject',
+  'POST /api/tickets/orders/:orderId/reopen',
+  'POST /api/tickets/orders/:orderId/settle',
   'POST /api/tickets/registrations/:registrationId/checkin',
   // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
   'GET /api/tickets/allowlist/:eventSlug',
