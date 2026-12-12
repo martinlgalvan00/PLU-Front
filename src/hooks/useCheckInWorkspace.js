@@ -1160,7 +1160,7 @@ export function useCheckInWorkspace({
         if (!isStale()) setScanBusy(false)
       }
     },
-    [canCheckIn, eventSlug, feedbackPrefs, runManualLookup, zoneScope],
+    [allRows, canCheckIn, eventSlug, feedbackPrefs, runManualLookup, zoneScope],
   )
   handleScanRef.current = handleScan
 

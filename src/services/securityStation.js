@@ -161,7 +161,20 @@ export function normalizeStationScan(result) {
       ? 'offline_credential_invalid'
       : (result?.outcome ?? null)
   const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
-  return { outcome, person, previous, ...(agoSeconds != null ? { agoSeconds } : {}) }
+  const admitVia = stationAdmitVia(result?.admitVia)
+  return {
+    outcome,
+    person,
+    previous,
+    ...(admitVia ? { admitVia } : {}),
+    ...(agoSeconds != null ? { agoSeconds } : {}),
+  }
+}
+
+/** 12/12 (20280130): con qué credencial del juego entra y cuál mostró. */
+export function stationAdmitVia(raw) {
+  const credentialLabel = text(raw?.credentialLabel)
+  return credentialLabel ? { credentialLabel, scannedLabel: text(raw?.scannedLabel) } : null
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */

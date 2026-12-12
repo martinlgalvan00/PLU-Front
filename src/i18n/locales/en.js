@@ -1305,6 +1305,10 @@ export default {
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
     station: {
+      admitVia: {
+        title: 'Enters with their {{credential}} credential',
+        scanned: 'Showed: {{scanned}}',
+      },
       practice: {
         badge: 'Practice',
         admitted: 'Practice: nobody was admitted',

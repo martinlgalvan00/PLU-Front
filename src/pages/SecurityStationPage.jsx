@@ -491,6 +491,7 @@ export default function SecurityStationPage({
         previous: result.previous,
         listAt: result.listAt,
         local: Boolean(result.local),
+        admitVia: result.admitVia ?? null,
       })
       playCheckinFeedback(result.outcome, feedback)
       void readOffline()
@@ -675,6 +676,8 @@ export default function SecurityStationPage({
         local: Boolean(result.local),
         listAt: result.listAt ?? null,
         practice: Boolean(result.practice),
+        // 12/12: entra con el Espectador de su juego.
+        admitVia: result.admitVia ?? null,
         // Llegó por la pestaña DNI: la ficha pide el documento y el ingreso
         // vuelve a mandar la marca de tipeado.
         typedDni: Boolean(result.typedDni),
@@ -1180,6 +1183,7 @@ export default function SecurityStationPage({
           scanId={candidate || showPerson ? scanId : 0}
           clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
           note={localNote}
+          admitVia={candidate ? candidate.admitVia : showPerson ? (scan.admitVia ?? null) : null}
           next={
             !candidate && STATION_BRIEF.has(status)
               ? t(`securityGate.station.briefNext.${status}`)

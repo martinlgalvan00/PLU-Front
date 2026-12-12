@@ -263,3 +263,20 @@ export const FueraDeLaListaSinSenal = {
     scanId: 7,
   },
 }
+
+/** 12/12: el ENTRENADOR mostró su QR en la puerta general; entra con su Espectador. */
+export const EntrenadorEntraConEspectador = {
+  args: {
+    status: 'identified',
+    label: 'Cotejá y confirmá',
+    Icon: ScanLine,
+    scanId: 1,
+    admitVia: { credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' },
+    person: {
+      kind: 'ticket',
+      name: 'Lucas Fernández',
+      detail: 'Entrenador · 2 días',
+      credential: 'Espectador',
+    },
+  },
+}

@@ -1317,6 +1317,10 @@ export default {
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
     station: {
+      admitVia: {
+        title: 'Entra con su credencial {{credential}}',
+        scanned: 'Mostró: {{scanned}}',
+      },
       practice: {
         badge: 'Práctica',
         admitted: 'Práctica: no entró nadie',
