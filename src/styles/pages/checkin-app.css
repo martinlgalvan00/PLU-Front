@@ -329,13 +329,23 @@
   object-position: 50% 20%;
 }
 
+/* Sin foto (una entrada nunca la trae; una que no cargó, tampoco) el ícono no
+   necesita el lugar de una foto: los 96 px vacíos empujaban el veredicto y los
+   datos fuera de la pantalla del teléfono. Queda chico, al lado del nombre. */
 .station-result__avatar {
   align-items: center;
   background: var(--admin-canvas);
   border: 1px solid var(--admin-hairline);
   color: var(--admin-ink-muted);
   display: inline-flex;
+  height: 48px;
   justify-content: center;
+  width: 48px;
+}
+
+.station-result__avatar svg {
+  height: 24px;
+  width: 24px;
 }
 
 .station-result__who {
@@ -762,8 +772,7 @@
 }
 
 @media (min-width: 640px) {
-  .station-result__portrait,
-  .station-result__avatar {
+  .station-result__portrait {
     height: 120px;
     width: 120px;
   }
@@ -814,6 +823,139 @@
     justify-content: flex-end;
     order: 3;
   }
+}
+
+/* Herramientas del puesto (manual, idioma, tema, salir). Con lugar, el menú
+   no arma caja propia: los controles siguen en la barra como antes. */
+.station-tools,
+.station-tools__panel,
+.station-tools__row {
+  display: contents;
+}
+
+/* `.station-tools` delante: `.checkin-app__exit`, más abajo, le ganaba. */
+.station-tools .station-tools__trigger,
+.station-tools .station-tools__caption {
+  display: none;
+}
+
+/* En el teléfono, el encabezado son dos renglones: la puerta asignada con la
+   nube y «Más», y abajo «Entrada / Aprobar QRs». Las herramientas, que se
+   tocan una vez por turno, se guardan en «Más» y el escáner sube. */
+@media (max-width: 640px) {
+  .checkin-app--station .checkin-app__top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .checkin-app--station .checkin-app__top > .checkin-app__brand {
+    flex: 1 1 0;
+    min-width: 0;
+    order: 1;
+  }
+
+  .checkin-app--station .checkin-app__top > .door-pending-sync {
+    order: 2;
+  }
+
+  .checkin-app--station .checkin-app__top > .checkin-app__top-actions {
+    display: contents;
+  }
+
+  .checkin-app--station .checkin-app__top .station-tools,
+  .checkin-app--station .checkin-app__top-actions > .station-tutorial-toggle {
+    flex: none;
+    order: 3;
+  }
+
+  .checkin-app--station .checkin-app__top .station-tools {
+    display: block;
+    position: relative;
+  }
+
+  .checkin-app--station .checkin-app__top .checkin-app__door-actions:not([hidden]):not(:empty) {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 7px;
+    margin: 0;
+    order: 4;
+  }
+
+  .checkin-app--station .station-tools .station-tools__trigger {
+    display: inline-flex;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .checkin-app--station .station-tools__panel {
+    display: none;
+  }
+
+  .checkin-app--station .station-tools.is-open .station-tools__panel {
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-hairline-strong);
+    border-radius: var(--border-radius-md);
+    box-shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
+    display: grid;
+    gap: 4px;
+    min-width: 232px;
+    padding: 8px;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+  }
+
+  .checkin-app--station .station-tools__row {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    min-height: 44px;
+    padding-inline: 12px 4px;
+  }
+
+  .checkin-app--station .station-tools .station-tools__caption {
+    color: var(--admin-ink);
+    display: inline;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Filas del menú, no botones sueltos: sin caja propia, alineadas con los
+     rótulos de idioma y tema. */
+  .checkin-app--station .station-tools__panel .checkin-app__exit {
+    background: transparent;
+    border-color: transparent;
+    color: var(--admin-ink);
+    font-size: 13px;
+    justify-content: flex-start;
+    padding-inline: 12px;
+    width: 100%;
+  }
+
+  .checkin-app--station .station-tools__panel .checkin-app__exit:hover {
+    background: var(--admin-control-hover);
+  }
+
+  .checkin-app--station .station-tools__panel .checkin-app__exit > span {
+    display: inline;
+  }
+}
+
+/* A 44 px como mínimo lo que quedaba chico también en el teléfono: «Probar la
+   cámara» (40), idioma y tema (30-32). Modo de escaneo, sonido y vibración ya
+   suben a 44 con puntero táctil (`pointer: coarse`, más abajo). */
+.checkin-app--station .admin-checkin-scanner__note-action,
+.checkin-app--station .locale-switch,
+.checkin-app--station .pref-toggle {
+  min-height: 44px;
+}
+
+.checkin-app--station .pref-toggle {
+  justify-content: center;
+  min-width: 44px;
 }
 
 .checkin-app--station .checkin-app__station-area {

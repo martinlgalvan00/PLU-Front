@@ -23,6 +23,7 @@ import {
 import AdminQrScanner from '../components/admin/AdminQrScanner.jsx'
 import CheckInExitDialog from '../components/admin/CheckInExitDialog.jsx'
 import DoorPendingSync from '../components/admin/DoorPendingSync.jsx'
+import StationToolsMenu from '../components/admin/StationToolsMenu.jsx'
 import StationDoorListDownload from '../components/admin/StationDoorListDownload.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import StationCredentialGuide from '../components/admin/StationCredentialGuide.jsx'
@@ -1267,34 +1268,59 @@ export default function SecurityStationPage({
               />
             </div>
           ) : null}
-          {!candidate && (
+          {/* Con el tutorial abierto, volver al puesto queda siempre a la vista
+              (fuera de «Más»): es la única salida de la guía en el teléfono. */}
+          {!candidate && tutorialOpen && (
             <button
               type="button"
               className="checkin-app__exit station-tutorial-toggle"
-              aria-pressed={tutorialOpen}
-              // En mobile el texto se oculta y queda sólo el ícono.
-              aria-label={t(
-                tutorialOpen ? 'securityGate.station.tutorial.back' : 'securityGate.station.tutorial.open',
-              )}
-              onClick={() => setTutorialOpen((open) => !open)}
+              aria-pressed
+              aria-label={t('securityGate.station.tutorial.back')}
+              onClick={() => setTutorialOpen(false)}
             >
-              {tutorialOpen ? <ArrowLeft size={16} aria-hidden /> : <BookOpen size={16} aria-hidden />}
-              <span>
-                {t(tutorialOpen ? 'securityGate.station.tutorial.back' : 'securityGate.station.tutorial.open')}
-              </span>
+              <ArrowLeft size={16} aria-hidden />
+              <span>{t('securityGate.station.tutorial.back')}</span>
             </button>
           )}
-          <LanguageToggle compact />
-          <ThemeToggle compact />
-          <button
-            type="button"
-            className="checkin-app__exit"
-            onClick={() => setExitOpen(true)}
-            aria-label={t('admin.checkinApp.exit')}
-          >
-            <LogOut size={16} aria-hidden />
-            <span>{t('admin.checkinApp.exit')}</span>
-          </button>
+          <StationToolsMenu label={t('securityGate.station.moreTools')}>
+            {!candidate && !tutorialOpen && (
+              <button
+                type="button"
+                data-station-tools-close
+                className="checkin-app__exit station-tutorial-toggle"
+                aria-pressed={false}
+                aria-label={t('securityGate.station.tutorial.open')}
+                onClick={() => setTutorialOpen(true)}
+              >
+                <BookOpen size={16} aria-hidden />
+                <span>{t('securityGate.station.tutorial.open')}</span>
+              </button>
+            )}
+            {/* En el menú del teléfono cada control lleva su rótulo; en la barra,
+                el rótulo no se muestra y queda el control solo, como antes. */}
+            <div className="station-tools__row">
+              <span className="station-tools__caption" aria-hidden>
+                {t('locale.label')}
+              </span>
+              <LanguageToggle compact />
+            </div>
+            <div className="station-tools__row">
+              <span className="station-tools__caption" aria-hidden>
+                {t('theme.label')}
+              </span>
+              <ThemeToggle compact />
+            </div>
+            <button
+              type="button"
+              data-station-tools-close
+              className="checkin-app__exit"
+              onClick={() => setExitOpen(true)}
+              aria-label={t('admin.checkinApp.exit')}
+            >
+              <LogOut size={16} aria-hidden />
+              <span>{t('admin.checkinApp.exit')}</span>
+            </button>
+          </StationToolsMenu>
         </div>
         {/* La nube va última: arriba a la derecha, siempre a la vista. Sin
             señal, tachada y con la cifra; tocándola, la lista de quiénes
