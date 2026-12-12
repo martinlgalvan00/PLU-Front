@@ -147,6 +147,7 @@ import {
   ticketPassWatchMode,
 } from '../services/ticketPassWatch.js'
 import {
+  abandonTicketOrder as abandonTicketOrderRequest,
   approveDoorSale as approveDoorSaleRequest,
   approveTicketOrder as approveTicketOrderRequest,
   checkInTicket as checkInTicketRequest,
@@ -2176,6 +2177,28 @@ export function useAppData() {
     setCreatedOrder(null)
     writeCurrentOrder(null)
   }, [])
+
+  /**
+   * Cambiar el medio de pago de la compra de entradas en curso: el servidor
+   * cancela la orden (libera el cupo) y el formulario vuelve con los datos.
+   */
+  const abandonTicketOrderAction = useCallback(
+    async (order) => {
+      if (!order?.orderId || !order.orderAccessToken) {
+        return { error: 'No se pudo cambiar el medio de pago.' }
+      }
+      try {
+        await abandonTicketOrderRequest(order.orderId, order.orderAccessToken)
+      } catch (error) {
+        return { error: error.message ?? 'No se pudo cambiar el medio de pago.' }
+      }
+      setTickets((current) => current.filter((ticket) => ticket.orderId !== order.orderId))
+      if (order.eventSlug) invalidateTicketAvailability(order.eventSlug)
+      clearCreatedOrder()
+      return { ok: true }
+    },
+    [clearCreatedOrder],
+  )
 
   // Mercado Pago puede figurar acreditado antes de que el QR esté listo.
   // Transferencia y efectivo se quedan en pendiente hasta que Finanzas acredita:
@@ -5007,6 +5030,7 @@ export function useAppData() {
     pendingTicketOrdersError,
     createdOrder,
     clearCreatedOrder,
+    abandonTicketOrderAction,
     lookupTicketOrderAction,
     form,
     filters,

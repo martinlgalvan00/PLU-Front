@@ -44,7 +44,10 @@ import { TICKETS_PATH } from '../../lib/ticketsRoute.js'
 import { isTicketTypeChannelOpen } from '../../lib/ticketTypePaymentChannels.js'
 import { validateTicketAttendees, validateTicketBuyer } from '../../lib/ticketValidation.js'
 import { priceForAttendee, priceForOrder } from '../../services/ticketService.js'
-import { ticketOrderAwaitingPayment } from '../../services/ticketPassWatch.js'
+import {
+  canSwitchTicketPaymentMethod,
+  ticketOrderAwaitingPayment,
+} from '../../services/ticketPassWatch.js'
 import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js'
 import { ticketHelpTopicFor } from '../../lib/ticketPurchaseHelp.js'
 import { currentRelease, reportClientError } from '../../lib/clientErrorReporter.js'
@@ -318,8 +321,6 @@ function TicketBuyerFields({ buyer, errors, onChange, t, editorial = false }) {
 function TicketPaymentOption({
   assurance = '',
   checked,
-  compact = false,
-  disabled = false,
   hint = '',
   onChange,
   priceLabel = '',
@@ -330,8 +331,6 @@ function TicketPaymentOption({
   const className = [
     'ticket-purchase__payment-option',
     checked ? 'is-selected' : '',
-    disabled ? 'is-disabled' : '',
-    compact ? 'ticket-purchase__payment-option--soon' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -343,8 +342,6 @@ function TicketPaymentOption({
         name="ticket-payment"
         value={value}
         checked={checked}
-        disabled={disabled}
-        aria-disabled={disabled || undefined}
         onChange={(event) => onChange(event.target.value)}
       />
       <span className="ticket-purchase__payment-mark" aria-hidden />
@@ -440,21 +437,20 @@ export function TicketPaymentOptions({
           onChange={onChange}
         />
       ) : null}
-      {/* Wise se anuncia siempre. No se puede elegir hasta que Administración
-          abra el canal y cargue el USD de cada ítem: un monto convertido del
-          peso no es un precio, y mostrarlo acá prometía un cobro que nadie
-          decidió. Cerrado se degrada a fila, no a card competidora. */}
-      <TicketPaymentOption
-        value="wise_transfer"
-        checked={wiseEnabled && paymentMethod === 'wise_transfer'}
-        compact={!wiseEnabled}
-        disabled={!wiseEnabled}
-        title={t('pages.register.paymentWiseLabel')}
-        hint={wiseEnabled ? t('pages.tickets.paymentWiseHint') : t('pages.tickets.paymentWiseSoon')}
-        priceLabel={wiseEnabled ? wiseLabel : ''}
-        assurance={wiseEnabled ? t('pages.tickets.paymentWiseAssurance') : ''}
-        onChange={onChange}
-      />
+      {/* Wise solo cuando Administración abrió el canal y cargó el USD de cada
+          ítem. Cerrado no se muestra: una fila deshabilitada en cada compra
+          era ruido para quien paga en pesos. */}
+      {wiseEnabled ? (
+        <TicketPaymentOption
+          value="wise_transfer"
+          checked={paymentMethod === 'wise_transfer'}
+          title={t('pages.register.paymentWiseLabel')}
+          hint={t('pages.tickets.paymentWiseHint')}
+          priceLabel={wiseLabel}
+          assurance={t('pages.tickets.paymentWiseAssurance')}
+          onChange={onChange}
+        />
+      ) : null}
     </fieldset>
   )
 }
@@ -608,6 +604,11 @@ export default function TicketPurchaseSection({
   // tema del error. Sin ella, el error se muestra solo.
   onShowHelp,
   onUploadPaymentProof,
+  // Cancela la orden de transferencia o efectivo sin comprobante y vuelve al
+  // formulario con los datos cargados (useAppData.abandonTicketOrderAction).
+  onSwitchPaymentMethod,
+  // Deja la compra acreditada a la vista en Mis entradas y arranca otra.
+  onStartNewPurchase,
   // Link de la fila (`/entradas?puerta=1`): la transferencia arranca elegida
   // y, con el comprobante subido, manda a mostrar el DNI en la puerta en vez
   // de esperar la validación de 48 horas.
@@ -652,6 +653,7 @@ export default function TicketPurchaseSection({
   const [proofFileName, setProofFileName] = useState('')
   const [proofUploading, setProofUploading] = useState(false)
   const [proofUploadError, setProofUploadError] = useState('')
+  const [switchState, setSwitchState] = useState({ confirming: false, busy: false, error: '' })
   const [proofUploadSupport, setProofUploadSupport] = useState(null)
   const [proofUploaded, setProofUploaded] = useState(false)
   const proofInputRef = useRef(null)
@@ -901,6 +903,34 @@ export default function TicketPurchaseSection({
       }),
     [attendees, locale, paymentMethod, pricing, ticketAddons],
   )
+
+  async function handleSwitchPaymentMethod() {
+    if (switchState.busy || !visibleOrder) return
+    setSwitchState({ confirming: true, busy: true, error: '' })
+    const result = await onSwitchPaymentMethod?.(visibleOrder)
+    if (result?.error) {
+      setSwitchState({ confirming: true, busy: false, error: result.error })
+      return
+    }
+    // El formulario vuelve en el paso de pago, con las entradas y el
+    // comprador que ya había cargado.
+    setSwitchState({ confirming: false, busy: false, error: '' })
+    setSubmitError('')
+    stepChangedRef.current = true
+    setStepDirection(-1)
+    setStep('payment')
+  }
+
+  function handleStartNewPurchase() {
+    onStartNewPurchase?.()
+    setAttendees(
+      editorial && (pricing?.ticketTypes?.length ?? 0) !== 1 ? [] : [emptyAttendee(pricing)],
+    )
+    setSubmitError('')
+    stepChangedRef.current = true
+    setStepDirection(-1)
+    setStep(TICKET_CHECKOUT_STEPS[0])
+  }
 
   function goToStep(next) {
     const from = TICKET_CHECKOUT_STEPS.indexOf(step)
@@ -1271,6 +1301,20 @@ export default function TicketPurchaseSection({
 
         {awaitingPayment ? null : accountLink}
 
+        {editorial && visibleOrder.status === 'aprobado' && onStartNewPurchase ? (
+          <div className="ticket-purchase__account-link">
+            <p>{t('pages.tickets.newPurchase.lead')}</p>
+            <button
+              type="button"
+              className="ticket-purchase__account-cta"
+              onClick={handleStartNewPurchase}
+            >
+              <Plus size={15} aria-hidden />
+              {t('pages.tickets.newPurchase.cta')}
+            </button>
+          </div>
+        ) : null}
+
         {editorial && visibleOrder.status === 'aprobado' ? (
           <a
             className="ticket-purchase__share-cta"
@@ -1493,6 +1537,58 @@ export default function TicketPurchaseSection({
                   />
                 ) : null}
               </div>
+            )}
+          </div>
+        ) : null}
+
+        {editorial &&
+        onSwitchPaymentMethod &&
+        !proofUploaded &&
+        canSwitchTicketPaymentMethod(visibleOrder) ? (
+          <div className="ticket-purchase__account-link ticket-purchase__switch-method">
+            {switchState.confirming ? (
+              <>
+                <p>
+                  <strong>{t('pages.tickets.switchMethod.confirmTitle')}</strong>{' '}
+                  {t('pages.tickets.switchMethod.confirmLead')}
+                </p>
+                <div className="ticket-purchase__switch-actions">
+                  <button
+                    type="button"
+                    className="ticket-purchase__account-cta"
+                    disabled={switchState.busy}
+                    onClick={handleSwitchPaymentMethod}
+                  >
+                    {switchState.busy
+                      ? t('pages.tickets.switchMethod.busy')
+                      : t('pages.tickets.switchMethod.confirm')}
+                  </button>
+                  <button
+                    type="button"
+                    className="ticket-purchase__switch-cancel"
+                    disabled={switchState.busy}
+                    onClick={() => setSwitchState({ confirming: false, busy: false, error: '' })}
+                  >
+                    {t('pages.tickets.switchMethod.keep')}
+                  </button>
+                </div>
+                {switchState.error ? (
+                  <p className="ticket-purchase__switch-error" role="alert">
+                    {switchState.error}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <p>{t('pages.tickets.switchMethod.lead')}</p>
+                <button
+                  type="button"
+                  className="ticket-purchase__account-cta"
+                  onClick={() => setSwitchState({ confirming: true, busy: false, error: '' })}
+                >
+                  {t('pages.tickets.switchMethod.cta')}
+                </button>
+              </>
             )}
           </div>
         ) : null}

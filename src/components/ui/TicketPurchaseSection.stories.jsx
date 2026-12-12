@@ -133,3 +133,40 @@ export const ConfirmationEditorial = {
     editorial: true,
   },
 }
+
+/**
+ * Compra en efectivo creada y sin pagar: la persona puede volver a elegir el
+ * medio de pago sin cargar todo de nuevo.
+ */
+export const PendingCashSwitchMethod = {
+  args: {
+    editorial: true,
+    cashEnabled: true,
+    manualPaymentEnabled: true,
+    cashPayment: { venue: 'Club Atlético, Buenos Aires' },
+    onSwitchPaymentMethod: async () => ({ ok: true }),
+    createdOrder: {
+      type: 'tickets',
+      orderId: 'order-2',
+      orderAccessToken: 'token-de-la-historia-0123456789abcdef',
+      eventTitle: event.title,
+      eventSlug: event.slug,
+      quantity: 1,
+      amount: 15000,
+      currency: 'ARS',
+      reference: 'TORD-AB12CD34',
+      status: 'pendiente',
+      paymentMethod: 'manual',
+      manualPaymentChannel: 'cash_pitbull',
+      paymentProofUploadedAt: null,
+    },
+  },
+}
+
+/** Compra acreditada en el checkout público: se puede arrancar otra. */
+export const ConfirmationStartNewPurchase = {
+  args: {
+    ...ConfirmationEditorial.args,
+    onStartNewPurchase: () => {},
+  },
+}

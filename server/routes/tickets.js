@@ -1834,6 +1834,29 @@ export function createTicketRoutes({
     }
   })
 
+  /**
+   * Cambiar el medio de pago desde la pestaña de la compra: la orden de
+   * transferencia o efectivo sin comprobante se cancela y el formulario vuelve
+   * con los datos cargados. Lo autoriza el mismo token que lee el pase.
+   */
+  router.post('/orders/:orderId/abandon', ticketPassLimiter, async (req, res, next) => {
+    try {
+      const orderIdResult = z.string().uuid().safeParse(req.params.orderId)
+      const token = String(req.get('x-order-access-token') ?? '').trim()
+      if (!orderIdResult.success) throw new HttpError(400, 'Orden invalida.')
+      if (token.length < 32) throw new HttpError(401, 'Falta el token de acceso de la orden.')
+      const repository = repo()
+      if (typeof repository.abandonOrderForBuyer !== 'function') {
+        throw new HttpError(503, 'No se pudo cambiar el medio de pago.')
+      }
+      const result = await repository.abandonOrderForBuyer(orderIdResult.data, token)
+      logger.info('ticket.order_abandoned_by_buyer', { orderId: orderIdResult.data })
+      res.json(result)
+    } catch (error) {
+      next(error)
+    }
+  })
+
   const resendByBuyerSchema = z.object({
     reference: z.string().trim().min(1).max(60),
     email: z.string().trim().email().optional(),

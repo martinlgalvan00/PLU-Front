@@ -137,6 +137,8 @@ export default function TicketsPage({
   onLookupTicketOrder,
   onSubmitTicketPurchase,
   onUploadPaymentProof,
+  onSwitchPaymentMethod,
+  onStartNewPurchase,
   session = null,
 }) {
   const { locale, t } = useI18n()
@@ -600,6 +602,8 @@ export default function TicketsPage({
                 createdOrder={visibleCreatedOrder}
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
+                onSwitchPaymentMethod={onSwitchPaymentMethod}
+                onStartNewPurchase={onStartNewPurchase}
                 onShowHelp={showTicketHelp}
                 doorMode={doorMode}
               />

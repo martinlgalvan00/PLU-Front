@@ -585,9 +585,12 @@ export default function App() {
           // redirect por sessionStorage): mandarla a la genérica de "gracias"
           // la dejaba sin ver su entrada. Vuelve directo a la pantalla que ya
           // sabe mostrarla.
+          // Rechazado también vuelve a Entradas: Pagos vive en /perfil, que a
+          // quien compra sin cuenta le pide entrar. En Entradas la pestaña ve
+          // la orden cerrada y abre el formulario con el aviso para reintentar.
           const ticketOrder =
             createdOrderMatches && app.createdOrder?.type === 'tickets' ? app.createdOrder : null
-          if (ticketOrder && orderStatus !== 'rechazado') {
+          if (ticketOrder) {
             pushTicketsRoute(ticketOrder.eventSlug)
             setTicketEventSlug(ticketOrder.eventSlug ?? null)
             setTransitionDirection(getTransitionDirection(view, 'tickets'))
@@ -1488,6 +1491,8 @@ export default function App() {
                       onSubmitTicketPurchase: app.submitTicketPurchase,
                       onUploadPaymentProof: app.uploadTicketPaymentProofAction,
                       onLookupTicketOrder: app.lookupTicketOrderAction,
+                      onSwitchPaymentMethod: app.abandonTicketOrderAction,
+                      onStartNewPurchase: app.clearCreatedOrder,
                       session: app.session,
                     }
                   : view === 'results'

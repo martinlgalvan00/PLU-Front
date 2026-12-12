@@ -790,6 +790,18 @@ export async function fetchTicketOrderPass(orderId, accessToken) {
   }
 }
 
+/**
+ * El comprador cambia de medio de pago: su orden de transferencia o efectivo,
+ * sin comprobante, se cancela y libera el cupo. Lo autoriza el token de la compra.
+ */
+export async function abandonTicketOrder(orderId, accessToken) {
+  return apiPost(
+    `/api/tickets/orders/${encodeURIComponent(orderId)}/abandon`,
+    {},
+    { headers: { 'X-Order-Access-Token': accessToken } },
+  )
+}
+
 export async function lookupTicketOrder(reference, email, { openKey } = {}) {
   const params = new URLSearchParams({ reference })
   if (openKey) params.set('k', openKey)

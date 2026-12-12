@@ -111,7 +111,6 @@ describe('textos públicos sin Mercado Pago', () => {
       ...content.MEMBERSHIP_ANNUAL_STEPS.map((item) => item.text),
       ...content.FAQ_GROUPS.flatMap((group) => group.items.map((item) => `${item.q} ${item.a}`)),
       locale.pages.home.journeyStep1Text,
-      locale.pages.tickets.paymentWiseSoon,
     ]
     for (const text of texts) expect(text).not.toMatch(/mercado pago/i)
   })

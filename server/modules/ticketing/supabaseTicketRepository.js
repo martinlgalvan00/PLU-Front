@@ -1649,6 +1649,48 @@ export function createSupabaseTicketRepository(client) {
      * La pestaña que acaba de pagar todavía tiene el token de la compra.
      * Con eso lee el QR ya acreditado, sin volver a pedir el mail.
      */
+    /**
+     * El comprador cambia de medio de pago: su orden de transferencia o
+     * efectivo, todavía sin comprobante, se cancela y libera el cupo. Sin esto
+     * quedaba reservando lugar y aparecía duplicada en la Caja y en la puerta.
+     * Mercado Pago no entra: un pago puede acreditarse después.
+     */
+    async abandonOrderForBuyer(orderId, accessToken) {
+      await requireOrderAccess(orderId, accessToken)
+      const order = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, status, provider, manual_payment_channel, payment_proof_path')
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+      if (!order) throw new HttpError(404, 'Orden no encontrada.')
+      if (order.status === 'cancelado') return { status: 'cancelado' }
+      const switchable =
+        order.provider === 'manual' &&
+        ['bank_transfer', 'cash_pitbull'].includes(order.manual_payment_channel) &&
+        ['creado', 'pendiente'].includes(order.status) &&
+        !order.payment_proof_path
+      if (!switchable) {
+        throw new HttpError(409, 'Esta compra ya no se puede cambiar. Escribinos y lo resolvemos.')
+      }
+      // Sin motivo a propósito: la función se niega a cancelar una orden que
+      // Finanzas acreditó entre la lectura y este paso.
+      let result
+      try {
+        result = await rpc(
+          'staff_cancel_ticket_order',
+          { p_order_id: orderId, p_reason: null, p_actor: 'comprador:cambio-de-medio' },
+          'No se pudo cambiar el medio de pago.',
+        )
+      } catch (error) {
+        // El mensaje de la función le habla a Finanzas ("Indicá el motivo…").
+        if (Number(error?.status) >= 500) throw error
+        throw new HttpError(409, 'Esta compra ya no se puede cambiar. Escribinos y lo resolvemos.')
+      }
+      return { status: result?.order?.status ?? 'cancelado' }
+    },
     async findOrderForBuyer(orderId, accessToken) {
       await requireOrderAccess(orderId, accessToken)
       return this.findOrderForConfirmation({ orderId, ticketsOnlyIfApproved: true })
