@@ -5154,10 +5154,11 @@ export default {
         eyebrow: 'En la puerta',
         title: 'Mostrale este código a seguridad',
         codeAria: 'Código {{code}}',
+        qrAlt: 'QR de tu compra para seguridad',
         hint: {
-          cash: 'Pagás {{amount}} en efectivo ahí y te habilitan el QR al momento.',
+          cash: 'Pagás {{amount}} en efectivo ahí y te habilitan la entrada al momento.',
           proof:
-            'Si llegás antes de que te llegue el QR, en la puerta revisan tu comprobante y te lo habilitan al momento.',
+            'Si llegás antes de que te llegue la entrada, en la puerta revisan tu comprobante y te la habilitan al momento.',
         },
         meta: 'Compra {{reference}} · También te encuentran por el DNI de quien entra',
       },
