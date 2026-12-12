@@ -37,6 +37,11 @@ const DOOR_ALLOWED = [
   'GET /api/tickets/checkin/station/portrait',
   'POST /api/tickets/checkin/station',
   'POST /api/tickets/checkin/station/sync',
+  // Venta en puerta (12/12): vender, habilitar con comprobante y descartar,
+  // siempre sobre el evento asignado (tests/api.doorSale.test.js).
+  'POST /api/tickets/orders/:orderId/door-approve',
+  'POST /api/tickets/orders/:orderId/door-discard',
+  'POST /api/tickets/orders/manual',
   // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
   'POST /api/tickets/checkin/pulse',
   'GET /api/tickets/checkin/pulse/:eventSlug/request',
@@ -87,6 +92,11 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/checkin/scan-events',
   'POST /api/tickets/checkin/trail',
   'POST /api/tickets/door-code/athlete',
+  // Venta en puerta (12/12): vender, habilitar con comprobante y descartar,
+  // siempre sobre el evento asignado (tests/api.doorSale.test.js).
+  'POST /api/tickets/orders/:orderId/door-approve',
+  'POST /api/tickets/orders/:orderId/door-discard',
+  'POST /api/tickets/orders/manual',
   'POST /api/tickets/registrations/:registrationId/checkin',
   // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
   'GET /api/tickets/allowlist/:eventSlug',

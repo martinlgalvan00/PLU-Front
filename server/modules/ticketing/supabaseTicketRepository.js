@@ -2062,6 +2062,55 @@ export function createSupabaseTicketRepository(client) {
       )
       return { path, token: signed.token }
     },
+    /**
+     * Venta en puerta: URL firmada para la foto del comprobante, sin token de
+     * comprador (la pide el staff que acaba de crear la orden). La carpeta es
+     * el id de la orden, como exige `register_ticket_payment_proof`.
+     */
+    async createStaffProofUpload(orderId, fileName) {
+      const safeName = String(fileName)
+        .replace(/[^\w.\-()+ ]/g, '_')
+        .slice(0, 120)
+      const path = `${orderId}/${Date.now()}-${safeName}`
+      const signed = assertSupabaseResult(
+        await client.storage.from(PROOF_BUCKET).createSignedUploadUrl(path),
+        'No se pudo preparar el comprobante.',
+      )
+      return { path, token: signed.token }
+    },
+    /** Lo justo para decidir si la puerta puede habilitar o descartar la orden. */
+    async findOrderForDoorApproval(orderId) {
+      const row = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, status, provider, manual_payment_channel, payment_proof_path, event:events(slug)')
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+      if (!row) return null
+      const { event, ...order } = row
+      return { ...order, event_slug: event?.slug ?? null }
+    },
+    /** Si la foto subida a la URL firmada llegó de verdad a Storage. */
+    async proofObjectExists(path) {
+      const slash = String(path).lastIndexOf('/')
+      if (slash <= 0) return false
+      const folder = path.slice(0, slash)
+      const name = path.slice(slash + 1)
+      const { data, error } = await client.storage
+        .from(PROOF_BUCKET)
+        .list(folder, { search: name, limit: 10 })
+      if (error) throw new HttpError(503, 'No se pudo verificar el comprobante.')
+      return (data ?? []).some((item) => item.name === name)
+    },
+    async registerStaffProof(orderId, proofPath) {
+      return rpc(
+        'register_ticket_payment_proof',
+        { p_order_id: orderId, p_proof_path: proofPath },
+        'No se pudo registrar el comprobante.',
+      )
+    },
     async registerProof(orderId, accessToken, proofPath) {
       await requireOrderAccess(orderId, accessToken)
       return rpc(
