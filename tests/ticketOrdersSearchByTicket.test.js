@@ -64,6 +64,22 @@ describe('búsqueda de órdenes por entrada', () => {
     )
   })
 
+  it('un DNI busca la entrada por igualdad, en las formas en que pudo guardarse', async () => {
+    const client = createClient({ ticketRows: [{ order_id: 'order-3' }] })
+    await createSupabaseTicketRepository(client).listOrders({ query: '44.207.968', eventId: 'event-1' })
+    const [condition] = ticketQuery(client).filters
+    expect(condition).toContain('attendee_dni.in.(')
+    expect(condition).toContain('"44207968"')
+    expect(condition).toContain('"44.207.968"')
+    expect(orderQuery(client).filters.at(-1)).toContain('id.in.(order-3)')
+  })
+
+  it('un texto con letras no se busca como DNI', async () => {
+    const client = createClient()
+    await createSupabaseTicketRepository(client).listOrders({ query: 'ana 4420' })
+    expect(ticketQuery(client).filters[0]).not.toContain('attendee_dni')
+  })
+
   it('si la lectura de entradas falla, no rompe la lista', async () => {
     const client = createClient({ ticketError: { message: 'boom' } })
     await expect(createSupabaseTicketRepository(client).listOrders({ query: 'TCK-1' })).resolves.toEqual([])

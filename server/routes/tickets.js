@@ -178,7 +178,7 @@ import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
 import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
-import { parseStationDniCode } from '../../shared/stationDniCode.js'
+import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -204,7 +204,7 @@ import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
-import { buildDoorQueue, maskEmail } from '../modules/ticketing/doorQueue.js'
+import { buildDoorQueue, describeDoorDni, maskEmail } from '../modules/ticketing/doorQueue.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import {
   PULSE_TOPICS,
@@ -2442,6 +2442,10 @@ export function createTicketRoutes({
     return { orderId, order }
   }
 
+  // Lo mismo que `buildDoorQueue` toma por DNI: sólo dígitos, puntos, espacios o
+  // guiones, y un número entero (no un pedazo).
+  const isDoorDniQuery = (query) => /^[\d.\s-]+$/.test(query) && Boolean(canonicalDni(query))
+
   router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
     try {
       assertDoorQueueAccess(req, req.params.eventSlug)
@@ -2449,11 +2453,27 @@ export function createTicketRoutes({
       if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
       const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 80).trim() : ''
       const limit = query ? DOOR_QUEUE_SEARCH_LIMIT : DOOR_QUEUE_LIMIT
+      // Un DNI entero que no está en la fila se explica (competidor, compra de
+      // Mercado Pago sin pagar, ya no vale…) en vez de "no hay una compra".
+      // Sale en paralelo con la fila; si falla, la fila responde igual.
+      const dniRead = isDoorDniQuery(query)
+        ? Promise.resolve()
+            .then(() => repo().findDoorDniCredentials(eventId, query))
+            .catch((error) => {
+              logger.warn('tickets.door_queue_dni_failed', { eventId, err: error })
+              return null
+            })
+        : null
       // Las aprobadas sólo aparecen buscando a alguien: sin búsqueda serían
       // cientos de filas que nadie en la puerta necesita ver.
       const rows = await repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) })
+      const orders = buildDoorQueue(rows, query)
+      const found = dniRead && orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
-      res.json({ orders: buildDoorQueue(rows, query) })
+      res.json({
+        orders,
+        ...(found ? { dniStatus: describeDoorDni(found.tickets, { athlete: found.athlete }) } : {}),
+      })
     } catch (error) {
       next(error)
     }

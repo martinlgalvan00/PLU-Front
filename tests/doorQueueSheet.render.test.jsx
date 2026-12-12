@@ -21,9 +21,13 @@ const ORDER = {
   attendees: [{ name: 'Camila Rearte', dniTail: '•••222', ticketType: 'PÚBLICO GENERAL 2 DÍAS' }],
 }
 
+function queue(orders, dniStatus = null) {
+  return { orders, dniStatus }
+}
+
 function renderSheet(props = {}) {
   const handlers = {
-    loadQueue: vi.fn(async () => [ORDER]),
+    loadQueue: vi.fn(async () => queue([ORDER])),
     enableOrder: vi.fn(async () => ({ approved: true })),
     proofUrl: (id) => `/proof/${id}`,
     onClose: vi.fn(),
@@ -155,16 +159,92 @@ describe('DoorQueueSheet', () => {
   })
 
   it('sin compras explica cómo llegan', async () => {
-    renderSheet({ loadQueue: vi.fn(async () => []) })
+    renderSheet({ loadQueue: vi.fn(async () => queue([])) })
     expect(await screen.findByText('No hay compras esperando aprobación.')).toBeTruthy()
   })
 
   it('si la lista no carga, ofrece reintentar', async () => {
-    const loadQueue = vi.fn().mockRejectedValueOnce(new Error('red')).mockResolvedValue([ORDER])
+    const loadQueue = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('red'))
+      .mockResolvedValue(queue([ORDER]))
     renderSheet({ loadQueue })
     const alert = await screen.findByRole('alert')
     fireEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('button', { name: /Camila Rearte/ })).toBeTruthy()
+  })
+
+  /**
+   * 12/12: la fila sólo tiene transferencias con foto. Quien compró para pagar
+   * en efectivo o no subió la foto salía como "no hay una compra".
+   */
+  async function searchDni(value, dniStatus) {
+    const loadQueue = vi.fn(async (_slug, query) => (query ? queue([], dniStatus) : queue([ORDER])))
+    renderSheet({ loadQueue })
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+      target: { value },
+    })
+    return screen.findByRole('group', { name: /DNI/ })
+  }
+
+  it('DNI con compra para pagar en efectivo: lo manda a la caja con el monto', async () => {
+    const card = await searchDni('40999888', {
+      status: 'cash_pending',
+      name: 'Lucía Paz',
+      amount: 25000,
+      currency: 'ARS',
+    })
+    expect(card.textContent).toContain('Lucía Paz compró para pagar en efectivo')
+    expect(card.textContent).toMatch(/25\.000/)
+    expect(card.textContent).toContain('caja')
+    expect(screen.queryByText(/No hay una compra/)).toBeNull()
+  })
+
+  it('DNI con transferencia sin foto: que la suba desde Mis entradas', async () => {
+    const card = await searchDni('40999888', {
+      status: 'transfer_no_proof',
+      name: 'Lucía Paz',
+      amount: 25000,
+      currency: 'ARS',
+    })
+    expect(card.textContent).toContain('no subió el comprobante')
+    expect(card.textContent).toContain('Mis entradas')
+  })
+
+  it('DNI que ya tiene entrada: no hay nada que habilitar', async () => {
+    const card = await searchDni('40999888', { status: 'has_ticket', name: 'Lucía Paz' })
+    expect(card.textContent).toContain('Lucía Paz ya tiene su entrada')
+  })
+
+  it('DNI de un competidor: entra con su credencial de atleta', async () => {
+    const card = await searchDni('40999888', { status: 'athlete', name: 'Tomás Gil' })
+    expect(card.textContent).toContain('Tomás Gil es competidor')
+  })
+
+  it('DNI con compra sin pagar o cerrada: vender desde «Vender»', async () => {
+    let card = await searchDni('40999888', { status: 'unpaid', name: 'Lucía Paz' })
+    expect(card.textContent).toContain('«Vender»')
+    cleanup()
+    card = await searchDni('40999888', { status: 'closed', name: 'Lucía Paz' })
+    expect(card.textContent).toContain('ya no está vigente')
+  })
+
+  it('DNI que nadie usó: lo dice y sugiere buscar por nombre', async () => {
+    const card = await searchDni('40999888', { status: 'none' })
+    expect(card.textContent).toContain('Nadie compró con el DNI 40999888')
+    expect(card.textContent).toContain('por nombre')
+  })
+
+  it('sin la explicación del servidor sigue el «no hay una compra» de siempre', async () => {
+    renderSheet({
+      loadQueue: vi.fn(async (_slug, query) => (query ? queue([]) : queue([ORDER]))),
+    })
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+      target: { value: 'Pérez' },
+    })
+    expect(await screen.findByText('No hay una compra con «Pérez».')).toBeTruthy()
   })
 })
 
@@ -194,7 +274,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
   }
 
   it('los filtros cuentan cada tipo y muestran solo ese', async () => {
-    renderSheet({ loadQueue: vi.fn(async () => [ORDER, CASH, BARE]) })
+    renderSheet({ loadQueue: vi.fn(async () => queue([ORDER, CASH, BARE])) })
     await screen.findByRole('button', { name: /Jimena Quiroga/ })
     const cash = screen.getByRole('button', { name: 'Efectivo 1' })
     expect(screen.getByRole('button', { name: 'Todas 3' }).getAttribute('aria-pressed')).toBe(
@@ -208,7 +288,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
   })
 
   it('efectivo: «Cobré · aprobar» manda cashCollected', async () => {
-    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => [CASH]) })
+    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => queue([CASH])) })
     fireEvent.click(await screen.findByRole('button', { name: /Jimena Quiroga/ }))
     expect(screen.getByText(/Cobrale .*20\.000.* en efectivo y aprobá\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /^Cobré .*20\.000.* · aprobar$/ }))
@@ -220,7 +300,10 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
 
   it('sin comprobante y sin foto: aprueba como vista en el celular', async () => {
     const uploadProof = vi.fn()
-    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => [BARE]), uploadProof })
+    const { enableOrder } = renderSheet({
+      loadQueue: vi.fn(async () => queue([BARE])),
+      uploadProof,
+    })
     fireEvent.click(await screen.findByRole('button', { name: /Juan Pérez/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Aprobar y enviar QR' }))
     await waitFor(() => expect(enableOrder).toHaveBeenCalledWith('o-bare', { withoutProof: true }))
@@ -229,7 +312,10 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
 
   it('sin comprobante con foto: la sube y aprueba con esa ruta', async () => {
     const uploadProof = vi.fn(async () => 'o-bare/puerta.jpg')
-    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => [BARE]), uploadProof })
+    const { enableOrder } = renderSheet({
+      loadQueue: vi.fn(async () => queue([BARE])),
+      uploadProof,
+    })
     fireEvent.click(await screen.findByRole('button', { name: /Juan Pérez/ }))
     const file = new File(['x'], 'pantalla.jpg', { type: 'image/jpeg' })
     fireEvent.change(screen.getByLabelText('Sacar foto'), { target: { files: [file] } })
@@ -243,7 +329,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
 
   it('si la foto no sube, no aprueba y lo dice', async () => {
     const { enableOrder } = renderSheet({
-      loadQueue: vi.fn(async () => [BARE]),
+      loadQueue: vi.fn(async () => queue([BARE])),
       uploadProof: vi.fn(async () => {
         throw new Error('El archivo supera el límite de 2 MB.')
       }),
@@ -258,7 +344,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
 
   it('buscando, una aprobada se puede reenviar', async () => {
     const resendOrder = vi.fn(async () => ({ mail: 'sent', emailHint: 'so•••@gmail.com' }))
-    const loadQueue = vi.fn(async (_slug, query) => (query ? [DONE] : []))
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
     renderSheet({ loadQueue, resendOrder })
     await screen.findByText('No hay compras esperando aprobación.')
     fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
@@ -276,7 +362,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
 
   it('corrige el mail de una aprobada y muestra a dónde sale', async () => {
     const changeEmail = vi.fn(async () => ({ emailHint: 'so•••@gmail.com', mail: 'sent' }))
-    const loadQueue = vi.fn(async (_slug, query) => (query ? [DONE] : []))
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
     renderSheet({ loadQueue, changeEmail })
     await screen.findByText('No hay compras esperando aprobación.')
     fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
@@ -307,14 +393,14 @@ describe('DoorQueueButton', () => {
   }
 
   it('sin permiso de venta no aparece ni consulta', () => {
-    const loadQueue = vi.fn(async () => [])
+    const loadQueue = vi.fn(async () => queue([]))
     renderButton({ enabled: false, loadQueue })
     expect(screen.queryByRole('button')).toBeNull()
     expect(loadQueue).not.toHaveBeenCalled()
   })
 
   it('muestra cuántas esperan y abre la hoja', async () => {
-    const loadQueue = vi.fn(async () => [ORDER, { ...ORDER, id: 'o-2' }])
+    const loadQueue = vi.fn(async () => queue([ORDER, { ...ORDER, id: 'o-2' }]))
     renderButton({ enabled: true, loadQueue })
     const trigger = await screen.findByRole('button', {
       name: 'Aprobar QRs: 2 esperando',

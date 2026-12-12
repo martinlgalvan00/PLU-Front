@@ -32,7 +32,7 @@ export default function DoorQueueButton({
     const load = () => {
       if (document.visibilityState !== 'visible') return
       loadQueue(eventSlug, '')
-        .then((orders) => {
+        .then(({ orders }) => {
           if (!cancelled) setCount(orders.length)
         })
         .catch(() => {})

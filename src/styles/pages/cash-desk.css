@@ -1,0 +1,464 @@
+/*
+ * Caja del evento (CashDeskPage, /evento/:slug/caja). Familia operativa:
+ * una búsqueda y una lista legible con el pulgar. Una acción principal por
+ * compra; el resto en contorno o ghost. Sin cards anidadas ni efectos.
+ */
+
+.cash-desk {
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  min-height: 100dvh;
+}
+
+.cash-desk--center {
+  display: grid;
+  padding: var(--space-lg);
+  place-items: center;
+}
+
+.cash-desk__eyebrow {
+  color: var(--color-text-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.cash-desk__muted {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  margin: 0;
+}
+
+.cash-desk__error {
+  color: var(--color-danger-text);
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Login y aviso sin permiso: una columna corta, centrada en el teléfono. */
+.cash-desk__login,
+.cash-desk__notice {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
+  display: grid;
+  gap: var(--space-md);
+  max-width: 400px;
+  padding: var(--space-xl) var(--space-lg);
+  width: 100%;
+}
+
+.cash-desk__login h1,
+.cash-desk__notice h1 {
+  font-size: clamp(22px, 5vw, 28px);
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.cash-desk__notice p {
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+.cash-desk__notice > svg {
+  color: var(--color-warning-text);
+}
+
+.cash-desk__field {
+  display: grid;
+  gap: 6px;
+}
+
+.cash-desk__field > span:first-child,
+.cash-desk__field > label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cash-desk__field input,
+.cash-desk__search-input input {
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 16px;
+  min-height: 48px;
+  padding: 0 var(--space-md);
+  width: 100%;
+}
+
+.cash-desk__field input:focus-visible,
+.cash-desk__search-input input:focus-visible {
+  border-color: var(--color-brand-celeste);
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 1px;
+}
+
+.cash-desk__password {
+  position: relative;
+}
+
+.cash-desk__password input {
+  padding-right: 52px;
+}
+
+.cash-desk__password .cash-desk__icon-button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+}
+
+.cash-desk__icon-button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  width: 44px;
+}
+
+.cash-desk__icon-button:focus-visible,
+.cash-desk__link-button:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+/* Barra: evento a la izquierda, quién opera y salir a la derecha. */
+.cash-desk__bar {
+  align-items: center;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  padding-top: max(var(--space-sm), env(safe-area-inset-top));
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.cash-desk__bar-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.cash-desk__event {
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cash-desk__who {
+  color: var(--color-text-secondary);
+  display: none;
+  font-size: 13px;
+}
+
+.cash-desk__exit,
+.cash-desk__refresh {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.cash-desk__main {
+  display: grid;
+  gap: var(--space-lg);
+  margin: 0 auto;
+  max-width: 720px;
+  padding: var(--space-md);
+  padding-bottom: max(var(--space-xl), env(safe-area-inset-bottom));
+}
+
+.cash-desk__search {
+  display: grid;
+  gap: 6px;
+}
+
+.cash-desk__search > label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cash-desk__search-input {
+  align-items: center;
+  display: flex;
+  position: relative;
+}
+
+.cash-desk__search-input > svg {
+  color: var(--color-text-secondary);
+  left: var(--space-md);
+  pointer-events: none;
+  position: absolute;
+}
+
+.cash-desk__search-input input {
+  padding-left: calc(var(--space-md) + 28px);
+  padding-right: 48px;
+}
+
+.cash-desk__search-input .cash-desk__icon-button {
+  position: absolute;
+  right: 2px;
+}
+
+.cash-desk__results {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.cash-desk__results-head {
+  align-items: center;
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: space-between;
+}
+
+.cash-desk__results-head h1 {
+  font-size: clamp(20px, 4.5vw, 26px);
+  font-weight: 700;
+  margin: 0;
+}
+
+.cash-desk__error-block {
+  align-items: flex-start;
+  background: var(--color-danger-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-danger-text);
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.cash-desk__error-block p {
+  margin: 0;
+}
+
+.cash-desk__empty {
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-secondary);
+  margin: 0;
+  padding: var(--space-lg) var(--space-md);
+  text-align: center;
+}
+
+.cash-desk__list {
+  display: grid;
+  gap: var(--space-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Una compra: nombre y monto arriba, datos al medio, acciones al pie. */
+.cash-desk-order {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+}
+
+.cash-desk-order--aprobado {
+  border-color: var(--color-success-text);
+}
+
+.cash-desk-order__head {
+  align-items: baseline;
+  display: flex;
+  gap: var(--space-sm);
+  justify-content: space-between;
+}
+
+.cash-desk-order__name {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cash-desk-order__amount {
+  flex: none;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+}
+
+.cash-desk-order__meta {
+  align-items: center;
+  color: var(--color-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px var(--space-sm);
+  margin: 0;
+}
+
+.cash-desk-order__status {
+  align-items: center;
+  border-radius: var(--border-radius-pill);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 4px;
+  padding: 2px 10px;
+}
+
+.cash-desk-order__status--pendiente,
+.cash-desk-order__status--creado {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.cash-desk-order__status--aprobado {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.cash-desk-order__status--rechazado,
+.cash-desk-order__status--cancelado,
+.cash-desk-order__status--reembolsado {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.cash-desk-order__email {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cash-desk-order__people {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: var(--space-xs) 0 0;
+}
+
+.cash-desk-order__people li {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 2px var(--space-sm);
+}
+
+.cash-desk-order__people li span + span {
+  color: var(--color-text-secondary);
+}
+
+.cash-desk__link-button {
+  background: transparent;
+  border: 0;
+  color: var(--color-text-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cash-desk-order__proof figure {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+}
+
+.cash-desk-order__proof img {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  max-height: 60vh;
+  object-fit: contain;
+  width: 100%;
+}
+
+.cash-desk-order__proof figcaption a {
+  color: var(--color-text-accent);
+  font-size: 14px;
+}
+
+.cash-desk-order__confirm {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+  padding-top: var(--space-sm);
+}
+
+.cash-desk-order__confirm-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.cash-desk-order__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.cash-desk-order__actions .btn {
+  flex: 1 1 auto;
+  min-height: 48px;
+}
+
+.cash-desk-order__feedback {
+  border-radius: var(--border-radius-md);
+  font-size: 14px;
+  margin: var(--space-xs) 0 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
+.cash-desk-order__feedback--success {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.cash-desk-order__feedback--error {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+@media (min-width: 768px) {
+  .cash-desk__who {
+    display: inline;
+  }
+
+  .cash-desk__main {
+    padding: var(--space-xl) var(--space-lg);
+  }
+
+  .cash-desk-order {
+    padding: var(--space-md) var(--space-lg);
+  }
+
+  .cash-desk-order__actions .btn {
+    flex: 0 0 auto;
+  }
+}

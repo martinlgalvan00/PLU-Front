@@ -9,6 +9,7 @@ import { matchEventPageRoute } from './eventPageRoute.js'
 import { matchPublicViewPath } from './publicViewPaths.js'
 import { matchRegistrationCheckoutRoute } from './registrationCheckoutRoute.js'
 import { matchSecurityGateRoute } from './securityGateRoute.js'
+import { matchCashDeskRoute } from './cashDeskRoute.js'
 import { matchTicketsRoute } from './ticketsRoute.js'
 
 function normalizePathname(pathname) {
@@ -27,6 +28,7 @@ export function isCanonicalPathname(
   if (path === '/') return true
   if (matchTicketsRoute(path)) return true
   if (matchSecurityGateRoute(path)) return true
+  if (matchCashDeskRoute(path)) return true
   if (matchAdminEventRoute(path)) return true
   if (matchEventPageRoute(path)) return true
   if (matchRegistrationCheckoutRoute(path)) return true

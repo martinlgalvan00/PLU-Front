@@ -1,7 +1,9 @@
 import manualEntry from './admin.manualEntry.es.js'
+import cashDesk from './admin.cashDesk.es.js'
 
 export default {
   manualEntry,
+  cashDesk,
   // Compartido entre secciones: la vista es de solo lectura para el rol
   // activo. El motivo puntual va en el `title` del tag (ver AdminReadOnlyTag).
   readonlyTag: 'Solo lectura',
@@ -4841,6 +4843,40 @@ export default {
       emptyHint: 'Las compras en efectivo y por transferencia del evento aparecen acá. Buscá un DNI para ver también las ya aprobadas.',
       noMatch: 'No hay una compra con «{{query}}».',
       noMatchHint: 'Pedile el DNI o el código con el que compró. Si no compró, vendele desde «Vender».',
+      dni: {
+        label: 'Qué pasa con el DNI {{query}}',
+        someone: 'Esta persona',
+        has_ticket: {
+          title: '{{name}} ya tiene su entrada',
+          hint: 'No hay nada que habilitar acá: escaneá su QR o buscalo en la pestaña DNI del puesto.',
+        },
+        athlete: {
+          title: '{{name}} es competidor',
+          hint: 'Entra con su credencial de atleta: escaneá su QR o buscalo en la pestaña DNI del puesto.',
+        },
+        cash_pending: {
+          title: '{{name}} compró para pagar en efectivo',
+          titleAmount: '{{name}} compró para pagar en efectivo: {{amount}}',
+          hint: 'El efectivo se cobra en la caja del evento: mandalo ahí. Cuando lo acreditan, le llega el QR por mail.',
+        },
+        transfer_no_proof: {
+          title: '{{name}} compró por transferencia y no subió el comprobante',
+          titleAmount: '{{name}} compró por transferencia ({{amount}}) y no subió el comprobante',
+          hint: 'Pedile que entre a Mis entradas con el mail de la compra y suba la foto. En cuanto la sube, aparece acá para habilitar.',
+        },
+        unpaid: {
+          title: '{{name}} empezó una compra y no la pagó',
+          hint: 'Esa compra no vale para entrar. Si dice que pagó, mandalo a la caja; si no, vendele desde «Vender».',
+        },
+        closed: {
+          title: 'La compra de {{name}} ya no está vigente',
+          hint: 'Se canceló, venció o se devolvió: no vale para entrar. Vendele desde «Vender».',
+        },
+        none: {
+          title: 'Nadie compró con el DNI {{query}}',
+          hint: 'Si compró con otro documento, buscalo por nombre. Si no, vendele desde «Vender».',
+        },
+      },
       proofAlt: 'Comprobante de {{name}}',
       proofCheck: 'Revisá que sea por {{amount}} y de hoy.',
       proofOpen: 'Abrir comprobante',

@@ -759,6 +759,14 @@ export function createSupabaseTicketRepository(client) {
     const gateCode = normalizeGateCode(query)
     const conditions = [`ticket_code.ilike.${like}`, `attendee_name.ilike.${like}`]
     if (gateCode) conditions.push(`gate_code.eq.${gateCode}`)
+    // La caja busca por el DNI que la persona dice en voz alta: igualdad
+    // contra las formas en que pudo quedar guardado (con puntos, guiones…).
+    if (/^[\d.\s-]+$/.test(query)) {
+      const variants = dniStorageVariants(query)
+      if (variants.length > 0) {
+        conditions.push(`attendee_dni.in.(${variants.map((value) => `"${value}"`).join(',')})`)
+      }
+    }
     let builder = client.from('tickets').select('order_id').or(conditions.join(','))
     if (filters.eventId) builder = builder.eq('event_id', filters.eventId)
     const result = await builder.limit(200)
@@ -2197,6 +2205,55 @@ export function createSupabaseTicketRepository(client) {
         ? assertSupabaseResult(approvedResult, 'No se pudieron buscar las compras aprobadas.')
         : []
       return [...(rows ?? []), ...(approvedRows ?? [])]
+    },
+    /**
+     * Las entradas de un DNI en el evento, con el estado de su compra, y si no
+     * tiene ninguna, el atleta inscripto con ese documento. Lo usa la fila de
+     * la puerta para explicar un DNI que no está esperando (`describeDoorDni`).
+     * Igualdad contra las formas en que pudo quedar guardado: usa el índice.
+     */
+    async findDoorDniCredentials(eventId, dni) {
+      const canonical = canonicalDni(dni)
+      if (!canonical) return { tickets: [], athlete: null }
+      const variants = dniStorageVariants(canonical)
+      const sameDni = (value) => canonicalDni(value) === canonical
+      const ticketRows = assertSupabaseResult(
+        await client
+          .from('tickets')
+          .select(
+            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency)',
+          )
+          .eq('event_id', eventId)
+          .in('attendee_dni', variants)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        'No se pudo buscar el DNI.',
+      )
+      const tickets = (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
+      if (tickets.length) return { tickets, athlete: null }
+
+      const athletes = assertSupabaseResult(
+        await client.from('athletes').select('id, full_name, document_id').in('document_id', variants).limit(5),
+        'No se pudo buscar el atleta.',
+      )
+      const candidates = (athletes ?? []).filter((row) => sameDni(row.document_id))
+      if (!candidates.length) return { tickets: [], athlete: null }
+      const registrations = assertSupabaseResult(
+        await client
+          .from('event_registrations')
+          .select('athlete_id')
+          .eq('event_id', eventId)
+          .in(
+            'athlete_id',
+            candidates.map((row) => row.id),
+          )
+          .neq('status', 'cancelada')
+          .limit(1),
+        'No se pudo buscar la inscripción.',
+      )
+      const athleteId = registrations?.[0]?.athlete_id
+      const athlete = athleteId ? candidates.find((row) => row.id === athleteId) : null
+      return { tickets: [], athlete: athlete ? { full_name: athlete.full_name } : null }
     },
     /**
      * Lo justo para decidir si la puerta puede habilitar o descartar la orden.

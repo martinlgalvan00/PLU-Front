@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
+  Ban,
   Banknote,
   Camera,
   CheckCircle2,
   Copy,
+  Dumbbell,
   ExternalLink,
   LoaderCircle,
   Mail,
@@ -11,6 +13,8 @@ import {
   QrCode,
   RefreshCw,
   ScanLine,
+  SearchX,
+  Upload,
   X,
 } from 'lucide-react'
 import Button from '../ui/Button.jsx'
@@ -33,6 +37,21 @@ import '../../styles/components/door-sale.css'
 const SEARCH_DEBOUNCE_MS = 250
 const REFRESH_MS = 15_000
 const PROOF_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+
+/**
+ * Lo que la puerta hace con un DNI que no aparece (`dniStatus` del servidor):
+ * ícono y tono de cada caso. Verde, ya puede entrar por otro lado; ámbar, falta
+ * un paso de la persona o de la caja; rojo, esa compra no vale.
+ */
+const DNI_STATUS_VIEW = {
+  has_ticket: { icon: CheckCircle2, tone: 'success' },
+  athlete: { icon: Dumbbell, tone: 'success' },
+  cash_pending: { icon: Banknote, tone: 'warning' },
+  transfer_no_proof: { icon: Upload, tone: 'warning' },
+  unpaid: { icon: Ban, tone: 'danger' },
+  closed: { icon: Ban, tone: 'danger' },
+  none: { icon: SearchX, tone: 'neutral' },
+}
 
 /** Los filtros de la fila, en el orden en que la puerta los usa. */
 const FILTERS = ['all', 'proof', 'cash', 'no_proof']
@@ -77,6 +96,7 @@ export default function DoorQueueSheet({
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [orders, setOrders] = useState([])
+  const [dniStatus, setDniStatus] = useState(null)
   const [status, setStatus] = useState('loading')
   const [openId, setOpenId] = useState(null)
   const [workingId, setWorkingId] = useState(null)
@@ -110,8 +130,11 @@ export default function DoorQueueSheet({
         const next = await loadQueue(eventSlug, query, { signal: controller.signal })
         if (controller.signal.aborted) return
         setOrders(
-          next.filter((order) => order.kind === 'approved' || !enabledIdsRef.current.has(order.id)),
+          next.orders.filter(
+            (order) => order.kind === 'approved' || !enabledIdsRef.current.has(order.id),
+          ),
         )
+        setDniStatus(next.dniStatus ?? null)
         setStatus('ready')
       } catch (error) {
         if (controller.signal.aborted || error?.name === 'AbortError') return
@@ -619,6 +642,12 @@ export default function DoorQueueSheet({
               {t('admin.ticketOrders.doorQueue.retry')}
             </button>
           </div>
+        ) : visible.length === 0 &&
+          approved.length === 0 &&
+          query.trim() &&
+          dniStatus &&
+          status === 'ready' ? (
+          <DniStatusCard dniStatus={dniStatus} query={query.trim()} />
         ) : visible.length === 0 && approved.length === 0 ? (
           <div className="door-queue__state">
             <p>
@@ -657,6 +686,46 @@ export default function DoorQueueSheet({
         ) : null}
       </div>
     </AdminSheet>
+  )
+}
+
+/**
+ * Un DNI entero que no aparece: quién es y a dónde mandarlo. Sin el nombre (o
+ * con "nadie") dice qué DNI se buscó, para que el guardia lo coteje.
+ */
+function DniStatusCard({ dniStatus, query }) {
+  const { t, locale } = useI18n()
+  const view = DNI_STATUS_VIEW[dniStatus.status] ?? DNI_STATUS_VIEW.none
+  const key = DNI_STATUS_VIEW[dniStatus.status] ? dniStatus.status : 'none'
+  const Icon = view.icon
+  const amount =
+    Number.isFinite(Number(dniStatus.amount)) && dniStatus.amount !== null
+      ? money(Number(dniStatus.amount), locale, dniStatus.currency || 'ARS')
+      : null
+  const params = {
+    name: dniStatus.name || t('admin.ticketOrders.doorQueue.dni.someone'),
+    amount,
+    query,
+  }
+  return (
+    <div
+      className={`door-queue__dni door-queue__dni--${view.tone}`}
+      role="group"
+      aria-label={t('admin.ticketOrders.doorQueue.dni.label', { query })}
+    >
+      <Icon size={20} aria-hidden />
+      <div>
+        <p>
+          <strong>
+            {t(
+              `admin.ticketOrders.doorQueue.dni.${key}.${amount ? 'titleAmount' : 'title'}`,
+              params,
+            )}
+          </strong>
+        </p>
+        <p>{t(`admin.ticketOrders.doorQueue.dni.${key}.hint`, params)}</p>
+      </div>
+    </div>
   )
 }
 

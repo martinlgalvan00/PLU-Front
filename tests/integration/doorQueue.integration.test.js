@@ -94,6 +94,16 @@ describe('fila de la puerta contra la base', () => {
     ).resolves.toEqual([])
   })
 
+  it('la búsqueda del DNI que no está en la fila corre contra el esquema real', async () => {
+    const repo = createSupabaseTicketRepository(admin)
+    // Columnas, el embebido de la compra (tickets -> ticket_orders) y el
+    // camino del atleta: PostgREST rechaza un embebido o columna que no existe.
+    await expect(repo.findDoorDniCredentials(event.id, '30.111.222')).resolves.toEqual({
+      tickets: [],
+      athlete: null,
+    })
+  })
+
   it('el puesto de su evento la lee por HTTP; el de otro evento no', async () => {
     const cookie = await stationCookie(event)
     const ok = await fetch(`${target.url}/api/tickets/door-queue/${event.slug}?q=30111222`, {
@@ -101,7 +111,8 @@ describe('fila de la puerta contra la base', () => {
     })
     const body = await ok.json()
     expect(ok.status, JSON.stringify(body)).toBe(200)
-    expect(body).toEqual({ orders: [] })
+    // Un DNI entero que no está en la fila trae qué pasa con esa persona.
+    expect(body).toEqual({ orders: [], dniStatus: { status: 'none' } })
 
     const otherCookie = await stationCookie(otherEvent)
     const denied = await fetch(`${target.url}/api/tickets/door-queue/${event.slug}`, {

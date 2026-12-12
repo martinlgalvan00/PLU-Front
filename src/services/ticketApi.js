@@ -228,14 +228,18 @@ export async function approveDoorSale(orderId, proofPath) {
  * "Aprobar QRs": compras manuales pendientes del evento (efectivo y
  * transferencias, con o sin comprobante). `query` busca por DNI completo,
  * nombre, código de compra o de entrada, y trae también las ya aprobadas.
+ * `dniStatus` llega sólo con un DNI entero que no aparece: dice qué pasa con
+ * esa persona (competidor, compra sin pagar, ya no vale…).
+ *
+ * @returns {Promise<{ orders: object[], dniStatus: object | null }>}
  */
 export async function listDoorQueue(eventSlug, query = '', { signal } = {}) {
   const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
-  const { orders } = await apiGet(
+  const { orders, dniStatus } = await apiGet(
     `/api/tickets/door-queue/${encodeURIComponent(eventSlug)}${search}`,
     { signal },
   )
-  return orders ?? []
+  return { orders: orders ?? [], dniStatus: dniStatus ?? null }
 }
 
 /** La foto del comprobante de una compra de la fila (proxy autenticado). */

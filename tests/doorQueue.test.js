@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildDoorQueue,
+  describeDoorDni,
   doorQueueKind,
   maskDni,
   maskEmail,
@@ -151,5 +152,117 @@ describe('Aprobar QRs', () => {
       row({ id: 'nuevo', payment_proof_uploaded_at: '2026-12-12T13:00:00.000Z' }),
     ]
     expect(buildDoorQueue(rows, '').map((entry) => entry.id)).toEqual(['nuevo', 'viejo'])
+  })
+})
+
+/**
+ * El DNI no está en la fila: la puerta tiene que saber por qué, no leer "no hay
+ * una compra" de alguien que compró para pagar en efectivo o que no subió la
+ * foto (12/12: 50 pendientes del Pitbull no aparecían en la fila).
+ */
+describe('describeDoorDni', () => {
+  function ticket({ status = 'pendiente_pago', name = 'Lucía Paz', order = {} } = {}) {
+    return {
+      status,
+      attendee_name: name,
+      ticket_orders: {
+        status: 'pendiente',
+        provider: 'manual',
+        manual_payment_channel: 'cash_pitbull',
+        payment_proof_path: null,
+        amount: 25000,
+        currency: 'ARS',
+        ...order,
+      },
+    }
+  }
+
+  it('compra para pagar en efectivo en el lugar: va a la caja, con el monto', () => {
+    expect(describeDoorDni([ticket()])).toEqual({
+      status: 'cash_pending',
+      name: 'Lucía Paz',
+      amount: 25000,
+      currency: 'ARS',
+    })
+  })
+
+  it('transferencia sin la foto del comprobante', () => {
+    const rows = [ticket({ order: { manual_payment_channel: 'bank_transfer' } })]
+    expect(describeDoorDni(rows)).toMatchObject({
+      status: 'transfer_no_proof',
+      name: 'Lucía Paz',
+      amount: 25000,
+    })
+  })
+
+  it('con la entrada ya pagada no hay nada que habilitar, aunque tenga otra compra abierta', () => {
+    const rows = [
+      ticket(),
+      ticket({
+        status: 'pagada',
+        order: { status: 'aprobado', provider: 'mercado_pago', manual_payment_channel: null },
+      }),
+    ]
+    expect(describeDoorDni(rows)).toEqual({ status: 'has_ticket', name: 'Lucía Paz' })
+  })
+
+  it('una cortesía aprobada también es entrada', () => {
+    const rows = [
+      ticket({
+        status: 'pagada',
+        order: { status: 'aprobado', manual_payment_channel: 'courtesy' },
+      }),
+    ]
+    expect(describeDoorDni(rows).status).toBe('has_ticket')
+  })
+
+  it('Mercado Pago empezado y sin pagar', () => {
+    const rows = [
+      ticket({
+        order: { status: 'creado', provider: 'mercado_pago', manual_payment_channel: null },
+      }),
+    ]
+    expect(describeDoorDni(rows)).toMatchObject({ status: 'unpaid', name: 'Lucía Paz' })
+  })
+
+  it('solo compras cerradas: cancelada, rechazada o reembolsada', () => {
+    const rows = [
+      ticket({ status: 'cancelada', order: { status: 'cancelado' } }),
+      ticket({ status: 'cancelada', order: { status: 'reembolsado', provider: 'mercado_pago' } }),
+    ]
+    expect(describeDoorDni(rows)).toEqual({ status: 'closed', name: 'Lucía Paz' })
+  })
+
+  it('el efectivo pendiente gana a una compra vieja cancelada', () => {
+    const rows = [ticket({ status: 'cancelada', order: { status: 'cancelado' } }), ticket()]
+    expect(describeDoorDni(rows).status).toBe('cash_pending')
+  })
+
+  it('sin entradas pero inscripto: es competidor', () => {
+    expect(describeDoorDni([], { athlete: { full_name: 'Tomás Gil' } })).toEqual({
+      status: 'athlete',
+      name: 'Tomás Gil',
+    })
+  })
+
+  it('nadie con ese DNI', () => {
+    expect(describeDoorDni([])).toEqual({ status: 'none' })
+    expect(describeDoorDni(null)).toEqual({ status: 'none' })
+  })
+
+  it('no devuelve mail, DNI ni datos de la orden más allá del monto', () => {
+    const raw = JSON.stringify(
+      describeDoorDni([
+        {
+          ...ticket(),
+          attendee_dni: '30111222',
+          attendee_email: 'x@y.z',
+          ticket_orders: { ...ticket().ticket_orders, buyer_email: 'x@y.z', reference: 'TORD-1' },
+        },
+      ]),
+    )
+    expect(raw).not.toContain('30111222')
+    expect(raw).not.toContain('x@y.z')
+    expect(raw).not.toContain('TORD-1')
   })
 })
