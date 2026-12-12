@@ -13292,6 +13292,11 @@ button.action-queue__proof:focus-visible {
   outline-offset: 1px;
 }
 
+/* «Es entrenador/a»: el switch ocupa su propia fila del panel de edición. */
+.athlete-detail__edit-coach {
+  flex: 1 1 100%;
+}
+
 .athlete-detail__edit-actions {
   align-items: center;
   display: flex;
