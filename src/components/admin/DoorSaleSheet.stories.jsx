@@ -204,6 +204,7 @@ export const AltaSinCargoEntrenador = {
   args: { ...base, onCourtesy: async () => COURTESY_COACH },
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
+    await userEvent.click(screen.getByRole('radio', { name: /^Entrenador/ }))
     await userEvent.click(screen.getByRole('radio', { name: /^ENTRENADOR 2 DÍAS/ }))
     await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Sofía Entrenadora')
     await userEvent.type(screen.getByLabelText('DNI'), '28444555')
@@ -220,8 +221,76 @@ export const AltaSinCargoCargando = {
   args: { ...base, onCourtesy: async () => COURTESY_COACH },
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
+    await userEvent.click(screen.getByRole('radio', { name: /^Entrenador/ }))
     await userEvent.click(screen.getByRole('radio', { name: /^ENTRENADOR 2 DÍAS/ }))
     await userEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
     await waitFor(() => expect(screen.queryByText('Sacar foto')).toBeNull())
+  },
+}
+
+// «¿Quién entra?» → Entrenador: sólo sus dos entradas, con el precio de puerta.
+export const Entrenador = {
+  args: { ...base, onCourtesy: async () => COURTESY_COACH },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(screen.getByRole('radio', { name: /^Entrenador/ }))
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /^ENTRENADOR 1 DÍA/ })).toBeVisible(),
+    )
+    await expect(screen.queryByRole('radio', { name: /^PÚBLICO GENERAL/ })).toBeNull()
+  },
+}
+
+// Atletas de muestra: uno por estado que la puerta puede encontrar.
+const DOOR_ATHLETES = [
+  {
+    registrationId: 'reg-ok',
+    fullName: 'Valeria Ortiz',
+    dniTail: '222',
+    division: 'Open',
+    category: '-63 kg',
+    status: 'confirmada',
+    membershipOk: true,
+    hasEmail: true,
+    emailHint: 'va•••@gmail.com',
+  },
+  {
+    registrationId: 'reg-obs',
+    fullName: 'Valentín Funes',
+    dniTail: '418',
+    division: 'Junior',
+    category: '-93 kg',
+    status: 'observada',
+    membershipOk: true,
+    hasEmail: true,
+    emailHint: 'fu•••@hotmail.com',
+  },
+  {
+    registrationId: 'reg-nomem',
+    fullName: 'Valeria Moyano',
+    dniTail: '903',
+    division: 'Open',
+    category: '-72 kg',
+    status: 'confirmada',
+    membershipOk: false,
+    hasEmail: true,
+    emailHint: 'mo•••@gmail.com',
+  },
+]
+
+// «¿Quién entra?» → Atleta: busca por DNI o nombre; el observado se abre para
+// habilitarlo con un motivo.
+export const Atleta = {
+  args: {
+    ...base,
+    findAthletes: async () => DOOR_ATHLETES,
+    enableAthlete: async () => ({ athlete: DOOR_ATHLETES[1], mail: 'sent' }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(screen.getByRole('radio', { name: /^Atleta/ }))
+    await userEvent.type(screen.getByRole('searchbox', { name: 'DNI o nombre' }), 'val')
+    await userEvent.click(await screen.findByRole('button', { name: /Valentín Funes/ }))
+    await waitFor(() => expect(screen.getByLabelText('Motivo')).toBeVisible())
   },
 }
