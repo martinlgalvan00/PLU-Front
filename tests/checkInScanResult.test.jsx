@@ -139,6 +139,68 @@ describe('CheckInScanResult: reloj de vigencia', () => {
     expect(screen.getByRole('button', { name: /habilitar entrada/i })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /forzar ingreso/i })).toBeNull()
   })
+
+  it('sin permiso de Finanzas, abre «Aprobar QRs» con esa persona (12/12)', () => {
+    const onOpenDoorQueue = vi.fn()
+    render(
+      <I18nProvider>
+        <CheckInScanResult
+          canCheckIn
+          locale="es-AR"
+          onDismiss={() => {}}
+          onOpenDoorQueue={onOpenDoorQueue}
+          onScanCheckIn={() => {}}
+          scanBusy={false}
+          scanPersonDoc="30111222"
+          scanPersonName="Juana Pérez"
+          scanTicketPaid={false}
+          scanVerdict={{ Icon: CheckCircle2, tone: 'warning' }}
+          scanResult={{
+            kind: 'ticket',
+            outcome: 'not_ready',
+            canCheckIn: false,
+            status: 'pendiente_pago',
+            row: { status: 'pendiente_pago', orderId: 'order-1', name: 'Juana Pérez' },
+          }}
+        />
+      </I18nProvider>,
+    )
+
+    expect(screen.queryByRole('button', { name: /habilitar entrada/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /aprobar su compra/i }))
+    expect(onOpenDoorQueue).toHaveBeenCalledWith('Juana Pérez')
+  })
+
+  it('con permiso de Finanzas sigue habilitando acá mismo', () => {
+    render(
+      <I18nProvider>
+        <CheckInScanResult
+          canCheckIn
+          canEnableTickets
+          locale="es-AR"
+          onDismiss={() => {}}
+          onEnableTicket={() => {}}
+          onOpenDoorQueue={() => {}}
+          onScanCheckIn={() => {}}
+          scanBusy={false}
+          scanPersonDoc="30111222"
+          scanPersonName="Juana Pérez"
+          scanTicketPaid={false}
+          scanVerdict={{ Icon: CheckCircle2, tone: 'warning' }}
+          scanResult={{
+            kind: 'ticket',
+            outcome: 'not_ready',
+            canCheckIn: false,
+            status: 'pendiente_pago',
+            row: { status: 'pendiente_pago', orderId: 'order-1' },
+          }}
+        />
+      </I18nProvider>,
+    )
+
+    expect(screen.getByRole('button', { name: /habilitar entrada/i })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /aprobar su compra/i })).toBeNull()
+  })
 })
 
 describe('CheckInScanResult: quiosco de molinete', () => {

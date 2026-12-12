@@ -49,6 +49,7 @@ import {
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
 import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
+import DoorQueueSheet from '../components/admin/DoorQueueSheet.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
@@ -253,6 +254,8 @@ export default function CheckInAppPage({
 
   const [listScannerOpen, setListScannerOpen] = useState(false)
   const [exitOpen, setExitOpen] = useState(false)
+  // «Aprobar QRs» abierta desde un escaneo sin pagar, ya buscando a esa persona.
+  const [approveQuery, setApproveQuery] = useState(null)
   // Un escaneo anterior abierto desde la pestaña Escaneos. Es consulta: al
   // volver a escanear no tiene que quedar arriba de la cámara.
   const [historyReview, setHistoryReview] = useState(false)
@@ -485,6 +488,11 @@ export default function CheckInAppPage({
       locale={locale}
       onDismiss={workspace.dismissScanResult}
       onEnableTicket={workspace.handleEnableTicket}
+      // Toda cuenta de puerta aprueba: sin permiso de Finanzas, por «Aprobar
+      // QRs» (necesita señal, como en el puesto).
+      onOpenDoorQueue={
+        !kiosk && onSellAtDoor && workspace.offlineSync.isOnline ? setApproveQuery : null
+      }
       onForceCheckIn={workspace.handleForceCheckIn}
       onRedeemAddon={workspace.handleRedeemAddon}
       onRejectTicket={workspace.handleRejectTicket}
@@ -1112,6 +1120,18 @@ export default function CheckInAppPage({
           pendingOffline={unsentCount}
           online={workspace.offlineSync.isOnline}
           gate={securityZone?.name ?? null}
+        />
+      ) : null}
+
+      {approveQuery !== null ? (
+        <DoorQueueSheet
+          eventSlug={eventSlug}
+          eventTitle={eventTitle}
+          initialQuery={approveQuery}
+          onClose={() => {
+            setApproveQuery(null)
+            workspace.dismissScanResult()
+          }}
         />
       ) : null}
 
