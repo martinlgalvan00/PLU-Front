@@ -164,6 +164,15 @@ describe('puesto: el visor con el color del veredicto y "Escanear otra"', () => 
   })
 })
 
+describe('puesto: el aviso de primera vez', () => {
+  it('se va con el primer escaneo del turno', async () => {
+    await openStation()
+    expect(screen.getByRole('button', { name: 'Ver tutorial' })).toBeTruthy()
+    await scan('AB0-K1M', 'manual')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ver tutorial' })).toBeNull())
+  })
+})
+
 describe('puesto: lo que se rechaza sin preguntarle al servidor', () => {
   it('un código tipeado ilegible explica el formato y no llama al servidor', async () => {
     await openStation()
