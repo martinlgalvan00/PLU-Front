@@ -158,12 +158,11 @@ export default function DoorQueueSheet({
       initialFocusRef={searchRef}
       footer={footer}
     >
-      <div className="door-queue__search">
-        <label htmlFor={searchId}>{t('admin.ticketOrders.doorQueue.searchLabel')}</label>
+      <div className="admin-sheet__field door-queue__search">
+        <label className="admin-sheet__label" htmlFor={searchId}>{t('admin.ticketOrders.doorQueue.searchLabel')}</label>
         <input
           ref={searchRef}
           id={searchId}
-          className="input"
           type="search"
           enterKeyHint="search"
           autoComplete="off"

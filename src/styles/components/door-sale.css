@@ -420,17 +420,11 @@
 }
 
 .door-queue__search {
-  display: grid;
-  gap: var(--space-xs);
   padding-block: var(--space-sm) var(--space-md);
 }
 
-.door-queue__search label {
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.door-queue__search .input {
+/* 16 px: en iOS un campo más chico hace zoom al tocarlo. */
+.door-queue__search input {
   font-size: 16px;
   min-height: 48px;
 }
