@@ -565,6 +565,59 @@ export function summarizeOrderEntries(tickets) {
   }))
 }
 
+// Estados del log de mails que dejan a la persona sin sus entradas: el
+// proveedor rebotó o rechazó el envío, o la casilla está bloqueada.
+const TICKET_MAIL_PROBLEM_STATUSES = new Set(['bounced', 'suppressed', 'failed', 'rejected'])
+
+/**
+ * Marca las órdenes acreditadas cuyo último mail con las entradas, a la
+ * casilla que tienen HOY, no llegó (12/12: tres compradores sin QR y nadie lo
+ * veía). Si el mail se corrigió y el nuevo salió, no se marca. Es un dato de
+ * apoyo: si la lectura falla, la lista sale igual, sin la marca.
+ */
+async function attachTicketMailIssues(client, rows) {
+  const approved = rows.filter((row) => row.order?.status === 'aprobado' && row.order?.buyer_email)
+  if (approved.length === 0) return rows
+  // En tandas de 100 ids: el panel pide hasta 200 órdenes y la lista va en la URL.
+  const ids = approved.map((row) => row.order.id)
+  const batches = []
+  for (let start = 0; start < ids.length; start += 100) batches.push(ids.slice(start, start + 100))
+  let logs
+  try {
+    const results = await Promise.all(
+      batches.map((batch) =>
+        client
+          .from('transactional_email_logs')
+          .select('entity_id, recipient_email, status, created_at')
+          .eq('entity_type', 'ticket_order')
+          .eq('template_key', 'ticket_confirmation')
+          .in('entity_id', batch)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      ),
+    )
+    if (results.some((result) => result?.error || !Array.isArray(result?.data))) return rows
+    logs = results
+      .flatMap((result) => result.data)
+      .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+  } catch {
+    return rows
+  }
+  const latest = new Map()
+  for (const log of logs) {
+    const key = `${log.entity_id}|${String(log.recipient_email ?? '').trim().toLowerCase()}`
+    if (!latest.has(key)) latest.set(key, log)
+  }
+  return rows.map((row) => {
+    if (row.order?.status !== 'aprobado') return row
+    const email = String(row.order?.buyer_email ?? '').trim().toLowerCase()
+    const log = latest.get(`${row.order?.id}|${email}`)
+    return log && TICKET_MAIL_PROBLEM_STATUSES.has(log.status)
+      ? { ...row, mailIssue: { status: log.status, at: log.created_at ?? null } }
+      : row
+  })
+}
+
 function mapTicketOrderRow(order) {
   return {
     order,
@@ -1723,7 +1776,7 @@ export function createSupabaseTicketRepository(client) {
         )
       }
       const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas.')
-      return rows.map(mapTicketOrderRow)
+      return attachTicketMailIssues(client, rows.map(mapTicketOrderRow))
     },
     /** Totales del filtro completo del historial, no de las 200 filas listadas. */
     async orderTotals(rawFilters = {}) {

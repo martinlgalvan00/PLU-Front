@@ -4686,6 +4686,13 @@ export default {
     reopenReference: 'Referencia',
     unknownBuyer: 'Comprador',
     moreAttendees: 'y {{count}} más',
+    mailIssue: {
+      bounced: 'El mail con las entradas rebotó',
+      suppressed: 'La casilla bloquea nuestros mails',
+      failed: 'El mail con las entradas no salió',
+      rejected: 'El mail con las entradas no salió',
+      fix: 'Corregí el mail para que le lleguen.',
+    },
     proofErrorFallback: 'No se pudo abrir el comprobante. Intentá de nuevo.',
     approveErrorFallback: 'No se pudo validar el pago. Intentá de nuevo.',
     statsPending: 'Pendientes',

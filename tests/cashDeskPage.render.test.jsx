@@ -189,6 +189,17 @@ describe('CashDeskPage', () => {
     expect(card.textContent).toContain('pablo2@example.com')
   })
 
+  it('avisa que la casilla bloquea los mails y deja corregirla ahí mismo', async () => {
+    api.listTicketOrders.mockResolvedValue({
+      orders: [{ ...APPROVED, mailIssue: { status: 'suppressed', at: '2026-12-12T10:00:00Z' } }],
+    })
+    renderPage()
+    const card = await screen.findByRole('article', { name: 'Pablo Gómez' })
+    const note = within(card).getByRole('note')
+    expect(note.textContent).toContain('La casilla bloquea nuestros mails')
+    expect(within(card).getByRole('button', { name: 'Corregir mail' })).toBeTruthy()
+  })
+
   it('si la lista no carga, lo dice y deja reintentar', async () => {
     api.listTicketOrders
       .mockRejectedValueOnce(new Error('offline'))
