@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Mail, Search } from 'lucide-react'
 import Button from './Button.jsx'
 import { Field } from './FormFields.jsx'
+import TicketDoorCode from './TicketDoorCode.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getTicketsRouteOpenKey, getTicketsRouteOrderReference } from '../../lib/ticketsRoute.js'
+import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
 import '../../styles/components/ticket-order-lookup.css'
 
 /**
@@ -25,6 +27,8 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
   const [resending, setResending] = useState(false)
   const [matched, setMatched] = useState(null)
   const [feedback, setFeedback] = useState(null)
+  // Compra encontrada sin pagar que se resuelve en la puerta: su código.
+  const [doorCode, setDoorCode] = useState(null)
   // Sin el código de compra (vive en el mail perdido) se piden las entradas
   // sólo con el mail: llegan a esa casilla, la pantalla no muestra nada.
   const [byEmail, setByEmail] = useState(false)
@@ -36,6 +40,7 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
 
   function settleLookup(result, identity) {
     const status = result?.order?.status
+    setDoorCode(ticketDoorCode(result?.order))
     if (status === 'aprobado') {
       if (onResendRef.current) setMatched(identity)
       return
@@ -50,6 +55,7 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
 
   function failLookup(error) {
     setMatched(null)
+    setDoorCode(null)
     setFeedback({
       tone: 'error',
       message:
@@ -236,6 +242,7 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
           {feedback.message}
         </p>
       ) : null}
+      <TicketDoorCode door={doorCode} className="ticket-order-lookup__door-code" />
     </div>
   )
 }

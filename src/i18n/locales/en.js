@@ -5068,7 +5068,7 @@ export default {
       paymentWiseHint: 'International transfer · QR once credited',
       paymentWiseAssurance: 'Entry QR once the transfer is credited',
       cashNote:
-        'Pay cash at the event venue showing this code. Administration credits the purchase on the spot and your QR is enabled.',
+        'Pay cash at the event venue: show your purchase code at the door and they enable your QR on the spot.',
       cashWhereLabel: 'Where to pay',
       cashWhereFallback: 'At the event venue',
       paymentMpCheckout: 'You pay, Mercado Pago credits it, and your QR opens the door.',
@@ -5094,9 +5094,9 @@ export default {
         hint: {
           cash: 'You pay {{amount}} in cash there and they enable your QR on the spot.',
           proof:
-            'We have your receipt. If you arrive before your QR does, they check it at the door and enable it on the spot.',
+            'If you arrive before your QR does, they check your receipt at the door and enable it on the spot.',
         },
-        meta: 'Purchase {{reference}} · They can also find you by your ID number',
+        meta: 'Purchase {{reference}} · They can also find you by the ID number of whoever enters',
       },
       door: {
         noteTitle: 'You are at the door',

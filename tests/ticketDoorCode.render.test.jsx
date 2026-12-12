@@ -83,3 +83,17 @@ describe('código para la puerta', () => {
     expect(screen.queryByText('09E1EE')).toBeNull()
   })
 })
+
+describe('una sola tarjeta por compra en la pantalla', () => {
+  it('Mis entradas no repite el código que ya muestra la compra en curso', () => {
+    const wallet = {
+      key: 'w',
+      order: pendingCash,
+      references: ['TORD-2d32bc7e3c09e1ee'],
+      event: { title: 'Pitbull', slug: 'pitbull' },
+      tickets: [ticket],
+    }
+    withI18n(<AccountTicketWallets wallets={[wallet]} doorCodeShownFor="TORD-2d32bc7e3c09e1ee" />)
+    expect(screen.queryByText('09E1EE')).toBeNull()
+  })
+})

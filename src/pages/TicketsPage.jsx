@@ -214,6 +214,11 @@ export default function TicketsPage({
     accountTickets.wallets.flatMap((wallet) => wallet.references ?? []),
   )
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
+  // Con la venta cerrada, la compra recuperada sin pagar se muestra entera en
+  // la sección de compra, código de la puerta incluido: el resto no lo repite.
+  const sectionShowsPageOrder = Boolean(
+    !ticketSalesOpen && pageOrder && pageOrder.status !== 'aprobado',
+  )
 
   // Precio "desde" de la portada: el tipo más barato del evento elegido.
   // Con Mercado Pago cerrado, el "desde" es el precio de transferencia/efectivo,
@@ -328,13 +333,17 @@ export default function TicketsPage({
             {session && accountTickets.status === 'ready' && accountTickets.wallets.length === 0 ? (
               <p className="tickets-page__my-tickets-status">{t('pages.ticketsPage.myTicketsEmpty')}</p>
             ) : null}
-            <AccountTicketWallets wallets={accountTickets.wallets} onChangeDay={accountTickets.changeDay} />
+            <AccountTicketWallets
+              wallets={accountTickets.wallets}
+              onChangeDay={accountTickets.changeDay}
+              doorCodeShownFor={sectionShowsPageOrder ? pageOrder.reference : null}
+            />
             {pageOrder && !lookupAlreadyListed ? (
               <BuyerTicketsWallet
                 catalogTypes={pageCatalog}
                 event={selectedEvent}
                 orderStatus={pageOrder.status}
-                doorCode={ticketDoorCode(pageOrder)}
+                doorCode={sectionShowsPageOrder ? null : ticketDoorCode(pageOrder)}
                 tickets={pageTickets}
               />
             ) : (
@@ -548,7 +557,7 @@ export default function TicketsPage({
           ) : null}
 
           <div className="tickets-page__checkout-panel">
-            {!ticketSalesOpen && pageOrder && pageOrder.status !== 'aprobado' ? (
+            {sectionShowsPageOrder ? (
               <TicketPurchaseSection
                 editorial
                 showWallet={false}

@@ -10,7 +10,10 @@
  */
 const MIN_CODE = 6
 const PENDING = new Set(['pendiente', 'creado'])
-const TRANSFER_CHANNELS = new Set(['bank_transfer', 'wise_transfer'])
+// Sólo los medios que «Aprobar QRs» lista (listDoorQueue): Wise no entra en la
+// fila ni en door-enable, y un código que la puerta no encuentra es peor que
+// ninguno.
+const TRANSFER_CHANNELS = new Set(['bank_transfer'])
 
 export function doorShortCode(reference) {
   const compact = String(reference ?? '')
@@ -22,7 +25,8 @@ export function doorShortCode(reference) {
     const tail = compact.slice(-length)
     if (/[A-Z]/.test(tail)) return tail
   }
-  return ''
+  // Toda de números: con el prefijo la puerta la busca como referencia, no DNI.
+  return `TORD${compact}`
 }
 
 /**

@@ -42,3 +42,14 @@ export const TransferenciaConFoto = {
     }),
   },
 }
+
+/** Referencia toda de números: el código lleva el prefijo y baja de tamaño. */
+export const CodigoLargo = {
+  args: {
+    door: ticketDoorCode({
+      ...base,
+      reference: 'TORD-0123456789012345',
+      manualPaymentChannel: 'cash_pitbull',
+    }),
+  },
+}

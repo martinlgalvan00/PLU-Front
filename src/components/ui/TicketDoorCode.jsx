@@ -28,7 +28,7 @@ export default function TicketDoorCode({ door, className = '' }) {
         {t('pages.tickets.doorCode.title')}
       </h3>
       {/* El lector de pantalla lo deletrea: "0 9 E 1 E E", no "novecientos…". */}
-      <p className="ticket-door-code__code">
+      <p className="ticket-door-code__code" data-long={door.code.length > 8 ? '' : undefined}>
         <span aria-hidden>{door.code}</span>
         <span className="visually-hidden">
           {t('pages.tickets.doorCode.codeAria', { code: door.code.split('').join(' ') })}

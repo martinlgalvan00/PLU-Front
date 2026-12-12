@@ -46,9 +46,13 @@ export function walletsFromMine(mine) {
       key,
       order,
       references: [],
+      // Entradas de una compra que no es la propia (asistente, sin referencia):
+      // el código de la puerta de la compra propia no las habilita.
+      foreignTickets: false,
       event,
       tickets: [],
     }
+    if (!order?.reference) wallet.foreignTickets = true
     if (order?.reference && !wallet.references.includes(order.reference)) {
       wallet.references.push(order.reference)
     }

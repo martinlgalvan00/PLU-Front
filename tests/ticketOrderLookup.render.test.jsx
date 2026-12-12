@@ -97,6 +97,26 @@ describe('TicketOrderLookup', () => {
     await screen.findByText(/todavía está pendiente de acreditación/)
   })
 
+  it('pendiente en efectivo: además del aviso, el código para mostrarle a seguridad', async () => {
+    const onLookup = vi.fn().mockResolvedValue({
+      order: {
+        status: 'pendiente',
+        reference: 'TORD-2d32bc7e3c09e1ee',
+        manualPaymentChannel: 'cash_pitbull',
+        amount: 25000,
+        currency: 'ARS',
+      },
+    })
+    setSearch('?ref=TORD-2d32bc7e3c09e1ee')
+    renderLookup(onLookup)
+    fireEvent.change(screen.getByLabelText('Mail con el que compraste'), {
+      target: { value: 'camila@example.com' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Buscar mi entrada/ }))
+    await screen.findByText('09E1EE')
+    expect(screen.getByRole('region', { name: 'Mostrale este código a seguridad' })).toBeTruthy()
+  })
+
   it('avisa cuando la compra fue rechazada', async () => {
     const onLookup = vi.fn().mockResolvedValue({ order: { status: 'rechazado' } })
     setSearch('?ref=TORD-abc123')
