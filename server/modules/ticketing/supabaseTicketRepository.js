@@ -1287,12 +1287,13 @@ export function createSupabaseTicketRepository(client) {
       eventId,
       { ticketCode = null, dni = null } = {},
     ) {
-      const ticketQuery = client
-        .from('tickets')
-        .select(
-          'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
-        )
-        .eq('event_id', eventId)
+      const ticketQuery = () =>
+        client
+          .from('tickets')
+          .select(
+            'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
+          )
+          .eq('event_id', eventId)
       // El DNI se compara normalizado de los dos lados: lo tipeado y lo
       // guardado pueden traer puntos, espacios o un cero adelante. Se busca
       // por sus formas posibles (exacto, con índice) y se vuelve a comparar.
@@ -1300,15 +1301,36 @@ export function createSupabaseTicketRepository(client) {
       if (!ticketCode && !canonical) return []
       const variants = canonical ? dniStorageVariants(canonical) : []
       const sameDni = (value) => canonicalDni(value) === canonical
-      const filtered = ticketCode
-        ? ticketQuery.eq('ticket_code', ticketCode)
-        : ticketQuery.in('attendee_dni', variants)
-      const ticketRows = assertSupabaseResult(
-        await filtered
-          .order('created_at', { ascending: true })
-          .limit(10),
-        'No se pudo buscar la entrada.',
-      )
+      let ticketRows
+      if (ticketCode) {
+        ticketRows = assertSupabaseResult(
+          await ticketQuery()
+            .eq('ticket_code', ticketCode)
+            .order('created_at', { ascending: true })
+            .limit(10),
+          'No se pudo buscar la entrada.',
+        )
+      } else {
+        // Las vigentes y las canceladas por separado (12/12): con un solo
+        // `limit` en orden de alta, los reintentos de compra cancelados de un
+        // DNI tapaban la entrada pagada y la puerta decía "no figura".
+        const [active, cancelled] = await Promise.all([
+          ticketQuery()
+            .in('attendee_dni', variants)
+            .neq('status', 'cancelada')
+            .order('created_at', { ascending: true })
+            .limit(10),
+          ticketQuery()
+            .in('attendee_dni', variants)
+            .eq('status', 'cancelada')
+            .order('created_at', { ascending: false })
+            .limit(3),
+        ])
+        ticketRows = [
+          ...(assertSupabaseResult(active, 'No se pudo buscar la entrada.') ?? []),
+          ...(assertSupabaseResult(cancelled, 'No se pudo buscar la entrada.') ?? []),
+        ]
+      }
       const tickets = ticketCode ? ticketRows : (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
 
       const matches = (tickets ?? []).map((ticket) => ({
