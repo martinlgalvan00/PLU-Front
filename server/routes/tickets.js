@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { hasEventScopeAccess, hasPermission, isEventScopedRole } from '../../src/lib/permissions.js'
 import { resolveTicketTypeChannels } from '../../src/lib/ticketTypePaymentChannels.js'
 import { ticketValidityTiming } from '../../src/lib/ticketValidity.js'
-import { resolveTicketRevealLeadMinutes } from '../../src/lib/ticketReveal.js'
+import { resolveTicketRevealPolicy } from '../../src/lib/ticketReveal.js'
 import { normalizeGateCode } from '../../src/lib/ticketGateCode.js'
 import { prepareCheckinScan } from '../../src/lib/doorSpokenCode.js'
 import {
@@ -185,7 +185,9 @@ import {
   scanTelemetryLimiter,
   staffLimiter,
   ticketMineLimiter,
+  ticketOrderLookupBucket,
   ticketOrderLookupLimiter,
+  ticketPassLimiter,
   ticketPublicWriteLimiter,
 } from '../middleware/rateLimit.js'
 import { createSupabaseAthleteRepository } from '../modules/athletes/supabaseAthleteRepository.js'
@@ -203,6 +205,7 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
+import { PULSE_TOPICS, createStaffPulseRepository, summarizePulseAreas } from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
 import {
   buildTicketConfirmationDelivery,
@@ -227,6 +230,7 @@ import {
   eventPublicTicketSalesEnabled,
   assertEventPaymentChannelEnabled,
   assertManualTicketDeadline,
+  ticketChannelsClosedByDeadline,
   resolveBankTransferDetails,
   resolveCashPaymentDetails,
 } from '../modules/payments/eventPaymentProfile.js'
@@ -408,23 +412,27 @@ function offlineFingerprint(offlineScannedAt) {
 }
 
 /**
- * Un DNI por persona: el cliente ya lo marca, pero la orden se puede armar
- * sin pasar por el formulario (pública o de mostrador). Dos entradas con el
- * mismo documento emiten dos QR que en la puerta se verifican contra la
- * misma persona, y el segundo rebota.
+ * Entradas por DNI en una misma compra: una por día del torneo. Las de
+ * "1 día" valen el primer día en que se usan, así que quien va los dos días
+ * (un entrenador, por ejemplo) carga dos con su DNI y cada QR entra un día.
+ * Igual que MAX_TICKETS_PER_DNI en src/lib/validation.js, que además frena
+ * sumarle otra a una entrada de todos los días (acá no se leen los tipos).
  */
+const MAX_TICKETS_PER_DNI = 2
+
 function assertNoDuplicateDni(data, ctx) {
-  const dniRow = new Map()
+  const dniRows = new Map()
   data.attendees.forEach((attendee, index) => {
-    if (dniRow.has(attendee.dni)) {
+    const rows = dniRows.get(attendee.dni) ?? []
+    if (rows.length >= MAX_TICKETS_PER_DNI) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['attendees', index, 'dni'],
-        message: `El DNI ${attendee.dni} está repetido en las entradas ${dniRow.get(attendee.dni) + 1} y ${index + 1}. Cada persona entra con su propio QR.`,
+        message: `El DNI ${attendee.dni} ya tiene una entrada para cada día (entradas ${rows.map((row) => row + 1).join(' y ')}). Sacá la entrada ${index + 1}.`,
       })
       return
     }
-    dniRow.set(attendee.dni, index)
+    dniRows.set(attendee.dni, [...rows, index])
   })
 }
 
@@ -726,9 +734,41 @@ const reportIncidentSchema = z.object({
   qrToken: z.string().trim().min(1).max(200).optional(),
 })
 
+const pulseRequestSchema = z
+  .object({ note: z.string().trim().max(200).optional() })
+  .strict()
+
 const resolveIncidentSchema = z.object({
   resolutionNote: z.string().trim().max(300).optional(),
 })
+
+// "¿Está todo OK?" del equipo de puerta. El id lo genera el teléfono: un
+// reintento no duplica la respuesta. Quién contestó sale de la sesión.
+const staffPulseSchema = z
+  .object({
+    id: z.string().uuid(),
+    eventSlug: z.string().trim().min(1).max(200),
+    ok: z.boolean(),
+    note: z.string().trim().max(500).optional(),
+    topics: z.array(z.enum(PULSE_TOPICS)).max(6).optional(),
+    pendingOffline: z.number().int().min(0).max(100_000).optional(),
+    online: z.boolean().optional(),
+    release: z.string().trim().max(60).optional(),
+    deviceId: z.string().trim().max(120).optional(),
+    answeredAt: z.string().trim().max(40).optional(),
+    // Hora del teléfono al mandar: con `answeredAt` da cuánto esperó en la
+    // cola, sin depender de que el reloj del teléfono esté en hora.
+    sentAt: z.string().trim().max(40).optional(),
+    // Telemetría que manda el teléfono solo: errores de la app desde la
+    // respuesta anterior y el pedido de chequeo al que contesta.
+    clientErrors: z.number().int().min(0).max(100_000).optional(),
+    requestId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((body) => body.ok || (body.note ?? '').trim().length >= 3, {
+    message: 'Contá qué pasa para que la organización pueda resolverlo.',
+    path: ['note'],
+  })
 
 export function createTicketRoutes({
   getPrisma,
@@ -736,6 +776,7 @@ export function createTicketRoutes({
   repository,
   incidentRepository,
   athleteRepository,
+  staffPulseRepository,
   platformSettingsRepository,
   notificationRepository = null,
   env = process.env,
@@ -763,6 +804,8 @@ export function createTicketRoutes({
     athleteRepository ?? createSupabaseAthleteRepository(getSupabaseAdmin?.())
   const incidentRepo = () =>
     incidentRepository ?? createCheckinIncidentRepository(getSupabaseAdmin?.())
+  const pulseRepo = () =>
+    staffPulseRepository ?? createStaffPulseRepository(getSupabaseAdmin?.())
   const platformSettingsRepo = () => {
     // Mismo criterio que athletes.js/payments.js: los dobles de test no
     // conocen la tabla de interruptores, así que en test quedan abiertos por
@@ -798,6 +841,14 @@ export function createTicketRoutes({
     eventScoped: true,
     scopedPermissions: ['admin.checkin.audit'],
   })
+  // El pulso lo contesta todo el que opera la puerta: el puesto
+  // (seguridad_plu_arg), el Administrador de Seguridad (por evento) y un
+  // Administrador. El handler vuelve a filtrar el evento.
+  const pulseGuard = requirePermission(
+    'admin.checkin.execute',
+    { prisma, allowSecurityStation: true },
+    { eventScoped: true },
+  )
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
   // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
   // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
@@ -1234,6 +1285,7 @@ export function createTicketRoutes({
         }
         assertEventPaymentChannelEnabled(toggles, 'ticket', ticketChannel, {
           eventOverrides: eventPricing?.payment_channel_overrides ?? null,
+          unavailable: ticketChannelsClosedByDeadline(eventPricing?.starts_at ?? null),
         })
         // Módulo «Extras de entradas» apagado: no se venden extras aparte. Los
         // que un tipo trae incluidos no viajan en `addonIds` (el checkout los
@@ -1407,7 +1459,7 @@ export function createTicketRoutes({
    */
   function serializeBuyerOrder(found, now = new Date()) {
     const paid = found.order.status === 'aprobado'
-    const leadMinutes = resolveTicketRevealLeadMinutes(found.order.event)
+    const revealPolicy = resolveTicketRevealPolicy(found.order.event)
     return {
       order: {
         reference: found.order.reference,
@@ -1418,10 +1470,10 @@ export function createTicketRoutes({
         eventSlug: found.order.event?.slug ?? null,
         eventStartsAt: found.order.event?.starts_at ?? null,
         eventVenue: found.order.event?.venue ?? null,
-        ticketRevealLeadMinutes: leadMinutes,
+        ticketRevealLeadMinutes: revealPolicy.leadMinutes,
       },
       tickets: paid
-        ? (found.tickets ?? []).map((ticket) => presentTicket(ticket, true, leadMinutes, now))
+        ? (found.tickets ?? []).map((ticket) => presentTicket(ticket, true, revealPolicy, now))
         : [],
     }
   }
@@ -1626,7 +1678,7 @@ export function createTicketRoutes({
     },
   )
 
-  router.get('/orders/lookup', ticketOrderLookupLimiter, async (req, res, next) => {
+  router.get('/orders/lookup', ticketOrderLookupBucket, async (req, res, next) => {
     try {
       const referenceResult = z.string().trim().min(1).max(60).safeParse(req.query.reference)
       if (!referenceResult.success) {
@@ -1662,7 +1714,7 @@ export function createTicketRoutes({
    * espera la acreditación y, cuando cierra, pide el QR real. No comparte el
    * límite de la búsqueda por mail: ese balde es corto a propósito.
    */
-  router.get('/orders/:orderId/pass', publicReadLimiter, async (req, res, next) => {
+  router.get('/orders/:orderId/pass', ticketPassLimiter, async (req, res, next) => {
     try {
       const orderIdResult = z.string().uuid().safeParse(req.params.orderId)
       const token = String(req.get('x-order-access-token') ?? '').trim()
@@ -1989,6 +2041,10 @@ export function createTicketRoutes({
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
         const { manualPaymentChannel } = req.validatedBody
+        // El efectivo se acredita en el mismo pedido: con la validación pausada
+        // se corta ANTES de crear la orden. Si no, quedaba una orden pendiente
+        // con la plata ya cobrada en mano y el reintento volvía a fallar igual.
+        if (manualPaymentChannel === 'cash_pitbull') assertValidationEnabled(toggles, 'ticket')
         const eventPricing = await loadEventPaymentProfile(req.validatedBody.eventSlug)
         if (getSupabaseAdmin?.() && !eventPricing) {
           throw new HttpError(404, 'Evento no encontrado.')
@@ -2824,6 +2880,48 @@ export function createTicketRoutes({
     return { ...credential, registration: Object.assign({}, credential.registration, ...patches) }
   }
 
+  /**
+   * Zonas del evento con su gente asignada, para el estado por área del
+   * pulso. Si Prisma falla, el tablero sigue con las áreas que salen de las
+   * respuestas: es contexto, no puede tirar Métricas.
+   */
+  async function pulseZones(eventSlug) {
+    try {
+      const zones = await getPrisma().eventSecurityZone.findMany({
+        where: { eventSlug },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: {
+          name: true,
+          shiftStart: true,
+          shiftEnd: true,
+          members: {
+            where: { status: 'active' },
+            select: {
+              id: true,
+              email: true,
+              profile: { select: { displayName: true, firstName: true, lastName: true } },
+            },
+          },
+        },
+      })
+      return zones.map((zone) => ({
+        name: zone.name,
+        shiftStart: zone.shiftStart,
+        shiftEnd: zone.shiftEnd,
+        members: zone.members.map((member) => ({
+          id: member.id,
+          name:
+            member.profile?.displayName ||
+            [member.profile?.firstName, member.profile?.lastName].filter(Boolean).join(' ').trim() ||
+            member.email,
+        })),
+      }))
+    } catch (error) {
+      console.warn('[pulse] no se pudieron leer las zonas del evento', error?.message ?? error)
+      return []
+    }
+  }
+
   async function scannerZoneScope(req) {
     const zoneId = req.auth?.user?.securityZoneId
     if (!zoneId) return null
@@ -3074,6 +3172,148 @@ export function createTicketRoutes({
           resolutionNote: req.validatedBody.resolutionNote,
         })
         res.json({ incident })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Pulso del equipo: "¿Está todo OK?" cada 40 min desde la puerta. Evento y
+   * autor salen de la sesión. Idempotente por el id que genera el teléfono:
+   * reintentos y la cola sin señal nunca duplican una respuesta.
+   */
+  router.post(
+    '/checkin/pulse',
+    ...pulseGuard,
+    staffLimiter,
+    validateBody(staffPulseSchema),
+    async (req, res, next) => {
+      try {
+        const body = req.validatedBody
+        assertEventSlugScope(req, body.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(body.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const user = req.auth.user
+        const result = await pulseRepo().record({
+          ...body,
+          eventId,
+          accountId: user.id,
+          accountLabel: scanActor(req),
+          role: user.roleLabel ?? user.accessRole?.name ?? user.role ?? null,
+          gate: user.securityZone?.name ?? null,
+        })
+        res.status(result.duplicate ? 200 : 201).json({ pulse: result })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /** Tablero del pulso para la pestaña Métricas: mismo guard que el Command Center. */
+  router.get(
+    '/checkin/pulse/:eventSlug',
+    ...scanReportGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const hours = req.query.hours === undefined ? 8 : Number(req.query.hours)
+        if (!Number.isSafeInteger(hours) || hours < 1 || hours > 24) {
+          throw new HttpError(400, 'El pulso se mira entre 1 y 24 horas.')
+        }
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const [summary, zones] = await Promise.all([
+          pulseRepo().summary(eventId, { windowHours: hours }),
+          pulseZones(req.params.eventSlug),
+        ])
+        const areas = summarizePulseAreas(
+          summary.people,
+          summary.openIssues,
+          zones,
+          Date.parse(summary.serverNow) || Date.now(),
+        )
+        res.set('Cache-Control', 'private, no-store')
+        res.json({
+          ...summary,
+          totals: { ...summary.totals, silentAreas: areas.filter((area) => area.state === 'silent').length },
+          areas,
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * El teléfono relee el último pedido cuando le llega el aviso
+   * `pulse-request` (o al reconectar). Lo puede leer todo el que contesta.
+   */
+  router.get(
+    '/checkin/pulse/:eventSlug/request',
+    ...pulseGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const request = await pulseRepo().latestRequest(eventId)
+        res.set('Cache-Control', 'no-store')
+        // La hora del servidor deja que el teléfono compare el pedido con su
+        // propio reloj aunque esté corrido.
+        res.json({ request, serverNow: new Date().toISOString() })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * "Pedir chequeo ahora": la pregunta le llega en el momento a todo el equipo
+   * de puerta del evento (aviso `pulse-request`). Dos pedidos en menos de 2 min
+   * devuelven el mismo: nadie recibe la pregunta dos veces seguidas.
+   */
+  router.post(
+    '/checkin/pulse/:eventSlug/request',
+    ...scanReportGuard,
+    staffLimiter,
+    validateBody(pulseRequestSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const result = await pulseRepo().request(eventId, {
+          requestedBy: scanActor(req),
+          note: req.validatedBody.note,
+        })
+        res.status(result.recent ? 200 : 201).json(result)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /** Cerrar un "No" ya atendido. Lo hace quien mira el tablero. */
+  router.post(
+    '/checkin/pulse/:eventSlug/:pulseId/resolve',
+    ...scanReportGuard,
+    staffLimiter,
+    validateBody(resolveIncidentSchema),
+    async (req, res, next) => {
+      try {
+        assertEventSlugScope(req, req.params.eventSlug)
+        const parsedId = z.string().uuid().safeParse(req.params.pulseId)
+        if (!parsedId.success) throw new HttpError(400, 'Respuesta inválida.')
+        const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+        if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+        const pulse = await pulseRepo().resolve(eventId, parsedId.data, {
+          resolvedBy: scanActor(req),
+          resolutionNote: req.validatedBody.resolutionNote,
+        })
+        res.json({ pulse })
       } catch (error) {
         next(error)
       }
@@ -3537,7 +3777,7 @@ export function createTicketRoutes({
       typeof repo().registrationWarmupAccess === 'function'
         ? await repo().registrationWarmupAccess(target.registrationId).catch(() => null)
         : null
-    const reason = ['competes', 'coach', 'no_schedule', 'not_today'].includes(raw?.reason)
+    const reason = ['competes', 'coach', 'pass', 'no_schedule', 'not_today'].includes(raw?.reason)
       ? raw.reason
       : null
     return {

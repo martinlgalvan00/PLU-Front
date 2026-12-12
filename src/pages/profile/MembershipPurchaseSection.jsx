@@ -240,8 +240,12 @@ export default function MembershipPurchaseSection({
   // El interruptor general puede seguir apagado: un código de promoción
   // destraba puntualmente los canales que declara, y sólo esos.
   const activeDiscount = discountPreview ?? publicPromo
+  // Solo se explica que el código cerró la pasarela si la pasarela estaba
+  // abierta: con Mercado Pago apagado en la plataforma no hay nada que explicar.
   const codeClosesMercadoPago =
-    discountPreview?.valid && discountPreview.mercadoPagoEnabled === false
+    discountPreview?.valid &&
+    discountPreview.mercadoPagoEnabled === false &&
+    channelOpen(checkoutAvailability, 'membership', 'mercado_pago')
   // Transferencia y efectivo siguen anunciados como "próximamente" para el
   // caso general (decisión de producto: la afiliación se cobra por Mercado
   // Pago). Un código que los habilita explícitamente sí los vuelve operables:
@@ -537,6 +541,30 @@ export default function MembershipPurchaseSection({
     }
     setAccessGateOpen(true)
   }, [membershipAccessRequired])
+
+  // Mercado Pago apagado: la selección arranca en Mercado Pago (useState), y
+  // sin esto el botón decía «Continuar con Mercado Pago» con la pasarela
+  // cerrada y el pedido rebotaba. Se pasa al primer medio que sí se puede usar,
+  // recién cuando la disponibilidad ya llegó.
+  useEffect(() => {
+    if (paymentMethod !== 'mercado_pago' || mercadoPagoOffered) return
+    if (!checkoutAvailability.paymentChannels) return
+    const fallback = transferSelectable
+      ? 'transferencia'
+      : cashSelectable
+        ? 'cash_pitbull'
+        : wiseOffered
+          ? 'wise_transfer'
+          : null
+    if (fallback) setPaymentMethod(fallback)
+  }, [
+    cashSelectable,
+    checkoutAvailability.paymentChannels,
+    mercadoPagoOffered,
+    paymentMethod,
+    transferSelectable,
+    wiseOffered,
+  ])
 
   useEffect(() => {
     if (paymentMethod === 'mercado_pago') return
@@ -1760,7 +1788,9 @@ export default function MembershipPurchaseSection({
           })()}
           onClose={() => setRevealOpen(false)}
           onContinue={() => setRevealOpen(false)}
-          payment={promotionPaymentPresentation(revealPromotion)}
+          payment={promotionPaymentPresentation(revealPromotion, {
+            mercadoPagoOpen: channelOpen(checkoutAvailability, 'membership', 'mercado_pago'),
+          })}
           remaining={promotionScarcityPresentation(revealPromotion)?.remaining ?? null}
         />
       ) : null}

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { saveToDevice } from '../services/saveToDeviceService.js'
+import { reportClientError } from '../lib/clientErrorReporter.js'
 
 /**
  * Guardar en el teléfono una pieza que se arma en el momento (credencial,
@@ -61,6 +62,8 @@ export function useDeviceSave() {
         // Sin nada asíncrono antes: la hoja de iOS se abre dentro del toque.
         return saveToDevice(ready, { retryOnGesture: true }).then(finish, (error) => {
           setState('error')
+          // Nunca la `key`: lleva ids y el texto del QR.
+          reportClientError(error, { action: 'device-save' })
           throw error
         })
       }
@@ -69,6 +72,7 @@ export function useDeviceSave() {
         .then((file) => saveToDevice(file, { retryOnGesture: true }))
         .then(finish, (error) => {
           setState('error')
+          reportClientError(error, { action: 'device-save' })
           throw error
         })
     },

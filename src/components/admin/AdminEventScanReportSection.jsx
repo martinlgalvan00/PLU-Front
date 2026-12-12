@@ -68,6 +68,8 @@ export default function AdminEventScanReportSection({
 }) {
   const { t, locale } = useI18n()
   const [report, setReport] = useState(null)
+  // Cuándo llegó la foto que se ve: el informe no se actualiza solo.
+  const [loadedAt, setLoadedAt] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
@@ -88,7 +90,10 @@ export default function AdminEventScanReportSection({
     const request = range ? onGetReport(eventSlug, { ...range, limit: 200 }) : onGetReport(eventSlug)
     request
       .then((data) => {
-        if (active) setReport(data)
+        if (active) {
+          setReport(data)
+          setLoadedAt(Date.now())
+        }
       })
       .catch((err) => {
         if (active) setError(err)
@@ -105,6 +110,12 @@ export default function AdminEventScanReportSection({
   const dateTimeFormatter = new Intl.DateTimeFormat(locale, {
     dateStyle: 'short',
     timeStyle: 'short',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
+
+  const timeFormatter = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
     timeZone: 'America/Argentina/Buenos_Aires',
   })
 
@@ -129,6 +140,10 @@ export default function AdminEventScanReportSection({
   const summary = report?.summary ?? null
   const hasActivity = Boolean(summary?.total)
   const outcomes = summary?.byOutcome ?? []
+  // El % de rechazo es sobre lo que se decidió (ingresos + rechazos): el total
+  // incluye las vistas previas de la mesa ('ready'), que no son ni una cosa ni
+  // la otra, y bajaban el porcentaje cuando la mesa del panel escaneaba.
+  const decided = (summary?.admitted ?? 0) + (summary?.rejected ?? 0)
   const topRejection = outcomes
     .filter((entry) => !NOT_REJECTED_OUTCOMES.has(entry.outcome))
     .sort((a, b) => b.count - a.count)[0]
@@ -149,7 +164,8 @@ export default function AdminEventScanReportSection({
     .filter(
       (row) =>
         !needle ||
-        [row.ticketCode, row.credentialLabel, row.ticketTypeName, row.gate]
+        // También por quién escaneó: "¿qué hizo Pedro en la puerta 2?".
+        [row.ticketCode, row.credentialLabel, row.ticketTypeName, row.gate, row.actorLabel]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(needle)),
     )
@@ -179,10 +195,19 @@ export default function AdminEventScanReportSection({
             {t('admin.eventEditor.security.scanReport.lead')}
           </p>
         </div>
-        <Button type="button" variant="outline" className="btn--small" disabled={loading}
-          onClick={() => setReloadKey((current) => current + 1)}>
-          {t('admin.eventEditor.security.scanReport.refresh')}
-        </Button>
+        <div className="admin-command-center__live" role="status">
+          {loadedAt ? (
+            <Pill tone="neutral">
+              {t('admin.eventEditor.security.scanReport.updatedAt', {
+                time: timeFormatter.format(new Date(loadedAt)),
+              })}
+            </Pill>
+          ) : null}
+          <Button type="button" variant="outline" className="btn--small" disabled={loading}
+            onClick={() => setReloadKey((current) => current + 1)}>
+            {t('admin.eventEditor.security.scanReport.refresh')}
+          </Button>
+        </div>
       </header>
 
       <form className="admin-event-scan-report__filter" onSubmit={handleRange}>
@@ -269,7 +294,7 @@ export default function AdminEventScanReportSection({
               <p className="admin-event-scan-report__insight">
                 {topRejection
                   ? `${t('admin.eventEditor.security.scanReport.rejectionRate', {
-                      percent: percent(summary.rejected, summary.total),
+                      percent: percent(summary.rejected, decided),
                     })} · ${t('admin.eventEditor.security.scanReport.topReason', {
                       reason: outcomeLabel(t, topRejection.outcome),
                       count: topRejection.count,
@@ -317,7 +342,15 @@ export default function AdminEventScanReportSection({
                         key={entry.hour}
                         style={{ '--bar': entry.count / hourMax }}
                         data-peak={entry === hourPeak || undefined}
-                        title={`${hourFormatter.format(new Date(entry.hour))} · ${entry.count}`}
+                        title={
+                          // `admitted`/`rejected` llegan con 20280128150000.
+                          Number.isFinite(entry.admitted)
+                            ? `${hourFormatter.format(new Date(entry.hour))} · ${t(
+                                'admin.eventEditor.security.scanReport.hourSplit',
+                                { admitted: entry.admitted, rejected: entry.rejected },
+                              )}`
+                            : `${hourFormatter.format(new Date(entry.hour))} · ${entry.count}`
+                        }
                       />
                     ))}
                   </div>
@@ -363,7 +396,7 @@ export default function AdminEventScanReportSection({
           ) : null}
 
           <div className="admin-event-scan-report__tools">
-            <h4>{t('admin.eventEditor.security.scanReport.tableTitle')}</h4>
+            <h4>{t('admin.eventEditor.security.scanReport.tableTitle', { count: recent.length })}</h4>
             <div
               className="admin-event-scan-report__chips"
               role="group"

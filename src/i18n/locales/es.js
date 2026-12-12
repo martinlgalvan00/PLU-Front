@@ -1281,6 +1281,33 @@ export default {
     errorEmailTaken: 'Ese email ya está en uso.',
     errorGeneric: 'No pudimos completar la operación. Probá de nuevo.',
   },
+  staffPulse: {
+    title: '¿Todo OK en tu puesto?',
+    titleAt: '¿Todo OK en {{gate}}?',
+    requested: 'Lo pide la organización',
+    pill: '¿Todo OK?',
+    issueTitle: '¿Qué pasa?',
+    yes: 'Todo OK',
+    no: 'Problema',
+    topicsLabel: 'Qué pasa (podés elegir más de uno)',
+    topics: {
+      camera: 'Cámara o lectura',
+      signal: 'Sin señal',
+      list: 'Lista o QR',
+      crowd: 'Fila larga',
+      people: 'Personas',
+      other: 'Otro',
+    },
+    noteLabel: 'Detalle (opcional)',
+    notePlaceholder: 'Detalle (opcional)',
+    noteRequired: 'Elegí qué pasa o escribilo.',
+    send: 'Avisar',
+    back: 'Volver',
+    thanksOk: 'Gracias. La próxima, en 40 min.',
+    thanksIssue: 'Avisado. La organización ya lo ve.',
+    queued: 'Sin señal: sale solo cuando vuelva.',
+  },
+
   securityGate: {
     switchAccountTitle: 'Ya tenés una sesión abierta',
     switchAccountLead: 'Si usás esta invitación, el navegador va a pasar a la cuenta del puesto.',
@@ -1447,7 +1474,7 @@ export default {
             summary: 'Todo lo que hacés en el puesto, en orden: entrar, revisar, escanear y confirmar, y cerrar.',
             steps: [
               'Entrá con el link del mail. Si no abre, tipeá el código de puerta del mail: al completarlo entrás solo. No uses la contraseña: comparte el límite de intentos con el wifi del público.',
-              'Arriba dice tu puesto: fijate que sea el tuyo. Sonido prendido y volumen alto. Tiene que decir Cámara lista.',
+              'Arriba dice tu puesto: fijate que sea el tuyo. Sonido prendido y volumen alto. Debajo de la cámara tiene que decir Apuntá al QR.',
               'Apuntá al QR. Azul: cotejá la cara o el nombre. Si coincide, Confirmar ingreso. Verde: pasa.',
               'Si no sale verde, no pasa por acá: la línea de abajo te dice qué hacer. Ante la duda, a la mesa.',
               'Si se corta la señal, seguí igual. Al terminar, esperá a que no quede ningún número arriba a la derecha y tocá Salir. Salí siempre con señal antes de pasarle el teléfono a otro guardia: sin señal, al volver queda entrando tu cuenta.',
@@ -1520,14 +1547,17 @@ export default {
           },
           states: {
             title: 'Cada pantalla: qué pasó y qué hacés',
-            summary: 'Cuando el QR no pasa, el puesto te dice por qué. Seis pantallas, una por una: cuándo aparece cada una y qué hacés.',
+            summary: 'Cuando el QR no pasa, el puesto te dice por qué. Una por una: cuándo aparece cada pantalla y qué hacés.',
             steps: [
               'Ámbar · no abre esta zona: la credencial es válida, pero para otra puerta. Indicale a cuál ir.',
               'Rojo · ya ingresó: ese QR ya entró hoy; dice a qué hora y por qué puerta. No pasa.',
-              'Rojo · no habilitado: la entrada no tiene el pago acreditado. A la mesa.',
+              'Rojo · no habilitado: falta el pago, la inscripción no está confirmada o no habilita hoy. A la mesa.',
               'Rojo · QR vencido: ya no vale (por ejemplo, era de otro día). Puede aparecer recién al tocar Confirmar. A la mesa.',
               'Rojo · otro evento: es una entrada de otro torneo. A la mesa.',
-              'Rojo · no encontrada: el QR no es de PLU, está dañado o no existe. A la mesa.',
+              'Rojo · todavía no está vigente: es para otro día que todavía no llegó. Puede aparecer recién al tocar Confirmar. A la mesa.',
+              'Rojo · no encontrada: el código no existe o es de otro evento. A la mesa.',
+              'Rojo · código inválido: no es un QR de PLU. Pedile el QR de su cuenta o de su entrada.',
+              'Ámbar · ingreso registrado hace unos segundos: era el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, a la mesa.',
             ],
           },
           offline: {
@@ -1535,7 +1565,7 @@ export default {
             summary: 'El puesto sigue andando: guarda cada ingreso en el teléfono y lo envía solo cuando vuelve internet.',
             steps: [
               'Se corta la señal: arriba a la derecha aparece Sin conexión.',
-              'Seguí escaneando y confirmando como siempre. La ficha sale de la lista del teléfono.',
+              'Seguí escaneando y confirmando como siempre. La ficha sale de la lista del teléfono. Solo QR: el código y el DNI no se validan sin señal, y el pase de 1 día no pasa (dice que se confirma con internet): a la mesa.',
               'Verde punteado: pasa y queda guardado. El número de arriba cuenta cuántos faltan enviar.',
               'Tocá ese número para ver quiénes son: nombre, si es atleta o entrada, y la hora.',
               'Al volver la señal se envían solos. No salgas del puesto ni cambies de teléfono hasta que el número desaparezca.',
@@ -1549,10 +1579,10 @@ export default {
           ['«No pudimos confirmar el ingreso»', 'Volvé a escanear el mismo QR. Si ya había entrado, el puesto lo reconoce y no lo cuenta dos veces.'],
           ['«El servidor no respondió»', 'No se registró nada. Volvé a escanear; si sigue igual, derivá a la mesa.'],
           ['Arriba a la derecha: Sin conexión y un número', 'Son los ingresos guardados en el teléfono. Seguí trabajando: se envían solos cuando vuelve la señal. Tocalo para ver quiénes son.'],
-          ['«No está en la lista del teléfono»', 'Sin señal sólo pasa quien estaba en la lista guardada. No pasa: derivá a la mesa.'],
-          ['«Sin lista guardada en este teléfono»', 'Sin señal y sin lista el puesto no puede validar. Derivá a la mesa o usá la planilla en papel.'],
+          ['«No está en la lista»', 'Sin señal sólo pasa quien estaba en la lista guardada. No pasa: derivá a la mesa.'],
+          ['«Sin lista en el teléfono»', 'Sin señal y sin lista el puesto no puede validar. Derivá a la mesa o usá la planilla en papel.'],
           ['La sesión venció', 'Volvé a entrar con el código de puerta del mail. Lo guardado sin señal no se pierde: se envía al volver.'],
-          ['Se termina tu turno', 'Antes de salir, esperá a tener señal y a que el número de arriba desaparezca. Si salís con ingresos guardados, quedan en este teléfono hasta que alguien vuelva a entrar en él.'],
+          ['Se termina tu turno', 'Antes de salir, esperá a tener señal y a que el número de arriba desaparezca. Si salís con ingresos guardados, quedan en este teléfono hasta que esa misma cuenta vuelva a entrar en él.'],
         ],
         // [nombre, cuándo aparece, qué hacés]. El capítulo "Cada pantalla" y su
         // mapa de colores (scripts/record-station-tutorial.mjs) leen estos textos.
@@ -1572,7 +1602,7 @@ export default {
         // "Tu turno" y hoja para WhatsApp.
         checklist: [
           ['Entrá', 'Con el link del mail o el código de puerta.'],
-          ['Revisá', 'Tu puesto arriba, sonido alto y Cámara lista.'],
+          ['Revisá', 'Tu puesto arriba, sonido alto y Apuntá al QR debajo de la cámara.'],
           ['Escaneá y confirmá', 'Azul: cotejá. Coincide: Confirmar ingreso. Verde: pasa.'],
           ['Si no es verde', 'No pasa: leé qué hacer debajo. Ante la duda, a la mesa.'],
           ['Al terminar', 'Ningún número arriba a la derecha y tocá Salir.'],
@@ -1603,7 +1633,7 @@ export default {
               'Es el QR de su cuenta, no una entrada: logo de PLU al centro y un anillo que gira.',
               'Debajo, "En vivo" con la hora corriendo. Si la hora está quieta, puede ser una captura: pedile que abra su cuenta.',
               'La ficha del puesto trae su foto: la cara tiene que ser la misma.',
-              'Si el QR no lee, pedile que suba el brillo de la pantalla. Si igual no lee, buscalo en DNI con su documento. Si no figura, derivá a la mesa.',
+              'Si el QR no lee, pedile que suba el brillo de la pantalla. Si igual no lee, pedile el código XXX-XXX de su credencial; si no lo tiene, buscalo en DNI con su documento. Si no figura, derivá a la mesa.',
             ],
           },
           coach: {
@@ -1670,6 +1700,7 @@ export default {
         no: 'No',
         competes: 'compite hoy',
         coach: 'entrena a alguien que compite hoy',
+        pass: 'habilitado/a por la organización',
         no_schedule: 'sin día asignado en la grilla',
         not_today: 'hoy no compite ni entrena',
         credential: 'credencial de entrenador',
@@ -1699,6 +1730,7 @@ export default {
     errorExpired: 'Tu acceso temporal venció. Pedile al organizador que te lo reenvíe.',
     errorOtherDoor: 'Esta cuenta es de la puerta de otro evento.',
     errorEventMismatch: 'Esta cuenta no tiene acceso a este evento.',
+    athleteAccountHint: 'Entrá con la contraseña de tu cuenta de PLU.',
     tokenLoadingTitle: 'Validando tu credencial',
     tokenLoadingLead: 'Estamos verificando tu acceso a la puerta…',
     tokenLoadingLeadWithEvent: 'Verificando tu acceso a la puerta de {{event}}…',
@@ -2714,7 +2746,8 @@ export default {
       eyebrow: 'Mi cuenta',
       title: 'Datos personales',
       lead: 'Tocá un bloque para editar. Los campos con * hacen falta para inscribirte.',
-      photoHint: 'JPG, PNG o WEBP · máx. 3 MB',
+      photoHint: 'JPG, PNG o WEBP · máx. 30 MB',
+      photoUploadFailed: 'No pudimos subir la foto. Revisá la conexión y probá de nuevo.',
       photoUpload: 'Subir foto',
       photoChange: 'Cambiar foto',
       photoUploading: 'Subiendo…',
@@ -3041,6 +3074,7 @@ export default {
       explainer: {
         methodCard: 'Mercado Pago',
         methodTransfer: 'Transferencia',
+        methodCash: 'Efectivo',
         paid: 'Pago acreditado',
       },
       processTitle: 'Cómo funciona',
@@ -4462,7 +4496,7 @@ export default {
       journeyAria: 'Recorrido del atleta en cuatro etapas',
       journeyStep1Title: 'Afiliate',
       journeyStep1Text:
-        'Creás tu cuenta con tus datos y documento, y pagás online con Mercado Pago o por transferencia con comprobante. Cuando el pago se acredita, la afiliación queda activa y tu credencial QR aparece en el perfil.',
+        'Creás tu cuenta con tus datos y documento, y pagás por transferencia con comprobante o en efectivo. Cuando el pago se acredita, la afiliación queda activa y tu credencial QR aparece en el perfil.',
       journeyStep1Cta: 'Cómo funciona la afiliación',
       journeyStep2Title: 'Inscribite',
       journeyStep2Text:
@@ -4606,6 +4640,52 @@ export default {
       checkoutStep2: 'Datos',
       checkoutStep3: 'Pago',
       secureFlow: 'Ingreso con QR · se habilita al confirmar',
+      help: {
+        title: '¿Problemas para comprar?',
+        lead: 'Tocá lo que te pasa y seguí los pasos. Si no se resuelve, escribinos.',
+        headerLink: '¿Problemas para comprar?',
+        contactLead: 'Si no se resuelve, escribinos con tu DNI y, si lo tenés, el código de compra (TCK-…).',
+        instagram: 'Instagram @powerlifting.united.ar',
+        mailSubject: 'Entradas {{event}}: problema para comprar',
+        topics: {
+          dni: {
+            q: 'Me dice que el DNI ya tiene una entrada',
+            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
+          },
+          coach: {
+            q: 'Soy entrenador/a y voy los dos días',
+            a: 'Elegí «Entrenador 2 Días»: una sola entrada vale para los dos días y sale menos que dos de 1 día. Si preferís dos de 1 día, también podés, con tu mismo DNI: una para cada día.',
+          },
+          payment: {
+            q: 'No me aparecen los medios de pago o el botón dice «Cargando»',
+            a: 'Esperá unos segundos: si la conexión falla, la página vuelve a intentar sola. Si siguen sin aparecer, recargá la página. Los medios que ves son los habilitados para este evento.',
+          },
+          proof: {
+            q: 'No puedo subir el comprobante',
+            a: 'Subí una captura de pantalla del comprobante (JPG o PNG) o un PDF de hasta 2 MB; las fotos grandes se achican solas. Si igual no sube, probá con otra conexión o mandanos el comprobante por Instagram o mail con el código de compra.',
+          },
+          email: {
+            q: 'Me dice que el mail no es válido',
+            a: 'Revisá que no tenga espacios, tildes ni un punto al final, y que termine bien (por ejemplo, @gmail.com). A ese mail te llegan las entradas.',
+          },
+          connection: {
+            q: 'Me dice «Demasiadas solicitudes» o se queda cargando',
+            a: 'Esperá un minuto y volvé a intentar. Si estás en un wifi compartido, probá con los datos del teléfono. No repitas la compra muchas veces: si ya se creó, aparece en pantalla con su código de compra.',
+          },
+          paid: {
+            q: 'Ya pagué y no tengo la entrada',
+            a: 'Con transferencia, la entrada se habilita cuando validamos el pago y te llega por mail: revisá también spam y promociones. También la ves en Mis entradas, en esta página, con el mail de la compra. Con efectivo, se habilita cuando pagás en la sede. Si pasaron varias horas, escribinos con el comprobante y el código de compra.',
+          },
+          closed: {
+            q: 'Dice que la venta está cerrada o agotada',
+            a: 'La venta online cierra antes del evento; durante el evento se pueden comprar en la puerta. Si dice agotado, escribinos y te avisamos si se libera lugar.',
+          },
+          rejected: {
+            q: 'Mi compra fue rechazada o se canceló',
+            a: 'Se cancela sola si no se paga a tiempo, y se rechaza si el comprobante no corresponde. Podés hacer una compra nueva acá. Si ya habías pagado, no compres de nuevo: escribinos con el comprobante y el código de compra.',
+          },
+        },
+      },
       closed: 'La venta de entradas para este evento no está habilitada.',
       checkoutSoon:
         'La venta de entradas abre junto con las inscripciones. Pedí aviso desde la home o Pitbull Classic.',
@@ -5032,7 +5112,7 @@ export default {
       paymentCash: 'Efectivo en el lugar',
       paymentCashHint: 'Pagás en la sede del evento · sin comprobante para subir',
       paymentCashAssurance: 'QR habilitado cuando acreditamos el pago en caja',
-      paymentWiseSoon: 'Próximamente',
+      paymentWiseSoon: 'No disponible para esta compra',
       paymentWiseHint: 'Transferencia internacional · QR al acreditarse',
       paymentWiseAssurance: 'QR de ingreso al acreditarse la transferencia',
       cashNote:
@@ -5066,6 +5146,10 @@ export default {
       buyTransfer: 'Reservar y ver datos para transferir',
       buyCash: 'Reservar y pagar en el lugar',
       buyWise: 'Reservar y ver datos de Wise',
+      closedOrderRejected: 'Tu compra {{reference}} fue rechazada. Si ya pagaste, escribinos con el comprobante; si no, podés comprar de nuevo acá.',
+      closedOrderCancelled: 'Tu compra {{reference}} se canceló. Podés comprar de nuevo acá.',
+      paymentChannelsLoading: 'Cargando medios de pago…',
+      submitErrorHelp: 'Cómo resolverlo',
       buySubmitting: 'Procesando…',
       confirmationTitle: 'Tus entradas para {{event}}',
       confirmationCount_one: '{{count}} entrada',
@@ -5788,6 +5872,7 @@ export default {
     pluEyebrow: 'AFILIACIÓN ACTIVA',
     pluHeadlineTop: 'Soy atleta',
     pluHeadlineBottom: 'PLU Argentina',
+    pluValidThrough: 'Vigente hasta',
     season: 'TEMPORADA {{year}}',
     brandTop: 'POWERLIFTING UNITED',
     brandBottom: 'ARGENTINA',
@@ -5948,6 +6033,9 @@ export default {
     buyerPhone: 'Revisá el teléfono o dejalo vacío.',
     attendeeDni: '7 u 8 dígitos',
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
+    attendeeDniAllDays:
+      'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
+    attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
     attendeeDay: 'Seleccioná un día válido.',
   },
   documents: {

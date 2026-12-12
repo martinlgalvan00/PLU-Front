@@ -513,14 +513,15 @@ describe('cuenta de puerta en el login general', () => {
         key = 'coordinador_seguridad',
         panelPassword = 'clave-del-panel-que-no-usa',
       } = {}) {
+        const globalRole = ['admin_plu_arg', 'admin_maximal'].includes(key)
         const coordinator = {
           id: 'usr-coord',
           email: 'coord@pluarg.test',
           passwordHash: panelPassword ? await hashPassword(panelPassword) : null,
-          role: 'operador_plu_arg',
+          role: globalRole ? key : 'operador_plu_arg',
           status: 'active',
           profile: { firstName: 'Fran', lastName: 'Coord' },
-          accessRole: { key, active: true, scope: 'event', permissions: [] },
+          accessRole: { key, active: true, scope: globalRole ? 'global' : 'event', permissions: [] },
           eventId: null,
           eventSlug: null,
         }
@@ -580,6 +581,22 @@ describe('cuenta de puerta en el login general', () => {
 
       it('otro rol del panel con el evento asignado no entra', async () => {
         const { status } = await loginCoordinator({ eventSlug: 'pitbull-classic-2026', key: 'organizador_evento' })
+        expect(status).toBe(401)
+      })
+
+      it('el Administrador general que figura en el equipo de Seguridad del evento entra', async () => {
+        const { status } = await loginCoordinator({ eventSlug: 'pitbull-classic-2026', key: 'admin_plu_arg' })
+        expect(status).toBe(200)
+      })
+
+      it('el Administrador general sin el evento asignado, o desde /acceder, no entra con la clave de atleta', async () => {
+        expect((await loginCoordinator({ eventSlug: 'pitbull-classic-2026', key: 'admin_plu_arg', access: [] })).status).toBe(401)
+        expect((await loginCoordinator({ key: 'admin_plu_arg' })).status).toBe(401)
+        expect((await loginCoordinator({ eventSlug: 'otro-evento-2026', key: 'admin_plu_arg' })).status).toBe(401)
+      })
+
+      it('el Super Admin no entra con la clave de atleta aunque tenga el evento', async () => {
+        const { status } = await loginCoordinator({ eventSlug: 'pitbull-classic-2026', key: 'admin_maximal' })
         expect(status).toBe(401)
       })
     })

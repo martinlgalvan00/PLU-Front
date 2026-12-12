@@ -33,7 +33,7 @@ import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { env } from '../../config/env.js'
 import { getFormOptions } from '../../lib/formOptions.js'
-import { ticketTypeNameParts } from '../../lib/eventPricing.js'
+import { displayTicketTypePrice, ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { money } from '../../lib/format.js'
 import { toggleAttendeeAddon as applyAttendeeAddonToggle } from '../../lib/ticketAddons.js'
 import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
@@ -43,9 +43,11 @@ import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validati
 import { priceForAttendee, priceForOrder } from '../../services/ticketService.js'
 import { ticketOrderAwaitingPayment } from '../../services/ticketPassWatch.js'
 import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js'
+import { ticketHelpTopicFor } from '../../lib/ticketPurchaseHelp.js'
 import { formatWisePrice } from '../../services/checkoutPricing.js'
 import { resolveTicketOrderWisePricing } from '../../../shared/ticketWisePricing.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
+import { proofSourceLimit } from '../../lib/proofFileLimits.js'
 
 function transferField(accountDetails, envValue, key) {
   const raw = accountDetails ? accountDetails[key] : envValue
@@ -82,7 +84,7 @@ function isTicketSaleBlockedError(message) {
   )
 }
 const CHANNEL_KEYS = ['mercado_pago', 'bank_transfer', 'cash_pitbull', 'wise_transfer']
-const MAX_PROOF_FILE_BYTES = 2 * 1024 * 1024
+const CLOSED_TICKET_ORDER_STATUSES = ['rechazado', 'cancelado']
 const PROOF_FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 
 function formatProofFileSize(bytes) {
@@ -432,6 +434,27 @@ export function TicketPaymentOptions({
   )
 }
 
+/**
+ * Error de la compra con el camino para resolverlo: el botón abre la guía de
+ * la página en el tema que corresponde a este mensaje.
+ */
+function SubmitErrorNotice({ message, onShowHelp, t }) {
+  return (
+    <div className="ticket-purchase__submit-error" role="alert">
+      <p>{message}</p>
+      {onShowHelp ? (
+        <button
+          className="ticket-purchase__submit-error-help"
+          type="button"
+          onClick={() => onShowHelp(ticketHelpTopicFor(message))}
+        >
+          {t('pages.tickets.submitErrorHelp')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export default function TicketPurchaseSection({
   editorial = false,
   event,
@@ -459,6 +482,9 @@ export default function TicketPurchaseSection({
   createdOrder,
   showWallet = true,
   onSubmit,
+  // Lleva a la guía «¿Problemas para comprar?» de la página, abierta en el
+  // tema del error. Sin ella, el error se muestra solo.
+  onShowHelp,
   onUploadPaymentProof,
 }) {
   const { locale, t } = useI18n()
@@ -673,7 +699,13 @@ export default function TicketPurchaseSection({
     () => (pricing.ticketTypes ?? []).map((type) => [type.id, type.name]),
     [pricing.ticketTypes],
   )
-  const visibleOrder = createdOrder?.type === 'tickets' ? createdOrder : null
+  // Una orden rechazada o cancelada ya no se sigue: la pestaña vuelve al
+  // formulario con un aviso. Antes quedaba sólo el encabezado de la orden, sin
+  // forma de volver a comprar salvo abriendo otra pestaña.
+  const ticketsOrder = createdOrder?.type === 'tickets' ? createdOrder : null
+  const closedOrder =
+    ticketsOrder && CLOSED_TICKET_ORDER_STATUSES.includes(ticketsOrder.status) ? ticketsOrder : null
+  const visibleOrder = closedOrder ? null : ticketsOrder
 
   const orderTickets = visibleOrder
     ? tickets.filter((item) => item.orderId === visibleOrder.orderId)
@@ -860,6 +892,7 @@ export default function TicketPurchaseSection({
       attendees,
       t,
       (pricing.ticketTypes ?? []).map((type) => type.id),
+      { ticketTypes: pricing.ticketTypes ?? [] },
     )
     const buyerValidation = validateTicketBuyer(buyer, t)
     if (!validation.success || !buyerValidation.success) {
@@ -889,6 +922,8 @@ export default function TicketPurchaseSection({
       goToStep('payment')
       return
     }
+    // Ningún medio confirmado todavía: no se manda una compra que va a rebotar.
+    if (paymentPending) return
     setSubmitting(true)
     const result = await onSubmit(domEvent, event, attendees, paymentMethod, {
       name: buyer.name.trim(),
@@ -927,7 +962,9 @@ export default function TicketPurchaseSection({
       setProofUploadError(t('pages.tickets.proofInvalidType'))
       return
     }
-    if (file.size > MAX_PROOF_FILE_BYTES) {
+    // Las fotos se comprimen antes de subir: el tope de 2 MB se controla
+    // sobre el archivo comprimido (ticketProofService).
+    if (file.size > proofSourceLimit(file)) {
       clearProofFile()
       setProofUploadError(t('pages.tickets.proofTooLarge'))
       return
@@ -1165,15 +1202,14 @@ export default function TicketPurchaseSection({
                     value={transferField(accountDetails, env.payments.transferAlias, 'alias')}
                     fallback={t('account.membership.transferAskAdmin')}
                   />
-                  <div>
-                    <dt>{t('account.membership.transferAccount')}</dt>
-                    {/* El banco real de la cuenta; "Mercado Pago" quedaba fijo
-                        aunque el alias fuera de un banco. */}
-                    <dd>
-                      {transferField(accountDetails, '', 'bankName') ||
-                        t('account.membership.transferAccountValue')}
-                    </dd>
-                  </div>
+                  {/* El banco real de la cuenta. Sin banco cargado la fila no se
+                      muestra: antes caía en «Mercado Pago». */}
+                  {transferField(accountDetails, '', 'bankName') ? (
+                    <div>
+                      <dt>{t('account.membership.transferAccount')}</dt>
+                      <dd>{transferField(accountDetails, '', 'bankName')}</dd>
+                    </div>
+                  ) : null}
                   <CopyableRow
                     label={t('account.membership.transferCbu')}
                     value={transferField(accountDetails, env.payments.transferCbu, 'cbu')}
@@ -1275,9 +1311,7 @@ export default function TicketPurchaseSection({
                   </div>
                 ) : null}
                 {proofUploadError ? (
-                  <p className="ticket-purchase__submit-error" role="alert">
-                    {proofUploadError}
-                  </p>
+                  <SubmitErrorNotice message={proofUploadError} onShowHelp={onShowHelp} t={t} />
                 ) : null}
               </div>
             )}
@@ -1311,6 +1345,27 @@ export default function TicketPurchaseSection({
         ? t('pages.tickets.buy_one')
         : t('pages.tickets.buy_other', { count: ticketCount })
   const saleBlocked = isTicketSaleBlockedError(submitError)
+  // «Ahorrás $X» compara contra Mercado Pago: con la pasarela cerrada no hay
+  // contra qué ahorrar y el texto prometía una diferencia que nadie ve.
+  const visiblePaymentPriceLabels = effectiveMercadoPagoEnabled
+    ? paymentPriceLabels
+    : Object.fromEntries(
+        Object.entries(paymentPriceLabels).map(([method, labels]) => [
+          method,
+          { ...labels, savingsLabel: null },
+        ]),
+      )
+  // Sin ningún medio confirmado por el servidor (la disponibilidad todavía no
+  // llegó o falló y se está reintentando), la selección quedaba en Mercado
+  // Pago y el botón dejaba enviar una compra que rebotaba con 409.
+  const selectedPaymentOpen = {
+    mercado_pago: effectiveMercadoPagoEnabled,
+    transferencia: effectiveManualPaymentEnabled,
+    manual_link: effectiveManualPaymentEnabled,
+    cash_pitbull: effectiveCashEnabled,
+    wise_transfer: effectiveWiseEnabled,
+  }[paymentMethod]
+  const paymentPending = !selectedPaymentOpen
 
   if (editorial) {
     const stepIndex = TICKET_CHECKOUT_STEPS.indexOf(step)
@@ -1326,7 +1381,9 @@ export default function TicketPurchaseSection({
           ? t('pages.tickets.flow.continueToPayment')
           : saleBlocked
             ? t('pages.events.publicTicketsSalesClosed')
-            : buyLabel
+            : paymentPending
+              ? t('pages.tickets.paymentChannelsLoading')
+              : buyLabel
     const maxReached = attendees.length >= MAX_TICKETS
 
     const ticketsStep = (
@@ -1339,6 +1396,9 @@ export default function TicketPurchaseSection({
           quantities={quantities}
           t={t}
           ticketTypes={pricing.ticketTypes ?? []}
+          priceFor={(type) =>
+            displayTicketTypePrice(type, { mercadoPagoOpen: effectiveMercadoPagoEnabled })
+          }
         />
         {maxReached ? (
           <p className="ticket-purchase__step-note">
@@ -1346,9 +1406,7 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
         {errors.tickets ? (
-          <p className="ticket-purchase__submit-error" role="alert">
-            {errors.tickets}
-          </p>
+          <SubmitErrorNotice message={errors.tickets} onShowHelp={onShowHelp} t={t} />
         ) : null}
       </>
     )
@@ -1403,7 +1461,7 @@ export default function TicketPurchaseSection({
           cashEnabled={effectiveCashEnabled}
           wiseEnabled={effectiveWiseEnabled}
           paymentMethod={paymentMethod}
-          priceLabels={paymentPriceLabels}
+          priceLabels={visiblePaymentPriceLabels}
           wiseLabel={wiseLabel}
           onChange={(value) => {
             setPaymentMethod(value)
@@ -1422,9 +1480,7 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
         {submitError ? (
-          <p className="ticket-purchase__submit-error" role="alert">
-            {submitError}
-          </p>
+          <SubmitErrorNotice message={submitError} onShowHelp={onShowHelp} t={t} />
         ) : null}
       </div>
     )
@@ -1436,6 +1492,16 @@ export default function TicketPurchaseSection({
         onSubmit={handleSubmit}
       >
         <div className="ticket-purchase__main">
+          {closedOrder ? (
+            <p className="ticket-purchase__closed-order" role="status">
+              {t(
+                closedOrder.status === 'rechazado'
+                  ? 'pages.tickets.closedOrderRejected'
+                  : 'pages.tickets.closedOrderCancelled',
+                { reference: closedOrder.reference ?? '' },
+              )}
+            </p>
+          ) : null}
           <TicketCheckoutSteps step={step} onStepChange={goToStep} t={t} />
 
           <header className="ticket-purchase__step-head">
@@ -1470,7 +1536,7 @@ export default function TicketPurchaseSection({
           actionDisabled={
             submitting ||
             (step === 'tickets' && attendees.length === 0) ||
-            (step === 'payment' && saleBlocked)
+            (step === 'payment' && (saleBlocked || paymentPending))
           }
           actionLabel={actionLabel}
           count={attendees.length}
@@ -1490,6 +1556,16 @@ export default function TicketPurchaseSection({
         title={t('pages.tickets.title')}
         description={t('pages.tickets.description', { event: event.title })}
       >
+        {closedOrder ? (
+          <p className="ticket-purchase__closed-order" role="status">
+            {t(
+              closedOrder.status === 'rechazado'
+                ? 'pages.tickets.closedOrderRejected'
+                : 'pages.tickets.closedOrderCancelled',
+              { reference: closedOrder.reference ?? '' },
+            )}
+          </p>
+        ) : null}
         <div className="ticket-purchase__quantity">
           <div className="ticket-purchase__quantity-main">
             <span>{t('pages.tickets.quantity')}</span>
@@ -1583,9 +1659,19 @@ export default function TicketPurchaseSection({
               <strong>{money(total, locale)}</strong>
             </div>
           </div>
-          {submitError && <p className="ticket-purchase__submit-error">{submitError}</p>}
-          <Button type="submit" className="btn--small" disabled={submitting || saleBlocked}>
-            {saleBlocked ? t('pages.events.publicTicketsSalesClosed') : buyLabel}
+          {submitError ? (
+            <SubmitErrorNotice message={submitError} onShowHelp={onShowHelp} t={t} />
+          ) : null}
+          <Button
+            type="submit"
+            className="btn--small"
+            disabled={submitting || saleBlocked || paymentPending}
+          >
+            {saleBlocked
+              ? t('pages.events.publicTicketsSalesClosed')
+              : paymentPending
+                ? t('pages.tickets.paymentChannelsLoading')
+                : buyLabel}
           </Button>
         </div>
       </FormSection>

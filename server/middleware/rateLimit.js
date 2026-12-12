@@ -217,11 +217,32 @@ export const securityGateLimiter = buildLimiter(
  * El volumen es más alto que el de staff porque la superficie es distinta: son
  * atletas compartiendo salida a internet, no un puñado de cuentas operativas.
  */
+//
+// Dos baldes, como el login de staff (11/12, víspera del Pitbull): con uno solo
+// de 40 por IP, el público de la sede -- todos detrás del mismo wifi -- se lo
+// comía en un pico ("abran la app") y el bloqueo escalonado de Postgres dejaba
+// a TODA la sede sin login 15, 30, 60 minutos. Ahora:
+//  - por IP, 200 cada 15 min: el tope contra quien prueba muchas cuentas;
+//  - por IP + email, 20 cada 15 min: el freno de siempre por cuenta, además del
+//    bloqueo por identidad (assertIdentityNotLocked) que corre adentro.
+// Nombres de balde nuevos: no heredan el contador ni los strikes del viejo.
 export const athleteAuthLimiter = buildLimiter(
   15 * 60 * 1000,
-  40,
+  200,
   'Demasiados intentos. Proba de nuevo en unos minutos.',
-  { name: 'athlete-auth', mode: 'strict', skipInTest: true },
+  { name: 'athlete-auth-ip', mode: 'strict', skipInTest: true },
+)
+
+export const athleteAuthAccountLimiter = buildLimiter(
+  15 * 60 * 1000,
+  20,
+  'Demasiados intentos. Proba de nuevo en unos minutos.',
+  {
+    name: 'athlete-auth-account',
+    mode: 'strict',
+    skipInTest: true,
+    keyGenerator: clientAndEmailKey,
+  },
 )
 
 // Escritura pública sin auth: registro de atleta, alta de orden de membresía.
@@ -234,9 +255,15 @@ export const publicWriteLimiter = buildLimiter(
 
 // Compra de tickets -- más alto que publicWriteLimiter a propósito: una
 // compra cubre hasta 10 asistentes en un solo flujo.
+// 200 y no 40 (11/12): el balde es por IP y lo comparten crear la orden, pedir
+// la subida del comprobante, registrarlo y la tienda. Una transferencia gasta
+// 3; con 40, en el wifi de la sede (o detrás de la IP compartida de una
+// operadora móvil) entraban ~13 compras cada 10 min y la siguiente quedaba
+// bloqueada con la escalera de hasta 160 min. 200 sigue frenando un barrido
+// anónimo (1 cada 3 s por IP).
 export const ticketPublicWriteLimiter = buildLimiter(
   10 * 60 * 1000,
-  40,
+  200,
   'Demasiadas solicitudes. Proba de nuevo en unos minutos.',
   // La suite E2E hace decenas de compras desde una IP (40 por 10 min no alcanzan).
   // El skip solo corre con E2E_DISABLE_AUTH_RATE_LIMIT y nunca en producción.
@@ -256,6 +283,27 @@ export const ticketOrderLookupLimiter = buildLimiter(
   { name: 'ticket-order-lookup', mode: 'strict', skipInTest: true },
 )
 
+/**
+ * Abrir la entrada desde el link del MAIL (`GET /orders/lookup?reference=&k=`).
+ * El link lleva `k`, una firma HMAC de la referencia y de la generación de la
+ * compra: no se puede adivinar ni barrer, así que no necesita el balde chico
+ * del lookup por mail. Con aquel (15 cada 15 min por IP, con bloqueo que
+ * escala), la gente de la sede abriendo su mail desde el mismo wifi agotaba el
+ * cupo y desde ahí nadie veía su QR por el link. 300 cada 15 min por IP.
+ */
+export const ticketOpenLinkLimiter = buildLimiter(
+  15 * 60 * 1000,
+  300,
+  'Demasiados intentos. Proba de nuevo en unos minutos.',
+  { name: 'ticket-open-link', mode: 'sampled', skipInTest: true },
+)
+
+/** El link firmado del mail va a su balde; la búsqueda con mail, al chico. */
+export function ticketOrderLookupBucket(req, res, next) {
+  const openKey = typeof req.query?.k === 'string' ? req.query.k.trim() : ''
+  return (openKey ? ticketOpenLinkLimiter : ticketOrderLookupLimiter)(req, res, next)
+}
+
 // Entradas de la cuenta logueada. No comparte el balde corto del lookup
 // público: quien ya tiene sesión no está adivinando una referencia.
 //
@@ -274,6 +322,21 @@ export const ticketMineLimiter = buildLimiter(
   ticketMineLimitFor,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
   { name: 'ticket-mine', mode: 'sampled', skipInTest: true, keyGenerator: ticketAccountOrClientKey },
+)
+
+/**
+ * Seguimiento de una orden recién hecha (`GET /orders/:id/pass`). La pestaña
+ * lo consulta cada 8 s mientras espera la acreditación, y la consulta lleva el
+ * token de la orden (32+ caracteres): no se puede barrer. Con el balde general
+ * de lecturas (150/min por IP), veinte personas esperando en el wifi de la
+ * sede lo agotaban y bloqueaban también el catálogo, `/verify` y el
+ * cronograma de todos los que salen por esa IP. Balde propio y amplio.
+ */
+export const ticketPassLimiter = buildLimiter(
+  60 * 1000,
+  900,
+  'Demasiadas solicitudes. Proba de nuevo en un momento.',
+  { name: 'ticket-pass', mode: 'sampled', skipInTest: true },
 )
 
 // Lecturas públicas sin auth (verificación de QR, estado de pago con
@@ -358,6 +421,18 @@ export const analyticsIngestLimiter = buildLimiter(
   120,
   'Demasiados eventos de analitica. Proba de nuevo en un momento.',
   { name: 'analytics', mode: 'sampled' },
+)
+
+/**
+ * Reportes de errores del navegador (`/api/client-errors`). Store en memoria a
+ * propósito (sin `name`): no escribe en Postgres, así reportar no suma carga a
+ * la base justo cuando la base puede ser el problema. 60 por IP cada 10 min:
+ * los teléfonos de la sede comparten el NAT del wifi y el cliente ya deduplica.
+ */
+export const clientErrorLimiter = buildLimiter(
+  10 * 60 * 1000,
+  60,
+  'Demasiados reportes de error. Proba de nuevo en un momento.',
 )
 
 /**

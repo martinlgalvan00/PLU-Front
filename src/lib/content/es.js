@@ -108,7 +108,7 @@ export const HOME_MEMBERSHIP_BENEFITS = [
   {
     id: 'checkout',
     title: 'Pago online',
-    text: 'Mercado Pago o transferencia con comprobante en la plataforma. Sin WhatsApp.',
+    text: 'Transferencia con comprobante o efectivo, desde la plataforma. Sin WhatsApp.',
   },
   {
     id: 'results',
@@ -240,7 +240,7 @@ export const MEMBERSHIP_ANNUAL_STEPS = [
   {
     step: '2',
     title: 'Pagás online',
-    text: 'Con el DNI frente y dorso ya subidos. El certificado médico es opcional. Mercado Pago o transferencia.',
+    text: 'Con el DNI frente y dorso ya subidos. El certificado médico es opcional. Transferencia o efectivo.',
   },
   {
     step: '3',
@@ -629,7 +629,7 @@ export const FAQ_GROUPS = [
     items: [
       {
         q: '¿Qué medios de pago aceptan?',
-        a: 'Mercado Pago es el medio de pago principal para afiliaciones e inscripciones.',
+        a: 'Transferencia bancaria con comprobante o efectivo en el lugar. Cada pago muestra solo los medios que están abiertos.',
       },
       {
         q: '¿Qué hago si mi pago no se acredita?',

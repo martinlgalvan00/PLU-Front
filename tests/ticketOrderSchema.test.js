@@ -36,16 +36,27 @@ describe('createOrderSchema', () => {
     expect(createOrderSchema.safeParse(order(attendees)).success).toBe(false)
   })
 
-  it('rechaza dos entradas con el mismo documento', () => {
+  it('acepta dos entradas con el mismo documento: una de 1 día por cada día', () => {
     const result = createOrderSchema.safeParse(
       order([attendee('38402115'), attendee('41908330', 'Julián Ferreyra'), attendee('38402115', 'Marina Oliveira')]),
+    )
+    expect(result.success).toBe(true)
+  })
+
+  it('rechaza una tercera con el mismo documento y señala esa fila', () => {
+    const result = createOrderSchema.safeParse(
+      order([
+        attendee('38402115'),
+        attendee('41908330', 'Julián Ferreyra'),
+        attendee('38402115', 'Marina Oliveira'),
+        attendee('38402115', 'Otra Persona'),
+      ]),
     )
 
     expect(result.success).toBe(false)
     const issues = dniIssues(result)
     expect(issues).toHaveLength(1)
-    // Señala la fila repetida, no la primera.
-    expect(issues[0].path).toEqual(['attendees', 2, 'dni'])
+    expect(issues[0].path).toEqual(['attendees', 3, 'dni'])
     expect(issues[0].message).toMatch(/entradas 1 y 3/)
   })
 

@@ -23,7 +23,6 @@ import {
   assertCredentialPage,
   acceptCookies,
   MINIMAL_JPEG,
-  OVERSIZED_JPEG,
 } from './ticket-purchase-helpers.js'
 
 let fixture
@@ -36,6 +35,9 @@ test.beforeAll(async () => {
  * Lo que hace un cliente de tribuna, de punta a punta: llega sin cuenta,
  * compra, ve cómo pagar, mira su pase y entiende que el QR todavía no entra.
  */
+// Un PDF apenas por encima del tope de 2 MB: el tope del PDF es sobre el archivo tal cual.
+const OVERSIZED_PDF = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(2 * 1024 * 1024 + 1024, 0x20)])
+
 test.describe('Cliente — flujo de compra de entradas', () => {
   test.describe.configure({ timeout: 90_000, retries: 1 })
 
@@ -131,7 +133,7 @@ test.describe('Cliente — flujo de compra de entradas', () => {
     await expect(page.locator('.tickets-page__hero')).toHaveCount(0)
   })
 
-  test('adjunta un comprobante JPG y rechaza uno que pesa de más', async ({ page }) => {
+  test('adjunta un comprobante JPG y rechaza un PDF que pesa de más', async ({ page }) => {
     await navigateToTickets(page, fixture.ticketEventSlug, { title: fixture.ticketEventTitle })
     await purchaseTickets(page, {
       attendees: [{ fullName: 'Bruno Comprobante', dni: '42222333', type: 'Público general' }],
@@ -139,11 +141,13 @@ test.describe('Cliente — flujo de compra de entradas', () => {
     await assertOrderCreated(page, { expectedAmount: '20.000', expectedQuantity: 1 })
     await assertTransferPanelVisible(page)
 
-    // El peso se controla al elegir el archivo, antes de subir nada.
+    // El peso se controla al elegir el archivo, antes de subir nada. Una foto
+    // pesada ya no se rechaza (se comprime antes de subir); un PDF no se
+    // comprime, así que para él el tope de 2 MB sigue al elegirlo.
     await rejectTicketProofFile(page, {
-      name: 'pesado.jpg',
-      mimeType: 'image/jpeg',
-      buffer: OVERSIZED_JPEG,
+      name: 'pesado.pdf',
+      mimeType: 'application/pdf',
+      buffer: OVERSIZED_PDF,
       message: /2\s*MB/i,
     })
 

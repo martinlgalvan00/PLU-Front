@@ -56,6 +56,28 @@ describe('AdminEventTeamLive', () => {
     expect(screen.getByText(/los egresos todavía no se registran/)).toBeTruthy()
   })
 
+  it('"Ingresos sin señal" es el número confirmado del tablero, no la suma de lecturas sin señal de los puestos', async () => {
+    mount({
+      onLoad: async () => ({
+        ...snapshot(),
+        // El puesto tiene 5 lecturas sin señal (3 ingresos + 2 rechazados al sincronizar).
+        stations: [{ ...snapshot().stations[0], offlineToday: 5 }],
+        attempts: { offline: 3, rejectedOffline: 2 },
+      }),
+    })
+    const tile = (await screen.findByText('Ingresos sin señal')).closest('article')
+    expect(tile.textContent).toContain('3')
+    expect(tile.textContent).not.toContain('5')
+    expect(tile.textContent).toContain('2 rechazados al sincronizar')
+    expect(await screen.findByText('5 sin señal')).toBeTruthy()
+  })
+
+  it('sin la cifra del tablero muestra "—", no un cero inventado', async () => {
+    mount()
+    const tile = (await screen.findByText('Ingresos sin señal')).closest('article')
+    await waitFor(() => expect(tile.textContent).toContain('—'))
+  })
+
   it('cambia el puesto con la misma acción que la lista de Preparar y lo avisa', async () => {
     const onAssignMember = vi.fn(async () => {})
     mount({ onAssignMember })

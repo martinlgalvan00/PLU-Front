@@ -1269,6 +1269,33 @@ export default {
     errorEmailTaken: 'That email is already in use.',
     errorGeneric: 'We could not complete the operation. Try again.',
   },
+  staffPulse: {
+    title: 'All OK at your post?',
+    titleAt: 'All OK at {{gate}}?',
+    requested: 'Requested by the organizers',
+    pill: 'All OK?',
+    issueTitle: 'What is wrong?',
+    yes: 'All OK',
+    no: 'Problem',
+    topicsLabel: 'What is wrong (you can pick more than one)',
+    topics: {
+      camera: 'Camera or reading',
+      signal: 'No signal',
+      list: 'List or QR',
+      crowd: 'Long line',
+      people: 'People',
+      other: 'Other',
+    },
+    noteLabel: 'Details (optional)',
+    notePlaceholder: 'Details (optional)',
+    noteRequired: 'Pick what is wrong or type it.',
+    send: 'Notify',
+    back: 'Back',
+    thanksOk: 'Thanks. Next one in 40 min.',
+    thanksIssue: 'Sent. The organizers can see it now.',
+    queued: 'No signal: it goes out when it comes back.',
+  },
+
   securityGate: {
     switchAccountTitle: 'You’re already signed in',
     switchAccountLead: 'Using this invitation will switch this browser to the station account.',
@@ -1435,7 +1462,7 @@ export default {
             summary: 'Everything you do at the station, in order: sign in, check, scan and confirm, and close.',
             steps: [
               'Sign in with the link from the email. If it does not open, type the gate code from the email: once complete you are in. Do not use the password: it shares the attempt limit with the public wifi.',
-              'The top shows your station: make sure it is yours. Sound on and volume up. It has to say Camera ready.',
+              'The top shows your station: make sure it is yours. Sound on and volume up. Under the camera it has to say Point at the QR.',
               'Point at the QR. Blue: check the face or the name. If it matches, Confirm entry. Green: let in.',
               'If it is not green, they do not get in here: the line below tells you what to do. When in doubt, the desk.',
               'If the signal drops, keep going. When you finish, wait until no number is left at the top right and tap Exit. Always exit with signal before handing the phone to another guard: without signal, your account stays signed in when it comes back.',
@@ -1508,14 +1535,17 @@ export default {
           },
           states: {
             title: 'Each screen: what happened and what you do',
-            summary: 'When the QR does not get in, the station tells you why. Six screens, one by one: when each one shows up and what you do.',
+            summary: 'When the QR does not get in, the station tells you why. One by one: when each screen shows up and what you do.',
             steps: [
               'Amber · does not open this zone: the credential is valid, but for another gate. Tell them where to go.',
               'Red · already entered: that QR already got in today; it shows when and through which gate. Not let in.',
               'Red · not enabled: the ticket has no confirmed payment. Send them to the desk.',
               'Red · QR expired: it is no longer valid (for example, it was for another day). It may only show after tapping Confirm. Send them to the desk.',
               'Red · other event: it is a ticket for another competition. Send them to the desk.',
-              'Red · not found: the QR is not from PLU, is damaged or does not exist. Send them to the desk.',
+              'Red · not valid yet: it is for a day that has not come yet. It may only show after tapping Confirm. Send them to the desk.',
+              'Red · not found: the code does not exist or belongs to another event. Send them to the desk.',
+              'Red · invalid code: it is not a PLU QR. Ask for the QR from their account or ticket.',
+              'Amber · entry recorded a few seconds ago: it is the entry left in doubt on this phone. Same person, let them in; someone else, send them to the desk.',
             ],
           },
           offline: {
@@ -1523,7 +1553,7 @@ export default {
             summary: 'The station keeps working: it saves each entry on the phone and sends it on its own when internet is back.',
             steps: [
               'The signal drops: Offline shows up at the top right.',
-              'Keep scanning and confirming as usual. The card comes from the list on the phone.',
+              'Keep scanning and confirming as usual. The card comes from the list on the phone. QR only: codes and ID numbers are not checked offline, and a 1-day pass does not get in (it says it must be confirmed online): send them to the desk.',
               'Dashed green: let in and saved. The number at the top counts how many are left to send.',
               'Tap that number to see who they are: name, whether it is an athlete or a ticket, and the time.',
               'When the signal is back they are sent on their own. Do not leave the station or switch phones until the number disappears.',
@@ -1540,7 +1570,7 @@ export default {
           ['"Not on the list on this phone"', 'Offline, only people on the saved list get in. Do not let them in: send them to the help desk.'],
           ['"No list saved on this phone"', 'Offline and without a list the station cannot check. Send them to the help desk or use the paper list.'],
           ['The session expired', 'Sign in again with the gate code from the email. Entries saved offline are not lost: they are sent when you are back.'],
-          ['Your shift ends', 'Before leaving, wait for signal and for the number at the top to disappear. If you leave with saved entries, they stay on this phone until someone signs in on it again.'],
+          ['Your shift ends', 'Before leaving, wait for signal and for the number at the top to disappear. If you leave with saved entries, they stay on this phone until that same account signs in on it again.'],
         ],
         // [name, when it shows up, what you do].
         sounds: {
@@ -1557,7 +1587,7 @@ export default {
         },
         checklist: [
           ['Sign in', 'With the link from the email or the gate code.'],
-          ['Check', 'Your station at the top, sound up and Camera ready.'],
+          ['Check', 'Your station at the top, sound up and Point at the QR under the camera.'],
           ['Scan and confirm', 'Blue: check. It matches: Confirm entry. Green: let in.'],
           ['If it is not green', 'Not let in: read what to do below. When in doubt, the desk.'],
           ['When you finish', 'No number at the top right, then tap Exit.'],
@@ -1587,7 +1617,7 @@ export default {
               'It is the QR from their account, not a ticket: PLU logo in the middle and a ring moving around it.',
               'Below, "Live" with the time ticking. If the time is frozen, it may be a screenshot: ask them to open their account.',
               'The station card shows their photo: the face has to match.',
-              'If the QR does not scan, ask them to turn up the screen brightness. If it still does not scan, look them up under ID with their document. If they are not listed, send them to the help desk.',
+              'If the QR does not scan, ask them to turn up the screen brightness. If it still does not scan, ask for the XXX-XXX code on their credential; if they do not have it, look them up under ID with their document. If they are not listed, send them to the help desk.',
             ],
           },
           coach: {
@@ -1652,6 +1682,7 @@ export default {
         no: 'No',
         competes: 'competes today',
         coach: 'coaches someone competing today',
+        pass: 'cleared by the organizers',
         no_schedule: 'no day assigned in the schedule',
         not_today: 'not competing or coaching today',
         credential: 'coach credential',
@@ -1681,6 +1712,7 @@ export default {
     errorExpired: 'Your temporary access expired. Ask the organizer to resend it.',
     errorOtherDoor: 'This account belongs to another event door.',
     errorEventMismatch: 'This account does not have access to this event.',
+    athleteAccountHint: 'Sign in with your PLU account password.',
     tokenLoadingTitle: 'Validating your credential',
     tokenLoadingLead: 'We are verifying your gate access…',
     tokenLoadingLeadWithEvent: 'Verifying your gate access for {{event}}…',
@@ -2683,7 +2715,8 @@ export default {
       eyebrow: 'My account',
       title: 'Personal data',
       lead: 'Tap a block to edit. Fields marked with * are required to register for meets.',
-      photoHint: 'JPG, PNG or WEBP · max 3 MB',
+      photoHint: 'JPG, PNG or WEBP · max 30 MB',
+      photoUploadFailed: 'We couldn’t upload the photo. Check your connection and try again.',
       photoUpload: 'Upload photo',
       photoChange: 'Change photo',
       photoUploading: 'Uploading…',
@@ -3003,6 +3036,7 @@ export default {
       explainer: {
         methodCard: 'Mercado Pago',
         methodTransfer: 'Bank transfer',
+        methodCash: 'Cash',
         paid: 'Payment confirmed',
       },
       processTitle: 'How it works',
@@ -4413,7 +4447,7 @@ export default {
       journeyAria: 'Athlete journey in four stages',
       journeyStep1Title: 'Join',
       journeyStep1Text:
-        'You create your account with your details and ID, and pay online with Mercado Pago or by bank transfer with proof of payment. Once the payment clears, your membership is active and your QR credential appears in your profile.',
+        'You create your account with your details and ID, and pay by bank transfer with proof of payment or in cash. Once the payment clears, your membership is active and your QR credential appears in your profile.',
       journeyStep1Cta: 'How membership works',
       journeyStep2Title: 'Register',
       journeyStep2Text:
@@ -4554,6 +4588,52 @@ export default {
       checkoutStep2: 'Details',
       checkoutStep3: 'Payment',
       secureFlow: 'Entry with QR · enabled on confirmation',
+      help: {
+        title: 'Trouble buying?',
+        lead: 'Tap what is happening and follow the steps. If it is not solved, write to us.',
+        headerLink: 'Trouble buying?',
+        contactLead: 'If it is not solved, write to us with your ID number and, if you have it, the purchase code (TCK-…).',
+        instagram: 'Instagram @powerlifting.united.ar',
+        mailSubject: '{{event}} tickets: trouble buying',
+        topics: {
+          dni: {
+            q: 'It says the ID already has a ticket',
+            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. If the ticket is for someone else, enter their ID, not yours.',
+          },
+          coach: {
+            q: 'I am a coach and I am going both days',
+            a: 'Choose "Coach 2 Days": one ticket is valid for both days and costs less than two 1-day tickets. If you prefer two 1-day tickets, you can, with your same ID: one for each day.',
+          },
+          payment: {
+            q: 'Payment methods do not show up or the button says "Loading"',
+            a: 'Wait a few seconds: if the connection fails, the page retries on its own. If they still do not show up, reload the page. The methods you see are the ones enabled for this event.',
+          },
+          proof: {
+            q: 'I cannot upload the receipt',
+            a: 'Upload a screenshot of the receipt (JPG or PNG) or a PDF up to 2 MB; large photos are shrunk automatically. If it still fails, try another connection or send us the receipt by Instagram or email with the purchase code.',
+          },
+          email: {
+            q: 'It says the email is not valid',
+            a: 'Check that it has no spaces, accents or a trailing dot, and that it ends correctly (for example, @gmail.com). Your tickets are sent to that email.',
+          },
+          connection: {
+            q: 'It says "Too many requests" or keeps loading',
+            a: 'Wait a minute and try again. If you are on shared wifi, try your phone data. Do not repeat the purchase many times: if it was created, it shows on screen with its purchase code.',
+          },
+          paid: {
+            q: 'I paid and I do not have the ticket',
+            a: 'With bank transfer, the ticket is enabled when we validate the payment and it is emailed to you: check spam and promotions too. You can also see it in My tickets, on this page, with the purchase email. With cash, it is enabled when you pay at the venue. If several hours went by, write to us with the receipt and the purchase code.',
+          },
+          closed: {
+            q: 'It says sales are closed or sold out',
+            a: 'Online sales close before the event; during the event you can buy at the door. If it says sold out, write to us and we will let you know if a spot opens up.',
+          },
+          rejected: {
+            q: 'My purchase was rejected or cancelled',
+            a: 'It is cancelled automatically if it is not paid in time, and rejected if the receipt does not match. You can make a new purchase here. If you had already paid, do not buy again: write to us with the receipt and the purchase code.',
+          },
+        },
+      },
       closed: 'Ticket sales are not enabled for this event.',
       checkoutSoon:
         'Ticket sales open with registration. Ask for a notification from Home or Pitbull Classic.',
@@ -4978,7 +5058,7 @@ export default {
       paymentCash: 'Cash on site',
       paymentCashHint: 'Pay at the event venue · no receipt to upload',
       paymentCashAssurance: 'QR enabled when we credit the cash payment',
-      paymentWiseSoon: 'Coming soon',
+      paymentWiseSoon: 'Not available for this purchase',
       paymentWiseHint: 'International transfer · QR once credited',
       paymentWiseAssurance: 'Entry QR once the transfer is credited',
       cashNote:
@@ -5012,6 +5092,10 @@ export default {
       buyTransfer: 'Reserve and see transfer details',
       buyCash: 'Reserve and pay at the venue',
       buyWise: 'Reserve and see Wise details',
+      closedOrderRejected: 'Your purchase {{reference}} was rejected. If you already paid, contact us with the receipt; otherwise you can buy again here.',
+      closedOrderCancelled: 'Your purchase {{reference}} was cancelled. You can buy again here.',
+      paymentChannelsLoading: 'Loading payment methods…',
+      submitErrorHelp: 'How to fix it',
       buySubmitting: 'Processing…',
       confirmationTitle: 'Your tickets for {{event}}',
       confirmationCount_one: '{{count}} ticket',
@@ -5735,6 +5819,7 @@ export default {
     pluEyebrow: 'ACTIVE MEMBERSHIP',
     pluHeadlineTop: "I'm a",
     pluHeadlineBottom: 'PLU Argentina athlete',
+    pluValidThrough: 'Valid through',
     season: '{{year}} SEASON',
     brandTop: 'POWERLIFTING UNITED',
     brandBottom: 'ARGENTINA',
@@ -5874,6 +5959,9 @@ export default {
     buyerPhone: 'Check the phone number or leave it empty.',
     attendeeDni: '7 or 8 digits',
     attendeeDniDuplicate: 'Same as ticket {{index}}',
+    attendeeDniAllDays:
+      'Same ID as ticket {{index}}. For both days, a single 2-day ticket is enough.',
+    attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
     attendeeDay: 'Select a valid day.',
   },
   documents: {

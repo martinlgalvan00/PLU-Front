@@ -139,7 +139,8 @@ export default function TransferReceipt({
     {
       labelKey: 'account.membership.transferAlias',
       value: transferAlias || askAdmin,
-      meta: transferBank || t('account.membership.transferAccountValue'),
+      // Sin banco cargado no se inventa uno: antes caía en «Mercado Pago».
+      meta: transferBank || '',
       className: 'account-transfer-data__row--alias',
     },
     ...(transferCbu ? [{ labelKey: 'account.membership.transferCbu', value: transferCbu }] : []),

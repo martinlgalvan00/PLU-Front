@@ -20,6 +20,7 @@ import { jsPDF } from 'jspdf'
 import { apiGet } from '../lib/api.js'
 import { argentinaDay } from '../lib/doorSheetMarks.js'
 import { paperTypeLabel } from '../lib/paperTypeLabel.js'
+import { withPdfSafeText } from '../lib/pdfSafeText.js'
 import { maskGateCode } from '../lib/ticketGateCode.js'
 import { formatScheduleTime } from '../lib/eventSchedule.js'
 import { daysText, instantDayText } from './doorSheetExport.js'
@@ -243,7 +244,7 @@ export function stationDoorListFileName(eventSlug, now = new Date()) {
 
 /** Arma el PDF. Devuelve el documento de jsPDF (el test lo lee sin bajarlo). */
 export function buildStationDoorListPdf(data, { locale = 'es', t, compress = true }) {
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress })
+  const pdf = withPdfSafeText(new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress }))
   const left = PAGE.margin
   const right = PAGE.width - PAGE.margin
   const width = right - left

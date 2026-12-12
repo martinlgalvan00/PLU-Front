@@ -63,7 +63,14 @@ function ticketRows() {
 
 async function withApp(
   run,
-  { createOrder, approve, role = 'admin_maximal', eventAccess = null, send: sendOverride } = {},
+  {
+    createOrder,
+    approve,
+    role = 'admin_maximal',
+    eventAccess = null,
+    send: sendOverride,
+    settings = {},
+  } = {},
 ) {
   const staff = await buildStaffUser({ role, email: 'mostrador@plu.test', eventAccess })
   const send = sendOverride ?? vi.fn().mockResolvedValue({ messageId: 'brevo-1' })
@@ -73,7 +80,7 @@ async function withApp(
     supabaseAdmin: null,
     ticketRepository: { createOrder, approve },
     athleteRepository: { findEventSummary: async () => null },
-    platformSettingsRepository: { get: async () => ({}) },
+    platformSettingsRepository: { get: async () => settings },
     brevo: { send, configured: true },
     env: { ...process.env, NODE_ENV: 'test', VITE_APP_URL: 'https://plu.test' },
   })
@@ -167,6 +174,22 @@ describe('POST /api/tickets/orders/manual', () => {
     }
   })
 
+  it('efectivo con la validación pausada: 409 sin crear una orden que quede colgada', async () => {
+    const createOrder = vi.fn()
+    const approve = vi.fn()
+
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'cash_pitbull' }))
+        expect(response.status).toBe(409)
+        expect((await response.json()).code).toBe('TICKET_VALIDATION_DISABLED')
+        expect(createOrder).not.toHaveBeenCalled()
+        expect(approve).not.toHaveBeenCalled()
+      },
+      { createOrder, approve, settings: { ticketValidationEnabled: false } },
+    )
+  })
+
   it('efectivo: crea la orden, la aprueba en el mismo request y avisa por mail', async () => {
     const createOrder = vi
       .fn()
@@ -227,7 +250,7 @@ describe('POST /api/tickets/orders/manual', () => {
     )
   })
 
-  it('DNI repetido entre asistentes responde 400 antes de tocar el repositorio', async () => {
+  it('un tercer asistente con el mismo DNI responde 400 antes de tocar el repositorio', async () => {
     const createOrder = vi.fn()
     const approve = vi.fn()
 
@@ -235,7 +258,8 @@ describe('POST /api/tickets/orders/manual', () => {
       async ({ post }) => {
         const response = await post(
           manualOrderBody({
-            attendees: [attendee(), attendee({ fullName: 'Otro Nombre' })],
+            // Dos con el mismo DNI valen (una entrada de 1 día por día); la tercera sobra.
+            attendees: [attendee(), attendee(), attendee({ fullName: 'Otro Nombre' })],
           }),
         )
         expect(response.status).toBe(400)

@@ -341,6 +341,11 @@ export default function App() {
   const sessionRole = app.session?.role ?? null
   const sessionSeesAdmin = canViewAdmin(app.session)
   useEffect(() => {
+    // El teléfono de la puerta no baja el panel ni el sitio público "por las
+    // dudas": eran ~700 KB y más de 100 archivos por teléfono sobre el wifi de
+    // la sede, compitiendo con la lista y los primeros escaneos (y compilando
+    // JS en un teléfono de gama baja). El guardia no los abre.
+    if (matchSecurityGateRoute() || sessionRole === 'seguridad_plu_arg') return undefined
     const views = [
       ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
       ...(sessionSeesAdmin ? ['admin'] : []),
@@ -696,7 +701,18 @@ export default function App() {
           currentRole = currentSession?.role
         } catch (error) {
           staffReturnPendingRef.current = false
-          console.warn('No se pudo volver al panel staff.', error)
+          // Sin sesión de staff, la persona de puerta va a SU link de
+          // Seguridad, que acepta su clave de atleta. /acceder no la acepta y
+          // la devolvía a su cuenta de atleta: nunca llegaba a la puerta.
+          const doorSlug = currentSession?.staffDoorEventSlug
+          if (typeof doorSlug === 'string' && doorSlug) {
+            window.history.pushState({}, '', buildSecurityGatePath(doorSlug))
+            setTransitionDirection(getTransitionDirection(view, 'admin'))
+            navKindRef.current = 'push'
+            setView('admin')
+            return
+          }
+          if (error?.status !== 401) console.warn('No se pudo volver al panel staff.', error)
         }
       }
 
@@ -1253,6 +1269,7 @@ export default function App() {
           onBulkUpdateUserRole={app.bulkUpdateUserRoleAction}
           onUpdateUserStatus={app.updateUserStatusAction}
           onSetUserEventAccess={app.setUserEventAccessAction}
+          onSetUserEventSecurityTitle={app.setUserEventSecurityTitleAction}
           onUpdateRolePermissions={app.updateAccessRolePermissionsAction}
           onUpdateRoleStatus={app.updateAccessRoleStatusAction}
           payments={app.payments}

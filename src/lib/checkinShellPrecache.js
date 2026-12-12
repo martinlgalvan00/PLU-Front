@@ -13,7 +13,11 @@ export const CHECKIN_SHELL_PRECACHE_IGNORE = Object.freeze([
   '**/*maplibre*.css',
 ])
 
-const SHELL_ASSET = /(?:^|\/)(?:index|vendor-react|vendor-lucide|motion)-[^/]+\.(?:js|css)$/
+// qr-plain / qr-styled: los que dibujan el QR (vite.config.js). Van en la
+// instalación porque la copia del QR sin señal y el pase de la puerta los
+// piden sin red; antes solo quedaban si se habían usado con señal en ESE deploy.
+const SHELL_ASSET =
+  /(?:^|\/)(?:index|vendor-react|vendor-lucide|motion|qr-plain|qr-styled)-[^/]+\.(?:js|css)$/
 
 /**
  * Precache de instalación: el HTML y el JS/CSS de arranque, más las fuentes.
@@ -25,4 +29,25 @@ export function isCheckinShellAsset(url) {
   if (path === 'index.html' || path.endsWith('/index.html')) return true
   if (/\.woff2$/i.test(path)) return true
   return SHELL_ASSET.test(path)
+}
+
+/**
+ * Navegaciones que el service worker NO contesta con index.html (Workbox
+ * compara contra `pathname + search`). Los PDF públicos —el reglamento, la
+ * hoja de QR de práctica— se abren en pestaña nueva o se descargan: con el
+ * fallback, un teléfono que ya tenía el worker recibía la app en vez del
+ * archivo (una pantalla sin el PDF, o un "reglamento.pdf" que era HTML).
+ * Ninguna ruta de la app empieza con /docs ni /tutorials.
+ */
+export const NAVIGATE_FALLBACK_DENYLIST = Object.freeze([
+  /^\/assets\//,
+  /^\/api\//,
+  /^\/docs\//,
+  /^\/tutorials\//,
+  /\.pdf(?:\?|$)/i,
+])
+
+/** ¿Esta navegación la contesta el worker con la app? */
+export function navigationServesAppShell(pathAndSearch) {
+  return !NAVIGATE_FALLBACK_DENYLIST.some((pattern) => pattern.test(String(pathAndSearch ?? '')))
 }

@@ -290,9 +290,20 @@ export function ticketTypeNameParts(name, locale = 'es') {
   return { title: shortTicketTypeName(raw, locale), note }
 }
 
+/**
+ * Precio de un tipo para mostrar. Con Mercado Pago abierto, el de lista. Con la
+ * pasarela cerrada sólo quedan transferencia y efectivo, que cobran
+ * `manualPrice` si el tipo lo tiene: mostrar el de lista anunciaba $17.000 y
+ * cobraba $15.000 (`resolve_ticket_channel_price`).
+ */
+export function displayTicketTypePrice(type, { mercadoPagoOpen = true } = {}) {
+  if (!mercadoPagoOpen && Number(type?.manualPrice) > 0) return Number(type.manualPrice)
+  return type?.price
+}
+
 /** Precio del tipo de entrada más barato activo, o null si no hay ninguno. */
-export function cheapestTicketTypePrice(pricing) {
-  const prices = (pricing?.ticketTypes ?? []).map((type) => type.price)
+export function cheapestTicketTypePrice(pricing, options) {
+  const prices = (pricing?.ticketTypes ?? []).map((type) => displayTicketTypePrice(type, options))
   return prices.length ? Math.min(...prices) : null
 }
 

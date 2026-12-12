@@ -15,6 +15,8 @@ import TicketAvailabilityBadge from '../components/ui/TicketAvailabilityBadge.js
 import TicketOrderLookup from '../components/ui/TicketOrderLookup.jsx'
 import TicketPassPreview from '../components/ui/TicketPassPreview.jsx'
 import TicketPurchaseSection from '../components/ui/TicketPurchaseSection.jsx'
+import TicketPurchaseHelp from '../components/ui/TicketPurchaseHelp.jsx'
+import { TICKET_HELP_ANCHOR } from '../lib/ticketPurchaseHelp.js'
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { zonesTicketsCanOpen } from '../services/securityZoneService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
@@ -210,7 +212,13 @@ export default function TicketsPage({
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
 
   // Precio "desde" de la portada: el tipo más barato del evento elegido.
-  const heroFromPrice = ticketSalesOpen ? cheapestTicketTypePrice(pricing) : null
+  // Con Mercado Pago cerrado, el "desde" es el precio de transferencia/efectivo,
+  // que es lo que se cobra.
+  const heroFromPrice = ticketSalesOpen
+    ? cheapestTicketTypePrice(pricing, {
+        mercadoPagoOpen: ticketCheckout?.channels?.mercado_pago === true,
+      })
+    : null
   // "Mis tickets" va arriba con una compra recuperada (es lo que la persona
   // vino a ver) o con la sesión abierta cuando no hay venta. Con la venta
   // abierta, primero la compra: quien ya tiene entradas llega a las suyas con
@@ -241,6 +249,20 @@ export default function TicketsPage({
       block: 'start',
     })
   }, [reducedMotion, ticketScroll])
+
+  // «¿Problemas para comprar?»: el error de la compra (o el link de arriba)
+  // la abre en su tema. `n` remonta la guía para abrir otro tema y vuelve a
+  // llevar la vista aunque se pida el mismo dos veces.
+  const [helpRequest, setHelpRequest] = useState({ topic: null, n: 0 })
+  const showTicketHelp = (topic = null) =>
+    setHelpRequest((current) => ({ topic, n: current.n + 1 }))
+
+  useEffect(() => {
+    if (!helpRequest.n) return
+    const section = document.getElementById(TICKET_HELP_ANCHOR)
+    section?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
+    section?.focus?.({ preventScroll: true })
+  }, [helpRequest, reducedMotion])
 
   useEffect(() => {
     setSelectedEventId(resolveInitialEventId(initialEventSlug, ticketEvents, event))
@@ -482,6 +504,16 @@ export default function TicketsPage({
                   {t('pages.ticketsPage.secureFlow')}
                 </p>
               ) : null}
+              <a
+                className="tickets-page__help-link-top"
+                href={`#${TICKET_HELP_ANCHOR}`}
+                onClick={(clickEvent) => {
+                  clickEvent.preventDefault()
+                  showTicketHelp(null)
+                }}
+              >
+                {t('pages.ticketsPage.help.headerLink')}
+              </a>
             </div>
           </header>
 
@@ -507,6 +539,7 @@ export default function TicketsPage({
                 createdOrder={pageOrder}
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
+                onShowHelp={showTicketHelp}
               />
             ) : ticketSalesOpen ? (
               // El tipo y la cantidad se eligen en el primer paso del checkout:
@@ -536,6 +569,7 @@ export default function TicketsPage({
                 createdOrder={visibleCreatedOrder}
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
+                onShowHelp={showTicketHelp}
               />
             ) : (
               <p className="tickets-page__closed">{ticketClosedLead}</p>
@@ -543,6 +577,13 @@ export default function TicketsPage({
           </div>
         </div>
       </Reveal>
+
+      <TicketPurchaseHelp
+        key={helpRequest.n}
+        eventTitle={selectedEvent?.title ?? ''}
+        t={t}
+        topic={helpRequest.topic}
+      />
 
       {mineFirst ? null : mineSection}
 
@@ -591,7 +632,11 @@ export default function TicketsPage({
               const active =
                 itemId === (selectedEvent?.id ?? selectedEvent?.slug ?? selectedEvent?.title)
               const itemPricing = ticketPricingFromEvent(item)
-              const fromPrice = cheapestTicketTypePrice(itemPricing)
+              // La pasarela se apaga en la plataforma, no por evento: el estado
+              // del evento elegido vale para la lista.
+              const fromPrice = cheapestTicketTypePrice(itemPricing, {
+                mercadoPagoOpen: ticketCheckout?.channels?.mercado_pago === true,
+              })
               const itemOffer = active
                 ? ticketOffer
                 : resolvePublicTicketOffer({ event: item, checkoutOpen: paidCheckoutOpen })

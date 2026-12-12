@@ -1,0 +1,499 @@
+/*
+ * Pulso del equipo (pestaña Métricas y Control en vivo del panel). Reusa la
+ * estructura del Command Center (admin-event-security.css); acá solo lo propio:
+ * problemas abiertos, barras apiladas OK/No y la tabla por persona.
+ */
+
+.security-pulse__issues {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.security-pulse__issues h4 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.security-pulse__issues-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.security-pulse__issues-head p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__issues > ul {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__issue {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  padding: 12px 14px;
+  border: 1px solid var(--admin-status-warning-border);
+  border-radius: 10px;
+  background: var(--admin-status-warning-bg);
+  color: var(--admin-ink);
+}
+
+.security-pulse__issue-head {
+  display: grid;
+  gap: 2px;
+}
+
+.security-pulse__issue-head strong {
+  font-size: 14px;
+}
+
+.security-pulse__issue-head span,
+.security-pulse__issue-meta {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__issue-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.security-pulse__issue-meta {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+}
+
+.security-pulse__topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__topics li {
+  padding: 2px 8px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 999px;
+  background: var(--admin-surface);
+  font-size: 12px;
+}
+
+.security-pulse__issue > .btn {
+  justify-self: start;
+}
+
+.security-pulse__resolve {
+  display: grid;
+  gap: 6px;
+}
+
+.security-pulse__resolve label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.security-pulse__resolve textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 8px;
+  background: var(--admin-control-bg);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+
+.security-pulse__resolve-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.security-pulse__error {
+  margin: 0;
+  color: var(--admin-status-danger);
+  font-size: 12.5px;
+}
+
+/* Barras apiladas: OK abajo (azul), No arriba (ámbar). */
+.security-pulse__legend {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.security-pulse__legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-start: 6px;
+  border-radius: 2px;
+}
+
+.security-pulse__legend i[data-kind='ok'],
+.security-pulse__bars b[data-kind='ok'] {
+  background: color-mix(in srgb, var(--admin-brand) 60%, transparent);
+}
+
+.security-pulse__legend i[data-kind='issue'],
+.security-pulse__bars b[data-kind='issue'] {
+  background: var(--admin-status-warning);
+}
+
+.security-pulse__bars {
+  display: flex;
+  gap: 3px;
+  align-items: end;
+  height: 110px;
+  border-bottom: 1px solid var(--admin-hairline-strong);
+}
+
+.security-pulse__bars > span {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 4px;
+  height: 100%;
+}
+
+.security-pulse__bars b {
+  display: block;
+  height: calc(var(--part, 0) * 100%);
+}
+
+.security-pulse__bars b:first-child {
+  border-radius: 3px 3px 0 0;
+}
+
+.security-pulse__bars > span[data-empty]::after {
+  content: '';
+  display: block;
+  height: 2px;
+  background: var(--admin-hairline-strong);
+}
+
+.security-pulse__people tr[data-state='gone'] {
+  color: var(--admin-muted);
+}
+
+.security-pulse__people th small {
+  display: block;
+  color: var(--admin-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.security-pulse__resolved {
+  color: var(--admin-ink);
+  font-size: 13px;
+}
+
+.security-pulse__resolved summary {
+  min-height: 32px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.security-pulse__resolved ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__resolved li {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--admin-hairline);
+}
+
+.security-pulse__resolved em {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+
+/* Pestaña Métricas de la puerta: los dos tableros, uno debajo del otro. */
+.checkin-app__metrics {
+  display: grid;
+  gap: var(--space-2xl, 40px);
+  padding-bottom: var(--space-xl, 32px);
+}
+
+/* Estado general: la respuesta a "¿cómo está todo?" antes que cualquier número. */
+.security-pulse__verdict {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 12px;
+  background: var(--admin-surface-raised);
+  color: var(--admin-ink);
+}
+
+.security-pulse__verdict[data-tone='ok'] {
+  border-color: var(--admin-status-success-border);
+  background: var(--admin-status-success-bg);
+}
+
+.security-pulse__verdict[data-tone='warning'] {
+  border-color: var(--admin-status-warning-border);
+  background: var(--admin-status-warning-bg);
+}
+
+.security-pulse__verdict[data-tone='danger'] {
+  border-color: var(--admin-status-danger-border);
+  background: var(--admin-status-danger-bg);
+}
+
+.security-pulse__verdict-icon {
+  display: inline-flex;
+  margin-top: 1px;
+}
+
+.security-pulse__verdict[data-tone='ok'] .security-pulse__verdict-icon {
+  color: var(--admin-status-success);
+}
+
+.security-pulse__verdict[data-tone='warning'] .security-pulse__verdict-icon {
+  color: var(--admin-status-warning);
+}
+
+.security-pulse__verdict[data-tone='danger'] .security-pulse__verdict-icon {
+  color: var(--admin-status-danger);
+}
+
+.security-pulse__verdict-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.security-pulse__verdict-sub {
+  margin: 4px 0 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.security-pulse__verdict-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__verdict-reasons li[data-tone='danger'] {
+  font-weight: 650;
+}
+
+/* Pedir chequeo ahora */
+.security-pulse__request {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+
+.security-pulse__request-form {
+  display: grid;
+  gap: 6px;
+}
+
+.security-pulse__request-form label {
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.security-pulse__request-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.security-pulse__request-row input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 8px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.security-pulse__request-row input:focus-visible {
+  outline: 2px solid var(--admin-ink);
+  outline-offset: 1px;
+}
+
+.security-pulse__request-msg {
+  margin: 0;
+  font-size: 13px;
+}
+
+.security-pulse__request-msg--error {
+  color: var(--admin-status-danger);
+}
+
+.security-pulse__request-status {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__request-status p {
+  margin: 0;
+}
+
+.security-pulse__request-status span,
+.security-pulse__request-missing {
+  color: var(--admin-muted);
+}
+
+.security-pulse__people td[data-warn] {
+  color: var(--admin-status-warning);
+  font-weight: 650;
+}
+
+/* Por área: una fila por zona del evento, en el orden del evento. */
+.security-pulse__areas {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.security-pulse__areas h4 {
+  margin: 0;
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.security-pulse__areas > ul {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.security-pulse__area {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: 10px 12px;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  background: var(--admin-surface);
+  color: var(--admin-ink);
+  --area-tone: var(--admin-muted);
+}
+
+.security-pulse__area[data-state='ok'] {
+  --area-tone: var(--admin-status-success);
+}
+
+.security-pulse__area[data-state='late'],
+.security-pulse__area[data-state='silent'] {
+  --area-tone: var(--admin-status-warning);
+  border-color: var(--admin-status-warning-border);
+}
+
+.security-pulse__area[data-state='issue'] {
+  --area-tone: var(--admin-status-danger);
+  border-color: var(--admin-status-danger-border);
+  background: var(--admin-status-danger-bg);
+}
+
+.security-pulse__area[data-state='idle'] {
+  color: var(--admin-muted);
+}
+
+.security-pulse__area-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.security-pulse__area-head strong {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.security-pulse__area-state {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--area-tone);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.security-pulse__area-state i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.security-pulse__area-meta,
+.security-pulse__area-missing {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.security-pulse__area-missing {
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+}

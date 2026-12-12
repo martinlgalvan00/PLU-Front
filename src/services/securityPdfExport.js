@@ -1,8 +1,13 @@
 import { jsPDF } from 'jspdf'
 import { checkinTypeLabel } from './checkinScanService.js'
-import { checkinRowDoorState, formatCheckinRowDay } from './checkinWorkspaceService.js'
+import {
+  checkinRowDoorLabel,
+  checkinRowDoorState,
+  formatCheckinRowDay,
+} from './checkinWorkspaceService.js'
 import { downloadBlob } from './exportService.js'
 import { paperTypeLabel } from '../lib/paperTypeLabel.js'
+import { pdfCharFallback, withPdfSafeText } from '../lib/pdfSafeText.js'
 
 export { paperTypeLabel }
 
@@ -13,7 +18,8 @@ const BRAND = 'Powerlifting United Argentina'
 
 function pdfText(value) {
   // Helvetica de PDF admite Latin-1. Componer primero conserva las tildes y
-  // la ñ aun si el nombre llegó con sus marcas Unicode descompuestas.
+  // la ñ aun si el nombre llegó con sus marcas Unicode descompuestas; lo que
+  // igual queda afuera se aproxima (Ł → L, Ş → S) en vez de volverse "?".
   return (
     String(value ?? '')
       .normalize('NFC')
@@ -21,8 +27,26 @@ function pdfText(value) {
       .trim()
       .replace(/[–—−]/g, '-')
       .replace(/…/g, '...')
-      .replace(/[^\x20-\x7e\xa0-\xff]/gu, '?') || '-'
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[^\x20-\x7e\xa0-\xff]/gu, (char) => {
+        const fallback = pdfCharFallback(char)
+        return /^[\x20-\x7e\xa0-\xff]*$/.test(fallback) ? fallback : '?'
+      })
+      .trim() || '-'
   )
+}
+
+// Una celda nunca pasa de este alto (~12 cm): un texto que no entraría en una
+// hoja entera cortaba la descarga completa con "A PDF row exceeds the
+// printable page". Se recorta con puntos suspensivos.
+const MAX_CELL_LINES = 30
+
+function clampCellLines(lines) {
+  if (lines.length <= MAX_CELL_LINES) return lines
+  const kept = lines.slice(0, MAX_CELL_LINES)
+  kept[MAX_CELL_LINES - 1] = `${String(kept[MAX_CELL_LINES - 1]).slice(0, -3).trimEnd()}...`
+  return kept
 }
 
 function dateLabel(value, locale) {
@@ -70,7 +94,7 @@ function createSecurityTablePdf({
   strongColumn = null,
   t,
 }) {
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
+  const pdf = withPdfSafeText(new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }))
   const { width, height } = pdf.internal.pageSize
   const usableWidth = width - 2 * MARGIN
   pdf.setProperties({ title, subject: event, creator: BRAND })
@@ -103,7 +127,7 @@ function createSecurityTablePdf({
     const cells = cols.map(([, columnWidth], index) => {
       if (boxed && (index === 0 || values[index] === '')) return ['']
       pdf.setFont('helvetica', fontFor(index))
-      return pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING)
+      return clampCellLines(pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING))
     })
     const rowHeight = Math.max(minHeight, Math.max(...cells.map((cell) => cell.length)) * LINE_HEIGHT + 3)
     if (y + rowHeight > height - 17) return null
@@ -356,7 +380,7 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
     .sort((left, right) =>
       (left.name ?? '').localeCompare(right.name ?? '', 'es', { sensitivity: 'base' }),
     )
-  const counts = { done: 0, ready: 0, unpaid: 0, blocked: 0 }
+  const counts = { done: 0, ready: 0, upcoming: 0, unpaid: 0, expired: 0, blocked: 0 }
   const tableRows = []
   const digestRows = []
   let letter = null
@@ -364,7 +388,10 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
   for (const row of sorted) {
     // Un ingreso hecho sin señal todavía no volvió del servidor, pero ya entró.
     const local = row.checkedInAt === 'offline'
-    const state = local ? 'done' : checkinRowDoorState(row)
+    // Se evalúa a la hora de generar: una entrada que vale otro día dice
+    // desde cuándo ("Vale desde 12/12"), así la lista bajada la noche
+    // anterior no la tacha ni la pinta de rojo.
+    const state = local ? 'done' : checkinRowDoorState(row, now)
     counts[state] += 1
     const initial = initialOf(row.name)
     if (initial !== letter) {
@@ -376,9 +403,11 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
     const documentTail = String(row.document ?? '')
       .replace(/[^a-z0-9]/gi, '')
       .slice(-4)
+    const open = state === 'ready' || state === 'upcoming'
     tableRows.push({
-      mark: state === 'done' ? 'done' : state === 'ready' ? null : 'blocked',
-      muted: state === 'unpaid' || state === 'blocked',
+      state,
+      mark: state === 'done' ? 'done' : open ? null : 'blocked',
+      muted: !open && state !== 'done',
       cells: [
         '',
         String(order),
@@ -390,7 +419,7 @@ export function buildCheckinChecklist({ rows, eventDays, locale, t, now = new Da
         paperTypeLabel(checkinTypeLabel(row, t)),
         row.meta,
         formatCheckinRowDay(row, eventDays, t),
-        local ? t('admin.securityPdf.localAdmission') : t(`admin.checkinApp.rowState.${state}`),
+        local ? t('admin.securityPdf.localAdmission') : checkinRowDoorLabel(row, t, { now, state, locale }),
         state === 'done' && !local ? timeLabel(row.checkedInAt, locale, now) : '',
         '',
         '',
@@ -497,7 +526,8 @@ export function createCheckinListPdf({
       count: total,
       done: counts.done,
       ready: counts.ready,
-      blocked: counts.unpaid + counts.blocked,
+      upcoming: counts.upcoming,
+      blocked: counts.unpaid + counts.expired + counts.blocked,
       date: dateLabel(cutoff, locale),
     }),
     notes: [
@@ -562,6 +592,8 @@ const PHONE_COLOR = Object.freeze({
 const PHONE_STATE = Object.freeze({
   ready: { stripe: '#1f8a4c', pill: '#e3f3e9', text: '#17663a' },
   done: { stripe: '#7b8794', pill: '#e6ebf1', text: '#16202b' },
+  // Paga, para otro día: celeste de la marca. Ni verde (hoy no pasa) ni rojo.
+  upcoming: { stripe: '#4a8fc9', pill: '#e4f0fa', text: '#1d5687' },
   blocked: { stripe: '#c0392b', pill: '#fbe9e9', text: '#a12a2a' },
 })
 
@@ -583,7 +615,7 @@ export function createCheckinListPhonePdf({
   const cutoff = snapshot ?? now
   const rangeLabel = partition?.from && partition?.to ? `${partition.from}-${partition.to}` : 'A-Z'
   const title = listMeta ? t('admin.securityPdf.officialListTitle') : t('admin.securityPdf.entryTitle')
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [PHONE.width, PHONE.height], compress: true })
+  const pdf = withPdfSafeText(new jsPDF({ orientation: 'portrait', unit: 'mm', format: [PHONE.width, PHONE.height], compress: true }))
   pdf.setProperties({ title, subject: eventTitle || eventSlug, creator: BRAND })
   const C = PHONE_COLOR
   const left = PHONE.margin
@@ -654,22 +686,29 @@ export function createCheckinListPhonePdf({
   }
 
   // Las tres cifras de la puerta.
+  // "Otro día" sólo cuando hay: el día del torneo suelen ser tres cifras.
   const stats = [
     ['ready', counts.ready, 'admin.securityPdf.phoneStatReady'],
+    ...(counts.upcoming > 0 ? [['upcoming', counts.upcoming, 'admin.securityPdf.phoneStatUpcoming']] : []),
     ['done', counts.done, 'admin.securityPdf.phoneStatDone'],
-    ['blocked', counts.unpaid + counts.blocked, 'admin.securityPdf.phoneStatBlocked'],
+    ['blocked', counts.unpaid + counts.expired + counts.blocked, 'admin.securityPdf.phoneStatBlocked'],
   ]
   const tileGap = 2
-  const tileWidth = (width - tileGap * 2) / 3
-  const tileHeight = 16
-  stats.forEach(([state, value, labelKey], index) => {
+  const tileWidth = (width - tileGap * (stats.length - 1)) / stats.length
+  // Con cuatro cifras el rótulo puede ir en dos renglones ("Pueden / pasar"):
+  // cortado al primero decía sólo "Pueden".
+  const tileLabels = stats.map(([, , labelKey]) => fit(t(labelKey), 7, 'bold', tileWidth - 5).slice(0, 2))
+  const tileHeight = 16 + (Math.max(...tileLabels.map((lines) => lines.length)) - 1) * lh(7)
+  stats.forEach(([state, value], index) => {
     const x = left + index * (tileWidth + tileGap)
     const tone = PHONE_STATE[state]
     pdf.setFillColor(tone.pill).roundedRect(x, y, tileWidth, tileHeight, 2.2, 2.2, 'F')
     pdf.setFont('helvetica', 'bold').setFontSize(17).setTextColor(tone.text)
     pdf.text(String(value), x + 3, y + 8.2)
     pdf.setFont('helvetica', 'bold').setFontSize(7).setTextColor(tone.text)
-    pdf.text(fit(t(labelKey), 7, 'bold', tileWidth - 5)[0], x + 3, y + 12.8)
+    tileLabels[index].forEach((line, lineIndex) => {
+      pdf.text(line, x + 3, y + 12.8 + lineIndex * lh(7))
+    })
   })
   y += tileHeight + 2.4
   write(
@@ -763,8 +802,7 @@ export function createCheckinListPhonePdf({
       continue
     }
     const [, order, name, reference, documentTail, type, category, day, stateLabel, time] = row.cells
-    const state = row.mark === 'done' ? 'done' : row.mark === 'blocked' ? 'blocked' : 'ready'
-    const tone = PHONE_STATE[state]
+    const tone = PHONE_STATE[row.state] ?? PHONE_STATE[row.mark === 'done' ? 'done' : row.mark ? 'blocked' : 'ready']
     const pillText = pdfText([stateLabel, time].filter(Boolean).join(' '))
     pdf.setFont('helvetica', 'bold').setFontSize(PILL)
     const pillWidth = pdf.getTextWidth(pillText) + 4
@@ -809,11 +847,21 @@ export function createCheckinListPhonePdf({
   }
 
   const pages = pdf.getNumberOfPages()
-  const reference = listMeta?.reference ? `${pdfText(listMeta.reference)} · ` : ''
+  const reference = listMeta?.reference ? pdfText(listMeta.reference) : ''
+  const internalUse = pdfText(t('admin.securityPdf.internalUse'))
   for (let page = 1; page <= pages; page += 1) {
     pdf.setPage(page).setFont('helvetica', 'normal').setFontSize(6.3).setTextColor(C.faint)
-    pdf.text(t('admin.securityPdf.internalUse'), left, PHONE.height - 4.5)
-    pdf.text(`${reference}${page} / ${pages}`, right, PHONE.height - 4.5, { align: 'right' })
+    const counter = `${page} / ${pages}`
+    const inline = reference ? `${reference} · ${counter}` : counter
+    pdf.text(internalUse, left, PHONE.height - 4.5)
+    // La referencia de una lista bajada sin señal es larga y pisaba "Uso
+    // interno": si no entran juntas, va en su propio renglón, arriba.
+    if (pdf.getTextWidth(internalUse) + pdf.getTextWidth(inline) + 3 <= width) {
+      pdf.text(inline, right, PHONE.height - 4.5, { align: 'right' })
+    } else {
+      pdf.text(reference, right, PHONE.height - 7, { align: 'right' })
+      pdf.text(counter, right, PHONE.height - 4.5, { align: 'right' })
+    }
   }
   return pdf
 }

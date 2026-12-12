@@ -221,17 +221,52 @@ describe('AdminEventScanReportSection', () => {
       expect(screen.queryByText(/TCK-OK/)).toBeNull()
     })
 
+    it('el % de rechazo no se diluye con las vistas previas de la mesa (ready)', async () => {
+      // 6 ingresos + 4 rechazos + 10 vistas previas: 40 %, no 20 %.
+      renderSection(async () => ({
+        ...ANALYZED,
+        summary: {
+          ...ANALYZED.summary,
+          total: 20,
+          previewed: 10,
+          byOutcome: [...ANALYZED.summary.byOutcome, { outcome: 'ready', count: 10 }],
+        },
+      }))
+      await waitFor(() => screen.getByText('Escaneos totales'))
+      expect(screen.getByText(/40% de rechazo/)).toBeTruthy()
+      expect(screen.getByText('Ingresos registrados')).toBeTruthy()
+    })
+
+    it('dice cuántos intentos trae la tabla y a qué hora se leyó el informe', async () => {
+      renderSection(async () => ANALYZED)
+      await waitFor(() => screen.getByText('Escaneos totales'))
+      // Los chips cuentan sobre esos intentos, no sobre el total del evento.
+      expect(screen.getByText('Últimos 3 intentos')).toBeTruthy()
+      expect(screen.getByText(/^Actualizado \d{2}:\d{2}$/)).toBeTruthy()
+    })
+
     it('busca por código sin tocar el resumen', async () => {
       renderSection(async () => ANALYZED)
       await waitFor(() => screen.getByText('Escaneos totales'))
 
-      fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por código o entrada' }), {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por código, entrada o persona de staff' }), {
         target: { value: 'off' },
       })
       expect(screen.getAllByText(/TCK-OFF/).length).toBeGreaterThan(0)
       expect(screen.queryByText(/TCK-DUP/)).toBeNull()
       // Los contadores salen del informe completo, no de la búsqueda.
       expect(screen.getByRole('group', { name: 'Filtrar intentos' }).textContent).toContain('Todos3')
+    })
+
+    it('busca también por quién escaneó', async () => {
+      const rows = ANALYZED.recent.map((row, index) => ({ ...row, actorLabel: index === 0 ? 'Pedro · pedro@plu.test' : 'Ana' }))
+      renderSection(async () => ({ ...ANALYZED, recent: rows }))
+      await waitFor(() => screen.getByText('Escaneos totales'))
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por código, entrada o persona de staff' }), {
+        target: { value: 'pedro' },
+      })
+      expect(screen.getAllByText(new RegExp(rows[0].ticketCode)).length).toBeGreaterThan(0)
+      expect(screen.queryByText(new RegExp(rows[1].ticketCode))).toBeNull()
     })
   })
 })

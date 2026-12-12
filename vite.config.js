@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import {
   CHECKIN_SHELL_PRECACHE_IGNORE,
+  NAVIGATE_FALLBACK_DENYLIST,
   isCheckinShellAsset,
 } from './src/lib/checkinShellPrecache.js'
 
@@ -50,7 +51,8 @@ export default defineConfig(({ mode }) => {
           navigateFallback: 'index.html',
           // Un chunk pedido como navegación no puede caer en index.html: el
           // navegador lo rechaza por MIME text/html y deja el checkout roto.
-          navigateFallbackDenylist: [/^\/assets\//, /^\/api\//],
+          // Tampoco un PDF público (reglamento, hoja de práctica).
+          navigateFallbackDenylist: [...NAVIGATE_FALLBACK_DENYLIST],
           globPatterns: ['**/*.{js,css,html,woff2}'],
           globIgnores: [...CHECKIN_SHELL_PRECACHE_IGNORE],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
@@ -143,6 +145,19 @@ export default defineConfig(({ mode }) => {
             }
             if (id.includes('node_modules/html2canvas')) {
               return 'html2canvas'
+            }
+            // Los que dibujan el QR, con nombre fijo para que el service
+            // worker los guarde al instalarse (checkinShellPrecache.js): la
+            // copia del QR sin señal los necesita y, si solo quedaban en caché
+            // por uso, un deploy les cambiaba el nombre y la copia salía sin QR.
+            if (id.includes('node_modules/qrcode/') || id.includes('node_modules/dijkstrajs/')) {
+              return 'qr-plain'
+            }
+            if (
+              id.includes('node_modules/qr-code-styling/') ||
+              id.includes('node_modules/qrcode-generator/')
+            ) {
+              return 'qr-styled'
             }
           },
         },

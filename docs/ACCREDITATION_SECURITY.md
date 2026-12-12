@@ -5,8 +5,11 @@ arquitectura, el modelo de amenazas, los resultados medidos y la matriz de
 trazabilidad contra el pedido "Enterprise-grade event security, QR validation
 & accreditation system" (06/12/2026).
 
-Estado: rama `integrar/seguridad-eventos`, **sin desplegar**. Nada de este
-documento se probó contra la base hosteada ni contra Vercel.
+Estado (11/12/2026): integrado en `dev` y en `main` (PR #211). Escrito el
+06/12 en la rama `integrar/seguridad-eventos`; las mediciones de §6 y §12 son
+de entonces y no se repitieron contra la base hosteada ni contra Vercel. Lo
+operativo de la puerta, verificado contra el código del 11/12, está en
+[`PROTOCOLO_PUERTA.md`](./PROTOCOLO_PUERTA.md).
 
 | Tema | Documento |
 |---|---|
@@ -90,6 +93,10 @@ sequenceDiagram
   participant A as API
   participant D as Postgres
   O->>P: escanea QR o tipea código
+  P->>A: POST /checkin/station {mode: preview}
+  A-->>P: persona (identified) o rechazo
+  P-->>O: ficha azul "Cotejá y confirmá el ingreso"
+  O->>P: Confirmar ingreso (o No pasa → denied_by_staff)
   P->>A: POST /checkin/station {eventSlug, code}
   par en paralelo
     A->>D: evento abierto (events)
@@ -106,12 +113,12 @@ sequenceDiagram
   end
   Note over P: verde / rojo con texto, ícono y sonido distintos
   alt se cortó la respuesta
-    P-->>O: "Resultado incierto: volvé a escanear"
+    P-->>O: "No pudimos confirmar el ingreso. Volvé a escanear antes de dejar pasar."
     P->>P: guarda huella del código (sessionStorage, 2 min)
     O->>P: reescanea
     P->>A: POST /checkin/station
     A-->>P: already_used, byCurrentAccount, hace segundos
-    P-->>O: Ingresó (replay), no "ya usada"
+    P-->>O: ámbar "Ingreso registrado hace X s" (misma cuenta y teléfono), no "Ya ingresó"
   end
 ```
 
@@ -125,7 +132,7 @@ sequenceDiagram
   S->>L: busca el token en la allowlist sincronizada
   alt está y no tiene ingreso local
     S->>L: encola {clientId, token, offlineScannedAt}
-    S-->>S: "Admitido sin señal: pendiente de confirmar"
+    S-->>S: "Quedó guardado en este teléfono. El ingreso se envía cuando vuelva internet."
   else ya ingresó en este dispositivo
     S-->>S: "Ya ingresó" (duplicado local)
   end
@@ -204,31 +211,38 @@ quita. La alternativa segura con lo que hay:
 ### 4.1 Modo C en el puesto de Seguridad (06/12/2026)
 
 El usuario decidió darle modo offline al puesto, sabiendo que eso revierte la
-purga de listas de `b1854942`: el teléfono del puesto guarda la misma lista
-que el escáner del panel (nombre, últimos 4 del documento; tokens de atleta y
-documentos como huellas).
+purga de listas de `b1854942`: el teléfono del puesto guarda una lista
+**recortada** (`stationCheckinAllowlist`, `server/lib/doorPrivacy.js`): sin
+documento ni sus últimos 4, sin número de socio y sin código de puerta, con
+ETag propio (`|station1`). Por eso sin señal no se valida código ni DNI.
 
 | Pieza | Qué hace |
 |---|---|
-| `GET /checkin/station/:slug/allowlist` | La lista, con la misma proyección y ETag que `/allowlist/:slug`. Solo una cuenta `seguridad_plu_arg` de ese evento con el evento abierto |
+| `GET /checkin/station/:slug/allowlist` | La lista recortada del puesto (ver arriba). Solo una cuenta `seguridad_plu_arg` de ese evento con el evento abierto |
 | `POST /checkin/station/sync` | Manda un ingreso encolado. Mismas RPC que en vivo; credencial del evento de la cuenta (403 `event_scope`); zona de la cuenta (PLU16); otra jornada a revisión (PLU17); **sin ingreso forzado** (el cuerpo no lo acepta). Rastro con `offline`, `device_id` `station:<id>` y el id local, así un reenvío no duplica |
 | `GET /checkin/station/:slug` | Suma `zoneScope`, para aplicar sin señal la misma regla de zona |
 | `scanStationOffline` (`securityStation.js`) | Veredicto con `buildOfflineScanResult` (`offlineScanVerdict.js`, el mismo del escáner del panel) y cola persistente **antes** de decir "pasa" |
 | `SecurityStationPage` | Baja la lista y drena la cola con cada refresco (al abrir, cada 60 s, al volver la señal o la pestaña). Sin señal, o tras un "sin respuesta" del servidor (modo degradado de 30 s, para no esperar el timeout en cada persona), valida con la lista |
 
-Qué ve el operador: **"Pasa · guardado sin señal"** con borde punteado, reloj
-y "Validado con la lista de las HH:MM. Se confirma cuando vuelva internet".
-Nunca el verde del ingreso confirmado. "No está en la lista del teléfono" y
-"Sin lista guardada" son ámbar: derivar, no fraude. Una línea de estado dice
-cuántos ingresos faltan enviar y de qué hora es la lista.
+Qué ve el operador: igual que con señal, primero la ficha azul para confirmar;
+después **"Pasa · guardado sin señal"**, verde con borde punteado y reloj
+(`src/styles/pages/checkin-app.css`), y "Validado con la lista de las HH:MM.
+Se confirma cuando vuelva internet". "No está en la lista" y "Sin lista en el
+teléfono" son ámbar: derivar, no fraude. Una línea de estado dice cuántos
+ingresos faltan enviar y de qué hora es la lista, y la nube de arriba a la
+derecha, cuántos esperan.
 
 Borrado: la lista se va al salir (logout → `purgeOfflineCheckinData`), cuando
 la sesión vence o pierde el permiso, y cuando el evento cierra. La cola se
 queda: se manda la próxima vez que se abra el puesto o el escáner del panel en
 ese teléfono. Una lista de más de 36 h se descarta sola.
 
-Lo que **no** hace sin señal: foto del competidor, entrada en calor (la zona de
-atletas y entrenadores pide servidor: `needs_online`) e ingresos forzados. Un
+Lo que **no** hace sin señal: foto del competidor, código XXX-XXX, `TCK-`,
+DNI y número de socio, **pase de 1 día** (`first_entry_day`: el día lo traba
+el servidor, `needs_online` "Esta credencial se confirma con internet"),
+rastro del "No pasa" e ingresos forzados. La entrada en calor **sí** se decide
+con la lista desde `20280107100000` (`src/lib/warmupAccess.js`); solo sin
+ese dato pide servidor (`needs_online`). Un
 ingreso que el servidor sí registró antes del timeout se reconoce al
 sincronizar como el mismo (PLU06 de esta cuenta después del escaneo).
 
@@ -315,7 +329,7 @@ mucho más chica: los números absolutos no se trasladan.
 La integridad se sostiene en todas las escalas. Por encima de unos 240
 sockets abiertos a la vez, el proxy de puertos de Docker Desktop corta
 conexiones (`UND_ERR_SOCKET`) antes de llegar a la base. En el puesto, ese
-corte se ve como "Resultado incierto: volvé a escanear", nunca como ingreso ni
+corte se ve como "No pudimos confirmar el ingreso. Volvé a escanear antes de dejar pasar.", nunca como ingreso ni
 como fraude. Es un límite del entorno local; el del gateway hosteado no se
 midió.
 
@@ -397,16 +411,22 @@ escaneos. Lo ven las cuentas con `admin.audit.read` (admin) o
 | Muestra | Fuente | Regla |
 |---|---|---|
 | Espectadores y competidores **hoy** y acumulados | `check_ins` | personas, no escaneos; un juego de dos QR cuenta como una persona (`bundle_id`) |
-| % sobre emitidas y confirmados | `tickets.is_primary_credential`, inscripciones admitidas | — |
-| Ingresos por minuto (30 min) y promedio de 10 min | `check_ins` | minutos vacíos en cero |
-| Por puerta | `check_ins.gate` del día | — |
-| Duplicados, inválidos, no habilitados | `checkin_scan_events` del día | intentos, nunca personas |
-| Ingresos sin señal y rechazados al sincronizar | `checkin_scan_events.offline` | los rechazados son conflictos a revisar; **sin** las filas de planilla |
+| % sobre emitidas y confirmados | `tickets.is_primary_credential` pagadas, inscripciones `pagada`/`confirmada` | el denominador es **todo el evento**: incluye pases de 1 día del otro día y competidores que levantan el otro día. Un 50 % el sábado puede ser "todos los que se esperaban" |
+| Ingresos por minuto (30 min) | `check_ins` | filas de ingreso (una por credencial y jornada), minutos vacíos en cero. El último punto es el minuto **en curso** |
+| "Ingresos último minuto" y promedio de 10 min | la misma serie | desde el 11/12 salen de minutos **completos** (`src/services/commandCenterRate.js`); el minuto en curso se informa aparte en la bajada. Antes el minuto a medio llenar se mostraba como "último minuto" y bajaba el promedio |
+| Por puerta | `check_ins.gate` del día | filas de ingreso, no personas: el ENTRENADOR de un juego que entra al calor suma en su puerta; una planilla suma como `Planilla <listado>` |
+| Duplicados, inválidos, no habilitados, "No pasa" | `checkin_scan_events` del día | intentos, nunca personas. Un rechazo al sincronizar `already_used` suma acá **y** en "rechazados al sincronizar" |
+| Ingresos sin señal y rechazados al sincronizar | `checkin_scan_events` con `offline` y `evidence = 'server'` | los rechazados son conflictos a revisar; **sin** las filas de planilla. Lo que todavía está en los teléfonos **no** aparece hasta que sincroniza |
 | Planillas de papel: filas registradas y a revisar | `checkin_scan_events` con `device_id` `paper:<listado>` | aparte: un error de tipeo al digitalizar no es un conflicto de la puerta |
-| Puestos: último escaneo, últimos 15 min, ingresos del día | `checkin_scan_events` por `device_id` o cuenta | **no** afirma "conectado": solo cuándo llegó el último escaneo; una planilla no es un puesto |
+| Puestos: último escaneo, últimos 15 min, ingresos del día | `checkin_scan_events` agrupados por cuenta (`actor_label`) | **no** afirma "conectado": solo cuándo llegó el último escaneo; una planilla no es un puesto. "N lecturas sin señal" del puesto cuenta **toda** fila `offline` (ingresos, rechazos al sincronizar y, en la mesa del panel, la vista previa más el ingreso): no es un subconjunto de "Ingresos hoy" |
 | Frescura | Realtime + sondeo | "En vivo", "Actualizado" o "Desactualizado desde" (más de 45 s sin datos) |
 
+El detalle de cada número (qué cuenta, qué no, cuándo queda viejo) está en
+[`PROTOCOLO_PUERTA.md`](./PROTOCOLO_PUERTA.md) §3.
+
 Archivos: migración `20271221100000_event_command_center.sql` (aplicada en la hosteada el 06/12),
+redefinida por `20280121100000_command_center_counts_once.sql` (admitido = sólo
+`checked_in`; la vista previa `ready` aparte; puestos por cuenta),
 ruta `GET /api/tickets/checkin/command-center/:eventSlug`,
 `src/components/admin/AdminEventCommandCenter.jsx`. Sin la migración, el panel
 dice qué falta y la puerta sigue igual. Tests:
@@ -466,7 +486,7 @@ queda con lo implementado.
 
 | Amenaza | Prevención | Detección | Mitigación / recuperación | P/I | Residual |
 |---|---|---|---|---|---|
-| Captura de pantalla compartida | uso único por jornada | `already_used` con hora y puerta | cotejo de nombre y DNI; "Regenerar QR" | A/M | entra el primero que llega |
+| Captura de pantalla compartida | uso único por jornada | `already_used` con hora y puerta | cotejo de cara (competidor) o nombre en la ficha azul; documento solo si se entró por DNI; "Regenerar QR" | A/M | entra el primero que llega |
 | QR impreso varias veces | ídem | ídem | ídem | M/M | ídem |
 | QR alterado o inventado | token aleatorio de 122 bits en registro cerrado | `not_found` | — | B/B | nulo |
 | Entrada de otro evento | `event_id` en la RPC | `other_event` | — | M/B | nulo |
@@ -483,7 +503,7 @@ queda con lo implementado.
 | Dispositivo robado | sesión del puesto atada al acceso | — | dar de baja la cuenta (corta al instante online) | B/M | un escáner offline conserva su lista hasta que se purga |
 | Hora del dispositivo manipulada | ventanas con hora del servidor; `doorClock` | offset | — | B/M | offline usa el último offset conocido |
 | Abuso de permisos | roles por evento, deny-by-default, test de contrato | auditoría | — | B/A | ver §10 |
-| Filtración de padrones | puesto sin listas; allowlist con huellas | — | purga al cerrar el evento | B/A | el escáner offline lleva tokens en claro (L4, aceptado) |
+| Filtración de padrones | lista del puesto recortada (sin documento ni códigos); lista PDF del puesto auditada y con tope; allowlist con huellas | — | purga al cerrar el evento | B/A | el escáner offline lleva tokens en claro (L4, aceptado) |
 | Enumeración y fuerza bruta | 90 códigos/min, 31⁶ combinaciones | 429 | — | B/M | nulo |
 | Pérdida de registros offline | IndexedDB sobrevive al cierre | contador de pendientes | sincronizar seguido | M/M | un teléfono perdido sin sincronizar se lleva sus ingresos |
 | Activación accidental de dos autoridades | no hay segunda autoridad (sin modo B) | — | — | — | nulo |

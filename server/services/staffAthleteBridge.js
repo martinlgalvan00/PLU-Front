@@ -146,3 +146,62 @@ export async function ensureAthleteForStaff({
 
   return { athlete, created }
 }
+
+/**
+ * La cuenta de staff que comparte mail con un atleta ya logueado, para el menú
+ * de su perfil: `staffAvailable` muestra «Panel», y `staffDoorEventSlug` dice a
+ * qué link de Seguridad mandarlo cuando no tiene sesión de staff abierta.
+ *
+ * Sin el slug, «Panel» terminaba en /acceder: la persona de puerta tipeaba su
+ * clave de atleta (la que le dice el mail de bienvenida), el login de staff la
+ * rechazaba porque esa clave sólo vale desde el link del evento, y /acceder la
+ * dejaba otra vez en su cuenta de atleta. Nunca llegaba a la puerta.
+ *
+ * El slug sólo sale para cuentas que entran por el link (puerta de un evento,
+ * o Administrador de Seguridad con un solo evento) y con la casilla del atleta
+ * probada: es el mismo criterio con el que el link acepta su clave de atleta,
+ * y evita que un perfil creado con el mail de un guardia sepa dónde trabaja.
+ * El Administrador general tiene clave de panel y sigue yendo a /acceder.
+ *
+ * Nunca lanza: ante cualquier falla responde sin acceso.
+ */
+export async function linkedStaffForAthlete(prisma, { email, isEmailVerified } = {}) {
+  const normalized = normalizeEmail(email)
+  if (!normalized || typeof prisma?.user?.findFirst !== 'function') {
+    return { staffAvailable: false, staffDoorEventSlug: null }
+  }
+  try {
+    const user = await prisma.user.findFirst({
+      where: { email: normalized, status: 'active' },
+      select: {
+        id: true,
+        role: true,
+        eventSlug: true,
+        accessRole: { select: { key: true, active: true } },
+      },
+    })
+    if (!user) return { staffAvailable: false, staffDoorEventSlug: null }
+
+    let doorSlug = null
+    if (user.role === 'seguridad_plu_arg' && user.eventSlug) {
+      doorSlug = user.eventSlug
+    } else if (
+      user.accessRole?.key === 'coordinador_seguridad' &&
+      user.accessRole.active !== false &&
+      typeof prisma.userEventAccess?.findMany === 'function'
+    ) {
+      // Dos filas alcanzan para saber si hay más de un evento: con varios no
+      // hay un link obvio y «Panel» sigue yendo a /acceder.
+      const grants = await prisma.userEventAccess.findMany({
+        where: { userId: user.id },
+        select: { eventSlug: true },
+        take: 2,
+      })
+      if (grants.length === 1) doorSlug = grants[0].eventSlug
+    }
+    if (doorSlug && !(await isEmailVerified?.())) doorSlug = null
+    return { staffAvailable: true, staffDoorEventSlug: doorSlug || null }
+  } catch {
+    return { staffAvailable: false, staffDoorEventSlug: null }
+  }
+}

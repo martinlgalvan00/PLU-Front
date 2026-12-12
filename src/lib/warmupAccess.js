@@ -3,7 +3,9 @@
  *
  * Su credencial abre la puerta todos los días del meet, pero la entrada en
  * calor sólo el día en que compite o los días en que compite alguien a quien
- * entrena (vínculo cargado en el pesaje). Sin día asignado en la grilla no se
+ * entrena (vínculo cargado en el pesaje). La organización puede además
+ * habilitar a una persona todos los días del torneo (`event_warmup_passes`,
+ * 20280124100000): razón `pass`. Sin día asignado en la grilla no se
  * bloquea: no hay con qué decidir. La regla la aplica
  * `staff_check_in_registration` en SQL; esto sólo da forma a lo que el servidor
  * cuenta para que la puerta lo explique antes de tocar "Registrar ingreso".
@@ -17,6 +19,7 @@ export const WARMUP_ZONE_SCOPE = 'athletes_coaches'
 export const WARMUP_REASON = Object.freeze({
   COMPETES: 'competes',
   COACH: 'coach',
+  PASS: 'pass',
   NO_SCHEDULE: 'no_schedule',
   NOT_TODAY: 'not_today',
 })
@@ -67,7 +70,12 @@ export function offlineWarmupAccess(listWarmup, now = new Date()) {
   const reason =
     competesDay === today
       ? WARMUP_REASON.COMPETES
-      : coachingDays.includes(today)
+      : listWarmup.pass === true && coachingDays.includes(today)
+        ? // Con la excepción, la lista suma los días del torneo a coachingDays
+          // (así un puesto anterior la deja pasar como entrenador). Sin señal no
+          // se distingue si además entrena hoy: decide la excepción.
+          WARMUP_REASON.PASS
+        : coachingDays.includes(today)
         ? WARMUP_REASON.COACH
         : competesDay
           ? WARMUP_REASON.NOT_TODAY
@@ -103,6 +111,8 @@ export function describeWarmupAccess(warmup, t, locale = 'es-AR') {
     lines.push(t('admin.checkin.warmup.competes'))
   } else if (warmup.reason === WARMUP_REASON.COACH) {
     lines.push(t('admin.checkin.warmup.coach', { names: today.join(', ') }))
+  } else if (warmup.reason === WARMUP_REASON.PASS) {
+    lines.push(t('admin.checkin.warmup.pass'))
   } else if (warmup.reason === WARMUP_REASON.NO_SCHEDULE) {
     lines.push(t('admin.checkin.warmup.noSchedule'))
   } else {

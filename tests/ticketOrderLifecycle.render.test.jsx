@@ -176,6 +176,29 @@ describe('TicketOrdersSection · cancelar y volver a aceptar', () => {
     expect(within(row).getByRole('button', { name: /acreditar/i })).toBeTruthy()
   })
 
+  it('una de efectivo vencida, sin comprobante, también ofrece Acreditar', async () => {
+    renderWith([
+      order({
+        status: 'cancelado',
+        cancelledAt: null,
+        manualPaymentChannel: 'cash_pitbull',
+        paymentProofPath: null,
+      }),
+    ])
+
+    const row = (await screen.findByText('TORD-abc123')).closest('tr')
+    fireEvent.click(within(row).getByRole('button', { name: /acreditar/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Reservó para pagar en efectivo/)).toBeTruthy()
+  })
+
+  it('una transferencia vencida sin comprobante no ofrece Acreditar', async () => {
+    renderWith([order({ status: 'cancelado', cancelledAt: null, paymentProofPath: null })])
+
+    const row = (await screen.findByText('TORD-abc123')).closest('tr')
+    expect(within(row).queryByRole('button', { name: /acreditar/i })).toBeNull()
+  })
+
   it('sin permiso de edición no ofrece ninguna de las dos acciones', async () => {
     listTicketOrders.mockResolvedValue({
       orders: [order(), order({ orderId: 'ord-2', reference: 'TORD-r', status: 'rechazado' })],

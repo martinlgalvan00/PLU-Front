@@ -47,6 +47,7 @@ export default function AdminEventTeamLive({
   onLoad = getEventCommandCenter,
   onLoadAccess = getSecurityAccessActivityRequest,
   reloadToken = 0,
+  responsibles = [],
 }) {
   const { t, locale } = useI18n()
   const directory = useEventSecurityDirectory({ eventId, onListSecurityUsers, onListZones, reloadToken })
@@ -94,6 +95,8 @@ export default function AdminEventTeamLive({
   const canCredential = canManageUsers && Boolean(onCreateSecurityAccessLink)
   const showAccess = canManageUsers
   const { totals } = live
+  const offlineAdmitted = feed.data?.attempts?.offline
+  const offlineConflicts = Number(feed.data?.attempts?.rejectedOffline) || 0
   const topAdmitted = Math.max(1, ...live.people.map((person) => person.admittedToday))
   const numberLocale = locale === 'en' ? 'en-US' : 'es-AR'
   const zoneLabel = (scope) => t(`admin.eventZones.scope.${scope}`)
@@ -195,6 +198,17 @@ export default function AdminEventTeamLive({
         </div>
       </header>
 
+      {responsibles.length > 0 ? (
+        <ul className="admin-team-live__responsibles" aria-label={t('admin.eventEditor.security.teamLive.responsibles')}>
+          {responsibles.map((person) => (
+            <li key={person.id}>
+              <strong>{person.name}</strong>
+              <span>{person.title}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
       {error ? (
         <AdminApiConnectionNotice
           error={
@@ -252,12 +266,23 @@ export default function AdminEventTeamLive({
               tone="celeste"
               hint={t('admin.eventEditor.security.teamLive.kpiAdmittedHint', { scans: totals.scansToday })}
             />
+            {/* Mismo número que "Ingresos sin señal" del Operativo en vivo:
+                ingresos de una cola que el servidor confirmó. Con la función
+                anterior a 20280128150000, `offlineToday` de los puestos
+                contaba toda lectura sin señal (rechazos y vista previa
+                incluidos); por eso el total sale del tablero y no de sumarlos. */}
             <AnalyticsStatTile
               icon={WifiOff}
               label={t('admin.eventEditor.security.teamLive.kpiOffline')}
-              value={totals.offlineToday}
-              tone={totals.offlineToday > 0 ? 'alert' : 'default'}
-              hint={t('admin.eventEditor.security.teamLive.kpiOfflineHint')}
+              value={Number.isFinite(offlineAdmitted) ? offlineAdmitted : '—'}
+              tone={offlineConflicts > 0 ? 'alert' : 'default'}
+              hint={
+                Number.isFinite(offlineAdmitted)
+                  ? t('admin.eventEditor.security.teamLive.kpiOfflineHint', {
+                      conflicts: offlineConflicts,
+                    })
+                  : null
+              }
             />
           </div>
 
@@ -365,7 +390,14 @@ export default function AdminEventTeamLive({
                         {stateLabel(person)}
                       </Pill>
                     </td>
-                    <td data-label={t('admin.eventEditor.security.commandCenter.last15')}>{person.scansLast15}</td>
+                    <td data-label={t('admin.eventEditor.security.commandCenter.last15')}>
+                      {Number.isFinite(person.admittedLast15)
+                        ? t('admin.eventEditor.security.commandCenter.last15Value', {
+                            admitted: person.admittedLast15,
+                            scans: person.scansLast15,
+                          })
+                        : person.scansLast15}
+                    </td>
                     <td data-label={t('admin.eventEditor.security.commandCenter.today')}>
                       <span className="admin-team-live__today">
                         <strong>{person.admittedToday}</strong>

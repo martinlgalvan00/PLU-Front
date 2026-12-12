@@ -36,6 +36,7 @@ import {
   updateStaffUserRoleRequest,
   updateStaffUserStatusRequest,
   setStaffUserEventAccessRequest,
+  setStaffUserEventSecurityTitleRequest,
 } from '../lib/api.js'
 import { existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { shouldTryAthleteLogin } from '../lib/loginFallback.js'
@@ -106,6 +107,7 @@ import {
   dismissAthleteProfileNotice as dismissAthleteProfileNoticeRequest,
 } from '../services/athleteApi.js'
 import { uploadAthletePhoto } from '../services/athletePhotoService.js'
+import { reportClientError } from '../lib/clientErrorReporter.js'
 import { uploadAthleteDocument } from '../services/athleteDocumentService.js'
 import { ATHLETE_DOCUMENT_KIND_LABELS, documentPackGate } from '../lib/athleteDocuments.js'
 import { membershipFileStatus } from '../../shared/membershipFile.js'
@@ -550,16 +552,18 @@ export function useAppData() {
       const epoch = eventsEpochRef.current
       // Por la caché de la visita: la página de Eventos lee esta misma respuesta
       // y no repite el pedido al entrar.
-      const request = fetchResource(PUBLIC_RESOURCE_KEYS.eventsCatalog, fetchPublishedEvents, {
-        force: true,
-      })
+      const request = fetchResource(
+        PUBLIC_RESOURCE_KEYS.eventsCatalog,
+        fresh ? () => fetchPublishedEvents({ fresh: true }) : fetchPublishedEvents,
+        { force: true },
+      )
         .then((remoteEvents) => {
           if (!active) return
           if (eventsEpochRef.current !== epoch) {
             // Respuesta vieja: se descarta y se pide de nuevo una vez.
             if (retriesLeft > 0) {
               refreshInFlight = null
-              void refreshPublicCatalog(retriesLeft - 1)
+              void refreshPublicCatalog(retriesLeft - 1, { fresh })
             }
             return
           }
@@ -586,7 +590,8 @@ export function useAppData() {
           if (refreshInFlight === request) refreshInFlight = null
           if (rerunRequested && refreshInFlight == null) {
             rerunRequested = false
-            void refreshPublicCatalog()
+            // Lo pidió un aviso en vivo: tampoco sirve la copia del CDN.
+            void refreshPublicCatalog(1, { fresh: true })
           }
         })
       refreshInFlight = request
@@ -2080,6 +2085,11 @@ export function useAppData() {
           provider === 'mercado_pago'
             ? await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
             : null
+        // La clave sirve para que un reintento del MISMO intento no cree dos
+        // órdenes. Con la orden ya creada, una compra nueva (otra entrada para
+        // la misma persona, o volver a comprar después de un rechazo) tiene que
+        // ser otra orden: con la clave vieja el servidor devolvía la anterior.
+        ticketAttemptRef.current = null
         // La RPC devuelve las filas de `tickets` sin el nombre del tipo: sin
         // esto la confirmación mostraba "Entrada general" (la credencial) en
         // vez de "Público general", que es lo que la persona compró.
@@ -2671,6 +2681,14 @@ export function useAppData() {
   )
 
   // Eventos que gestiona un organizador. Devuelve el usuario con su lista nueva.
+  const setUserEventSecurityTitleAction = useCallback(async (userId, eventId, securityTitle) => {
+    const { eventAccess } = await setStaffUserEventSecurityTitleRequest(userId, eventId, securityTitle)
+    setUsers((current) =>
+      current.map((item) => (item.id === userId ? { ...item, eventAccess } : item)),
+    )
+    return eventAccess
+  }, [])
+
   const setUserEventAccessAction = useCallback(async (userId, eventIds) => {
     const { eventAccess } = await setStaffUserEventAccessRequest(userId, eventIds)
     let updated = null
@@ -3944,6 +3962,7 @@ export function useAppData() {
       return { athlete }
     } catch (error) {
       if (error instanceof ApiError) return { error: error.message }
+      reportClientError(error, { action: 'photo-upload' })
       throw error
     }
   }, [])
@@ -4994,6 +5013,7 @@ export function useAppData() {
     bulkUpdateUserRoleAction,
     updateUserStatusAction,
     setUserEventAccessAction,
+    setUserEventSecurityTitleAction,
     createUserAction,
     acceptStaffInvitationAction,
     changeOwnPasswordAction,

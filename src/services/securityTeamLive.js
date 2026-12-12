@@ -83,6 +83,11 @@ export function buildTeamLive({ users = [], zones = [], stations = [], serverNow
       lastScanAt: latest?.lastScanAt ?? null,
       gate: latest?.gate ?? null,
       scansLast15: own.reduce((sum, station) => sum + (station.scansLast15 ?? 0), 0),
+      // Ingresos de los últimos 15 min (20280128150000); null con la función
+      // anterior, para no mostrar un cero inventado.
+      admittedLast15: own.some((station) => Number.isFinite(station.admittedLast15))
+        ? own.reduce((sum, station) => sum + (station.admittedLast15 ?? 0), 0)
+        : null,
       scansToday: own.reduce((sum, station) => sum + (station.scansToday ?? 0), 0),
       admittedToday: own.reduce((sum, station) => sum + (station.admittedToday ?? 0), 0),
       offlineToday: own.reduce((sum, station) => sum + (station.offlineToday ?? 0), 0),

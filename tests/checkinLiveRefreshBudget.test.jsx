@@ -52,6 +52,11 @@ vi.mock('../src/hooks/useOfflineCheckinSync.js', () => ({
 }))
 
 const { useCheckInWorkspace } = await import('../src/hooks/useCheckInWorkspace.js')
+const { __resetRealtimeTopics } = await import('../src/lib/realtimeTopics.js')
+
+// La puerta escucha el tópico con un comodín (lib/realtimeTopics.js): el aviso
+// llega con su nombre en `event`, como lo manda Supabase.
+const fire = (event, message) => handlers.get('*')({ event, ...message })
 
 const wrapper = ({ children }) => <I18nProvider>{children}</I18nProvider>
 const SLUG = 'torneo-a'
@@ -81,12 +86,13 @@ async function settle(ms = 0) {
 }
 
 async function noticeAndSettle(event) {
-  handlers.get(event)({ payload: { eventSlug: SLUG } })
+  fire(event, { payload: { eventSlug: SLUG } })
   await settle(1_100)
 }
 
 beforeEach(() => {
   vi.useFakeTimers()
+  __resetRealtimeTopics()
   handlers.clear()
   pullAllowlist.mockClear()
 })

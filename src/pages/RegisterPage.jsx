@@ -2074,6 +2074,10 @@ export default function RegisterPage({
   // excluye más abajo): solo cuenta el casillero de inscripción.
   const wiseOpen =
     flow === 'competition' && channelOpen(registrationAvailability, 'registration', 'wise_transfer')
+  // El aviso de «tu código no se paga con Mercado Pago» solo tiene sentido si
+  // la pasarela estaba abierta para este flujo.
+  const codeClosesMercadoPago =
+    discountPreview?.valid && discountPreview.mercadoPagoEnabled === false && mercadoPagoOpen
   const resolvedChannels = resolvePromotionPaymentChannels({
     policy: discountPreview,
     mercadoPagoOpen,
@@ -2085,8 +2089,6 @@ export default function RegisterPage({
   const cashEnabled = resolvedChannels.cashPitbull
   const manualPaymentEnabled = transferEnabled || cashEnabled
   const codeChannels = discountPreview?.manualChannels ?? []
-  const codeClosesMercadoPago =
-    discountPreview?.valid && discountPreview.mercadoPagoEnabled === false
   /**
    * Mercado Pago dejó de ser incondicional: se cierra por concepto desde
    * Administración igual que los canales manuales. El combo necesita la
@@ -5068,7 +5070,7 @@ export default function RegisterPage({
           })()}
           onClose={() => setRevealOpen(false)}
           onContinue={() => setRevealOpen(false)}
-          payment={promotionPaymentPresentation(revealPromotion)}
+          payment={promotionPaymentPresentation(revealPromotion, { mercadoPagoOpen })}
           remaining={promotionScarcityPresentation(revealPromotion)?.remaining ?? null}
         />
       ) : null}

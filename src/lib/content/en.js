@@ -106,7 +106,7 @@ export const HOME_MEMBERSHIP_BENEFITS = [
   {
     id: 'checkout',
     title: 'Online payment',
-    text: 'Mercado Pago or transfer with proof in the platform. No WhatsApp.',
+    text: 'Bank transfer with proof or cash, from the platform. No WhatsApp.',
   },
   {
     id: 'results',
@@ -238,7 +238,7 @@ export const MEMBERSHIP_ANNUAL_STEPS = [
   {
     step: '2',
     title: 'Pay online',
-    text: 'After the ID front and back are uploaded. The medical certificate is optional. Mercado Pago or transfer.',
+    text: 'After the ID front and back are uploaded. The medical certificate is optional. Bank transfer or cash.',
   },
   {
     step: '3',
@@ -625,7 +625,7 @@ export const FAQ_GROUPS = [
     items: [
       {
         q: 'What payment methods do you accept?',
-        a: 'Mercado Pago is the primary payment method for memberships and registrations.',
+        a: 'Bank transfer with proof of payment, or cash on site. Each payment only shows the methods that are open.',
       },
       {
         q: 'What if my payment is not confirmed?',

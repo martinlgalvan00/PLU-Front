@@ -7,6 +7,7 @@ import AppProviders from './providers/AppProviders.jsx'
 import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
 import { registerCheckinServiceWorker } from './lib/registerCheckinServiceWorker.js'
 import { reloadOnStaleChunks } from './lib/staleChunkReload.js'
+import { installClientErrorReporter } from './lib/clientErrorReporter.js'
 import { initTheme } from './lib/theme.js'
 import { startBootReveal } from './lib/bootReveal.js'
 import { purgeLegacyCreatedOrder } from './services/storageService.js'
@@ -24,6 +25,9 @@ purgeLegacyCreatedOrder()
 // o el router toquen la URL (ticketClaimParam.js).
 captureTicketClaimFromUrl()
 registerCheckinServiceWorker()
+// Antes que reloadOnStaleChunks: el reporte de un módulo que no bajó sale
+// (keepalive) antes de que esa recarga se lleve la página.
+installClientErrorReporter()
 reloadOnStaleChunks()
 
 createRoot(document.getElementById('root')).render(

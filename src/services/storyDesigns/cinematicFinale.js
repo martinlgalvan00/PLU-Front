@@ -77,6 +77,7 @@ const POSTER = Object.freeze({
   monthAir: 0.19,
   month: 0.17, // el mes: el mismo rótulo que COMPITO EN…, apenas más chico
   monthTrack: 0.26, // en la letra editorial (más ancha que la display)
+  monthWidth: 880, // tope de ancho del renglón chico, con su espaciado
   logoAir: 0.5, // del mes a los escudos
   logo: 196, // lado visible de cada escudo, px
   logoGap: 100, // px entre escudos
@@ -830,8 +831,10 @@ export function buildFinaleAct(scene, measure) {
   const cap500 = capRatio(measure, 500, family)
   const show = scene.options?.show ?? {}
   const label = String(scene.texts?.eyebrow ?? '').trim()
-  const date =
-    show.date === false
+  // Una pieza que no es un torneo (la afiliación) trae sus propias líneas.
+  const date = scene.texts?.poster
+    ? scene.texts.poster
+    : show.date === false
       ? null
       : finaleDateLines(
           finaleDates(scene.texts),
@@ -924,6 +927,17 @@ export function buildFinaleAct(scene, measure) {
       return center
     })
     const daysCap = (daysSize * cap500) / toEditorial
+    // El renglón chico nunca se sale del ancho útil (la vigencia de la
+    // afiliación es más larga que un mes) ni del renglón más ancho del título:
+    // el bloque cierra como una columna.
+    let monthSize = layout.monthSize
+    if (date.month && monthSize) {
+      measure.font = `500 ${monthSize}px ${editorial}`
+      const width =
+        measure.measureText(date.month).width + date.month.length * monthSize * POSTER.monthTrack
+      const limit = Math.min(POSTER.monthWidth, titleWidth || POSTER.monthWidth)
+      if (width > limit) monthSize *= limit / width
+    }
     dateAct = {
       days,
       centers,
@@ -936,7 +950,8 @@ export function buildFinaleAct(scene, measure) {
           }
         : null,
       month: date.month,
-      monthSize: layout.monthSize,
+      monthLead: date.monthLead && date.month?.startsWith(`${date.monthLead} `) ? date.monthLead : '',
+      monthSize,
       ruleHalf: titleWidth * POSTER.ruleHalf,
     }
   }
@@ -1564,12 +1579,49 @@ function drawDate(ctx, scene, act, t) {
       ctx.save()
       ctx.globalAlpha = q
       ctx.font = `500 ${date.monthSize}px ${scene.fonts.body}`
-      ctx.fillStyle = 'rgba(214, 226, 238, 0.86)'
       ctx.textBaseline = 'alphabetic'
       const track = date.monthSize * lerp(POSTER.monthTrack + 0.32, POSTER.monthTrack, q)
-      K.trackedCenter(ctx, date.month, CX, Math.round(layout.monthBase + (1 - q) * 9), track)
+      const base = Math.round(layout.monthBase + (1 - q) * 9)
+      if (date.monthLead) drawValidity(ctx, date, base, track)
+      else {
+        ctx.fillStyle = MONTH_INK
+        K.trackedCenter(ctx, date.month, CX, base, track)
+      }
       ctx.restore()
     }
+  }
+}
+
+const MONTH_INK = 'rgba(214, 226, 238, 0.86)'
+// La vigencia de la afiliación en dos tintas: el rótulo ("VIGENTE HASTA EL")
+// plateado y tenue, la fecha en blanco: se lee primero el dato.
+const LEAD_INK = 'rgba(168, 188, 210, 0.6)'
+const VALUE_INK = 'rgba(240, 246, 252, 0.96)'
+
+/**
+ * El renglón se escribe entero una vez por tinta y el corte va por recorte, en
+ * el medio del espacio entre el rótulo y la fecha: espaciado y centrado quedan
+ * idénticos a los del renglón de una sola tinta.
+ */
+function drawValidity(ctx, date, base, track) {
+  const spacing = 'letterSpacing' in ctx ? track : 0
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'
+  const width = (text) => ctx.measureText(text).width + spacing * [...text].length
+  const left = CX + spacing / 2 - width(date.month) / 2
+  const cut = left + width(date.monthLead) + width(' ') / 2
+  const top = base - date.monthSize * 1.2
+  const tall = date.monthSize * 1.6
+  for (const [x, w, ink] of [
+    [0, cut, LEAD_INK],
+    [cut, WIDTH - cut, VALUE_INK],
+  ]) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, top, w, tall)
+    ctx.clip()
+    ctx.fillStyle = ink
+    K.trackedCenter(ctx, date.month, CX, base, track)
+    ctx.restore()
   }
 }
 

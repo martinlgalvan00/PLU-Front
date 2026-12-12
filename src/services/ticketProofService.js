@@ -1,9 +1,9 @@
 import { ApiError, apiPost } from '../lib/api.js'
 import { compressPaymentProofFile } from '../lib/compressImageFile.js'
+import { MAX_PROOF_UPLOAD_BYTES, proofSourceLimit } from '../lib/proofFileLimits.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 
 const PROOF_BUCKET = 'ticket-payment-proofs'
-const MAX_PROOF_BYTES = 2 * 1024 * 1024
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 
 function sanitizeFileName(name) {
@@ -18,7 +18,7 @@ export function validateTicketPaymentProofFile(file) {
   if (!ALLOWED_MIME_TYPES.has(file.type)) {
     return { error: 'Formato no admitido. Usá JPG, PNG, WEBP o PDF.' }
   }
-  if (file.size > MAX_PROOF_BYTES) {
+  if (file.size > proofSourceLimit(file)) {
     return { error: 'El archivo supera el límite de 2 MB.' }
   }
   return { ok: true }
@@ -38,6 +38,11 @@ export async function uploadTicketPaymentProof(orderId, accessToken, file) {
   }
 
   const prepared = await compressPaymentProofFile(file)
+  if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
+    throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
+      status: 400,
+    })
+  }
   const supabase = await getSupabaseClient()
   const upload = await apiPost(`/api/tickets/orders/${orderId}/proof-upload`, {
     accessToken,

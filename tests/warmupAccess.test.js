@@ -61,6 +61,15 @@ describe('entrada en calor de un competidor', () => {
   })
 })
 
+describe('entrada en calor habilitada por la organización', () => {
+  it('pasa todos los días y la tarjeta lo dice', () => {
+    const pass = normalizeWarmupAccess({ reason: 'pass', competes_day: '2026-12-13', coaching: [], pass: true })
+    expect(pass).toMatchObject({ allowed: true, reason: WARMUP_REASON.PASS })
+    expect(warmupAdmits(pass, 'athletes_coaches')).toBe(true)
+    expect(describeWarmupAccess(pass, t)).toEqual(['admin.checkin.warmup.pass'])
+  })
+})
+
 describe('ingreso de hoy de un competidor', () => {
   it('un ingreso a la entrada en calor no cuenta como el de la puerta', () => {
     const now = new Date('2026-12-12T15:00:00.000Z')

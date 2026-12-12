@@ -179,6 +179,27 @@ describe('puesto: lo que se rechaza sin preguntarle al servidor', () => {
     expect(api.scans).toHaveLength(0)
   })
 
+  it('sin señal, un pase de 1 día no pasa y dice qué hacer (no un rojo mudo)', async () => {
+    const db = await import('../src/lib/offlineCheckinDb.js')
+    db.getAllowlist.mockResolvedValue({ downloadedAt: new Date().toISOString(), tickets: [], registrations: [] })
+    db.findInAllowlist.mockResolvedValue({
+      kind: 'ticket',
+      entry: { qrToken: 'tok-1-dia', status: 'pagada', validityMode: 'first_entry_day', attendeeName: 'Ana Pase' },
+    })
+    try {
+      await openStation()
+      setOnline(false)
+      await scan('tok-1-dia', 'camera')
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/se confirma con internet/i))
+      expect(result().textContent).toMatch(/derivá a la mesa o usá la planilla en papel/i)
+      expect(document.querySelector('.station-confirm')).toBeNull()
+      expect(api.scans).toHaveLength(0)
+    } finally {
+      db.getAllowlist.mockResolvedValue(null)
+      db.findInAllowlist.mockResolvedValue(null)
+    }
+  })
+
   it('sin señal, el DNI se dice en vez de probar la lista', async () => {
     await openStation()
     setOnline(false)
