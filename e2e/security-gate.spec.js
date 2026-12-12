@@ -178,9 +178,11 @@ test.describe('Puerta de seguridad — entradas', () => {
     await scanCredential(page, scanValue(spectator.qr_token))
     await assertScanResult(page, { label: 'Espectador', name: 'Nora Coach', outcome: IDENTIFIED })
 
+    // El QR de ENTRENADOR en la puerta general: el puesto toma el Espectador de
+    // su juego y avisa cuál mostró (12/12: antes rebotaba con "otra zona").
     await scanCredential(page, scanValue(trainer.qr_token))
-    await assertScanResult(page, { label: 'ENTRENADOR', outcome: /no abre esta zona/i })
-    await assertMarkEntryHidden(page)
+    await assertScanResult(page, { label: 'Espectador', name: 'Nora Coach', outcome: IDENTIFIED })
+    await expect(page.locator('.station-result')).toContainText('Mostró el QR de ENTRENADOR')
 
     // Salir cierra la sesión del puesto: hay que esperar el logout antes de
     // volver a abrir la puerta, o la sesión vieja todavía está viva y no hay
@@ -205,8 +207,14 @@ test.describe('Puerta de seguridad — entradas', () => {
     await scanCredential(page, scanValue(trainer.qr_token))
     await assertScanResult(page, { label: 'ENTRENADOR', outcome: IDENTIFIED })
 
+    // Y al revés: su Espectador en el calentamiento abre con su ENTRENADOR.
     await scanCredential(page, scanValue(spectator.qr_token))
-    await assertScanResult(page, { label: 'Espectador', outcome: /no abre esta zona/i })
+    await assertScanResult(page, { label: 'ENTRENADOR', outcome: IDENTIFIED })
+    await expect(page.locator('.station-result')).toContainText('Mostró el QR de Espectador')
+
+    // El público (sin credencial de calentamiento en su juego) no pasa.
+    await scanCredential(page, scanValue(vipToken))
+    await assertScanResult(page, { label: 'VIP', outcome: /no abre esta zona/i })
     await assertMarkEntryHidden(page)
   })
 

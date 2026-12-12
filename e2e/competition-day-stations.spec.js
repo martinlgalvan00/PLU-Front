@@ -169,14 +169,15 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
       const trainer = coach.credentials.find((row) => row.credential_label === 'ENTRENADOR')
       expect(spectator && trainer).toBeTruthy()
 
-      // ENTRENADOR en la puerta general: no abre y no se gasta.
-      await scanCredential(gate, scanValue(day, trainer))
-      await assertScanResult(gate, { label: 'ENTRENADOR', outcome: /no abre esta zona/i })
-      await expect(gate.locator('.station-confirm')).toHaveCount(0)
-
+      // ENTRENADOR en la puerta general: el puesto toma el Espectador de su
+      // juego y avisa cuál mostró (12/12: antes rebotaba con "otra zona").
       // Las dos credenciales, cada una en su puesto, a la vez.
       await Promise.all([
-        identify(gate, day, spectator, 'Rita Entrenadora'),
+        (async () => {
+          await scanCredential(gate, scanValue(day, trainer))
+          await assertScanResult(gate, { outcome: IDENTIFIED, label: 'Espectador', name: 'Rita Entrenadora' })
+          await expect(gate.locator('.station-result')).toContainText('Mostró el QR de ENTRENADOR')
+        })(),
         (async () => {
           await scanCredential(warmup, scanValue(day, trainer))
           await assertScanResult(warmup, { outcome: IDENTIFIED, label: 'ENTRENADOR' })
