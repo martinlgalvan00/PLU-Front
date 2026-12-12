@@ -49,6 +49,7 @@ const DNI_STATUS_VIEW = {
   cash_pending: { icon: Banknote, tone: 'warning' },
   transfer_no_proof: { icon: Upload, tone: 'warning' },
   unpaid: { icon: Ban, tone: 'danger' },
+  expired_transfer: { icon: Upload, tone: 'warning' },
   closed: { icon: Ban, tone: 'danger' },
   none: { icon: SearchX, tone: 'neutral' },
 }
@@ -145,7 +146,9 @@ export default function DoorQueueSheet({
         setStatus('ready')
         if (autoOpenRef.current) {
           autoOpenRef.current = false
-          const open = next.orders.filter((order) => order.kind !== 'approved')
+          const open = next.orders.filter(
+            (order) => order.kind !== 'approved' && order.kind !== 'expired',
+          )
           if (open.length === 1) setOpenId(open[0].id)
         }
       } catch (error) {
@@ -282,8 +285,12 @@ export default function DoorQueueSheet({
     }
   }
 
-  const pending = orders.filter((order) => order.kind !== 'approved' && !setAside.has(order.id))
+  const pending = orders.filter(
+    (order) => order.kind !== 'approved' && order.kind !== 'expired' && !setAside.has(order.id),
+  )
   const approved = searching ? orders.filter((order) => order.kind === 'approved') : []
+  // Vencidas: sólo buscando y sólo si la persona no tiene otra compra (servidor).
+  const expired = searching ? orders.filter((order) => order.kind === 'expired') : []
   const counts = Object.fromEntries(
     FILTERS.map((key) => [
       key,
@@ -523,6 +530,20 @@ export default function DoorQueueSheet({
     )
   }
 
+  function renderExpiredDetail(order) {
+    const transfer = order.channel !== 'cash_pitbull'
+    return (
+      <p className="door-queue__instruction">
+        <Ban size={18} aria-hidden />
+        {t(
+          transfer
+            ? 'admin.ticketOrders.doorQueue.expiredTransfer'
+            : 'admin.ticketOrders.doorQueue.expiredCash',
+        )}
+      </p>
+    )
+  }
+
   function renderItem(order) {
     const open = openId === order.id
     const panelId = `door-queue-${order.id}`
@@ -573,7 +594,9 @@ export default function DoorQueueSheet({
             ) : null}
             {order.kind === 'approved'
               ? renderApprovedDetail(order)
-              : renderPendingDetail(order, amount)}
+              : order.kind === 'expired'
+                ? renderExpiredDetail(order)
+                : renderPendingDetail(order, amount)}
           </div>
         ) : null}
       </li>
@@ -656,11 +679,12 @@ export default function DoorQueueSheet({
           </div>
         ) : visible.length === 0 &&
           approved.length === 0 &&
+          expired.length === 0 &&
           query.trim() &&
           dniStatus &&
           status === 'ready' ? (
           <DniStatusCard dniStatus={dniStatus} query={query.trim()} />
-        ) : visible.length === 0 && approved.length === 0 ? (
+        ) : visible.length === 0 && approved.length === 0 && expired.length === 0 ? (
           <div className="door-queue__state">
             <p>
               <strong>
@@ -689,6 +713,17 @@ export default function DoorQueueSheet({
                   {t('admin.ticketOrders.doorQueue.approvedLabel')}
                 </h3>
                 <ul className="door-queue__list">{approved.map(renderItem)}</ul>
+              </section>
+            ) : null}
+            {expired.length > 0 ? (
+              <section
+                className="door-queue__approved"
+                aria-label={t('admin.ticketOrders.doorQueue.expiredLabel')}
+              >
+                <h3 className="door-queue__heading">
+                  {t('admin.ticketOrders.doorQueue.expiredLabel')}
+                </h3>
+                <ul className="door-queue__list">{expired.map(renderItem)}</ul>
               </section>
             ) : null}
           </>

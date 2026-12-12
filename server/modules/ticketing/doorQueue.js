@@ -59,6 +59,9 @@ function attendeeTickets(row) {
 
 export function doorQueueKind(row) {
   if (row.status === 'aprobado') return 'approved'
+  // Sólo llegan buscando: transferencias y efectivo que vencieron sin que nadie
+  // del staff las cancelara (`listDoorQueue`).
+  if (row.status === 'cancelado') return 'expired'
   if (row.manual_payment_channel === 'cash_pitbull') return 'cash'
   const hasProof =
     typeof row.payment_proof_path === 'string' && row.payment_proof_path.trim() !== ''
@@ -73,6 +76,12 @@ function matches(row, query) {
   if (/^[\d.\s-]+$/.test(text)) {
     const dni = canonicalDni(text)
     return Boolean(dni) && tickets.some((ticket) => canonicalDni(ticket.attendee_dni) === dni)
+  }
+
+  // El mail entero: el que puso al comprar. No se busca por pedazos para no
+  // listar compradores ajenos con una letra.
+  if (text.includes('@')) {
+    return foldText(row.buyer_email) === foldText(text)
   }
 
   const code = compactCode(text)
@@ -101,6 +110,9 @@ function toEntry(row) {
     createdAt: row.created_at ?? null,
     proofUploadedAt: row.payment_proof_uploaded_at ?? null,
     emailHint: kind === 'approved' ? maskEmail(row.buyer_email) : null,
+    // Una vencida se explica distinto si era transferencia (pudo pagarla) o
+    // efectivo (no pagó nada).
+    ...(kind === 'expired' ? { channel: row.manual_payment_channel ?? null } : {}),
     attendees: attendeeTickets(row).map((ticket) => ({
       name: ticket.attendee_name ?? '',
       dniTail: maskDni(ticket.attendee_dni),
@@ -121,7 +133,7 @@ function sortKey(entry) {
  */
 export function buildDoorQueue(rows, query = '') {
   const seen = new Set()
-  return (rows ?? [])
+  const entries = (rows ?? [])
     .filter((row) => {
       if (seen.has(row.id)) return false
       seen.add(row.id)
@@ -129,6 +141,10 @@ export function buildDoorQueue(rows, query = '') {
     })
     .map(toEntry)
     .sort((a, b) => sortKey(b) - sortKey(a))
+  // Una compra vencida sólo explica a quien no tiene otra: si la persona
+  // volvió a comprar, la vigente es la que se mira.
+  const live = entries.filter((entry) => entry.kind !== 'expired')
+  return live.length > 0 ? live : entries
 }
 
 const OPEN_ORDER = new Set(['creado', 'pendiente'])
@@ -138,7 +154,8 @@ const OPEN_ORDER = new Set(['creado', 'pendiente'])
  * dónde mandar a la persona en vez de leer "no hay una compra". En orden: con
  * entrada ya vale (no hay nada que habilitar); efectivo en el lugar se cobra
  * en la caja; transferencia sin foto tiene que subirla; Mercado Pago sin pagar
- * no vale; lo cerrado tampoco. Sin compras, si está inscripto es competidor.
+ * no vale; una transferencia que venció sola (sin decisión del staff) puede
+ * estar pagada y se carga desde «Entrada» con la foto; lo demás cerrado no vale. Sin compras, si está inscripto es competidor.
  *
  * Sólo nombre y, para lo que falta pagar, el monto: el puesto es compartido.
  *
@@ -175,6 +192,15 @@ export function describeDoorDni(tickets, { athlete = null } = {}) {
       { withAmount: true },
     ) ??
     pick('unpaid', isOpen) ??
+    pick(
+      'expired_transfer',
+      (ticket) =>
+        orderOf(ticket).status === 'cancelado' &&
+        !orderOf(ticket).cancelled_at &&
+        orderOf(ticket).provider === 'manual' &&
+        ['bank_transfer', 'wise_transfer'].includes(channelOf(ticket)),
+      { withAmount: true },
+    ) ??
     pick('closed', () => true) ??
     (athlete ? { status: 'athlete', name: athlete.full_name ?? null } : { status: 'none' })
   )

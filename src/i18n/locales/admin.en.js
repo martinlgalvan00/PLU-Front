@@ -4761,8 +4761,8 @@ export default {
       waiting: '{{count}} waiting',
       staleProof: 'a transfer receipt has been waiting for {{time}}',
       title: 'Approve QRs',
-      lead: 'Look the person up by ID, name or code. Approve it and the QR is emailed to them.',
-      searchLabel: 'ID, name or code',
+      lead: 'Look the person up by ID, name, email or code. Approve it and the QR is emailed to them.',
+      searchLabel: 'ID, name, email or code',
       searchPlaceholder: 'e.g. 30111222 or TCK-00001441',
       partialDni: 'Type the full ID number (6 to 8 digits).',
       filtersLabel: 'What to show',
@@ -4777,6 +4777,7 @@ export default {
         cash: 'Cash',
         no_proof: 'No receipt',
         approved: 'Approved',
+        expired: 'Expired',
       },
       loading: 'Looking for purchases…',
       loadError: 'We could not load the list. Check the connection.',
@@ -4784,7 +4785,7 @@ export default {
       empty: 'No purchases waiting for approval.',
       emptyHint: 'Cash and bank transfer purchases for this event show up here. Search an ID to also see approved ones.',
       noMatch: 'No purchase matches “{{query}}”.',
-      noMatchHint: 'Ask for the ID or code they bought with. If they did not buy, sell from “Ticket”.',
+      noMatchHint: 'Ask for the ID, email or code they bought with. If they did not buy, sell from “Ticket”.',
       dni: {
         label: 'What is going on with ID {{query}}',
         someone: 'This person',
@@ -4809,6 +4810,11 @@ export default {
         unpaid: {
           title: '{{name}} started a purchase and did not pay it',
           hint: 'That purchase is not valid for entry. Sell from “Ticket” and collect there.',
+        },
+        expired_transfer: {
+          title: 'The purchase of {{name}} expired without a receipt',
+          titleAmount: 'The purchase of {{name}} ({{amount}}) expired without a receipt',
+          hint: 'If they show you the transfer, record it from “Ticket” as a transfer with the photo: do not charge them again. If they did not pay, sell it there.',
         },
         closed: {
           title: 'The purchase of {{name}} is no longer valid',
@@ -4841,6 +4847,10 @@ export default {
       doneLabel: 'Just approved',
       enabled: '{{name}}: approved. The QR is on its way by email; they can go in.',
       approvedLabel: 'Already approved',
+      expiredLabel: 'Expired',
+      expiredTransfer:
+        'It expired because no receipt was uploaded. If they show you the transfer, record it from “Ticket” as a transfer with the photo: do not charge them again. If they did not pay, sell it there.',
+      expiredCash: 'It expired unpaid. Not valid for entry: sell from “Ticket” and collect there.',
       approvedTo: 'Already approved. The QR was sent to {{email}}.',
       approvedNoEmail: 'Already approved.',
       resend: 'Resend QR',

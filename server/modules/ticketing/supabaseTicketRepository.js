@@ -2293,7 +2293,27 @@ export function createSupabaseTicketRepository(client) {
             .order('created_at', { ascending: false })
             .limit(limit)
         : null
-      const [pendingResult, approvedResult] = await Promise.all([pending, approved])
+      // Buscando, también lo que venció solo: quien transfirió sin subir la
+      // foto llega a la puerta con la compra cancelada por el vencimiento.
+      // Lo que canceló o rechazó el staff no vuelve por acá.
+      const expired = includeApproved
+        ? client
+            .from('ticket_orders')
+            .select(select)
+            .eq('event_id', eventId)
+            .eq('provider', 'manual')
+            .in('manual_payment_channel', ['bank_transfer', 'cash_pitbull'])
+            .eq('status', 'cancelado')
+            .is('cancelled_at', null)
+            .is('rejected_at', null)
+            .order('created_at', { ascending: false })
+            .limit(limit)
+        : null
+      const [pendingResult, approvedResult, expiredResult] = await Promise.all([
+        pending,
+        approved,
+        expired,
+      ])
       const rows = assertSupabaseResult(
         pendingResult,
         'No se pudieron listar las compras que esperan en la puerta.',
@@ -2301,7 +2321,10 @@ export function createSupabaseTicketRepository(client) {
       const approvedRows = approvedResult
         ? assertSupabaseResult(approvedResult, 'No se pudieron buscar las compras aprobadas.')
         : []
-      return [...(rows ?? []), ...(approvedRows ?? [])]
+      const expiredRows = expiredResult
+        ? assertSupabaseResult(expiredResult, 'No se pudieron buscar las compras vencidas.')
+        : []
+      return [...(rows ?? []), ...(approvedRows ?? []), ...expiredRows]
     },
     /**
      * Las entradas de un DNI en el evento, con el estado de su compra, y si no
@@ -2318,7 +2341,7 @@ export function createSupabaseTicketRepository(client) {
         await client
           .from('tickets')
           .select(
-            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency)',
+            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency, cancelled_at)',
           )
           .eq('event_id', eventId)
           .in('attendee_dni', variants)
