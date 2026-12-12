@@ -6049,6 +6049,8 @@ export default {
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
     attendeeDniAllDays:
       'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
+    attendeeDniCoachIncludes:
+      'La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada {{remove}}.',
     attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
     attendeeDay: 'Seleccioná un día válido.',
   },

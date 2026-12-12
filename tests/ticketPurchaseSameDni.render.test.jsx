@@ -39,12 +39,12 @@ const pricing = {
   addons: [],
 }
 
-function renderForm(onSubmit) {
+function renderForm(onSubmit, formPricing = pricing) {
   return render(
     <I18nProvider>
       <TicketPurchaseSection
         event={event}
-        pricing={pricing}
+        pricing={formPricing}
         tickets={[]}
         createdOrder={null}
         onSubmit={onSubmit}
@@ -54,9 +54,10 @@ function renderForm(onSubmit) {
   )
 }
 
-function fillTwo(container, typeId) {
+function fillTwo(container, typeId, secondTypeId = typeId) {
   fireEvent.click(screen.getByRole('button', { name: /^sumar entrada$/i }))
   for (const index of [0, 1]) {
+    const rowTypeId = index === 0 ? typeId : secondTypeId
     fireEvent.change(container.querySelector(`[name="attendee-${index}-fullName"]`), {
       target: { value: 'Entrenador Dos Días' },
     })
@@ -64,7 +65,7 @@ function fillTwo(container, typeId) {
       target: { value: '27444555' },
     })
     fireEvent.change(container.querySelector(`[name="attendee-${index}-ticketTypeId"]`), {
-      target: { value: typeId },
+      target: { value: rowTypeId },
     })
   }
   fireEvent.change(container.querySelector('[name="buyer-name"]'), {
@@ -96,6 +97,33 @@ describe('compra online con el mismo DNI', () => {
     fireEvent.submit(container.querySelector('form.ticket-purchase'))
 
     expect(await screen.findByText(/alcanza con una sola entrada de 2 días/i)).toBeTruthy()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('público + Entrenador con el mismo DNI (11/12)', () => {
+  it('dice que la de Entrenador ya trae el público y cuál sacar', async () => {
+    const onSubmit = vi.fn()
+    const pitbull = {
+      ...pricing,
+      ticketTypes: [
+        { id: 'pub-2', name: 'Público General 2 Días', price: 20000, validityMode: 'event_days', zoneScopes: ['gate_tickets'] },
+        {
+          id: 'coach-2',
+          name: 'Entrenador 2 Días',
+          price: 35000,
+          validityMode: 'event_days',
+          zoneScopes: ['gate_tickets', 'athletes_coaches'],
+        },
+      ],
+    }
+    const { container } = renderForm(onSubmit, pitbull)
+    fillTwo(container, 'pub-2', 'coach-2')
+    fireEvent.submit(container.querySelector('form.ticket-purchase'))
+
+    expect(
+      await screen.findByText('La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada 1.'),
+    ).toBeTruthy()
     expect(onSubmit).not.toHaveBeenCalled()
   })
 })

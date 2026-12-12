@@ -5,6 +5,7 @@ import { isDeclaredWeightClassForSex } from '../../shared/pluWeightClasses.js'
 import { validateDivisionSelection, validateModalities } from '../../shared/registrationSelection.js'
 import { validateSelectionAgainstOffering } from '../../shared/eventOffering.js'
 import { TICKET_QR_VALIDITY_MODE } from './ticketValidityPolicy.js'
+import { credentialZoneScopes } from './ticketCredentials.js'
 
 function todayInBuenosAires() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -392,9 +393,22 @@ export function validateTicketAttendees(
    * días. Se marca la fila que sobra, no la primera, porque la primera es la
    * que el comprador quiso cargar, y el mensaje dice cómo resolverlo.
    */
+  const typeOf = (ticketTypeId) => ticketTypes.find((type) => type?.id === ticketTypeId)
   const coversEveryDay = (ticketTypeId) =>
-    ticketTypes.find((type) => type?.id === ticketTypeId)?.validityMode ===
-    TICKET_QR_VALIDITY_MODE.EVENT_DAYS
+    typeOf(ticketTypeId)?.validityMode === TICKET_QR_VALIDITY_MODE.EVENT_DAYS
+  /**
+   * La de entrenador emite dos QR: el de público y el de la entrada en calor.
+   * Sumarle una de público con el mismo DNI es pagar dos veces la tribuna, y
+   * «alcanza con una sola de 2 días» no decía cuál sacar: el comprador borraba
+   * la de entrenador y se quedaba sin calor.
+   */
+  const opensWarmup = (ticketTypeId) => {
+    const type = typeOf(ticketTypeId)
+    const scopes = Array.isArray(type?.zoneScopes)
+      ? type.zoneScopes
+      : credentialZoneScopes(type?.credentials)
+    return scopes.includes('athletes_coaches')
+  }
   const dniRows = new Map()
 
   attendees.forEach((attendee, index) => {
@@ -410,7 +424,24 @@ export function validateTicketAttendees(
     } else {
       const previous = dniRows.get(dni) ?? []
       const first = previous[0] + 1
+      const coachRow = [index, ...previous].find((row) =>
+        opensWarmup(attendees[row]?.ticketTypeId),
+      )
+      const spectatorRow = [index, ...previous].find(
+        (row) => !opensWarmup(attendees[row]?.ticketTypeId),
+      )
       if (
+        previous.length > 0 &&
+        coachRow !== undefined &&
+        spectatorRow !== undefined &&
+        coversEveryDay(attendees[coachRow]?.ticketTypeId)
+      ) {
+        errors[`attendee-${index}-dni`] = msg(
+          'attendeeDniCoachIncludes',
+          `La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada ${spectatorRow + 1}.`,
+          { remove: spectatorRow + 1 },
+        )
+      } else if (
         previous.length > 0 &&
         (coversEveryDay(attendee.ticketTypeId) ||
           previous.some((row) => coversEveryDay(attendees[row]?.ticketTypeId)))
