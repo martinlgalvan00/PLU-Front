@@ -32,7 +32,7 @@ import LanguageToggle from '../components/ui/LanguageToggle.jsx'
 import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFeedback.js'
-import { setDoorBusy } from '../lib/doorActivity.js'
+import { enterDoorSurface, setDoorBusy } from '../lib/doorActivity.js'
 import { doorDate, doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
 import { CHECKIN_SYNC, shouldReopenExhausted } from '../lib/checkinSyncConfig.js'
@@ -468,6 +468,9 @@ export default function SecurityStationPage({
     setDoorBusy(busy)
     return () => setDoorBusy(false)
   }, [busy])
+
+  // Con el puesto abierto una versión nueva se aplica sola, con el puesto libre.
+  useEffect(() => enterDoorSurface(), [])
 
   const pulseTurnstile = useCallback(async () => {
     setGate('opening')

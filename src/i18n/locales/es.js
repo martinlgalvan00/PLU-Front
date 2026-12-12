@@ -429,6 +429,10 @@ export default {
     logoutHint: 'Tu cuenta y tus datos quedan a salvo.',
     loginAgain: 'Volver a ingresar',
     logoutDismissAria: 'Cerrar aviso',
+    updateEyebrow: 'NUEVA VERSIÓN',
+    updateTitle: 'Hay una versión nueva de la página.',
+    updateAction: 'Actualizar ahora',
+    updateDismissAria: 'Seguir con esta versión',
     mobileMenu: 'Menú móvil',
     admin: 'Administración',
     myProfile: 'Perfil',
@@ -4650,7 +4654,7 @@ export default {
         topics: {
           dni: {
             q: 'Me dice que el DNI ya tiene una entrada',
-            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
+            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. También podés combinar tipos, como Público General 2 Días y Entrenador 1 Día. Lo que no hace falta es sumarle Público a Entrenador 2 Días: esa ya trae el QR de público. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
           },
           coach: {
             q: 'Soy entrenador/a y voy los dos días',
@@ -6049,7 +6053,10 @@ export default {
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
     attendeeDniAllDays:
       'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
+    attendeeDniCoachIncludes:
+      'La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada {{remove}}.',
     attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
+    attendeeDniTooMany: 'Este DNI ya tiene {{max}} entradas en esta compra.',
     attendeeDay: 'Seleccioná un día válido.',
   },
   documents: {
