@@ -480,6 +480,57 @@ describe('DoorQueueButton', () => {
     const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
     expect(trigger.className).not.toContain('door-queue-trigger--stale')
   })
+
+  function returnToTab() {
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
+
+  it('al volver a la pestaña consulta en el momento, sin esperar los 30 s', async () => {
+    const loadQueue = vi.fn(async () => queue([]))
+    renderButton({ enabled: true, loadQueue })
+    await waitFor(() => expect(loadQueue).toHaveBeenCalledTimes(1))
+    returnToTab()
+    await waitFor(() => expect(loadQueue).toHaveBeenCalledTimes(2))
+  })
+
+  it('avisa cuando llega una foto de transferencia que el puesto no había visto', async () => {
+    const fresh = { ...ORDER, id: 'o-new', buyerName: 'Nueva Gómez' }
+    const cash = { ...ORDER, id: 'o-cash', kind: 'cash', proofUploadedAt: null }
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValueOnce(queue([ORDER, cash]))
+      .mockResolvedValue(queue([ORDER, cash, fresh]))
+    renderButton({ enabled: true, loadQueue })
+    // Lo que ya estaba al abrir el puesto no es nuevo.
+    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    expect(trigger.className).not.toContain('door-queue-trigger--fresh')
+    expect(screen.getByRole('status').textContent).toBe('')
+
+    // Un efectivo nuevo no avisa: lo trae la persona, ya está en la puerta.
+    returnToTab()
+    await screen.findByRole('button', { name: 'Aprobar QRs: 2 esperando' })
+    expect(screen.getByRole('status').textContent).toBe('')
+
+    returnToTab()
+    const updated = await screen.findByRole('button', {
+      name: 'Aprobar QRs: 3 esperando · llegó una foto de transferencia',
+    })
+    expect(updated.className).toContain('door-queue-trigger--fresh')
+    expect(updated.textContent).toContain('Nueva')
+    expect(screen.getByRole('status').textContent).toBe(
+      'Llegó una foto de transferencia para aprobar.',
+    )
+
+    // Abrir la fila lo da por visto.
+    await act(async () => {
+      fireEvent.click(updated)
+    })
+    await screen.findByRole('dialog')
+    expect(screen.getByRole('status').textContent).toBe('')
+  })
 })
 
 describe('DoorQueueSheet abierta para una persona', () => {

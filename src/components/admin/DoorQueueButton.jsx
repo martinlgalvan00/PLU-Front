@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { QrCode } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { listDoorQueue } from '../../services/ticketApi.js'
@@ -6,6 +6,13 @@ import DoorQueueSheet from './DoorQueueSheet.jsx'
 import { staleProofMinutes, waitLabel } from '../../lib/doorQueueWait.js'
 
 const COUNT_REFRESH_MS = 30_000
+// Cuánto queda marcado el botón después de llegar una foto nueva. Sin
+// animación (ver door-sale.css): el guardia la ve al levantar la vista.
+const FRESH_MS = 60_000
+
+function proofIds(orders) {
+  return orders.filter((order) => order.kind === 'proof').map((order) => order.id)
+}
 
 /**
  * Botón "Aprobar QRs" del puesto, al lado de "Entrada": abre las compras del
@@ -27,6 +34,16 @@ export default function DoorQueueButton({
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
   const [staleMinutes, setStaleMinutes] = useState(null)
+  // Fotos de transferencia que este puesto ya vio. `null` hasta la primera
+  // lectura: lo que esperaba al abrir el puesto no es "nuevo".
+  const seenRef = useRef(null)
+  const [fresh, setFresh] = useState(false)
+
+  useEffect(() => {
+    if (!fresh) return undefined
+    const timer = window.setTimeout(() => setFresh(false), FRESH_MS)
+    return () => window.clearTimeout(timer)
+  }, [fresh])
 
   useEffect(() => {
     if (!enabled || !eventSlug || open) return undefined
@@ -38,14 +55,22 @@ export default function DoorQueueButton({
           if (cancelled) return
           setCount(orders.length)
           setStaleMinutes(staleProofMinutes(orders))
+          const ids = proofIds(orders)
+          const seen = seenRef.current
+          if (seen && ids.some((id) => !seen.has(id))) setFresh(true)
+          seenRef.current = new Set([...(seen ?? []), ...ids])
         })
         .catch(() => {})
     }
     load()
     const timer = window.setInterval(load, COUNT_REFRESH_MS)
+    // El celular bloqueado no consulta: al volver, se lee en el momento en vez
+    // de esperar el próximo intervalo.
+    document.addEventListener('visibilitychange', load)
     return () => {
       cancelled = true
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', load)
     }
   }, [enabled, eventSlug, loadQueue, open])
 
@@ -58,18 +83,22 @@ export default function DoorQueueButton({
   const waited = stale ? waitLabel(staleMinutes) : ''
   const waitingText = count > 0 ? t('admin.ticketOrders.doorQueue.waiting', { count }) : ''
   const staleText = stale ? t('admin.ticketOrders.doorQueue.staleProof', { time: waited }) : ''
+  const freshText = fresh ? t('admin.ticketOrders.doorQueue.freshProof') : ''
 
   return (
     <>
       <button
         type="button"
-        className={`${className} door-queue-trigger${stale ? ' door-queue-trigger--stale' : ''}`}
+        className={`${className} door-queue-trigger${stale ? ' door-queue-trigger--stale' : ''}${fresh ? ' door-queue-trigger--fresh' : ''}`}
         aria-haspopup="dialog"
-        aria-label={[label, [waitingText, staleText].filter(Boolean).join(' · ')]
+        aria-label={[label, [waitingText, staleText, freshText].filter(Boolean).join(' · ')]
           .filter(Boolean)
           .join(': ')}
         title={staleText || undefined}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setFresh(false)
+          setOpen(true)
+        }}
       >
         <QrCode size={16} aria-hidden />
         <span>{variant === 'top' ? t('admin.ticketOrders.doorQueue.openShort') : label}</span>
@@ -83,7 +112,15 @@ export default function DoorQueueButton({
             {waited}
           </span>
         ) : null}
+        {fresh ? (
+          <span className="door-queue-trigger__new" aria-hidden>
+            {t('admin.ticketOrders.doorQueue.freshShort')}
+          </span>
+        ) : null}
       </button>
+      <span className="visually-hidden" role="status">
+        {fresh ? t('admin.ticketOrders.doorQueue.freshAnnounce') : ''}
+      </span>
       {open ? (
         <DoorQueueSheet
           eventSlug={eventSlug}

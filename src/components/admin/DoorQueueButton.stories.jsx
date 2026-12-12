@@ -54,3 +54,27 @@ export const FotoSinRevisar = {
 export const FotoSinRevisarToolbar = {
   args: { ...FotoSinRevisar.args, variant: 'toolbar' },
 }
+
+/**
+ * Llega una foto que el puesto no había visto: borde de acento y «Nueva»
+ * durante un minuto. La segunda lectura se dispara volviendo a la pestaña.
+ */
+export const FotoNueva = {
+  args: {
+    loadQueue: (() => {
+      let calls = 0
+      return async () => {
+        calls += 1
+        const base = [order('a', 'proof', 3), order('b', 'cash', 200)]
+        return { orders: calls > 1 ? [...base, order('c', 'proof', 0)] : base, dniStatus: null }
+      }
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByRole('button', { name: 'Aprobar QRs: 2 esperando' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    const button = await canvas.findByRole('button', { name: /llegó una foto de transferencia/ })
+    await expect(button.className).toContain('door-queue-trigger--fresh')
+  },
+}
