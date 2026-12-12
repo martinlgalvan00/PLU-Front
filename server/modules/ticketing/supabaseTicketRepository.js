@@ -2443,6 +2443,20 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo registrar el comprobante.',
       )
     },
+    // Lo justo para el aviso a Seguridad (doorProofAlert): sin datos del
+    // comprador más allá del nombre ni la ruta de la foto.
+    async findOrderForProofAlert(orderId) {
+      return assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, reference, buyer_name, amount, currency, manual_payment_channel, event:events(id, title, slug)',
+          )
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+    },
     async registerProof(orderId, accessToken, proofPath) {
       await requireOrderAccess(orderId, accessToken)
       return rpc(

@@ -224,6 +224,7 @@ import {
   summarizePulseAreas,
 } from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
+import { sendDoorProofAlert } from '../modules/notifications/doorProofAlert.js'
 import {
   buildTicketConfirmationDelivery,
   ticketRevealMailSettled,
@@ -1077,6 +1078,30 @@ export function createTicketRoutes({
     return generations.get(orderId) ?? 0
   }
 
+  const PROOF_ALERT_TIMEOUT_MS = 4000
+
+  // Aviso a los Administradores de Seguridad del evento (doorProofAlert). Nunca
+  // tira: la foto ya quedó registrada y eso es lo que importa al comprador.
+  async function alertSecurityOfProof(orderId) {
+    if (typeof repo().findOrderForProofAlert !== 'function') return
+    let timer
+    try {
+      await Promise.race([
+        (async () => {
+          const order = await repo().findOrderForProofAlert(orderId)
+          await sendDoorProofAlert({ prisma: getPrisma(), send: sendBestEffort, appUrl }, order)
+        })(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, PROOF_ALERT_TIMEOUT_MS)
+        }),
+      ])
+    } catch (error) {
+      logger.warn('ticket.proof_alert_failed', { orderId, err: error })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   async function sendTicketConfirmation(result, { resend = false, now = new Date() } = {}) {
     const order = result?.order
     if (!order || (!resend && result?.duplicate)) return null
@@ -1551,13 +1576,17 @@ export function createTicketRoutes({
     ),
     async (req, res, next) => {
       try {
-        res.json(
-          await repo().registerProof(
-            parseOrderId(req),
-            req.validatedBody.accessToken,
-            req.validatedBody.proofPath,
-          ),
+        const orderId = parseOrderId(req)
+        const registered = await repo().registerProof(
+          orderId,
+          req.validatedBody.accessToken,
+          req.validatedBody.proofPath,
         )
+        // Antes de responder: en Vercel la función se congela al salir la
+        // respuesta y el mail no saldría. Con tope, para no hacer esperar al
+        // comprador si el proveedor de mail tarda.
+        await alertSecurityOfProof(orderId)
+        res.json(registered)
       } catch (error) {
         next(error)
       }
