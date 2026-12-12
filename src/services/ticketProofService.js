@@ -68,11 +68,9 @@ export async function uploadTicketPaymentProof(orderId, accessToken, file) {
  * Venta en puerta: valida y comprime la foto ANTES de crear la orden, así un
  * archivo que no sirve no deja una venta a medias.
  */
-export async function prepareDoorSaleProof(file) {
-  const validation = validateTicketPaymentProofFile(file)
-  if (validation.error) {
-    throw new ApiError(validation.error, { status: 400 })
-  }
+const preparedProofs = new WeakMap()
+
+async function compressDoorSaleProof(file) {
   const prepared = await compressPaymentProofFile(file)
   if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
     throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
@@ -80,6 +78,24 @@ export async function prepareDoorSaleProof(file) {
     })
   }
   return prepared
+}
+
+/**
+ * Una sola compresión por archivo: la hoja la arranca apenas se elige la foto
+ * y, al tocar "Habilitar", la venta reusa el mismo resultado en vez de
+ * comprimir de nuevo con la persona esperando. Una falla no queda guardada.
+ */
+export function prepareDoorSaleProof(file) {
+  const validation = validateTicketPaymentProofFile(file)
+  if (validation.error) {
+    return Promise.reject(new ApiError(validation.error, { status: 400 }))
+  }
+  const cached = preparedProofs.get(file)
+  if (cached) return cached
+  const pending = compressDoorSaleProof(file)
+  preparedProofs.set(file, pending)
+  pending.catch(() => preparedProofs.delete(file))
+  return pending
 }
 
 /** Sube la foto ya preparada a la URL firmada que devolvió la venta en puerta. */
