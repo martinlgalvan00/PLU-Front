@@ -2491,14 +2491,6 @@ export function useAppData() {
   }, [session])
 
   /**
-   * Venta de mostrador cargada por un operador (efectivo en la puerta o
-   * transferencia recibida por privado), no por el comprador desde el
-   * checkout público. Efectivo vuelve ya aprobado (`approved: true`); en
-   * ese caso no hay fila nueva en la cola de pendientes, pero se refresca
-   * igual para no dejar `pendingTicketOrders` desactualizado si había otra
-   * en curso.
-   */
-  /**
    * Venta en puerta de un toque (puesto, Seguridad, Finanzas): crear → subir
    * la foto → habilitar. El intento vive en sessionStorage: un corte o una
    * recarga del puesto retoma sin duplicar. Ver doorSaleService.js.
@@ -2532,6 +2524,14 @@ export function useAppData() {
 
   const getDoorSaleDraft = useCallback(() => readDoorSaleDraft(globalThis.sessionStorage), [])
 
+  /**
+   * Venta de mostrador cargada por un operador (efectivo en la puerta o
+   * transferencia recibida por privado), no por el comprador desde el
+   * checkout público. Efectivo vuelve ya aprobado (`approved: true`); en
+   * ese caso no hay fila nueva en la cola de pendientes, pero se refresca
+   * igual para no dejar `pendingTicketOrders` desactualizado si había otra
+   * en curso.
+   */
   const createManualTicketSale = useCallback(
     async (payload) => {
       if (!hasPermission(session, 'admin.payments.approve') || isDemoSession(session)) {
