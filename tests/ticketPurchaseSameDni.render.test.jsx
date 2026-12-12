@@ -99,3 +99,55 @@ describe('compra online con el mismo DNI', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 })
+
+describe('orden cerrada (auditoría 11/12)', () => {
+  it('una orden rechazada no traba la pestaña: vuelve el formulario con el aviso', () => {
+    const { container } = render(
+      <I18nProvider>
+        <TicketPurchaseSection
+          event={event}
+          pricing={pricing}
+          tickets={[]}
+          createdOrder={{
+            type: 'tickets',
+            orderId: 'ord-1',
+            reference: 'TCK-ABC123',
+            status: 'rechazado',
+            quantity: 1,
+            eventTitle: event.title,
+          }}
+          onSubmit={() => {}}
+          onUploadPaymentProof={() => {}}
+        />
+      </I18nProvider>,
+    )
+    expect(screen.getByRole('status').textContent).toMatch(/TCK-ABC123 fue rechazada/)
+    expect(container.querySelector('[name="buyer-email"]')).toBeTruthy()
+  })
+})
+
+describe('sin medios de pago confirmados (auditoría 11/12)', () => {
+  it('el botón espera los medios y no manda una compra que va a rebotar', () => {
+    const onSubmit = vi.fn()
+    const { container } = render(
+      <I18nProvider>
+        <TicketPurchaseSection
+          event={event}
+          pricing={pricing}
+          tickets={[]}
+          createdOrder={null}
+          mercadoPagoEnabled={false}
+          manualPaymentEnabled={false}
+          onSubmit={onSubmit}
+          onUploadPaymentProof={() => {}}
+        />
+      </I18nProvider>,
+    )
+    fillTwo(container, 'coach-1')
+    const button = screen.getByRole('button', { name: 'Cargando medios de pago…' })
+    expect(button.disabled).toBe(true)
+    fireEvent.submit(container.querySelector('form'))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /mercado pago/i })).toBeNull()
+  })
+})

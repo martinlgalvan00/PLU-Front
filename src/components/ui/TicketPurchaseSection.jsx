@@ -46,6 +46,7 @@ import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js
 import { formatWisePrice } from '../../services/checkoutPricing.js'
 import { resolveTicketOrderWisePricing } from '../../../shared/ticketWisePricing.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
+import { proofSourceLimit } from '../../lib/proofFileLimits.js'
 
 function transferField(accountDetails, envValue, key) {
   const raw = accountDetails ? accountDetails[key] : envValue
@@ -82,7 +83,7 @@ function isTicketSaleBlockedError(message) {
   )
 }
 const CHANNEL_KEYS = ['mercado_pago', 'bank_transfer', 'cash_pitbull', 'wise_transfer']
-const MAX_PROOF_FILE_BYTES = 2 * 1024 * 1024
+const CLOSED_TICKET_ORDER_STATUSES = ['rechazado', 'cancelado']
 const PROOF_FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 
 function formatProofFileSize(bytes) {
@@ -673,7 +674,13 @@ export default function TicketPurchaseSection({
     () => (pricing.ticketTypes ?? []).map((type) => [type.id, type.name]),
     [pricing.ticketTypes],
   )
-  const visibleOrder = createdOrder?.type === 'tickets' ? createdOrder : null
+  // Una orden rechazada o cancelada ya no se sigue: la pestaña vuelve al
+  // formulario con un aviso. Antes quedaba sólo el encabezado de la orden, sin
+  // forma de volver a comprar salvo abriendo otra pestaña.
+  const ticketsOrder = createdOrder?.type === 'tickets' ? createdOrder : null
+  const closedOrder =
+    ticketsOrder && CLOSED_TICKET_ORDER_STATUSES.includes(ticketsOrder.status) ? ticketsOrder : null
+  const visibleOrder = closedOrder ? null : ticketsOrder
 
   const orderTickets = visibleOrder
     ? tickets.filter((item) => item.orderId === visibleOrder.orderId)
@@ -890,6 +897,8 @@ export default function TicketPurchaseSection({
       goToStep('payment')
       return
     }
+    // Ningún medio confirmado todavía: no se manda una compra que va a rebotar.
+    if (paymentPending) return
     setSubmitting(true)
     const result = await onSubmit(domEvent, event, attendees, paymentMethod, {
       name: buyer.name.trim(),
@@ -928,7 +937,9 @@ export default function TicketPurchaseSection({
       setProofUploadError(t('pages.tickets.proofInvalidType'))
       return
     }
-    if (file.size > MAX_PROOF_FILE_BYTES) {
+    // Las fotos se comprimen antes de subir: el tope de 2 MB se controla
+    // sobre el archivo comprimido (ticketProofService).
+    if (file.size > proofSourceLimit(file)) {
       clearProofFile()
       setProofUploadError(t('pages.tickets.proofTooLarge'))
       return
@@ -1311,6 +1322,17 @@ export default function TicketPurchaseSection({
         ? t('pages.tickets.buy_one')
         : t('pages.tickets.buy_other', { count: ticketCount })
   const saleBlocked = isTicketSaleBlockedError(submitError)
+  // Sin ningún medio confirmado por el servidor (la disponibilidad todavía no
+  // llegó o falló y se está reintentando), la selección quedaba en Mercado
+  // Pago y el botón dejaba enviar una compra que rebotaba con 409.
+  const selectedPaymentOpen = {
+    mercado_pago: effectiveMercadoPagoEnabled,
+    transferencia: effectiveManualPaymentEnabled,
+    manual_link: effectiveManualPaymentEnabled,
+    cash_pitbull: effectiveCashEnabled,
+    wise_transfer: effectiveWiseEnabled,
+  }[paymentMethod]
+  const paymentPending = !selectedPaymentOpen
 
   if (editorial) {
     const stepIndex = TICKET_CHECKOUT_STEPS.indexOf(step)
@@ -1326,7 +1348,9 @@ export default function TicketPurchaseSection({
           ? t('pages.tickets.flow.continueToPayment')
           : saleBlocked
             ? t('pages.events.publicTicketsSalesClosed')
-            : buyLabel
+            : paymentPending
+              ? t('pages.tickets.paymentChannelsLoading')
+              : buyLabel
     const maxReached = attendees.length >= MAX_TICKETS
 
     const ticketsStep = (
@@ -1436,6 +1460,16 @@ export default function TicketPurchaseSection({
         onSubmit={handleSubmit}
       >
         <div className="ticket-purchase__main">
+          {closedOrder ? (
+            <p className="ticket-purchase__closed-order" role="status">
+              {t(
+                closedOrder.status === 'rechazado'
+                  ? 'pages.tickets.closedOrderRejected'
+                  : 'pages.tickets.closedOrderCancelled',
+                { reference: closedOrder.reference ?? '' },
+              )}
+            </p>
+          ) : null}
           <TicketCheckoutSteps step={step} onStepChange={goToStep} t={t} />
 
           <header className="ticket-purchase__step-head">
@@ -1470,7 +1504,7 @@ export default function TicketPurchaseSection({
           actionDisabled={
             submitting ||
             (step === 'tickets' && attendees.length === 0) ||
-            (step === 'payment' && saleBlocked)
+            (step === 'payment' && (saleBlocked || paymentPending))
           }
           actionLabel={actionLabel}
           count={attendees.length}
@@ -1490,6 +1524,16 @@ export default function TicketPurchaseSection({
         title={t('pages.tickets.title')}
         description={t('pages.tickets.description', { event: event.title })}
       >
+        {closedOrder ? (
+          <p className="ticket-purchase__closed-order" role="status">
+            {t(
+              closedOrder.status === 'rechazado'
+                ? 'pages.tickets.closedOrderRejected'
+                : 'pages.tickets.closedOrderCancelled',
+              { reference: closedOrder.reference ?? '' },
+            )}
+          </p>
+        ) : null}
         <div className="ticket-purchase__quantity">
           <div className="ticket-purchase__quantity-main">
             <span>{t('pages.tickets.quantity')}</span>
@@ -1584,8 +1628,16 @@ export default function TicketPurchaseSection({
             </div>
           </div>
           {submitError && <p className="ticket-purchase__submit-error">{submitError}</p>}
-          <Button type="submit" className="btn--small" disabled={submitting || saleBlocked}>
-            {saleBlocked ? t('pages.events.publicTicketsSalesClosed') : buyLabel}
+          <Button
+            type="submit"
+            className="btn--small"
+            disabled={submitting || saleBlocked || paymentPending}
+          >
+            {saleBlocked
+              ? t('pages.events.publicTicketsSalesClosed')
+              : paymentPending
+                ? t('pages.tickets.paymentChannelsLoading')
+                : buyLabel}
           </Button>
         </div>
       </FormSection>

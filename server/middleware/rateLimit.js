@@ -255,9 +255,15 @@ export const publicWriteLimiter = buildLimiter(
 
 // Compra de tickets -- más alto que publicWriteLimiter a propósito: una
 // compra cubre hasta 10 asistentes en un solo flujo.
+// 200 y no 40 (11/12): el balde es por IP y lo comparten crear la orden, pedir
+// la subida del comprobante, registrarlo y la tienda. Una transferencia gasta
+// 3; con 40, en el wifi de la sede (o detrás de la IP compartida de una
+// operadora móvil) entraban ~13 compras cada 10 min y la siguiente quedaba
+// bloqueada con la escalera de hasta 160 min. 200 sigue frenando un barrido
+// anónimo (1 cada 3 s por IP).
 export const ticketPublicWriteLimiter = buildLimiter(
   10 * 60 * 1000,
-  40,
+  200,
   'Demasiadas solicitudes. Proba de nuevo en unos minutos.',
   // La suite E2E hace decenas de compras desde una IP (40 por 10 min no alcanzan).
   // El skip solo corre con E2E_DISABLE_AUTH_RATE_LIMIT y nunca en producción.
@@ -316,6 +322,21 @@ export const ticketMineLimiter = buildLimiter(
   ticketMineLimitFor,
   'Demasiadas solicitudes. Proba de nuevo en un momento.',
   { name: 'ticket-mine', mode: 'sampled', skipInTest: true, keyGenerator: ticketAccountOrClientKey },
+)
+
+/**
+ * Seguimiento de una orden recién hecha (`GET /orders/:id/pass`). La pestaña
+ * lo consulta cada 8 s mientras espera la acreditación, y la consulta lleva el
+ * token de la orden (32+ caracteres): no se puede barrer. Con el balde general
+ * de lecturas (150/min por IP), veinte personas esperando en el wifi de la
+ * sede lo agotaban y bloqueaban también el catálogo, `/verify` y el
+ * cronograma de todos los que salen por esa IP. Balde propio y amplio.
+ */
+export const ticketPassLimiter = buildLimiter(
+  60 * 1000,
+  900,
+  'Demasiadas solicitudes. Proba de nuevo en un momento.',
+  { name: 'ticket-pass', mode: 'sampled', skipInTest: true },
 )
 
 // Lecturas públicas sin auth (verificación de QR, estado de pago con

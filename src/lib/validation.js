@@ -454,6 +454,10 @@ export function validateTicketAttendees(
  * teléfono queda opcional porque sólo sirve para que Administración pueda
  * llamar si el comprobante no cierra.
  */
+/** Misma regla que la regex de email de zod 4 (`z.regexes.email`), la del servidor. */
+export const TICKET_BUYER_EMAIL_RE =
+  /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
+
 export function validateTicketBuyer(buyer, t) {
   const errors = {}
   const msg = (key, fallback) => (t ? t(`validation.${key}`) : fallback)
@@ -464,10 +468,11 @@ export function validateTicketBuyer(buyer, t) {
   }
 
   const email = String(buyer?.email ?? '').trim()
-  // Mismo criterio que la RPC (`create_ticket_order_v2`): algo@algo.algo sin
-  // espacios. Validar más fino acá y menos allá deja pasar direcciones que la
-  // base rechaza recién al confirmar la compra.
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+  // Mismo criterio que el servidor (`z.string().email()` de zod en
+  // POST /api/tickets/orders). Con la regla floja de antes pasaban
+  // `juan@gmail.com.`, `josé@…` o `juan@gmail.c`, y el servidor respondía
+  // «Invalid email address» en el paso de pago, sin marcar el campo.
+  if (!TICKET_BUYER_EMAIL_RE.test(email)) {
     errors['buyer-email'] = msg('buyerEmail', 'Ingresá un email válido: ahí te llega la entrada.')
   }
 

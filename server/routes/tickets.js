@@ -187,6 +187,7 @@ import {
   ticketMineLimiter,
   ticketOrderLookupBucket,
   ticketOrderLookupLimiter,
+  ticketPassLimiter,
   ticketPublicWriteLimiter,
 } from '../middleware/rateLimit.js'
 import { createSupabaseAthleteRepository } from '../modules/athletes/supabaseAthleteRepository.js'
@@ -1713,7 +1714,7 @@ export function createTicketRoutes({
    * espera la acreditación y, cuando cierra, pide el QR real. No comparte el
    * límite de la búsqueda por mail: ese balde es corto a propósito.
    */
-  router.get('/orders/:orderId/pass', publicReadLimiter, async (req, res, next) => {
+  router.get('/orders/:orderId/pass', ticketPassLimiter, async (req, res, next) => {
     try {
       const orderIdResult = z.string().uuid().safeParse(req.params.orderId)
       const token = String(req.get('x-order-access-token') ?? '').trim()
@@ -2040,6 +2041,10 @@ export function createTicketRoutes({
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
         const { manualPaymentChannel } = req.validatedBody
+        // El efectivo se acredita en el mismo pedido: con la validación pausada
+        // se corta ANTES de crear la orden. Si no, quedaba una orden pendiente
+        // con la plata ya cobrada en mano y el reintento volvía a fallar igual.
+        if (manualPaymentChannel === 'cash_pitbull') assertValidationEnabled(toggles, 'ticket')
         const eventPricing = await loadEventPaymentProfile(req.validatedBody.eventSlug)
         if (getSupabaseAdmin?.() && !eventPricing) {
           throw new HttpError(404, 'Evento no encontrado.')

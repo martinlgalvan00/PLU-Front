@@ -4652,6 +4652,8 @@ export default {
     settleTitle: 'Acreditar esta orden',
     settleLead:
       'El vencimiento la canceló con el comprobante ya cargado. Acreditar la deja paga y le avisa al comprador. Si preferís mirarla antes, reabrila sin acreditar.',
+    settleCashLead:
+      'Reservó para pagar en efectivo y el vencimiento la canceló. Acreditar la deja paga con su QR y le avisa al comprador: hacelo recién cuando cobres.',
     settleReason: 'Por qué se acredita',
     settleReasonPlaceholder: 'Ej.: el comprobante llegó antes del vencimiento y la orden se canceló sola.',
     settleConfirm: 'Acreditar',

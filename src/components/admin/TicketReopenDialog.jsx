@@ -56,7 +56,11 @@ export default function TicketReopenDialog({
           <div>
             <h2 id={titleId}>{t('admin.ticketOrders.settleTitle')}</h2>
             <p id={descriptionId} className="admin-status-dialog__lead">
-              {t('admin.ticketOrders.settleLead')}
+              {t(
+                order?.cashAtPitbull
+                  ? 'admin.ticketOrders.settleCashLead'
+                  : 'admin.ticketOrders.settleLead',
+              )}
             </p>
           </div>
         </header>

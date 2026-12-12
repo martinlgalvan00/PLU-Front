@@ -4584,6 +4584,8 @@ export default {
     settleTitle: 'Credit this order',
     settleLead:
       'Expiry cancelled it after the receipt was already attached. Crediting marks it paid and emails the buyer. Reopen it instead if you want to review it first.',
+    settleCashLead:
+      'Reserved to pay in cash and the expiry cancelled it. Settling marks it paid with its QR and notifies the buyer: do it only once you collect the cash.',
     settleReason: 'Why it is being credited',
     settleReasonPlaceholder: 'E.g. the receipt arrived before expiry and the order was cancelled automatically.',
     settleConfirm: 'Credit payment',
