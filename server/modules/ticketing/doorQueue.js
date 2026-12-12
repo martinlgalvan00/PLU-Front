@@ -70,7 +70,9 @@ export function doorQueueKind(row) {
 
 function matchesAttendeeDni(row, text) {
   const dni = canonicalDni(text)
-  return Boolean(dni) && (row.tickets ?? []).some((ticket) => canonicalDni(ticket.attendee_dni) === dni)
+  return (
+    Boolean(dni) && (row.tickets ?? []).some((ticket) => canonicalDni(ticket.attendee_dni) === dni)
+  )
 }
 
 function matches(row, query, buyerAthleteIds) {
@@ -157,6 +159,80 @@ export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [] } = {}) 
   return live.length > 0 ? live : entries
 }
 
+/**
+ * El tipo de una compra en "Todas": además de los de la fila, el pago online
+ * que no terminó (la puerta no lo cobra) y lo que se cerró a mano (rechazo,
+ * baja, reembolso), que se distingue de lo que venció solo.
+ */
+export function doorOrderKind(row) {
+  if (row.status === 'aprobado') return 'approved'
+  if (row.status === 'creado' || row.status === 'pendiente') {
+    return row.provider === 'manual' ? doorQueueKind(row) : 'online'
+  }
+  if (row.status === 'cancelado' && !row.cancelled_at && !row.rejected_at) return 'expired'
+  return 'closed'
+}
+
+function toOrderEntry(row, query, full) {
+  const kind = doorOrderKind(row)
+  const base = toEntry(row, query)
+  const email = String(row.buyer_email ?? '').trim()
+  const tickets = attendeeTickets(row)
+  return {
+    ...base,
+    kind,
+    status: row.status,
+    channel:
+      row.provider === 'manual' ? (row.manual_payment_channel ?? 'manual') : (row.provider ?? null),
+    approvedAt: row.approved_at ?? null,
+    // Lo que el puesto compartido no ve: el mail entero y el código para
+    // dictar. El Administrador de Seguridad los necesita para resolver "no me
+    // llegó" por WhatsApp.
+    emailHint: email ? (full ? email : maskEmail(email)) : null,
+    mailIssue: row.mailIssue ?? null,
+    reinstatable: row.status === 'cancelado' && row.cancelled_from_status === 'aprobado',
+    attendees: tickets.map((ticket, index) => ({
+      ...base.attendees[index],
+      entered: Boolean(ticket.access_activated_at),
+      ...(full && ticket.gate_code ? { gateCode: ticket.gate_code } : {}),
+    })),
+  }
+}
+
+/**
+ * "Entradas → Todas": todas las compras del evento, la más nueva primero, con
+ * los mismos criterios de búsqueda que la fila. `summary` cuenta sobre todo el
+ * evento, no sobre lo que filtra la búsqueda.
+ */
+export function buildDoorOrders(rows, query = '', { buyerAthleteIds = [], full = false } = {}) {
+  const seen = new Set()
+  const unique = (rows ?? []).filter((row) => {
+    if (seen.has(row.id)) return false
+    seen.add(row.id)
+    return true
+  })
+  const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
+  const entries = unique.map((row) => ({ row, entry: toOrderEntry(row, query, full) }))
+  const summary = { approved: 0, pending: 0, closed: 0, mailIssues: 0, tickets: 0, entered: 0 }
+  for (const { entry } of entries) {
+    if (entry.kind === 'approved') {
+      summary.approved += 1
+      summary.tickets += entry.attendees.length
+      summary.entered += entry.attendees.filter((attendee) => attendee.entered).length
+      if (entry.mailIssue) summary.mailIssues += 1
+    } else if (entry.kind === 'closed' || entry.kind === 'expired') {
+      summary.closed += 1
+    } else {
+      summary.pending += 1
+    }
+  }
+  const orders = entries
+    .filter(({ row }) => matches(row, query, buyers))
+    .map(({ entry }) => entry)
+    .sort((a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0))
+  return { orders, summary }
+}
+
 const OPEN_ORDER = new Set(['creado', 'pendiente'])
 
 /**
@@ -180,7 +256,10 @@ export function summarizeBuyerPending(orders) {
   const channels = new Set(open.map((order) => doorQueueKind({ ...order, status: 'pendiente' })))
   return {
     entries,
-    amount: currencies.size === 1 && amounts.every(Number.isFinite) ? amounts.reduce((a, b) => a + b, 0) : null,
+    amount:
+      currencies.size === 1 && amounts.every(Number.isFinite)
+        ? amounts.reduce((a, b) => a + b, 0)
+        : null,
     currency: [...currencies][0] ?? 'ARS',
     channel: channels.size === 1 ? [...channels][0] : 'mixed',
   }
@@ -204,7 +283,9 @@ export function describeDoorDni(tickets, { athlete = null } = {}) {
   const orderOf = (ticket) => ticket.ticket_orders ?? {}
   const isOpen = (ticket) => OPEN_ORDER.has(orderOf(ticket).status) && ticket.status !== 'cancelada'
   const channelOf = (ticket) =>
-    orderOf(ticket).provider === 'manual' ? orderOf(ticket).manual_payment_channel : orderOf(ticket).provider
+    orderOf(ticket).provider === 'manual'
+      ? orderOf(ticket).manual_payment_channel
+      : orderOf(ticket).provider
 
   const pick = (status, predicate, { withAmount = false } = {}) => {
     const ticket = rows.find(predicate)
@@ -218,8 +299,13 @@ export function describeDoorDni(tickets, { athlete = null } = {}) {
   }
 
   return (
-    pick('has_ticket', (ticket) => ticket.status === 'pagada' || orderOf(ticket).status === 'aprobado') ??
-    pick('cash_pending', (ticket) => isOpen(ticket) && channelOf(ticket) === 'cash_pitbull', { withAmount: true }) ??
+    pick(
+      'has_ticket',
+      (ticket) => ticket.status === 'pagada' || orderOf(ticket).status === 'aprobado',
+    ) ??
+    pick('cash_pending', (ticket) => isOpen(ticket) && channelOf(ticket) === 'cash_pitbull', {
+      withAmount: true,
+    }) ??
     pick(
       'transfer_no_proof',
       (ticket) =>

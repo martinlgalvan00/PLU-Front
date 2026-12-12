@@ -897,6 +897,152 @@
   color: var(--admin-text-secondary, var(--color-text-secondary));
 }
 
+/* «Para aprobar» / «Todas las entradas»: dos mitades iguales, del ancho
+   de la hoja, para que en el teléfono se toquen sin apuntar. */
+.door-queue__views {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 999px;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: var(--space-md);
+  padding: 4px;
+}
+
+.door-queue__view {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 12px;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.door-queue__view:hover:not(:disabled) {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.door-queue__view:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-queue__view.is-active {
+  background: var(--admin-ink, var(--color-text-primary));
+  color: var(--admin-surface, var(--color-bg-primary));
+}
+
+.door-queue__view:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Resumen del evento: cinco números en una grilla que se acomoda sola. */
+.door-queue__summary {
+  display: grid;
+  gap: var(--space-xs);
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  margin: 0 0 var(--space-md);
+}
+
+.door-queue__stat {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+}
+
+.door-queue__stat dt {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.door-queue__stat dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+}
+
+.door-queue__stat.is-warning {
+  background: var(--color-warning-bg);
+  border-color: transparent;
+}
+
+.door-queue__stat.is-warning dt,
+.door-queue__stat.is-warning dd {
+  color: var(--color-warning-text);
+}
+
+.door-queue__kind--online {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.door-queue__kind--closed,
+.door-queue__kind--mail {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.door-queue__kind--entered {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.door-queue__mail-issue {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.door-queue__mail-issue svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.door-queue__mail-issue p {
+  margin: 0;
+}
+
+.door-queue__gate-code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.door-queue__entered {
+  align-items: center;
+  color: var(--color-success-text);
+  display: inline-flex;
+  font-weight: 600;
+  gap: 4px;
+}
+
+.door-queue__attendees li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-sm);
+}
+
+.door-queue__more {
+  display: block;
+  margin: var(--space-sm) auto 0;
+  min-height: 44px;
+}
+
 .door-queue__instruction,
 .door-queue__notice,
 .door-queue__photo {
@@ -1178,7 +1324,8 @@ p.door-queue__state {
   .door-sale__domain,
   .door-sale-trigger,
   .door-queue__row,
-  .door-queue__filter {
+  .door-queue__filter,
+  .door-queue__view {
     transition: none;
   }
 
