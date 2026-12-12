@@ -46,6 +46,7 @@ import {
 } from '../services/checkinWorkspaceService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
@@ -228,6 +229,9 @@ export default function CheckInAppPage({
   onSellAtDoor = null,
   onDiscardDoorSale = null,
   getDoorSaleDraft = null,
+  /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
+  openDoorSale = false,
+  onDoorSaleAutoOpen = null,
 }) {
   const { locale, t, messages } = useI18n()
   const adminReady = Boolean(messages?.admin?.checkinApp?.exit)
@@ -531,15 +535,25 @@ export default function CheckInAppPage({
         </div>
         <div className="checkin-app__top-actions">
           {kiosk ? null : (
-            <DoorSaleButton
-              variant="top"
-              eventSlug={eventSlug}
-              eventTitle={eventTitle}
-              ticketTypes={ticketTypes}
-              onSell={onSellAtDoor}
-              onDiscard={onDiscardDoorSale}
-              getDraft={getDoorSaleDraft}
-            />
+            <>
+              <DoorSaleButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                ticketTypes={ticketTypes}
+                onSell={onSellAtDoor}
+                onDiscard={onDiscardDoorSale}
+                getDraft={getDoorSaleDraft}
+                defaultOpen={openDoorSale}
+                onAutoOpen={onDoorSaleAutoOpen}
+              />
+              <DoorQueueButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                enabled={Boolean(onSellAtDoor)}
+              />
+            </>
           )}
           <DoorPendingSync
             eventSlug={eventSlug}

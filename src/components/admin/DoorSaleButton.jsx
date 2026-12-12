@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Ticket } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import DoorSaleSheet from './DoorSaleSheet.jsx'
@@ -12,6 +12,9 @@ import DoorSaleSheet from './DoorSaleSheet.jsx'
  *
  * `variant`: `top` (cabecera del puesto: corto en el teléfono) o `toolbar`
  * (barra de una sección del panel: botón del sistema).
+ *
+ * `defaultOpen`: llega desde el link del grupo (`?venta=1`); la hoja arranca
+ * abierta y `onAutoOpen` avisa una vez para que se limpie la URL.
  */
 export default function DoorSaleButton({
   eventSlug,
@@ -22,11 +25,22 @@ export default function DoorSaleButton({
   onDiscard,
   getDraft,
   variant = 'toolbar',
+  defaultOpen = false,
+  onAutoOpen,
 }) {
   const { t } = useI18n()
-  const [open, setOpen] = useState(false)
+  const canSell = Boolean(onSell && eventSlug)
+  const [open, setOpen] = useState(defaultOpen && canSell)
+  // El link abre la hoja una sola vez, aunque el puesto se vuelva a pintar.
+  const autoOpenedRef = useRef(false)
 
-  if (!onSell || !eventSlug) return null
+  useEffect(() => {
+    if (!defaultOpen || !canSell || autoOpenedRef.current) return
+    autoOpenedRef.current = true
+    onAutoOpen?.()
+  }, [canSell, defaultOpen, onAutoOpen])
+
+  if (!canSell) return null
 
   const className =
     variant === 'top' ? 'door-sale-trigger door-sale-trigger--top' : 'btn btn--secondary'

@@ -1,6 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
 import authVisualPhotoAvif from '../assets/DSC00286-display.avif'
@@ -21,7 +21,12 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, canViewScanReport, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
-import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
+import {
+  buildSecurityGatePath,
+  clearDoorSaleIntentFromUrl,
+  parseSecurityGateLink,
+  wantsDoorSale,
+} from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
@@ -146,10 +151,21 @@ export default function SecurityGatePage({
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
   const doorSaleTicketTypes = resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug)
+  // Link del grupo de seguridad (`?venta=1`): se lee al montar, así sobrevive
+  // al login, y se borra de la URL recién cuando la hoja se abre. Se apaga
+  // también acá: el puesto desmonta el botón mientras confirma un escaneo y,
+  // al volver a montarlo, la hoja no tiene que abrirse sola otra vez.
+  const [openDoorSale, setOpenDoorSale] = useState(wantsDoorSale)
+  const onDoorSaleAutoOpen = useCallback(() => {
+    setOpenDoorSale(false)
+    clearDoorSaleIntentFromUrl()
+  }, [])
   const doorSaleProps = {
     onSellAtDoor,
     onDiscardDoorSale,
     getDoorSaleDraft,
+    openDoorSale,
+    onDoorSaleAutoOpen,
   }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug

@@ -204,6 +204,7 @@ import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
+import { buildDoorQueue } from '../modules/ticketing/doorQueue.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import { PULSE_TOPICS, createStaffPulseRepository, summarizePulseAreas } from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
@@ -2342,6 +2343,150 @@ export function createTicketRoutes({
         }
         const result = await repo().cancel(orderId, 'Venta en puerta descartada', actor(req))
         res.json({ order: result?.order ?? null })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * "Cargadas desde el celular" (12/12): quien está en la fila compra por
+   * transferencia desde el link del grupo (`/entradas?puerta=1`) y sube la
+   * foto. La puerta del evento las ve acá, mira el comprobante y las habilita
+   * con un toque: el mismo permiso que la venta en puerta (`doorSaleGuard`),
+   * acotado a transferencias pendientes CON comprobante de su evento. Lo que no
+   * coincide no se rechaza desde la puerta: queda pendiente para Finanzas.
+   */
+  /**
+   * La fila habilita compras públicas (plata ajena a la puerta): una cuenta con
+   * evento asignado sólo en el suyo (`assertDoorSaleEvent`); una global sin
+   * evento, sólo si ya podía habilitar entradas o aprobar cobros. Un rol global
+   * con sólo `admin.checkin.execute` vende en mostrador, pero no aprueba
+   * transferencias de cualquier evento.
+   */
+  function assertDoorQueueAccess(req, targetEventSlug) {
+    assertDoorSaleEvent(req, targetEventSlug)
+    const user = req.auth.user
+    if (req.eventScope || user.eventId || user.eventSlug) return
+    if (
+      hasPermission(user, 'admin.tickets.enable') ||
+      hasPermission(user, 'admin.payments.approve')
+    ) {
+      return
+    }
+    throw new HttpError(403, 'Esta cuenta no tiene un evento asignado.', { code: 'event_scope' })
+  }
+
+  // Sin búsqueda alcanza con lo último; buscando por DNI tiene que aparecer
+  // aunque haya muchas pendientes más nuevas (preventa que Finanzas no aprobó).
+  const DOOR_QUEUE_LIMIT = 200
+  const DOOR_QUEUE_SEARCH_LIMIT = 2000
+
+  // El puesto es compartido: la respuesta no lleva mail, DNI ni QR de la
+  // compra (la RPC devuelve la orden y las entradas enteras). El QR va por mail.
+  const doorEnableResponse = (orderId, duplicate) => ({
+    order: { id: orderId, status: 'aprobado' },
+    tickets: [],
+    approved: true,
+    duplicate,
+  })
+
+  const doorQueueEligible = (order) =>
+    order.provider === 'manual' &&
+    order.manual_payment_channel === 'bank_transfer' &&
+    order.status === 'pendiente' &&
+    Boolean(order.payment_proof_path)
+
+  router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+      if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+      const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 80).trim() : ''
+      const limit = query ? DOOR_QUEUE_SEARCH_LIMIT : DOOR_QUEUE_LIMIT
+      res.set('Cache-Control', 'private, no-store')
+      res.json({ orders: buildDoorQueue(await repo().listDoorQueue(eventId, { limit }), query) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.get(
+    '/orders/:orderId/door-proof',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        const order = await repo().findOrderForDoorApproval(orderId)
+        if (!order) throw new HttpError(404, 'Orden no encontrada.')
+        assertDoorQueueAccess(req, order.event_slug)
+        if (!doorQueueEligible(order)) {
+          throw new HttpError(409, 'Esta compra ya no espera en la puerta.')
+        }
+        const supabase = getSupabaseAdmin?.()
+        if (!supabase) {
+          throw new HttpError(503, 'Supabase no está configurado en el servidor.')
+        }
+        void touchProofAccessed(supabase, { table: 'ticket_orders', orderId }).catch(() => {})
+        await sendPortraitBinary({
+          req,
+          res,
+          client: supabase,
+          path: order.payment_proof_path,
+          bucket: PROOF_BUCKET,
+          cacheControl: 'private, max-age=300, stale-while-revalidate=60',
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/orders/:orderId/door-enable',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        const settingsP = Promise.resolve()
+          .then(() => platformSettingsRepo().get())
+          .then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
+        const order = await repo().findOrderForDoorApproval(orderId)
+        if (!order) throw new HttpError(404, 'Orden no encontrada.')
+        assertDoorQueueAccess(req, order.event_slug)
+        if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
+          throw new HttpError(409, 'Esta compra no es por transferencia.')
+        }
+        // Otro guardia la habilitó un segundo antes (o Finanzas): ya vale, y el
+        // mail ya salió. Sin entradas en la respuesta: el puesto no necesita
+        // los QR de una compra que no habilitó.
+        if (order.status === 'aprobado') {
+          res.json(doorEnableResponse(order.id, true))
+          return
+        }
+        if (!doorQueueEligible(order)) {
+          throw new HttpError(409, 'Esta compra ya no se puede habilitar desde la puerta.')
+        }
+        const settings = await settingsP
+        if (settings.error) throw settings.error
+        assertValidationEnabled(settings.value, 'ticket')
+        const result = await repo().approve(orderId, actor(req))
+        logger.info('tickets.door_queue_approved', { orderId, actor: actor(req) })
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(result).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: result?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
+        )
+        res.json(doorEnableResponse(orderId, Boolean(result?.duplicate)))
       } catch (error) {
         next(error)
       }

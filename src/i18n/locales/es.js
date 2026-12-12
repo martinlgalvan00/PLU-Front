@@ -5139,6 +5139,16 @@ export default {
       proofTooLarge: 'El archivo supera el máximo de 2 MB.',
       proofSubmit: 'Enviar comprobante',
       proofSubmitting: 'Enviando…',
+      door: {
+        noteTitle: 'Estás en la puerta',
+        noteLead:
+          'Elegí la entrada, cargá tus datos y pagá por transferencia. Subí la foto del comprobante y mostrale tu DNI a seguridad: te habilitan ahí mismo y el QR te llega por mail.',
+        doneTitle: 'Listo: mostrale tu DNI a seguridad',
+        doneLead: 'Te habilitan la entrada en la puerta y el QR te llega por mail.',
+        doneCode: 'Código de tu compra',
+        manualNote:
+          'Transferí el monto a estos datos y subí la foto del comprobante acá abajo. Después mostrale tu DNI a seguridad: te habilitan en la puerta.',
+      },
       proofUploaded:
         'Comprobante enviado. Administración lo revisa en hasta 48 horas para habilitar tu QR.',
       proofUploadError: 'No se pudo enviar el comprobante. Intentá de nuevo.',

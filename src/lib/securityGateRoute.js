@@ -50,3 +50,36 @@ export function parseSecurityGateLink(raw, normalizeCode) {
   if (!code) return null
   return { code, eventSlug: matchSecurityGateRoute(url.pathname)?.eventSlug ?? null }
 }
+
+/**
+ * Link para el grupo de seguridad: abre el puesto del evento con la venta en
+ * puerta ya desplegada. Si el guardia todavía no entró, `?venta` sobrevive al
+ * login (la página no recarga) y la hoja se abre apenas pasa.
+ *
+ * @param {string} origin  p. ej. `https://www.pluarg.com`
+ * @param {string} eventSlug
+ * @returns {string}
+ */
+export function buildDoorSaleLink(origin, eventSlug) {
+  return `${String(origin).replace(/\/+$/, '')}${buildSecurityGatePath(eventSlug)}?venta=1`
+}
+
+/**
+ * @param {string} [search]
+ * @returns {boolean}
+ */
+export function wantsDoorSale(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+) {
+  const params = new URLSearchParams(search)
+  return params.has('venta') && params.get('venta') !== '0'
+}
+
+/** La hoja ya se abrió: recargar el puesto no la vuelve a abrir. */
+export function clearDoorSaleIntentFromUrl() {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('venta')) return
+  url.searchParams.delete('venta')
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+}

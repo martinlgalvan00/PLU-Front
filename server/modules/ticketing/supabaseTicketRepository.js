@@ -2162,6 +2162,28 @@ export function createSupabaseTicketRepository(client) {
       return { path, token: signed.token }
     },
     /**
+     * Transferencias con comprobante que esperan en la puerta de un evento
+     * ("Cargadas desde el celular"). `buildDoorQueue` las filtra y enmascara.
+     */
+    async listDoorQueue(eventId, { limit = 200 } = {}) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, reference, buyer_name, amount, currency, created_at, payment_proof_uploaded_at, tickets(attendee_name,attendee_dni,ticket_types(name))',
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('manual_payment_channel', 'bank_transfer')
+          .eq('status', 'pendiente')
+          .not('payment_proof_path', 'is', null)
+          .order('payment_proof_uploaded_at', { ascending: false, nullsFirst: false })
+          .limit(limit),
+        'No se pudieron listar las compras que esperan en la puerta.',
+      )
+      return rows ?? []
+    },
+    /**
      * Lo justo para decidir si la puerta puede habilitar o descartar la orden.
      * `staff_sale`: la cargó el staff. Su token es el HMAC de la clave
      * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así

@@ -72,6 +72,7 @@ import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '.
 import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -189,6 +190,9 @@ export default function SecurityStationPage({
   onSellAtDoor = null,
   onDiscardDoorSale = null,
   getDoorSaleDraft = null,
+  /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
+  openDoorSale = false,
+  onDoorSaleAutoOpen = null,
 }) {
   const { t, locale } = useI18n()
   // Personas ficticias de los QR de práctica (hoja de entrenamiento).
@@ -1096,16 +1100,29 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
-          {!candidate && !kiosk ? (
-            <DoorSaleButton
-              variant="top"
-              eventSlug={eventSlug}
-              eventTitle={eventTitle}
-              ticketTypes={ticketTypes}
-              onSell={onSellAtDoor}
-              onDiscard={onDiscardDoorSale}
-              getDraft={getDoorSaleDraft}
-            />
+          {/* Ocultos (no desmontados) mientras se confirma un escaneo: al
+              volver a montarse, el contador de la fila consultaba el servidor
+              en cada escaneo. */}
+          {!kiosk ? (
+            <div className="checkin-app__door-actions" hidden={Boolean(candidate)}>
+              <DoorSaleButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                ticketTypes={ticketTypes}
+                onSell={onSellAtDoor}
+                onDiscard={onDiscardDoorSale}
+                getDraft={getDoorSaleDraft}
+                defaultOpen={openDoorSale}
+                onAutoOpen={onDoorSaleAutoOpen}
+              />
+              <DoorQueueButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                enabled={Boolean(onSellAtDoor)}
+              />
+            </div>
           ) : null}
           {!candidate && (
             <button
