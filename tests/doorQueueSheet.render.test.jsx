@@ -882,9 +882,30 @@ describe('DoorQueueSheet · Todas las entradas', () => {
     renderSheet({ loadQueue: loadAll(), resendOrder, initialView: 'all' })
     fireEvent.click(await screen.findByRole('button', { name: /Magali Villalba/ }))
     expect(screen.getByRole('note').textContent).toContain('rebotó')
-    expect(screen.getByText('Código de puerta: 8X3-JW2')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Reenviar igual' }))
     await waitFor(() => expect(resendOrder).toHaveBeenCalledWith('o-9'))
+  })
+
+  it('en «Todas» cambia el título, un solo estado por fila y el código se copia', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    renderSheet({ loadQueue: loadAll(), initialView: 'all' })
+    const row = await screen.findByRole('button', { name: /Magali Villalba/ })
+    expect(screen.getByRole('heading', { name: 'Entradas del evento' })).toBeTruthy()
+    // El link para la fila es para aprobar: acá no va.
+    expect(screen.queryByRole('button', { name: 'Copiar link para la fila' })).toBeNull()
+    // El mail rebotado reemplaza al "Aprobada" y el monto baja al detalle.
+    expect(row.textContent).toContain('Mail rebotó')
+    expect(row.textContent).not.toContain('Aprobada')
+    expect(row.textContent).not.toMatch(/15\.000/)
+    fireEvent.click(row)
+    expect(screen.getByText(/Total de la compra:.*15\.000/)).toBeTruthy()
+    // Una sola persona: el nombre no se repite en el detalle.
+    expect(screen.getAllByText(/Magali Villalba/)).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('8X3-JW2'))
+    expect(await screen.findByText('Copiado')).toBeTruthy()
   })
 
   it('filtra por mail rebotado y vuelve a activar una baja', async () => {

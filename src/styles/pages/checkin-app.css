@@ -4872,41 +4872,31 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
-/* Aviso de primera vez: una línea, sin competir con el "Listo". */
-.station-tutorial-hint {
-  align-items: center;
-  border: 1px dashed var(--admin-hairline);
-  border-radius: 12px;
-  color: var(--admin-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 14px;
-  gap: 8px 12px;
-  margin: 0;
-  padding: 10px 14px;
-}
-
+/* Las dos cajas de ayuda del puesto (primera vez y respaldo sin sistema):
+   un mismo material, ícono · texto · acción. Quedan por debajo del escáner,
+   sin competir con el "Listo". */
+.station-tutorial-hint,
 .station-backup {
   align-items: center;
   border: 1px solid var(--admin-hairline);
   border-radius: 12px;
   color: var(--admin-muted);
-  display: flex;
-  flex-wrap: wrap;
+  column-gap: 12px;
+  display: grid;
   font-size: 14px;
-  gap: 8px 12px;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   margin: 0;
-  padding: 10px 14px;
+  padding: 10px 8px 10px 14px;
+  row-gap: 2px;
 }
 
+.station-tutorial-hint > svg,
 .station-backup > svg {
   color: var(--admin-brand);
-  flex: none;
 }
 
 .station-backup__copy {
   display: grid;
-  flex: 1 1 200px;
   gap: 2px;
   min-width: 0;
 }
@@ -4921,13 +4911,34 @@
   color: var(--admin-status-danger);
 }
 
-.station-tutorial-hint > svg {
-  color: var(--admin-brand);
-  flex: none;
-}
+/* En el teléfono la acción baja debajo del texto y arranca alineada con él:
+   un enlace de 44 px de alto, no un botón suelto corrido a la izquierda. */
+@media (max-width: 479px) {
+  .station-tutorial-hint,
+  .station-backup {
+    align-items: start;
+    grid-template-columns: 18px minmax(0, 1fr);
+    padding-right: 14px;
+  }
 
-.station-tutorial-hint > span {
-  flex: 1 1 200px;
+  .station-tutorial-hint > svg,
+  .station-backup > svg {
+    margin-top: 2px;
+  }
+
+  .station-tutorial-hint > .btn,
+  .station-backup > .btn {
+    grid-column: 2;
+    justify-self: start;
+    padding-inline: 0;
+  }
+
+  .station-tutorial-hint > .btn:hover:not(:disabled),
+  .station-backup > .btn:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* En el teléfono el encabezado no tiene lugar para el rótulo: queda el ícono. */

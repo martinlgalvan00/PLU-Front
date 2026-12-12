@@ -461,7 +461,7 @@ export const TodasMailRebotado = {
   play: async ({ canvasElement }) => {
     const canvas = page(canvasElement)
     ;(await canvas.findByRole('button', { name: /Magali Villalba/ })).click()
-    await expect(await canvas.findByText('Código de puerta: 8X3-JW2')).toBeTruthy()
+    await expect(await canvas.findByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' })).toBeTruthy()
     await expect(canvas.getByRole('button', { name: 'Reenviar igual' })).toBeTruthy()
   },
 }
@@ -472,6 +472,6 @@ export const TodasGrupoConIngresos = {
   play: async ({ canvasElement }) => {
     const canvas = page(canvasElement)
     ;(await canvas.findByRole('button', { name: /Camila Rearte/ })).click()
-    await expect(await canvas.findByText('Código de puerta: T5V-1WX')).toBeTruthy()
+    await expect(await canvas.findByRole('button', { name: 'Copiar el código de puerta T5V-1WX' })).toBeTruthy()
   },
 }

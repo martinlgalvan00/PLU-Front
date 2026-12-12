@@ -1533,7 +1533,8 @@ export default function SecurityStationPage({
             onScan={handleScan}
           />
         )}
-        {status === 'ready' && tutorialWatched === 0 && (
+        {/* Primera vez: se va con el primer video visto o el primer escaneo del turno. */}
+        {status === 'ready' && tutorialWatched === 0 && scanId === 0 && (
           <p className="station-tutorial-hint">
             <BookOpen size={18} aria-hidden />
             <span>{t('securityGate.station.tutorial.hint')}</span>
