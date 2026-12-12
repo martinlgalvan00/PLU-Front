@@ -366,10 +366,15 @@ export function validateMembershipForm(form, t) {
 }
 
 /**
- * Entradas por DNI en una misma compra: una por cada día del torneo (hoy
- * todos son de dos días). Igual que MAX_TICKETS_PER_DNI en server/routes/tickets.js.
+ * Entradas con el mismo DNI en una compra (11/12). Una persona puede llevar
+ * tipos distintos: espectador y entrenador, de 1 o de 2 días, porque cada uno
+ * abre cosas distintas (el de entrenador, la entrada en calor). Lo que sobra
+ * es repetir el MISMO tipo más de lo que sirve: uno de 1 día, una vez por día
+ * del torneo; uno de 2 días, una sola vez. Y no más de 2 roles × 2 días.
+ * Igual que en server/routes/tickets.js (assertDniLimits).
  */
-export const MAX_TICKETS_PER_DNI = 2
+export const MAX_SAME_TYPE_PER_DNI = 2
+export const MAX_TICKETS_PER_DNI = 4
 
 /**
  * Valida la lista de asistentes de una compra de entradas.
@@ -385,12 +390,12 @@ export function validateTicketAttendees(
   const errors = {}
   const msg = (key, fallback, params) => (t ? t(`validation.${key}`, params) : fallback)
   /**
-   * Una entrada por persona y por día. Las de "1 día" no tienen día fijo
-   * (valen el primer día en que se usan), así que quien va los dos días puede
-   * cargar dos con su mismo DNI: una por día. Lo que no tiene sentido es una
-   * tercera (no hay más días) ni sumarle otra a una que ya vale todos los
-   * días. Se marca la fila que sobra, no la primera, porque la primera es la
-   * que el comprador quiso cargar, y el mensaje dice cómo resolverlo.
+   * Mismo DNI: tipos distintos valen; el mismo tipo, solo lo que sirve. Las de
+   * "1 día" no tienen día fijo (valen el primer día en que se usan), así que
+   * quien va los dos días carga dos del mismo tipo: una por día. Una de 2 días
+   * repetida no suma nada. Se marca la fila que sobra, no la primera, porque
+   * la primera es la que el comprador quiso cargar, y el mensaje dice cómo
+   * resolverlo.
    */
   const coversEveryDay = (ticketTypeId) =>
     ticketTypes.find((type) => type?.id === ticketTypeId)?.validityMode ===
@@ -409,22 +414,27 @@ export function validateTicketAttendees(
       )
     } else {
       const previous = dniRows.get(dni) ?? []
-      const first = previous[0] + 1
-      if (
-        previous.length > 0 &&
-        (coversEveryDay(attendee.ticketTypeId) ||
-          previous.some((row) => coversEveryDay(attendees[row]?.ticketTypeId)))
-      ) {
+      const sameType = previous.filter(
+        (row) => attendees[row]?.ticketTypeId === attendee.ticketTypeId,
+      )
+      const first = sameType[0] + 1
+      if (sameType.length > 0 && coversEveryDay(attendee.ticketTypeId)) {
         errors[`attendee-${index}-dni`] = msg(
           'attendeeDniAllDays',
-          `Mismo DNI que la entrada ${first}. Si va los dos días, alcanza con una sola entrada de 2 días.`,
+          `Mismo DNI y misma entrada que la entrada ${first}: una de 2 días ya vale los dos días.`,
           { index: first },
+        )
+      } else if (sameType.length >= MAX_SAME_TYPE_PER_DNI) {
+        errors[`attendee-${index}-dni`] = msg(
+          'attendeeDniEveryDay',
+          `Este DNI ya tiene esta entrada para cada día (entradas ${first} y ${sameType[1] + 1}).`,
+          { index: first, second: sameType[1] + 1 },
         )
       } else if (previous.length >= MAX_TICKETS_PER_DNI) {
         errors[`attendee-${index}-dni`] = msg(
-          'attendeeDniEveryDay',
-          `Este DNI ya tiene una entrada para cada día (entradas ${first} y ${previous[1] + 1}).`,
-          { index: first, second: previous[1] + 1 },
+          'attendeeDniTooMany',
+          `Este DNI ya tiene ${MAX_TICKETS_PER_DNI} entradas en esta compra.`,
+          { max: MAX_TICKETS_PER_DNI },
         )
       } else {
         dniRows.set(dni, [...previous, index])

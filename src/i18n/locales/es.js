@@ -4650,7 +4650,7 @@ export default {
         topics: {
           dni: {
             q: 'Me dice que el DNI ya tiene una entrada',
-            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
+            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar entradas de tipos distintos (por ejemplo, Público General y Entrenador). Del mismo tipo: hasta dos de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
           },
           coach: {
             q: 'Soy entrenador/a y voy los dos días',
@@ -6048,8 +6048,9 @@ export default {
     attendeeDni: '7 u 8 dígitos',
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
     attendeeDniAllDays:
-      'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
-    attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
+      'Mismo DNI y misma entrada que la entrada {{index}}: una de 2 días ya vale los dos días.',
+    attendeeDniEveryDay: 'Este DNI ya tiene esta entrada para cada día (entradas {{index}} y {{second}}).',
+    attendeeDniTooMany: 'Este DNI ya tiene {{max}} entradas en esta compra.',
     attendeeDay: 'Seleccioná un día válido.',
   },
   documents: {

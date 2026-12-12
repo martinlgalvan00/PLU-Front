@@ -4598,7 +4598,7 @@ export default {
         topics: {
           dni: {
             q: 'It says the ID already has a ticket',
-            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. If the ticket is for someone else, enter their ID, not yours.',
+            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get tickets of different types (for example, General Admission and Coach). Of the same type: up to two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. If the ticket is for someone else, enter their ID, not yours.',
           },
           coach: {
             q: 'I am a coach and I am going both days',
@@ -5974,8 +5974,9 @@ export default {
     attendeeDni: '7 or 8 digits',
     attendeeDniDuplicate: 'Same as ticket {{index}}',
     attendeeDniAllDays:
-      'Same ID as ticket {{index}}. For both days, a single 2-day ticket is enough.',
-    attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
+      'Same ID and same ticket as ticket {{index}}: a 2-day ticket already covers both days.',
+    attendeeDniEveryDay: 'This ID already has this ticket for each day (tickets {{index}} and {{second}}).',
+    attendeeDniTooMany: 'This ID already has {{max}} tickets in this order.',
     attendeeDay: 'Select a valid day.',
   },
   documents: {
