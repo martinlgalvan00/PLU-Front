@@ -2426,10 +2426,16 @@ export function createTicketRoutes({
         if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
           throw new HttpError(409, 'Esta compra no es por transferencia.')
         }
-        // Otro guardia la habilitó un segundo antes: mismas entradas, sin mail.
+        // Otro guardia la habilitó un segundo antes (o Finanzas): ya vale, y el
+        // mail ya salió. Sin entradas en la respuesta: el puesto no necesita
+        // los QR de una compra que no habilitó.
         if (order.status === 'aprobado') {
-          const result = await repo().approve(orderId, actor(req))
-          res.json({ ...result, approved: true })
+          res.json({
+            order: { id: order.id, status: order.status },
+            tickets: [],
+            approved: true,
+            duplicate: true,
+          })
           return
         }
         if (!doorQueueEligible(order)) {

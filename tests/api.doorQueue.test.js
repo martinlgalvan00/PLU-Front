@@ -222,19 +222,20 @@ describe('POST /orders/:orderId/door-enable', () => {
     )
   })
 
-  it('dos guardias a la vez: la segunda recibe las entradas sin segundo mail', async () => {
+  it('dos guardias a la vez: la segunda sabe que ya está, sin mail ni entradas ajenas', async () => {
     await withQueueApp(
-      async ({ post, send }) => {
+      async ({ post, send, repo }) => {
         const response = await post(`/orders/${ORDER_ID}/door-enable`)
         expect(response.status).toBe(200)
-        expect((await response.json()).approved).toBe(true)
+        const body = await response.json()
+        expect(body).toMatchObject({ approved: true, duplicate: true, tickets: [] })
+        expect(repo.approve).not.toHaveBeenCalled()
         await new Promise((resolve) => setTimeout(resolve, 50))
         expect(send).not.toHaveBeenCalled()
       },
       {
         repo: {
           findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })),
-          approve: vi.fn(async () => approvedResult({ duplicate: true })),
         },
       },
     )
