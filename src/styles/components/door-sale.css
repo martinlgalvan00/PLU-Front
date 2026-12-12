@@ -1013,8 +1013,19 @@
   margin-top: 2px;
 }
 
+.door-queue__mail-issue {
+  flex-wrap: wrap;
+}
+
 .door-queue__mail-issue p {
+  flex: 1 1 0;
   margin: 0;
+  min-width: 0;
+}
+
+/* «Corregir a …@gmail.com y reenviar»: debajo del aviso, ancho completo. */
+.door-queue__mail-issue .door-sale__email-fix {
+  flex-basis: 100%;
 }
 
 .door-queue__gate-code {

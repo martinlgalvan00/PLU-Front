@@ -5085,6 +5085,7 @@ export default {
       buyerNamePlaceholder: 'Who is buying',
       buyerEmail: 'Email',
       buyerEmailPlaceholder: 'name@mail.com',
+      buyerEmailFix: 'Did you mean {{email}}? Tap to fix it.',
       buyerPhone: 'Phone (optional)',
       buyerPhonePlaceholder: '11 5555 5555',
       paymentCash: 'Cash on site',

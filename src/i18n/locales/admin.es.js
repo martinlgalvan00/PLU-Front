@@ -4899,6 +4899,7 @@ export default {
         rejected: 'el proveedor lo rechazó',
       },
       resendAnyway: 'Reenviar igual',
+      fixTypoResend: 'Corregir a {{email}} y reenviar',
       gateCode: 'Código de puerta: {{code}}',
       onlineDetail: 'Empezó a pagar online y no terminó. La puerta no lo cobra: si quiere entrar, vendele desde «Entrada».',
       closedDetail: 'Esta compra se rechazó o se dio de baja: no abre la puerta.',
