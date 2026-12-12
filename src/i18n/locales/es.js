@@ -5123,7 +5123,7 @@ export default {
       paymentMpPending:
         'Pagá con Mercado Pago para confirmar al instante. Tu entrada con QR se habilita automáticamente.',
       transferCheckoutNote:
-        'Con transferencia, adjuntás el comprobante al finalizar y Administración valida el pago en hasta 48 horas. El QR se habilita al aprobarse.',
+        'Al confirmar ves los datos de la cuenta y desde ahí adjuntás el comprobante.',
       proofLabel: 'Comprobante de transferencia',
       proofHelp: 'Adjuntá captura o PDF del comprobante para acelerar la validación.',
       proofSelected: 'Archivo seleccionado: {{name}}',

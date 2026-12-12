@@ -343,26 +343,32 @@ function TicketPaymentOption({
         aria-disabled={disabled || undefined}
         onChange={(event) => onChange(event.target.value)}
       />
-      <span className="ticket-purchase__payment-head">
-        <span className="ticket-purchase__payment-name">{title}</span>
-        {priceLabel || savingsLabel ? (
-          <span className="ticket-purchase__payment-amounts">
-            {priceLabel ? (
-              <span className="ticket-purchase__payment-price">{priceLabel}</span>
-            ) : null}
-            {savingsLabel ? (
-              <span className="ticket-purchase__payment-savings">{savingsLabel}</span>
-            ) : null}
+      {/* El círculo dice cuál está elegido sin depender del fondo; el radio
+          real (oculto) sigue dando foco, teclado y nombre accesible. Un medio
+          que todavía no se ofrece no lo lleva: no es una opción. */}
+      {compact ? null : <span className="ticket-purchase__payment-radio" aria-hidden="true" />}
+      <span className="ticket-purchase__payment-body">
+        <span className="ticket-purchase__payment-head">
+          <span className="ticket-purchase__payment-name">{title}</span>
+          {priceLabel || savingsLabel ? (
+            <span className="ticket-purchase__payment-amounts">
+              {priceLabel ? (
+                <span className="ticket-purchase__payment-price">{priceLabel}</span>
+              ) : null}
+              {savingsLabel ? (
+                <span className="ticket-purchase__payment-savings">{savingsLabel}</span>
+              ) : null}
+            </span>
+          ) : null}
+        </span>
+        {hint ? <span className="ticket-purchase__payment-hint">{hint}</span> : null}
+        {checked && assurance ? (
+          <span className="ticket-purchase__payment-assurance">
+            <QrCode size={14} strokeWidth={1.8} aria-hidden />
+            {assurance}
           </span>
         ) : null}
       </span>
-      {hint ? <span className="ticket-purchase__payment-hint">{hint}</span> : null}
-      {checked && assurance ? (
-        <span className="ticket-purchase__payment-assurance">
-          <QrCode size={14} strokeWidth={1.8} aria-hidden />
-          {assurance}
-        </span>
-      ) : null}
     </label>
   )
 }

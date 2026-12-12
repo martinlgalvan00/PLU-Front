@@ -5069,7 +5069,7 @@ export default {
       paymentMpPending:
         'Pay with Mercado Pago for instant confirmation. Your QR ticket is enabled automatically.',
       transferCheckoutNote:
-        'With bank transfer, attach proof after checkout and Administration validates payment within up to 48 hours. Your QR unlocks once approved.',
+        'After you confirm you get the account details and attach the receipt there.',
       proofLabel: 'Transfer receipt',
       proofHelp: 'Attach a screenshot or PDF of the receipt to speed up validation.',
       proofSelected: 'Selected file: {{name}}',
