@@ -557,28 +557,27 @@ export default function CheckInAppPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
-          {kiosk ? null : (
-            <div className="checkin-app__door-actions">
-              <DoorSaleButton
-                variant="top"
-                eventSlug={eventSlug}
-                eventTitle={eventTitle}
-                ticketTypes={ticketTypes}
-                onSell={onSellAtDoor}
-                onDiscard={onDiscardDoorSale}
-                getDraft={getDoorSaleDraft}
-                onCourtesy={onGrantDoorCourtesy}
-                defaultOpen={openDoorSale}
-                onAutoOpen={onDoorSaleAutoOpen}
-              />
-              <DoorQueueButton
-                variant="top"
-                eventSlug={eventSlug}
-                eventTitle={eventTitle}
-                enabled={Boolean(onSellAtDoor)}
-              />
-            </div>
-          )}
+          {/* También en el molinete: vender y habilitar desde cualquier puesto. */}
+          <div className="checkin-app__door-actions">
+            <DoorSaleButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              ticketTypes={ticketTypes}
+              onSell={onSellAtDoor}
+              onDiscard={onDiscardDoorSale}
+              getDraft={getDoorSaleDraft}
+              onCourtesy={onGrantDoorCourtesy}
+              defaultOpen={openDoorSale}
+              onAutoOpen={onDoorSaleAutoOpen}
+            />
+            <DoorQueueButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              enabled={Boolean(onSellAtDoor)}
+            />
+          </div>
           <DoorPendingSync
             eventSlug={eventSlug}
             isOnline={workspace.offlineSync.isOnline}

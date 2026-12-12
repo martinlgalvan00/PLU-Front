@@ -437,3 +437,19 @@ describe('puesto: QR de compra (PLUCOMPRA)', () => {
     expect(api.scans).toHaveLength(0)
   })
 })
+
+describe('puesto: molinete', () => {
+  // Toda cuenta de seguridad vende y habilita desde su puesto, también la del
+  // molinete (?puesto=molinete): el modo cambia el escaneo, no lo que ofrece.
+  it('con venta en puerta, muestra «Entrada» y «Aprobar QRs»', async () => {
+    await openStation({ kiosk: true, onSellAtDoor: () => {} })
+    expect(screen.getByRole('button', { name: /^Entrada/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Aprobar QRs/ })).toBeTruthy()
+  })
+
+  it('sin venta en puerta no los ofrece', async () => {
+    await openStation({ kiosk: true })
+    expect(screen.queryByRole('button', { name: /^Entrada/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Aprobar QRs/ })).toBeNull()
+  })
+})
