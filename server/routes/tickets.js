@@ -5079,8 +5079,9 @@ export function createTicketRoutes({
    * sistema no anda. Recortada a propósito (stationDoorList.js): sólo
    * habilitados de la zona de la cuenta y los últimos cuatro del DNI. Cada
    * descarga queda auditada antes de responder; si la auditoría falla, no hay
-   * lista. Seis descargas cada 10 minutos por cuenta: alcanza para bajarla al
-   * empezar el turno y repetirla si se perdió, no para recorrer eventos.
+   * lista. Seis descargas cada 10 minutos por cuenta (sólo las que entregaron
+   * la lista): alcanza para bajarla al empezar el turno y repetirla si se
+   * perdió, no para recorrer eventos.
    */
   router.get('/checkin/station/:eventSlug/door-list', ...stationGuard, staffLimiter, async (req, res, next) => {
     try {
@@ -5094,7 +5095,6 @@ export function createTicketRoutes({
           code: 'door_list_throttled',
         })
       }
-      await stationDoorListAttempts.record(attemptKey, false)
       const client = getSupabaseAdmin?.()
       if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
       const zoneScope = checkinZoneScope(user.securityZone?.scope ?? null)
@@ -5109,6 +5109,10 @@ export function createTicketRoutes({
         metadata: { eventSlug, rows: list.length, zoneScope },
       })
       if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
+      // Cuenta recién acá, con la lista entregada: una base lenta (503) gastaba
+      // una de las seis bajadas sin dar nada, y la cuenta de la puerta la
+      // comparten varios teléfonos.
+      await stationDoorListAttempts.record(attemptKey, false)
       res.set('Cache-Control', 'private, no-store')
       res.json({
         event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },

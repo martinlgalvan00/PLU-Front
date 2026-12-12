@@ -22,16 +22,16 @@ function fakeLogger() {
   return { lines, debug: push('debug'), info: push('info'), warn: push('warn'), error: push('error') }
 }
 
-async function mountRoute({ now } = {}) {
+async function mountRoute({ now, getClient } = {}) {
   const log = fakeLogger()
   const app = express()
   app.use(express.json())
-  app.use('/api/client-errors', createClientErrorRoutes({ log, now }))
+  app.use('/api/client-errors', createClientErrorRoutes({ log, now, getClient }))
   const base = await listen(app)
-  const post = (body) =>
+  const post = (body, headers = {}) =>
     fetch(`${base}/api/client-errors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1' },
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1', ...headers },
       body: JSON.stringify(body),
     })
   return { log, post }
@@ -107,5 +107,64 @@ describe('POST /api/client-errors', () => {
       body: JSON.stringify({ kind: 'render', name: 'Error', message: 'test' }),
     })
     expect(ok.status).toBe(204)
+  })
+})
+
+// 12/12, Pitbull: el error del teléfono de Seguridad sólo quedaba en los logs
+// de Vercel, que el monitoreo no ve. Ahora la primera vez de cada error queda
+// también en la base (domain_audit_logs, action client.error).
+function fakeAuditClient({ fail = false } = {}) {
+  const rows = []
+  return {
+    rows,
+    from: (table) => ({
+      insert: async (row) => {
+        if (fail) throw new Error('base caída')
+        rows.push({ table, row })
+        return { error: null }
+      },
+    }),
+  }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+describe('POST /api/client-errors: registro en la base', () => {
+  it('la primera vez de cada error queda en domain_audit_logs, ya limpia', async () => {
+    const client = fakeAuditClient()
+    const { post } = await mountRoute({ getClient: () => client })
+    const body = { kind: 'chunk', name: 'TypeError', message: 'Failed to fetch dynamically imported module de ana@example.com', route: '/seguridad/pitbull?token=x' }
+    expect((await post(body)).status).toBe(204)
+    expect((await post(body)).status).toBe(204)
+    await settle()
+    expect(client.rows).toHaveLength(1)
+    const [{ table, row }] = client.rows
+    expect(table).toBe('domain_audit_logs')
+    expect(row.action).toBe('client.error')
+    expect(row.entity_type).toBe('client_error')
+    expect(row.actor_type).toBe('browser')
+    expect(row.metadata.kind).toBe('chunk')
+    expect(JSON.stringify(row)).not.toMatch(/ana@example|token=x/)
+  })
+
+  it('si la base falla igual responde 204', async () => {
+    const { post } = await mountRoute({ getClient: () => fakeAuditClient({ fail: true }) })
+    expect((await post({ kind: 'render', message: 'boom' })).status).toBe(204)
+    await settle()
+  })
+
+  it('no escribe más de 30 errores distintos por minuto', async () => {
+    const client = fakeAuditClient()
+    const { post } = await mountRoute({ getClient: () => client, now: () => 1_000_000 })
+    for (let index = 0; index < 40; index += 1) {
+      // IP distinta por reporte: el limiter por IP (60 cada 10 min) se comparte
+      // entre todos los tests del archivo y acá se mide el tope de la base.
+      await post(
+        { kind: 'render', message: `error distinto ${String.fromCharCode(97 + (index % 26))}${index > 25 ? 'x' : ''}` },
+        { 'x-vercel-forwarded-for': `10.9.0.${index + 1}` },
+      )
+    }
+    await settle()
+    expect(client.rows).toHaveLength(30)
   })
 })
