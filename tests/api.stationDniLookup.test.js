@@ -184,6 +184,30 @@ describe('puesto de Seguridad: búsqueda por DNI', () => {
     }
   })
 
+  it('resuelve las credenciales del DNI en paralelo, no una detrás de otra (12/12)', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession({
+      securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
+    }))
+    let inFlight = 0
+    let maxInFlight = 0
+    const locateTicketForCheckIn = vi.fn(async (token) => {
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      inFlight -= 1
+      return coachTickets[token] ?? null
+    })
+    const server = listen(appWith({ locateTicketForCheckIn }))
+    try {
+      const body = await (await scan(server, `DNI:${DNI}`, { mode: 'preview' })).json()
+      // El resultado es el mismo que en serie: la de ENTRENADOR en la entrada en calor.
+      expect(body).toMatchObject({ outcome: 'identified', person: { credential: 'ENTRENADOR' } })
+      expect(maxInFlight).toBe(2)
+    } finally {
+      await server.close()
+    }
+  })
+
   it('en la entrada en calor elige la credencial de ENTRENADOR del mismo DNI', async () => {
     readSessionFromRequest.mockResolvedValue(securitySession({
       securityZone: { name: 'Entrada en calor', scope: 'athletes_coaches' },
