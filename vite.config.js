@@ -8,7 +8,31 @@ import {
   isCheckinShellAsset,
 } from './src/lib/checkinShellPrecache.js'
 
-export default defineConfig(({ mode }) => {
+/**
+ * Identificador del build: el commit en Vercel; fuera de Vercel, la hora del
+ * build. Va compilado en la app (`__PLU_BUILD_ID__`) y publicado en
+ * `/version.json`: la app compara los dos para recargarse sola tras un deploy
+ * (src/lib/appVersionWatch.js). En `vite` (dev) es 'dev' y no se vigila.
+ */
+function appVersionPlugin(buildId) {
+  return {
+    name: 'plu-app-version',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ build: buildId }),
+      })
+    },
+  }
+}
+
+export default defineConfig(({ mode, command }) => {
+  const buildId =
+    command === 'build'
+      ? String(process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.now()}`)
+      : 'dev'
   // Sin prefijo: también lee PORT del .env para alinear el proxy con la API.
   const env = loadEnv(mode, process.cwd(), '')
   // Playwright (y cualquier proceso que ya traiga PORT) manda: loadEnv no
@@ -26,6 +50,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      appVersionPlugin(buildId),
       // Sin el HTML y el JS de arranque, reabrir el teléfono sin señal no tiene
       // app. La instalación precachea solo eso (y las fuentes). Check-in y el
       // resto se guardan la primera vez que se abren. Mapas, 3D y el checkout
@@ -104,6 +129,7 @@ export default defineConfig(({ mode }) => {
     // El arnés E2E puede setear el freno en el entorno del proceso.
     define: {
       'import.meta.env.VITE_TICKET_SALES_ENABLED': JSON.stringify(ticketSalesEnabled),
+      __PLU_BUILD_ID__: JSON.stringify(buildId),
     },
     resolve: {
       alias: {
