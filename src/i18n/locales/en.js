@@ -4598,7 +4598,7 @@ export default {
         topics: {
           dni: {
             q: 'It says the ID already has a ticket',
-            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. If the ticket is for someone else, enter their ID, not yours.',
+            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. You can also combine types, like General Admission 2 Days and Coach 1 Day. There is no need to add General Admission to Coach 2 Days: that one already includes the spectator QR. If the ticket is for someone else, enter their ID, not yours.',
           },
           coach: {
             q: 'I am a coach and I am going both days',
@@ -5978,6 +5978,7 @@ export default {
     attendeeDniCoachIncludes:
       'The Coach ticket already includes spectator entry (2 QR codes). Remove ticket {{remove}}.',
     attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
+    attendeeDniTooMany: 'This ID already has {{max}} tickets in this order.',
     attendeeDay: 'Select a valid day.',
   },
   documents: {

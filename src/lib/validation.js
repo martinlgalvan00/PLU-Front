@@ -367,10 +367,14 @@ export function validateMembershipForm(form, t) {
 }
 
 /**
- * Entradas por DNI en una misma compra: una por cada día del torneo (hoy
- * todos son de dos días). Igual que MAX_TICKETS_PER_DNI en server/routes/tickets.js.
+ * Entradas con el mismo DNI en una compra (11/12, decisión del usuario:
+ * «frenar solo lo doble»). Tipos distintos valen: Público 2 Días + Entrenador
+ * 1 Día es tribuna los dos días y calor uno. Del mismo tipo, hasta una por
+ * día del torneo. Y no más de 4 (2 roles × 2 días). Igual que en
+ * server/routes/tickets.js (assertDniLimits).
  */
-export const MAX_TICKETS_PER_DNI = 2
+export const MAX_SAME_TYPE_PER_DNI = 2
+export const MAX_TICKETS_PER_DNI = 4
 
 /**
  * Valida la lista de asistentes de una compra de entradas.
@@ -386,12 +390,12 @@ export function validateTicketAttendees(
   const errors = {}
   const msg = (key, fallback, params) => (t ? t(`validation.${key}`, params) : fallback)
   /**
-   * Una entrada por persona y por día. Las de "1 día" no tienen día fijo
-   * (valen el primer día en que se usan), así que quien va los dos días puede
-   * cargar dos con su mismo DNI: una por día. Lo que no tiene sentido es una
-   * tercera (no hay más días) ni sumarle otra a una que ya vale todos los
-   * días. Se marca la fila que sobra, no la primera, porque la primera es la
-   * que el comprador quiso cargar, y el mensaje dice cómo resolverlo.
+   * Mismo DNI: se frena solo lo que se pagaría dos veces. Una entrada sobra
+   * si otra del mismo DNI vale los dos días y abre al menos sus mismas zonas
+   * (Entrenador 2 Días ya trae el QR de público; una de 2 días repetida no
+   * suma nada). Las de "1 día" no tienen día fijo (valen el primer día en que
+   * se usan), así que dos del mismo tipo son una por día. El error va en la
+   * fila que se cargó después y el mensaje dice cuál sacar.
    */
   const typeOf = (ticketTypeId) => ticketTypes.find((type) => type?.id === ticketTypeId)
   const coversEveryDay = (ticketTypeId) =>
@@ -409,6 +413,20 @@ export function validateTicketAttendees(
       : credentialZoneScopes(type?.credentials)
     return scopes.includes('athletes_coaches')
   }
+  const scopesOf = (ticketTypeId) => {
+    const type = typeOf(ticketTypeId)
+    if (!type) return null
+    return Array.isArray(type.zoneScopes) ? type.zoneScopes : credentialZoneScopes(type.credentials)
+  }
+  // `cover` ya da todo lo que da `other`: vale los dos días y abre sus zonas.
+  const includesAll = (cover, other) => {
+    if (!coversEveryDay(cover)) return false
+    if (cover === other) return true
+    const coverScopes = scopesOf(cover)
+    const otherScopes = scopesOf(other)
+    if (!coverScopes || !otherScopes) return false
+    return otherScopes.every((scope) => coverScopes.includes(scope))
+  }
   const dniRows = new Map()
 
   attendees.forEach((attendee, index) => {
@@ -423,39 +441,43 @@ export function validateTicketAttendees(
       )
     } else {
       const previous = dniRows.get(dni) ?? []
-      const first = previous[0] + 1
-      const coachRow = [index, ...previous].find((row) =>
-        opensWarmup(attendees[row]?.ticketTypeId),
-      )
-      const spectatorRow = [index, ...previous].find(
-        (row) => !opensWarmup(attendees[row]?.ticketTypeId),
-      )
-      if (
-        previous.length > 0 &&
-        coachRow !== undefined &&
-        spectatorRow !== undefined &&
-        coversEveryDay(attendees[coachRow]?.ticketTypeId)
-      ) {
+      const typeId = attendee.ticketTypeId
+      // Otra del mismo DNI que ya da todo lo de esta, o al revés.
+      const coverRow = previous.find((row) => includesAll(attendees[row]?.ticketTypeId, typeId))
+      const coveredRow =
+        coverRow === undefined
+          ? previous.find((row) => includesAll(typeId, attendees[row]?.ticketTypeId))
+          : undefined
+      const sameType = previous.filter((row) => attendees[row]?.ticketTypeId === typeId)
+      if (coverRow !== undefined || coveredRow !== undefined) {
+        const [cover, extra] = coverRow !== undefined ? [coverRow, index] : [index, coveredRow]
+        const coverType = attendees[cover]?.ticketTypeId
+        const extraType = attendees[extra]?.ticketTypeId
+        if (opensWarmup(coverType) && !opensWarmup(extraType)) {
+          errors[`attendee-${index}-dni`] = msg(
+            'attendeeDniCoachIncludes',
+            `La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada ${extra + 1}.`,
+            { remove: extra + 1 },
+          )
+        } else {
+          const other = (coverRow ?? coveredRow) + 1
+          errors[`attendee-${index}-dni`] = msg(
+            'attendeeDniAllDays',
+            `Mismo DNI que la entrada ${other}. Si va los dos días, alcanza con una sola entrada de 2 días.`,
+            { index: other },
+          )
+        }
+      } else if (sameType.length >= MAX_SAME_TYPE_PER_DNI) {
         errors[`attendee-${index}-dni`] = msg(
-          'attendeeDniCoachIncludes',
-          `La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada ${spectatorRow + 1}.`,
-          { remove: spectatorRow + 1 },
-        )
-      } else if (
-        previous.length > 0 &&
-        (coversEveryDay(attendee.ticketTypeId) ||
-          previous.some((row) => coversEveryDay(attendees[row]?.ticketTypeId)))
-      ) {
-        errors[`attendee-${index}-dni`] = msg(
-          'attendeeDniAllDays',
-          `Mismo DNI que la entrada ${first}. Si va los dos días, alcanza con una sola entrada de 2 días.`,
-          { index: first },
+          'attendeeDniEveryDay',
+          `Este DNI ya tiene una entrada para cada día (entradas ${sameType[0] + 1} y ${sameType[1] + 1}).`,
+          { index: sameType[0] + 1, second: sameType[1] + 1 },
         )
       } else if (previous.length >= MAX_TICKETS_PER_DNI) {
         errors[`attendee-${index}-dni`] = msg(
-          'attendeeDniEveryDay',
-          `Este DNI ya tiene una entrada para cada día (entradas ${first} y ${previous[1] + 1}).`,
-          { index: first, second: previous[1] + 1 },
+          'attendeeDniTooMany',
+          `Este DNI ya tiene ${MAX_TICKETS_PER_DNI} entradas en esta compra.`,
+          { max: MAX_TICKETS_PER_DNI },
         )
       } else {
         dniRows.set(dni, [...previous, index])

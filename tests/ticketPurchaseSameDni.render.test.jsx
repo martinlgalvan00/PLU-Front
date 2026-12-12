@@ -126,6 +126,32 @@ describe('público + Entrenador con el mismo DNI (11/12)', () => {
     ).toBeTruthy()
     expect(onSubmit).not.toHaveBeenCalled()
   })
+
+  it('Público 2 Días + Entrenador 1 Día con el mismo DNI llega a la compra', async () => {
+    const onSubmit = vi.fn().mockResolvedValue({})
+    const pitbull = {
+      ...pricing,
+      ticketTypes: [
+        { id: 'pub-2', name: 'Público General 2 Días', price: 20000, validityMode: 'event_days', zoneScopes: ['gate_tickets'] },
+        {
+          id: 'coach-1',
+          name: 'Entrenador 1 Día',
+          price: 27000,
+          validityMode: 'first_entry_day',
+          zoneScopes: ['gate_tickets', 'athletes_coaches'],
+        },
+      ],
+    }
+    const { container } = renderForm(onSubmit, pitbull)
+    fillTwo(container, 'pub-2', 'coach-1')
+    fireEvent.submit(container.querySelector('form.ticket-purchase'))
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
+    expect(onSubmit.mock.calls[0][2].map((attendee) => attendee.ticketTypeId)).toEqual([
+      'pub-2',
+      'coach-1',
+    ])
+  })
 })
 
 describe('orden cerrada (auditoría 11/12)', () => {
