@@ -167,11 +167,14 @@ export const AfiliacionAcreditada = {
     await chooseAthlete()
     // Antes de enviar, la ficha del atleta y el plan tienen que estar cargados:
     // sin esperarlos, "Dar de alta" a veces salía con el formulario a medias.
-    await expect(await screen.findByText('DNI 30111222 · Gimnasio de ejemplo · persona@example.com')).toBeVisible()
+    // La hoja entra con una animación: se espera a que cada parte se vea.
+    const athleteCard = await screen.findByText('DNI 30111222 · Gimnasio de ejemplo · persona@example.com')
+    await waitFor(() => expect(athleteCard).toBeVisible())
     await expect(await screen.findByRole('radio', { name: /Afiliación anual/ })).toBeChecked()
     await userEvent.type(screen.getByLabelText('Motivo'), 'Pagó en la mesa')
     await userEvent.click(screen.getByRole('button', { name: 'Dar de alta' }))
-    await expect(await screen.findByRole('heading', { name: 'Afiliación activa' })).toBeVisible()
+    const done = await screen.findByRole('heading', { name: 'Afiliación activa' })
+    await waitFor(() => expect(done).toBeVisible())
   },
 }
 
