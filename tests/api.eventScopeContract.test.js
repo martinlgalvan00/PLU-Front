@@ -45,6 +45,8 @@ const ORGANIZER_ALLOWED = new Set([
   // Venta de mostrador: verifica el evento del cuerpo antes de crear nada
   // (tests/api.manualTicketOrder.test.js).
   'POST /api/tickets/orders/manual',
+  'POST /api/tickets/orders/:orderId/door-approve',
+  'POST /api/tickets/orders/:orderId/door-discard',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',

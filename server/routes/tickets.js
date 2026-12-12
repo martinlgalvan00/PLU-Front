@@ -668,8 +668,40 @@ export const createManualOrderSchema = z
       .string()
       .uuid()
       .default(() => randomUUID()),
+    // Venta en puerta: la foto del comprobante se sube después de crear la
+    // orden (la RPC exige que la carpeta sea el id de la orden). Con esto la
+    // respuesta trae la URL firmada para subirla.
+    proof: z
+      .object({
+        fileName: z.string().trim().min(1).max(120),
+        contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+        size: z
+          .number()
+          .int()
+          .positive()
+          .max(2 * 1024 * 1024),
+      })
+      .optional(),
   })
   .superRefine(assertDniLimits)
+  .superRefine((value, ctx) => {
+    if (value.proof && value.manualPaymentChannel !== 'bank_transfer') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['proof'],
+        message: 'El comprobante sólo acompaña una transferencia.',
+      })
+    }
+  })
+
+const doorApproveSchema = z.object({
+  proofPath: z
+    .string()
+    .trim()
+    .min(3)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
+})
 
 // Outcomes que puede resolver el navegador para un escaneo (checkinScanService.js
 // / useCheckInWorkspace.js). Cerrado a propósito: un dispositivo de puerta no
@@ -876,6 +908,15 @@ export function createTicketRoutes({
   const ticketDoorFinanceGuard = requirePermission(
     ['admin.payments.approve', 'admin.tickets.enable'],
     { prisma },
+    { mode: 'any', eventScoped: true },
+  )
+  // Venta en puerta (12/12): la carga cualquiera que opere la puerta del
+  // evento -- el puesto compartido (`seguridad_plu_arg`, que sólo conserva
+  // `admin.checkin.execute`), el Administrador de Seguridad -- además de
+  // Finanzas. El evento lo controla `assertDoorSaleEvent` en cada handler.
+  const doorSaleGuard = requirePermission(
+    ['admin.payments.approve', 'admin.tickets.enable', 'admin.checkin.execute'],
+    { prisma, allowSecurityStation: true },
     { mode: 'any', eventScoped: true },
   )
   const ticketDoorProofGuard = requirePermission(
@@ -1125,6 +1166,22 @@ export function createTicketRoutes({
     if (req.eventScope) return assertEventAccess(req, { slug: targetEventSlug })
     if (hasEventScopeAccess(req.auth.user, { eventSlug: targetEventSlug })) return
     throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.', { code: 'event_scope' })
+  }
+
+  /**
+   * Evento de una venta en puerta. La cuenta por evento usa sus grants; la
+   * que tiene un evento asignado (el puesto) sólo vende en ese; el puesto sin
+   * evento no vende en ninguno. Una cuenta global (Finanzas, Administración)
+   * pasa, aunque no tenga `admin.checkin.execute`: `hasEventScopeAccess` lo
+   * exige y le cortaba la venta de mostrador que ya hacía.
+   */
+  function assertDoorSaleEvent(req, targetEventSlug) {
+    if (req.eventScope) return assertEventAccess(req, { slug: targetEventSlug })
+    const user = req.auth.user
+    if (user.eventId || user.eventSlug) return assertEventSlugScope(req, targetEventSlug)
+    if (user.role === 'seguridad_plu_arg') {
+      throw new HttpError(403, 'Esta cuenta no tiene un evento asignado.', { code: 'event_scope' })
+    }
   }
 
   const scannerEventSlugSchema = z.string().trim().min(1).max(200).optional()
@@ -2041,15 +2098,15 @@ export function createTicketRoutes({
    */
   router.post(
     '/orders/manual',
-    // Finanzas, también la de un evento (el Organizador): el panel le muestra
-    // "Venta manual" con `admin.payments.approve` y el guard global le daba
-    // 403. Con alcance, sólo vende en los eventos que tiene asignados.
-    ...scopedFinanceWriteGuard,
+    // Finanzas (también la de un evento, el Organizador) y, desde el 12/12,
+    // la puerta del evento: venta en puerta. Con alcance, sólo vende en los
+    // eventos que tiene asignados.
+    ...doorSaleGuard,
     staffLimiter,
     validateBody(createManualOrderSchema),
     async (req, res, next) => {
       try {
-        if (req.eventScope) assertEventAccess(req, { slug: req.validatedBody.eventSlug })
+        assertDoorSaleEvent(req, req.validatedBody.eventSlug)
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
@@ -2070,13 +2127,24 @@ export function createTicketRoutes({
           manualPaymentChannel,
           eventPricing?.payment_channel_overrides ?? null,
         )
+        const { proof, ...orderData } = req.validatedBody
         const created = await repo().createOrder({
-          ...req.validatedBody,
+          ...orderData,
           provider: 'manual',
           staffActor: actor(req),
         })
+        if (proof) {
+          logger.info('tickets.door_sale', {
+            orderId: created?.order?.id,
+            channel: manualPaymentChannel,
+            actor: actor(req),
+          })
+        }
         if (manualPaymentChannel !== 'cash_pitbull') {
-          res.status(201).json({ ...created, approved: false })
+          const proofUpload = proof
+            ? await repo().createStaffProofUpload(created.order.id, proof.fileName)
+            : undefined
+          res.status(201).json({ ...created, approved: false, ...(proofUpload ? { proofUpload } : {}) })
           return
         }
         assertValidationEnabled(toggles, 'ticket')
@@ -2094,6 +2162,93 @@ export function createTicketRoutes({
           { logger, label: 'email.ticket_confirmation' },
         )
         res.status(201).json({ ...approveResult, approved: true })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Venta en puerta por transferencia: con la foto ya subida (`proofUpload` de
+   * `/orders/manual`), registra el comprobante y habilita la orden en el
+   * mismo pedido. Sólo para ventas manuales por transferencia sin otro
+   * comprobante: no es una vía para que la puerta apruebe compras públicas.
+   * Un reintento sobre una orden ya aprobada devuelve sus entradas sin mail
+   * (la RPC de aprobación es idempotente y marca `duplicate`).
+   */
+  router.post(
+    '/orders/:orderId/door-approve',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorApproveSchema),
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        const order = await repo().findOrderForDoorApproval(orderId)
+        if (!order) throw new HttpError(404, 'Orden no encontrada.')
+        assertDoorSaleEvent(req, order.event_slug)
+        if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
+          throw new HttpError(409, 'Esta orden no es una venta en puerta por transferencia.')
+        }
+        const { proofPath } = req.validatedBody
+        if (proofPath.split('/')[0] !== orderId) {
+          throw new HttpError(400, 'Ruta de comprobante inválida.')
+        }
+        if (order.status === 'aprobado') {
+          const result = await repo().approve(orderId, actor(req))
+          res.json({ ...result, approved: true })
+          return
+        }
+        if (order.status !== 'pendiente') {
+          throw new HttpError(409, 'Esta orden ya no se puede habilitar.')
+        }
+        if (order.payment_proof_path && order.payment_proof_path !== proofPath) {
+          throw new HttpError(409, 'Esta orden ya tiene otro comprobante: revisala en Cobros.')
+        }
+        if (!(await repo().proofObjectExists(proofPath))) {
+          throw new HttpError(400, 'No encontramos el comprobante. Volvé a subirlo.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        await repo().registerStaffProof(orderId, proofPath)
+        const result = await repo().approve(orderId, actor(req))
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(result).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: result?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
+        )
+        res.json({ ...result, approved: true })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Descartar una venta en puerta que quedó a mitad (sin comprobante): libera
+   * el cupo ya, en vez de retenerlo 24 h hasta que venza. Sin mail: la persona
+   * nunca recibió nada. `staff_cancel_ticket_order` también cancela órdenes
+   * aprobadas, así que el estado se controla acá antes. Queda una carrera con
+   * un `door-approve` simultáneo, pero sólo el dispositivo que creó la venta
+   * conoce el id y la hoja serializa las dos acciones.
+   */
+  router.post(
+    '/orders/:orderId/door-discard',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        const order = await repo().findOrderForDoorApproval(orderId)
+        if (!order) throw new HttpError(404, 'Orden no encontrada.')
+        assertDoorSaleEvent(req, order.event_slug)
+        if (order.provider !== 'manual' || order.status !== 'pendiente' || order.payment_proof_path) {
+          throw new HttpError(409, 'Esta venta ya no se puede descartar desde la puerta.')
+        }
+        const result = await repo().cancel(orderId, 'Venta en puerta descartada', actor(req))
+        res.json({ order: result?.order ?? null })
       } catch (error) {
         next(error)
       }
