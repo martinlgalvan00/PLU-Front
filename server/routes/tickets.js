@@ -205,7 +205,12 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
-import { PULSE_TOPICS, createStaffPulseRepository, summarizePulseAreas } from '../modules/checkin/staffPulse.js'
+import {
+  PULSE_TOPICS,
+  applyZoneShifts,
+  createStaffPulseRepository,
+  summarizePulseAreas,
+} from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
 import {
   buildTicketConfirmationDelivery,
@@ -3237,16 +3242,18 @@ export function createTicketRoutes({
         }
         const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
-        const [summary, zones] = await Promise.all([
-          pulseRepo().summary(eventId, { windowHours: hours }),
+        const [rawSummary, zones] = await Promise.all([
+          // La versión vigente es la de este deploy: el front y la API salen
+          // del mismo commit (el teléfono manda el suyo, VITE_PLU_BUILD_ID).
+          pulseRepo().summary(eventId, {
+            windowHours: hours,
+            currentRelease: process.env.VERCEL_GIT_COMMIT_SHA || null,
+          }),
           pulseZones(req.params.eventSlug),
         ])
-        const areas = summarizePulseAreas(
-          summary.people,
-          summary.openIssues,
-          zones,
-          Date.parse(summary.serverNow) || Date.now(),
-        )
+        const now = Date.parse(rawSummary.serverNow) || Date.now()
+        const summary = applyZoneShifts(rawSummary, zones, now)
+        const areas = summarizePulseAreas(summary.people, summary.openIssues, zones, now)
         res.set('Cache-Control', 'private, no-store')
         res.json({
           ...summary,
