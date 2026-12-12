@@ -57,6 +57,20 @@ export default {
 
 export const Standard = {}
 
+/**
+ * Compra rechazada por el servidor: el error trae «Cómo resolverlo», el código
+ * para soporte y cómo mandárnoslo. Cargá nombre, DNI y mail y tocá comprar.
+ */
+export const ErrorWithSupportCode = {
+  args: {
+    onShowHelp: () => {},
+    onSubmit: async () => ({
+      error: 'La venta de entradas ya cerro.',
+      errorInfo: { requestId: '3f9a1c2e-77aa-4b1b-9c1d-0a1b2c3d4e5f', status: 409 },
+    }),
+  },
+}
+
 export const Editorial = {
   args: {
     editorial: true,
