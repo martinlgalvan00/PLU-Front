@@ -194,6 +194,9 @@ export async function createManualTicketOrder({
   buyer,
   manualPaymentChannel,
   idempotencyKey = crypto.randomUUID(),
+  // Venta en puerta por transferencia: datos de la foto; la respuesta trae
+  // `proofUpload` ({ path, token }) para subirla.
+  proof,
 }) {
   const result = await apiPost('/api/tickets/orders/manual', {
     eventSlug,
@@ -201,12 +204,29 @@ export async function createManualTicketOrder({
     buyer,
     manualPaymentChannel,
     idempotencyKey,
+    ...(proof ? { proof } : {}),
   })
   return {
     order: toCamelOrder(result.order),
     tickets: result.tickets.map((ticket) => toCamelTicket(ticket)),
     approved: Boolean(result.approved),
+    ...(result.proofUpload ? { proofUpload: result.proofUpload } : {}),
   }
+}
+
+/** Venta en puerta: con la foto ya subida, la habilita (QR + mail). */
+export async function approveDoorSale(orderId, proofPath) {
+  const result = await apiPost(`/api/tickets/orders/${orderId}/door-approve`, { proofPath })
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    approved: true,
+  }
+}
+
+/** Venta en puerta a medias: la cancela y libera el cupo, sin mail. */
+export async function discardDoorSale(orderId) {
+  return apiPost(`/api/tickets/orders/${orderId}/door-discard`, {})
 }
 
 export async function approveTicketOrder(orderId, { overrideReason } = {}) {

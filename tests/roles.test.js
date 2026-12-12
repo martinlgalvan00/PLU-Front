@@ -7,6 +7,7 @@ import {
   canDeleteUsers,
   canEditOperationalData,
   canEnableTicketOrders,
+  canSellAtDoor,
   canExport,
   canOverrideCheckIn,
   canExportPluUsa,
@@ -246,6 +247,8 @@ describe('roles', () => {
       ])
       // Sin plata: no habilita órdenes de entradas ni ve comprobantes.
       expect(canEnableTicketOrders(coordinator)).toBe(false)
+      // Excepción del 12/12: la venta en puerta (con su comprobante) sí.
+      expect(canSellAtDoor(coordinator)).toBe(true)
       expect(getAllowedAdminSections(coordinator)).toEqual(['events'])
       expect(isCheckinOnly(coordinator)).toBe(false)
       expect(
@@ -296,5 +299,15 @@ describe('roles', () => {
       expect(getAllowedAdminSections({ roleKey: 'admin_maximal' })).toContain('payments')
       expect(getAllowedAdminSections({ roleKey: 'admin_maximal' })).toContain('users')
     })
+  })
+})
+
+describe('canSellAtDoor', () => {
+  it('abre la venta en puerta a quien opera la puerta y a Finanzas, no a un lector', () => {
+    expect(canSellAtDoor({ permissions: ['admin.checkin.execute'] })).toBe(true)
+    expect(canSellAtDoor({ permissions: ['admin.tickets.enable'] })).toBe(true)
+    expect(canSellAtDoor({ permissions: ['admin.payments.approve'] })).toBe(true)
+    expect(canSellAtDoor({ permissions: ['admin.events.read', 'admin.exports.admin'] })).toBe(false)
+    expect(canSellAtDoor(null)).toBe(false)
   })
 })
