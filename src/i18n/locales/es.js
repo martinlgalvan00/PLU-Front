@@ -1596,7 +1596,7 @@ export default {
           identified: ['Azul · cotejá y confirmá', 'Se leyó el QR. Todavía no entró nadie.', 'Mirá la cara o el nombre. Si coincide, Confirmar ingreso; si no, No pasa.'],
           checkin_ok: ['Verde · ingreso registrado', 'Confirmaste y quedó registrado.', 'Pasa. Ya podés escanear al siguiente.'],
           queued_offline: ['Verde punteado · guardado sin señal', 'Confirmaste sin internet: quedó guardado en el teléfono.', 'Pasa. Se envía solo cuando vuelve la señal.'],
-          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir, o pedile el otro QR si tiene dos.'],
+          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir. Si es entrenador, pedile el QR «Espectador» de su entrada.'],
           already_used: ['Rojo · ya ingresó', 'Ese QR ya entró hoy. Suele ser la captura de una entrada que ya usó otra persona.', 'No pasa. Si dice que no entró, derivá a la mesa.'],
           not_ready: ['Rojo · no habilitado', 'La entrada o la inscripción existe, pero todavía no está habilitada (pago sin acreditar, inscripción sin confirmar o afiliación vencida).', 'No pasa: derivá a la mesa.'],
           expired: ['Rojo · QR vencido', 'La entrada ya no vale: por ejemplo, era para otro día. Aparece al tocar Confirmar.', 'No pasa: derivá a la mesa.'],

@@ -1583,7 +1583,7 @@ export default {
           identified: ['Blue · check and confirm', 'The QR was read. Nobody has entered yet.', 'Check the face or the name. If it matches, Confirm entry; if not, Deny.'],
           checkin_ok: ['Green · entry recorded', 'You confirmed and it was recorded.', 'Let in. Scan the next person.'],
           queued_offline: ['Dashed green · saved offline', 'You confirmed without internet: it was saved on the phone.', 'Let in. It is sent on its own when the signal is back.'],
-          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate. For example, a general ticket at the warm-up area.', 'Not through here: tell them which gate to use, or ask for their other QR if they have two.'],
+          wrong_zone: ['Amber · does not open this zone', 'The credential is valid, but for another gate. For example, a general ticket at the warm-up area.', 'Not through here: tell them which gate to use. If they are a coach, ask for the «Espectador» QR on their ticket.'],
           already_used: ['Red · already entered', 'That QR already got in today. Usually a screenshot of a ticket someone else already used.', 'Not let in. If they say they did not get in, send them to the desk.'],
           not_ready: ['Red · not enabled', 'The ticket or registration exists, but it is not enabled yet (payment not credited, registration not confirmed or membership expired).', 'Not let in: send them to the desk.'],
           expired: ['Red · QR expired', 'The ticket is no longer valid: for example, it was for another day. Shows after tapping Confirm.', 'Not let in: send them to the desk.'],

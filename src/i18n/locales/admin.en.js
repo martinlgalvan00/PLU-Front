@@ -2897,7 +2897,8 @@ export default {
       next: {
         checked_in: 'Admitted. You can scan the next one.',
         already_used: 'Not admitted: this QR was already used. If they say they never came in, send them to the desk.',
-        wrong_zone: 'Valid, but for another gate. Tell them where to go, or ask for the other QR if they have two.',
+        wrong_zone:
+          'Valid, but for another gate. If they are a coach, ask for the «Espectador» QR on their ticket: that one opens the main gate.',
         not_found: 'Not from this event or does not exist. Not admitted: send them to the desk.',
         not_found_search:
           'Try the ID number or purchase number under Code. If nothing shows up, not admitted: send them to the desk.',
