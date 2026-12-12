@@ -503,6 +503,9 @@ export function mapTicketOrderRow(row) {
     attendees: row.attendees ?? [],
     ticketTypes: row.ticketTypes ?? [],
     entries: row.entries ?? [],
+    // El último mail con las entradas no llegó a la casilla actual (ver
+    // attachTicketMailIssues en el servidor): { status, at } o null.
+    mailIssue: row.mailIssue ?? null,
   }
 }
 

@@ -4618,6 +4618,13 @@ export default {
     reopenReference: 'Reference',
     unknownBuyer: 'Buyer',
     moreAttendees: 'and {{count}} more',
+    mailIssue: {
+      bounced: 'The ticket email bounced',
+      suppressed: 'This inbox blocks our emails',
+      failed: 'The ticket email was not sent',
+      rejected: 'The ticket email was not sent',
+      fix: 'Fix the email so the tickets reach them.',
+    },
     proofErrorFallback: "Couldn't open the receipt. Try again.",
     approveErrorFallback: "Couldn't approve the payment. Try again.",
     statsPending: 'Pending',
