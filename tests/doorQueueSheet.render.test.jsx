@@ -20,9 +20,13 @@ const ORDER = {
   attendees: [{ name: 'Camila Rearte', dniTail: '•••222', ticketType: 'PÚBLICO GENERAL 2 DÍAS' }],
 }
 
+function queue(orders, dniStatus = null) {
+  return { orders, dniStatus }
+}
+
 function renderSheet(props = {}) {
   const handlers = {
-    loadQueue: vi.fn(async () => [ORDER]),
+    loadQueue: vi.fn(async () => queue([ORDER])),
     enableOrder: vi.fn(async () => ({ approved: true })),
     proofUrl: (id) => `/proof/${id}`,
     onClose: vi.fn(),
@@ -158,18 +162,93 @@ describe('DoorQueueSheet', () => {
   })
 
   it('sin compras explica cómo llegan', async () => {
-    renderSheet({ loadQueue: vi.fn(async () => []) })
+    renderSheet({ loadQueue: vi.fn(async () => queue([])) })
     expect(
       await screen.findByText('Todavía no hay compras cargadas desde el celular.'),
     ).toBeTruthy()
   })
 
   it('si la lista no carga, ofrece reintentar', async () => {
-    const loadQueue = vi.fn().mockRejectedValueOnce(new Error('red')).mockResolvedValue([ORDER])
+    const loadQueue = vi.fn().mockRejectedValueOnce(new Error('red')).mockResolvedValue(queue([ORDER]))
     renderSheet({ loadQueue })
     const alert = await screen.findByRole('alert')
     fireEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }))
     expect(await screen.findByRole('button', { name: /Camila Rearte/ })).toBeTruthy()
+  })
+
+  /**
+   * 12/12: la fila sólo tiene transferencias con foto. Quien compró para pagar
+   * en efectivo o no subió la foto salía como "no hay una compra".
+   */
+  async function searchDni(value, dniStatus) {
+    const loadQueue = vi.fn(async (_slug, query) =>
+      query ? queue([], dniStatus) : queue([ORDER]),
+    )
+    renderSheet({ loadQueue })
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre o código de la compra'), {
+      target: { value },
+    })
+    return screen.findByRole('group', { name: /DNI/ })
+  }
+
+  it('DNI con compra para pagar en efectivo: lo manda a la caja con el monto', async () => {
+    const card = await searchDni('40999888', {
+      status: 'cash_pending',
+      name: 'Lucía Paz',
+      amount: 25000,
+      currency: 'ARS',
+    })
+    expect(card.textContent).toContain('Lucía Paz compró para pagar en efectivo')
+    expect(card.textContent).toMatch(/25\.000/)
+    expect(card.textContent).toContain('caja')
+    expect(screen.queryByText(/No hay una compra/)).toBeNull()
+  })
+
+  it('DNI con transferencia sin foto: que la suba desde Mis entradas', async () => {
+    const card = await searchDni('40999888', {
+      status: 'transfer_no_proof',
+      name: 'Lucía Paz',
+      amount: 25000,
+      currency: 'ARS',
+    })
+    expect(card.textContent).toContain('no subió el comprobante')
+    expect(card.textContent).toContain('Mis entradas')
+  })
+
+  it('DNI que ya tiene entrada: no hay nada que habilitar', async () => {
+    const card = await searchDni('40999888', { status: 'has_ticket', name: 'Lucía Paz' })
+    expect(card.textContent).toContain('Lucía Paz ya tiene su entrada')
+  })
+
+  it('DNI de un competidor: entra con su credencial de atleta', async () => {
+    const card = await searchDni('40999888', { status: 'athlete', name: 'Tomás Gil' })
+    expect(card.textContent).toContain('Tomás Gil es competidor')
+  })
+
+  it('DNI con compra sin pagar o cerrada: vender desde «Vender»', async () => {
+    let card = await searchDni('40999888', { status: 'unpaid', name: 'Lucía Paz' })
+    expect(card.textContent).toContain('«Vender»')
+    cleanup()
+    card = await searchDni('40999888', { status: 'closed', name: 'Lucía Paz' })
+    expect(card.textContent).toContain('ya no está vigente')
+  })
+
+  it('DNI que nadie usó: lo dice y sugiere buscar por nombre', async () => {
+    const card = await searchDni('40999888', { status: 'none' })
+    expect(card.textContent).toContain('Nadie compró con el DNI 40999888')
+    expect(card.textContent).toContain('por nombre')
+  })
+
+  it('sin la explicación del servidor sigue el «no hay una compra» de siempre', async () => {
+    renderSheet({
+      loadQueue: vi.fn(async (_slug, query) => (query ? queue([]) : queue([ORDER]))),
+    })
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre o código de la compra'), {
+      target: { value: 'Pérez' },
+    })
+    expect(await screen.findByText('No hay una compra con «Pérez».')).toBeTruthy()
   })
 })
 
@@ -185,14 +264,14 @@ describe('DoorQueueButton', () => {
   }
 
   it('sin permiso de venta no aparece ni consulta', () => {
-    const loadQueue = vi.fn(async () => [])
+    const loadQueue = vi.fn(async () => queue([]))
     renderButton({ enabled: false, loadQueue })
     expect(screen.queryByRole('button')).toBeNull()
     expect(loadQueue).not.toHaveBeenCalled()
   })
 
   it('muestra cuántas esperan y abre la hoja', async () => {
-    const loadQueue = vi.fn(async () => [ORDER, { ...ORDER, id: 'o-2' }])
+    const loadQueue = vi.fn(async () => queue([ORDER, { ...ORDER, id: 'o-2' }]))
     renderButton({ enabled: true, loadQueue })
     const trigger = await screen.findByRole('button', {
       name: 'Cargadas desde el celular: 2 esperando',

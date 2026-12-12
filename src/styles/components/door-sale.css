@@ -676,3 +676,57 @@ p.door-queue__state {
 .checkin-app__door-actions[hidden] {
   display: none;
 }
+
+/* Un DNI entero que no está en la fila: quién es y a dónde mandarlo. */
+.door-queue__dni {
+  align-items: flex-start;
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  display: flex;
+  font-size: 14px;
+  gap: var(--space-sm);
+  padding: 12px 14px;
+}
+
+.door-queue__dni svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.door-queue__dni p {
+  margin: 0;
+}
+
+.door-queue__dni p + p {
+  margin-top: var(--space-xs);
+}
+
+.door-queue__dni strong {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.door-queue__dni--success {
+  background: var(--color-success-bg);
+  border-color: transparent;
+  color: var(--color-success-text);
+}
+
+.door-queue__dni--warning {
+  background: var(--color-warning-bg);
+  border-color: transparent;
+  color: var(--color-warning-text);
+}
+
+.door-queue__dni--danger {
+  background: var(--color-danger-bg);
+  border-color: transparent;
+  color: var(--color-danger-text);
+}
+
+.door-queue__dni--success strong,
+.door-queue__dni--warning strong,
+.door-queue__dni--danger strong {
+  color: inherit;
+}

@@ -2184,6 +2184,55 @@ export function createSupabaseTicketRepository(client) {
       return rows ?? []
     },
     /**
+     * Las entradas de un DNI en el evento, con el estado de su compra, y si no
+     * tiene ninguna, el atleta inscripto con ese documento. Lo usa la fila de
+     * la puerta para explicar un DNI que no está esperando (`describeDoorDni`).
+     * Igualdad contra las formas en que pudo quedar guardado: usa el índice.
+     */
+    async findDoorDniCredentials(eventId, dni) {
+      const canonical = canonicalDni(dni)
+      if (!canonical) return { tickets: [], athlete: null }
+      const variants = dniStorageVariants(canonical)
+      const sameDni = (value) => canonicalDni(value) === canonical
+      const ticketRows = assertSupabaseResult(
+        await client
+          .from('tickets')
+          .select(
+            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency)',
+          )
+          .eq('event_id', eventId)
+          .in('attendee_dni', variants)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        'No se pudo buscar el DNI.',
+      )
+      const tickets = (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
+      if (tickets.length) return { tickets, athlete: null }
+
+      const athletes = assertSupabaseResult(
+        await client.from('athletes').select('id, full_name, document_id').in('document_id', variants).limit(5),
+        'No se pudo buscar el atleta.',
+      )
+      const candidates = (athletes ?? []).filter((row) => sameDni(row.document_id))
+      if (!candidates.length) return { tickets: [], athlete: null }
+      const registrations = assertSupabaseResult(
+        await client
+          .from('event_registrations')
+          .select('athlete_id')
+          .eq('event_id', eventId)
+          .in(
+            'athlete_id',
+            candidates.map((row) => row.id),
+          )
+          .neq('status', 'cancelada')
+          .limit(1),
+        'No se pudo buscar la inscripción.',
+      )
+      const athleteId = registrations?.[0]?.athlete_id
+      const athlete = athleteId ? candidates.find((row) => row.id === athleteId) : null
+      return { tickets: [], athlete: athlete ? { full_name: athlete.full_name } : null }
+    },
+    /**
      * Lo justo para decidir si la puerta puede habilitar o descartar la orden.
      * `staff_sale`: la cargó el staff. Su token es el HMAC de la clave
      * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así
