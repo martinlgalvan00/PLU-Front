@@ -5975,6 +5975,8 @@ export default {
     attendeeDniDuplicate: 'Same as ticket {{index}}',
     attendeeDniAllDays:
       'Same ID as ticket {{index}}. For both days, a single 2-day ticket is enough.',
+    attendeeDniCoachIncludes:
+      'The Coach ticket already includes spectator entry (2 QR codes). Remove ticket {{remove}}.',
     attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
     attendeeDay: 'Select a valid day.',
   },
