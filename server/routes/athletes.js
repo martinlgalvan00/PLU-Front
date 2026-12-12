@@ -1092,14 +1092,22 @@ export function createAthleteRoutes({
   const athleteDeleteGuard = requirePermission('admin.athletes.delete', { prisma })
   // Deliberadamente sin `division`: vive en event_registrations y queda
   // bloqueada por trigger una vez que existe la inscripción.
+  const athletePatchFields = {
+    status: z
+      .enum(['pre_registrado', 'registrado', 'afiliado_activo', 'afiliado_vencido', 'bloqueado'])
+      .optional(),
+    gym: z.string().trim().min(1).max(160).optional(),
+  }
   const athletePatchFieldsSchema = z
-    .object({
-      status: z
-        .enum(['pre_registrado', 'registrado', 'afiliado_activo', 'afiliado_vencido', 'bloqueado'])
-        .optional(),
-      gym: z.string().trim().min(1).max(160).optional(),
-    })
+    .object(athletePatchFields)
     .refine((data) => data.status !== undefined || data.gym !== undefined, {
+      message: 'Ingresá al menos un campo para actualizar.',
+    })
+  // La ficha individual también marca «Es entrenador/a» (12/12: hasta ahora
+  // sólo lo podía declarar la propia persona). El lote no lo toca.
+  const athleteAdminPatchSchema = z
+    .object({ ...athletePatchFields, isCoach: z.boolean().optional() })
+    .refine((data) => data.status !== undefined || data.gym !== undefined || data.isCoach !== undefined, {
       message: 'Ingresá al menos un campo para actualizar.',
     })
   const athleteBulkUpdateSchema = z.object({
@@ -5747,16 +5755,17 @@ export function createAthleteRoutes({
     '/admin/:athleteId',
     ...accountGuard,
     staffLimiter,
-    validateBody(athletePatchFieldsSchema),
+    validateBody(athleteAdminPatchSchema),
     async (req, res, next) => {
       try {
         const athleteId = z.string().uuid().safeParse(req.params.athleteId)
         if (!athleteId.success) throw new HttpError(400, 'Atleta inválido.')
-        const athlete = await repo().updateAthleteAdmin(
-          athleteId.data,
-          req.validatedBody,
-          actorLabel(req),
-        )
+        const { isCoach, ...fields } = req.validatedBody
+        const actor = actorLabel(req)
+        // Primero el «entrenador»: la RPC de abajo devuelve la fila completa
+        // (aunque no cambie estado ni gimnasio) y ya la trae actualizada.
+        if (isCoach !== undefined) await repo().setIsCoachByStaff(athleteId.data, isCoach, actor)
+        const athlete = await repo().updateAthleteAdmin(athleteId.data, fields, actor)
         res.json({ athlete })
       } catch (error) {
         next(error)

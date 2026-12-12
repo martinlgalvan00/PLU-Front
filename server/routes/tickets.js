@@ -205,7 +205,12 @@ import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
-import { buildDoorQueue, describeDoorDni, maskEmail } from '../modules/ticketing/doorQueue.js'
+import {
+  buildDoorQueue,
+  describeDoorDni,
+  maskEmail,
+  summarizeBuyerPending,
+} from '../modules/ticketing/doorQueue.js'
 import {
   buildDoorAthletes,
   canEnableAtDoor,
@@ -2663,13 +2668,55 @@ export function createTicketRoutes({
         : null
       // Las aprobadas sólo aparecen buscando a alguien: sin búsqueda serían
       // cientos de filas que nadie en la puerta necesita ver.
-      const rows = await repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) })
-      const orders = buildDoorQueue(rows, query)
+      const buyerRead = isDoorDniQuery(query)
+        ? Promise.resolve()
+            .then(() => repo().athleteIdsByDni?.(query) ?? [])
+            .catch((error) => {
+              logger.warn('tickets.door_queue_buyer_dni_failed', { eventId, err: error })
+              return []
+            })
+        : Promise.resolve([])
+      const [rows, buyerAthleteIds] = await Promise.all([
+        repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
+        buyerRead,
+      ])
+      const orders = buildDoorQueue(rows, query, { buyerAthleteIds })
       const found = dniRead && orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({
         orders,
         ...(found ? { dniStatus: describeDoorDni(found.tickets, { athlete: found.athlete }) } : {}),
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Venta en puerta (12/12): con el DNI tipeado, si esa persona ya figura en
+  // el evento la hoja completa el nombre y avisa qué pasa (ya tiene entrada,
+  // compra sin aprobar, competidor) antes de venderle otra. Mismo permiso,
+  // alcance y reglas de datos que la fila: el mail sale enmascarado y el DNI
+  // completo no vuelve.
+  router.get('/door-person/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      res.set('Cache-Control', 'private, no-store')
+      const dni = typeof req.query.dni === 'string' ? req.query.dni.slice(0, 20).trim() : ''
+      if (!isDoorDniQuery(dni)) return res.json({ person: null })
+      const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+      if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+      const found = await repo().findDoorDniCredentials(eventId, dni)
+      const described = describeDoorDni(found?.tickets, { athlete: found?.athlete ?? null })
+      if (described.status === 'none') return res.json({ person: null })
+      const sameName = (found?.tickets ?? []).find(
+        (ticket) => ticket.attendee_name === described.name && ticket.ticket_orders?.buyer_email,
+      )
+      res.json({
+        person: {
+          status: described.status,
+          name: described.name ?? null,
+          emailHint: sameName ? maskEmail(sameName.ticket_orders.buyer_email) : null,
+        },
       })
     } catch (error) {
       next(error)
@@ -5167,6 +5214,23 @@ export function createTicketRoutes({
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.
         lookupRead.catch(() => {})
+        // Buscado por DNI: lo que esa persona compró para otros y falta cobrar
+        // (la compra de la familia no lleva su DNI). En paralelo; si falla, el
+        // escaneo responde igual.
+        const typedDni = !dniWithoutTyping && !deny ? parseStationDniCode(code) : null
+        const buyerPendingRead =
+          typedDni && user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+            ? Promise.resolve()
+                .then(() =>
+                  Promise.all([repo().resolveEventIdBySlug(eventSlug), repo().athleteIdsByDni?.(typedDni.dni) ?? []]),
+                )
+                .then(([eventId, ids]) => (ids.length ? repo().findBuyerPendingOrders?.(eventId, ids) : []))
+                .then(summarizeBuyerPending)
+                .catch((error) => {
+                  logger.warn('tickets.station_buyer_pending_failed', { err: error })
+                  return null
+                })
+            : Promise.resolve(null)
         const { event, closesAt } = await eventRead
         timing.mark('event')
         const gate = resolveGateLabel(req)
@@ -5346,7 +5410,9 @@ export function createTicketRoutes({
         // pasa en verde y no se escribe nada. El rastro queda como "ya usada":
         // es lo que pasó. Un ingreso de otro día sigue sin pasar.
         const verifiedEntry = gateControl && outcome === 'already_used' && enteredToday(previous?.at)
+        const buyerPending = await buyerPendingRead
         res.json({
+          ...(buyerPending ? { buyerPending } : {}),
           outcome: verifiedEntry ? 'entry_verified' : outcome,
           ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar

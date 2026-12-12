@@ -55,6 +55,7 @@ const DOOR_ALLOWED = [
   // Entrada → Atleta: buscar al competidor, reenviarle el QR o confirmar su
   // inscripción con motivo, sobre su evento (tests/api.doorAthletes.test.js).
   'GET /api/tickets/door-athletes/:eventSlug',
+  'GET /api/tickets/door-person/:eventSlug',
   'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
   // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
   'POST /api/tickets/checkin/pulse',
@@ -125,6 +126,7 @@ const COORDINATOR_ALLOWED = [
   // Entrada → Atleta: buscar al competidor, reenviarle el QR o confirmar su
   // inscripción con motivo, sobre su evento (tests/api.doorAthletes.test.js).
   'GET /api/tickets/door-athletes/:eventSlug',
+  'GET /api/tickets/door-person/:eventSlug',
   'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
   // Habilitar entradas (12/12, migración 20280126120000): lo mismo que el
   // puesto sobre una orden de su evento -- acreditar, rechazar, reabrir,

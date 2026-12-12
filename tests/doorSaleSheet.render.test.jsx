@@ -84,6 +84,7 @@ function renderSheet(props = {}) {
     onClose: vi.fn(),
     getDraft: vi.fn(() => null),
     onPrepareProof: vi.fn(async (file) => file),
+    findPerson: vi.fn().mockResolvedValue(null),
   }
   const utils = render(
     <I18nProvider>
@@ -354,16 +355,76 @@ describe('DoorSaleSheet', () => {
       expect(onSell).not.toHaveBeenCalled()
     })
 
-    it('Enter en nombre pasa al DNI y en DNI pasa al mail, sin enviar', () => {
+    it('el DNI va primero: Enter pasa al nombre y después al mail, sin enviar', () => {
       const { onSell } = renderSheet({ ticketTypes: [PUBLIC_2D] })
       const name = screen.getByLabelText('Nombre y apellido')
       const dni = screen.getByLabelText('DNI')
-      expect(name.getAttribute('enterkeyhint')).toBe('next')
-      fireEvent.keyDown(name, { key: 'Enter' })
-      expect(document.activeElement).toBe(dni)
+      const inputs = [...document.querySelectorAll('.door-sale__form input:not([type])')]
+      expect(inputs.indexOf(dni)).toBeLessThan(inputs.indexOf(name))
+      expect(dni.getAttribute('enterkeyhint')).toBe('next')
       fireEvent.keyDown(dni, { key: 'Enter' })
+      expect(document.activeElement).toBe(name)
+      fireEvent.keyDown(name, { key: 'Enter' })
       expect(document.activeElement).toBe(screen.getByLabelText('Email'))
       expect(onSell).not.toHaveBeenCalled()
+    })
+
+    it('un DNI que ya figura completa el nombre y avisa qué pasa (12/12)', async () => {
+      const findPerson = vi.fn().mockResolvedValue({
+        status: 'transfer_no_proof',
+        name: 'Lucía Paz',
+        emailHint: 'lu•••@gmail.com',
+      })
+      renderSheet({ ticketTypes: [PUBLIC_2D], findPerson })
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40999888' } })
+      await waitFor(() =>
+        expect(screen.getByLabelText('Nombre y apellido').value).toBe('Lucía Paz'),
+      )
+      expect(screen.getByText('Lucía Paz ya compró por transferencia')).toBeTruthy()
+      expect(screen.getByText('Mail de su compra: lu•••@gmail.com')).toBeTruthy()
+      expect(findPerson).toHaveBeenCalledTimes(1)
+      expect(findPerson.mock.calls[0].slice(0, 2)).toEqual(['pitbull-classic-2026', '40999888'])
+      // Otro DNI: el aviso anterior se va.
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '4099988' } })
+      expect(screen.queryByText('Lucía Paz ya compró por transferencia')).toBeNull()
+    })
+
+    it('el nombre ya escrito no se pisa, y un DNI incompleto no se consulta', async () => {
+      const findPerson = vi.fn().mockResolvedValue({
+        status: 'unpaid',
+        name: 'Lucía Paz',
+        emailHint: null,
+      })
+      renderSheet({ ticketTypes: [PUBLIC_2D], findPerson })
+      fireEvent.change(screen.getByLabelText('Nombre y apellido'), {
+        target: { value: 'Lucia P.' },
+      })
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '409998' } })
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '40999888' } })
+      expect(await screen.findByText('Lucía Paz empezó una compra y no la pagó')).toBeTruthy()
+      expect(screen.getByLabelText('Nombre y apellido').value).toBe('Lucia P.')
+      expect(findPerson).toHaveBeenCalledTimes(1)
+    })
+
+    it('un competidor lleva a «Atleta» con un toque', async () => {
+      const findPerson = vi.fn().mockResolvedValue({
+        status: 'athlete',
+        name: 'Valeria Núñez',
+        emailHint: null,
+      })
+      renderSheet({ ticketTypes: [PUBLIC_2D, COACH_1D], findPerson })
+      fireEvent.change(screen.getByLabelText('DNI'), { target: { value: '30111222' } })
+      fireEvent.click(await screen.findByRole('button', { name: 'Buscarlo como atleta' }))
+      expect(screen.getByRole('radio', { name: /^Atleta/ }).checked).toBe(true)
+    })
+
+    it('un dominio mal tipeado se corrige con un toque (12/12)', () => {
+      renderSheet({ ticketTypes: [PUBLIC_2D] })
+      const email = screen.getByLabelText('Email')
+      fireEvent.change(email, { target: { value: 'juana@gmial.com' } })
+      fireEvent.click(screen.getByRole('button', { name: /juana@gmail\.com/ }))
+      expect(email.value).toBe('juana@gmail.com')
+      expect(screen.queryByRole('button', { name: /Quisiste decir/ })).toBeNull()
     })
 
     it('el atajo de dominio completa el mail', () => {
@@ -384,15 +445,13 @@ describe('DoorSaleSheet', () => {
       expect(email.value).toBe('juana@hotmail.com')
     })
 
-    it('Otra entrada deja el foco en el nombre para la próxima persona', async () => {
+    it('Otra entrada deja el foco en el DNI para la próxima persona', async () => {
       renderSheet({ ticketTypes: [PUBLIC_2D] })
       fillPerson()
       fireEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
       fireEvent.click(submitButton())
       fireEvent.click(await screen.findByRole('button', { name: 'Otra entrada' }))
-      await waitFor(() =>
-        expect(document.activeElement).toBe(screen.getByLabelText('Nombre y apellido')),
-      )
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('DNI')))
     })
   })
   describe('alta sin cargo (entrenador o espectador)', () => {

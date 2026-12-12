@@ -68,14 +68,20 @@ export function doorQueueKind(row) {
   return hasProof ? 'proof' : 'no_proof'
 }
 
-function matches(row, query) {
+function matchesAttendeeDni(row, text) {
+  const dni = canonicalDni(text)
+  return Boolean(dni) && (row.tickets ?? []).some((ticket) => canonicalDni(ticket.attendee_dni) === dni)
+}
+
+function matches(row, query, buyerAthleteIds) {
   const text = String(query ?? '').trim()
   if (!text) return true
   const tickets = row.tickets ?? []
 
+  // El DNI de cada asistente, o el de la cuenta que compró: quien compra para
+  // la familia no figura como asistente y se presenta con su propio DNI.
   if (/^[\d.\s-]+$/.test(text)) {
-    const dni = canonicalDni(text)
-    return Boolean(dni) && tickets.some((ticket) => canonicalDni(ticket.attendee_dni) === dni)
+    return matchesAttendeeDni(row, text) || buyerAthleteIds.has(row.buyer_athlete_id)
   }
 
   // El mail entero: el que puso al comprar. No se busca por pedazos para no
@@ -98,8 +104,9 @@ function matches(row, query) {
   )
 }
 
-function toEntry(row) {
+function toEntry(row, query) {
   const kind = doorQueueKind(row)
+  const isDni = /^[\d.\s-]+$/.test(String(query ?? '').trim())
   return {
     id: row.id,
     kind,
@@ -113,6 +120,8 @@ function toEntry(row) {
     // Una vencida se explica distinto si era transferencia (pudo pagarla) o
     // efectivo (no pagó nada).
     ...(kind === 'expired' ? { channel: row.manual_payment_channel ?? null } : {}),
+    // Encontrada por el DNI de quien compró, no por el de un asistente.
+    ...(isDni && !matchesAttendeeDni(row, query) ? { boughtByQuery: true } : {}),
     attendees: attendeeTickets(row).map((ticket) => ({
       name: ticket.attendee_name ?? '',
       dniTail: maskDni(ticket.attendee_dni),
@@ -131,15 +140,16 @@ function sortKey(entry) {
  * @returns las entradas, la más reciente primero (la foto recién subida
  *   arriba: es quien está esperando ahora en la puerta).
  */
-export function buildDoorQueue(rows, query = '') {
+export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [] } = {}) {
   const seen = new Set()
+  const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
   const entries = (rows ?? [])
     .filter((row) => {
       if (seen.has(row.id)) return false
       seen.add(row.id)
-      return matches(row, query)
+      return matches(row, query, buyers)
     })
-    .map(toEntry)
+    .map((row) => toEntry(row, query))
     .sort((a, b) => sortKey(b) - sortKey(a))
   // Una compra vencida sólo explica a quien no tiene otra: si la persona
   // volvió a comprar, la vigente es la que se mira.
@@ -148,6 +158,33 @@ export function buildDoorQueue(rows, query = '') {
 }
 
 const OPEN_ORDER = new Set(['creado', 'pendiente'])
+
+/**
+ * Lo que una persona compró (para otros) y falta cobrar, para el puesto: al
+ * buscarla por DNI ve "compró 5 entradas · efectivo pendiente $75.000". Sin
+ * nombres ni mail: el puesto es compartido; los nombres están en la hoja.
+ *
+ * @param {Array<object>} orders  `findBuyerPendingOrders`
+ * @returns {{ entries: number, amount: number|null, currency: string, channel: string } | null}
+ */
+export function summarizeBuyerPending(orders) {
+  const open = (orders ?? []).filter(Boolean)
+  if (!open.length) return null
+  const entries = open.reduce(
+    (sum, order) =>
+      sum + attendeeTickets(order).filter((ticket) => ticket.status !== 'cancelada').length,
+    0,
+  )
+  const currencies = new Set(open.map((order) => order.currency || 'ARS'))
+  const amounts = open.map((order) => Number(order.amount))
+  const channels = new Set(open.map((order) => doorQueueKind({ ...order, status: 'pendiente' })))
+  return {
+    entries,
+    amount: currencies.size === 1 && amounts.every(Number.isFinite) ? amounts.reduce((a, b) => a + b, 0) : null,
+    currency: [...currencies][0] ?? 'ARS',
+    channel: channels.size === 1 ? [...channels][0] : 'mixed',
+  }
+}
 
 /**
  * Qué pasa con un DNI entero que no está en la fila, para que la puerta sepa a

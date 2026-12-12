@@ -280,6 +280,48 @@ describe('puesto: entrada sin pagar', () => {
     await waitFor(() => expect(queries).toContain('30123456'), { timeout: 2000 })
   })
 
+  // 12/12, caso real: el DNI de quien compró para su familia lo mostraba como
+  // competidor que ya entró, sin ninguna señal de las 5 entradas sin cobrar.
+  it('DNI de quien compró para otros: lo dice y «Ver lo que compró» abre esa compra', async () => {
+    const queries = []
+    const family = {
+      ...pendingOrder,
+      id: 'orden-familia',
+      buyerName: 'Bruno Ferreyra',
+      amount: 75000,
+      boughtByQuery: true,
+      attendees: ['Lucía Ferreyra', 'Ana Rossi', 'Tomás Ferreyra', 'Martina Ferreyra', 'Julia Rossi'].map(
+        (name) => ({ name, dniTail: '•••123', ticketType: 'General' }),
+      ),
+    }
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+        return {
+          outcome: 'already_used',
+          person: { kind: 'athlete', name: 'Bruno Ferreyra' },
+          previous: { at: new Date().toISOString(), gate: 'Puerta principal' },
+          buyerPending: { entries: 5, amount: 75000, currency: 'ARS', channel: 'cash' },
+        }
+      }
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        const query = new URL(path, 'http://x').searchParams.get('q') ?? ''
+        queries.push(query)
+        return { orders: query ? [family] : [] }
+      }
+      return serverRoute(path, options)
+    })
+    await openStation({ onSellAtDoor: () => {} })
+    await scan(buildStationDniCode('30999888'), 'manual')
+    await waitFor(() =>
+      expect(result()?.textContent ?? '').toMatch(/compró 5 entradas para otras personas, en efectivo y sin pagar/i),
+    )
+    expect(result().textContent).toMatch(/75\.000/)
+    await act(async () => (await screen.findByRole('button', { name: 'Ver lo que compró' })).click())
+    await waitFor(() => expect(queries).toContain('30999888'), { timeout: 2000 })
+    expect(await screen.findByText('Compra de Bruno Ferreyra · 5 entradas')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /cobré .*75\.000 · habilitar 5 entradas/i })).toBeTruthy()
+  })
+
   it('un QR que no figura no ofrece buscar (no hay DNI)', async () => {
     api.request.mockImplementation(async (path, options = {}) =>
       options.method === 'POST' && path === '/api/tickets/checkin/station'

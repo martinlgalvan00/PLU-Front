@@ -824,10 +824,46 @@ export function createSupabaseTicketRepository(client) {
     }
     let builder = client.from('tickets').select('order_id').or(conditions.join(','))
     if (filters.eventId) builder = builder.eq('event_id', filters.eventId)
-    const result = await builder.limit(200)
-    if (result?.error || !Array.isArray(result?.data)) return filters
-    const matchedOrderIds = [...new Set(result.data.map((row) => row.order_id).filter(Boolean))]
+    const [result, buyerOrderIds] = await Promise.all([
+      builder.limit(200),
+      buyerOrderIdsByDni(query, filters.eventId),
+    ])
+    const ticketOrderIds =
+      result?.error || !Array.isArray(result?.data) ? [] : result.data.map((row) => row.order_id)
+    const matchedOrderIds = [...new Set([...ticketOrderIds, ...buyerOrderIds].filter(Boolean))]
     return matchedOrderIds.length > 0 ? { ...filters, matchedOrderIds } : filters
+  }
+
+  /**
+   * Cuentas de atleta con ese DNI entero. El DNI de quien compra no queda en
+   * la orden: una compra para la familia sólo lleva los DNI de los asistentes,
+   * y el comprador que se presenta en la puerta no la encontraba (12/12).
+   */
+  async function athleteIdsByDni(dni) {
+    const canonical = canonicalDni(dni)
+    if (!canonical) return []
+    const result = await client
+      .from('athletes')
+      .select('id, document_id')
+      .in('document_id', dniStorageVariants(canonical))
+      .limit(5)
+    const rows = assertSupabaseResult(result, 'No se pudo buscar el DNI del comprador.')
+    return (rows ?? []).filter((row) => canonicalDni(row.document_id) === canonical).map((row) => row.id)
+  }
+
+  /** Órdenes compradas desde la cuenta con ese DNI (Cobros). Best effort. */
+  async function buyerOrderIdsByDni(query, eventId) {
+    if (!/^[\d.\s-]+$/.test(query)) return []
+    try {
+      const ids = await athleteIdsByDni(query)
+      if (!ids.length) return []
+      let builder = client.from('ticket_orders').select('id').in('buyer_athlete_id', ids)
+      if (eventId) builder = builder.eq('event_id', eventId)
+      const result = await builder.limit(50)
+      return result?.error || !Array.isArray(result?.data) ? [] : result.data.map((row) => row.id)
+    } catch {
+      return []
+    }
   }
 
   /**
@@ -2296,7 +2332,7 @@ export function createSupabaseTicketRepository(client) {
      */
     async listDoorQueue(eventId, { limit = 200, includeApproved = false } = {}) {
       const select =
-        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,ticket_types(name))'
+        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,ticket_types(name))'
       const pending = client
         .from('ticket_orders')
         .select(select)
@@ -2354,6 +2390,26 @@ export function createSupabaseTicketRepository(client) {
      * la puerta para explicar un DNI que no está esperando (`describeDoorDni`).
      * Igualdad contra las formas en que pudo quedar guardado: usa el índice.
      */
+    athleteIdsByDni,
+    /**
+     * Lo que la cuenta con ese DNI compró en el evento y falta cobrar: el
+     * puesto lo avisa al buscar a esa persona (`summarizeBuyerPending`).
+     */
+    async findBuyerPendingOrders(eventId, athleteIds) {
+      if (!eventId || !athleteIds?.length) return []
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, amount, currency, manual_payment_channel, payment_proof_path, tickets(status,is_primary_credential)')
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('status', 'pendiente')
+          .in('buyer_athlete_id', athleteIds)
+          .limit(10),
+        'No se pudieron buscar las compras del comprador.',
+      )
+      return rows ?? []
+    },
     async findDoorDniCredentials(eventId, dni) {
       const canonical = canonicalDni(dni)
       if (!canonical) return { tickets: [], athlete: null }
@@ -2363,7 +2419,7 @@ export function createSupabaseTicketRepository(client) {
         await client
           .from('tickets')
           .select(
-            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency, cancelled_at)',
+            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency, cancelled_at, buyer_email)',
           )
           .eq('event_id', eventId)
           .in('attendee_dni', variants)

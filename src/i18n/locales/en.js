@@ -1313,9 +1313,16 @@ export default {
       unpaidApprove: 'Approve their purchase',
       // DNI not found: look it up in Approve QRs, which also explains why.
       unpaidSearch: 'Find their purchase',
+      unpaidBuyer: 'See what they bought',
       unpaidNext: {
         approve: 'Not in yet. If they paid cash or show you the transfer, approve it here, then check them in.',
         search: 'Their purchase may have another ID number: look it up here before sending them to buy.',
+        buyer: {
+          cash: 'They bought {{count}} tickets for other people, cash and still unpaid: {{amount}}. Collect it and enable them here.',
+          proof: 'They bought {{count}} tickets for other people and uploaded the transfer ({{amount}}). Check it and enable them here.',
+          no_proof: 'They bought {{count}} tickets for other people by transfer, with no proof ({{amount}}). Ask for the receipt and enable them here.',
+          mixed: 'They bought {{count}} tickets for other people that are still unpaid. Sort them out here.',
+        },
       },
       practice: {
         badge: 'Practice',
@@ -1735,6 +1742,10 @@ export default {
     athleteAccountHint: 'Sign in with your PLU account password.',
     tokenLoadingTitle: 'Validating your credential',
     tokenLoadingLead: 'We are verifying your gate access…',
+    slowLoadingTitle: 'Taking a while',
+    slowLoadingLead: 'Longer than usual: it may be the signal at the venue. Try again or sign in with your gate code.',
+    slowLoadingRetry: 'Try again',
+    slowLoadingUseCode: 'Sign in with gate code',
     tokenLoadingLeadWithEvent: 'Verifying your gate access for {{event}}…',
     tokenError: 'This code or link is invalid or expired. Check it or ask the organizer to resend it.',
     doorCodeLabel: 'Door code',
