@@ -13,6 +13,7 @@ import {
   scanCredential,
   assertScanResult,
   assertMarkEntryHidden,
+  dismissScanResult,
   markGateEntry,
   ticketCredentialScanValue,
   IDENTIFIED,
@@ -178,9 +179,13 @@ test.describe('Puerta de seguridad — entradas', () => {
     await scanCredential(page, scanValue(spectator.qr_token))
     await assertScanResult(page, { label: 'Espectador', name: 'Nora Coach', outcome: IDENTIFIED })
 
+    // En la general, el ENTRENADOR entra con el Espectador de su juego (#292).
     await scanCredential(page, scanValue(trainer.qr_token))
-    await assertScanResult(page, { label: 'ENTRENADOR', outcome: /no abre esta zona/i })
-    await assertMarkEntryHidden(page)
+    await assertScanResult(page, { label: 'ENTRENADOR', name: 'Nora Coach', outcome: IDENTIFIED })
+    await expect(page.locator('.station-result__via')).toContainText(
+      /entra con su credencial espectador/i,
+    )
+    await dismissScanResult(page)
 
     // Salir cierra la sesión del puesto: hay que esperar el logout antes de
     // volver a abrir la puerta, o la sesión vieja todavía está viva y no hay

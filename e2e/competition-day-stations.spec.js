@@ -17,6 +17,7 @@ import {
 } from './competition-day-helpers.js'
 import {
   IDENTIFIED,
+  dismissScanResult,
   assertScanResult,
   loginSecurityGate,
   markGateEntry,
@@ -169,10 +170,14 @@ test.describe('Día de competencia — dos puestos a la vez', () => {
       const trainer = coach.credentials.find((row) => row.credential_label === 'ENTRENADOR')
       expect(spectator && trainer).toBeTruthy()
 
-      // ENTRENADOR en la puerta general: no abre y no se gasta.
+      // ENTRENADOR en la puerta general: abre la ficha del Espectador de su
+      // juego (#292). Sin confirmar, no se gasta nada.
       await scanCredential(gate, scanValue(day, trainer))
-      await assertScanResult(gate, { label: 'ENTRENADOR', outcome: /no abre esta zona/i })
-      await expect(gate.locator('.station-confirm')).toHaveCount(0)
+      await assertScanResult(gate, { label: 'ENTRENADOR', outcome: IDENTIFIED })
+      await expect(gate.locator('.station-result__via')).toContainText(
+        /entra con su credencial espectador/i,
+      )
+      await dismissScanResult(gate)
 
       // Las dos credenciales, cada una en su puesto, a la vez.
       await Promise.all([
