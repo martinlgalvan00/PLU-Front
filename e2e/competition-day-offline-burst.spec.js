@@ -50,7 +50,12 @@ async function admitOffline(page, ticket, name, pendingAfter) {
   await identify(page, day, ticket, name)
   await confirmButton(page).click()
   await expect(page.locator(STATION_RESULT)).toContainText(/guardado sin señal/i)
-  const pending = pendingAfter === 1 ? /1 ingreso por enviar/i : new RegExp(`${pendingAfter} ingresos por enviar`, 'i')
+  // Cerca de la medianoche el aviso cambia a «Queda 1 ingreso sin enviar y el
+  // puesto cierra a las 00:00»: depende de la hora en que corre el CI.
+  const pending =
+    pendingAfter === 1
+      ? /1 ingreso (por|sin) enviar/i
+      : new RegExp(`${pendingAfter} ingresos (por|sin) enviar`, 'i')
   await expect(page.locator(STATION_SYNC)).toContainText(pending)
 }
 
