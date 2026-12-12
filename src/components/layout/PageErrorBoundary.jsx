@@ -2,6 +2,7 @@ import { Component } from 'react'
 import PageErrorState from '../ui/PageErrorState.jsx'
 import { isChunkLoadError } from '../../lib/lazyWithRetry.js'
 import { reportClientError } from '../../lib/clientErrorReporter.js'
+import { shouldReloadForStaleChunk } from '../../lib/staleChunkReload.js'
 
 /**
  * Aísla el fallo de render de una vista.
@@ -40,6 +41,21 @@ export default class PageErrorBoundary extends Component {
       kind: isChunkLoadError(error) ? 'chunk' : 'render',
       view: this.props.resetKey,
     })
+    // Una sección que no bajó tras un deploy (el chunk viejo ya no existe):
+    // lo que había debajo del boundary ya se desmontó, así que recargar no
+    // pierde nada más y trae la versión nueva. Con algo cargado en la página
+    // staleChunkReload.js no recarga al precargar; acá sí, porque el usuario
+    // ya dejó esa vista. El enfriamiento evita un bucle si el chunk falla por
+    // otra razón: en ese caso queda la pantalla de error.
+    if (
+      isChunkLoadError(error) &&
+      shouldReloadForStaleChunk({
+        storage: window.sessionStorage,
+        online: navigator.onLine !== false,
+      })
+    ) {
+      window.location.reload()
+    }
   }
 
   handleRetry() {

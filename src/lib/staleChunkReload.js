@@ -1,3 +1,6 @@
+import { announceAppUpdate } from './appUpdateNotice.js'
+import { canReloadUnasked, trackPageEdits } from './appUpdatePolicy.js'
+
 const RELOAD_KEY = 'plu-stale-chunk-reload-at'
 const RELOAD_COOLDOWN_MS = 30_000
 
@@ -25,9 +28,23 @@ export function shouldReloadForStaleChunk({ storage, now = Date.now(), online = 
   return true
 }
 
+/**
+ * Con algo escrito o elegido en la página (fuera de la puerta) no recarga:
+ * al volver a la pestaña la app precarga secciones, y tras un deploy esos
+ * chunks ya no existen — recargar ahí borraba un formulario a medio cargar.
+ * Avisa la versión nueva (appUpdatePolicy.js, la misma regla del service
+ * worker y de /version.json). Una precarga que falla no rompe nada; abrir una
+ * sección que no bajó muestra la pantalla de error, que recarga al reintentar.
+ */
 export function reloadOnStaleChunks() {
   if (typeof window === 'undefined') return
+  trackPageEdits()
   window.addEventListener('vite:preloadError', (event) => {
+    if (navigator.onLine === false) return
+    if (!canReloadUnasked()) {
+      announceAppUpdate()
+      return
+    }
     const reload = shouldReloadForStaleChunk({
       storage: window.sessionStorage,
       online: navigator.onLine !== false,
