@@ -321,6 +321,21 @@ export async function enableDoorAthlete(eventSlug, registrationId, reason = '') 
   )
 }
 
+/** Rechaza desde la puerta una compra pendiente; el motivo le llega al comprador. */
+export async function rejectDoorQueueOrder(orderId, reason) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-reject`, { reason })
+}
+
+/** Da de baja desde la puerta una entrada aprobada: sus QR dejan de abrir. */
+export async function cancelDoorQueueOrder(orderId, reason) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-cancel`, { reason })
+}
+
+/** Deshace una baja o un rechazo hecho por error; el QR vuelve a salir por mail. */
+export async function reinstateDoorQueueOrder(orderId) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-reinstate`, {})
+}
+
 /** Corrige el mail desde la puerta; si está aprobada, el QR sale al nuevo. */
 export async function changeDoorQueueEmail(orderId, email) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-email`, { email })

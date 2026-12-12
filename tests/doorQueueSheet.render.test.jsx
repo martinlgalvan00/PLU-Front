@@ -392,6 +392,86 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     ).toBeTruthy()
   })
 
+  // 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
+  it('rechaza una pendiente con motivo y la saca de la lista', async () => {
+    const rejectOrder = vi.fn(async () => ({ orderId: 'o-1', status: 'rechazado' }))
+    renderSheet({ rejectOrder })
+    fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }))
+    const confirm = screen.getByRole('button', { name: 'Rechazar compra' })
+    expect(confirm.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Motivo (le llega por mail a quien compró)'), {
+      target: { value: 'El comprobante es de otro monto' },
+    })
+    fireEvent.click(confirm)
+    await waitFor(() => expect(rejectOrder).toHaveBeenCalledWith('o-1', 'El comprobante es de otro monto'))
+    expect(await screen.findByText('Camila Rearte: compra rechazada. Le avisamos por mail.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    // Un rechazo no se deshace desde la puerta: reactivarlo lo acreditaría.
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
+  })
+
+  it('«Volver» cierra el motivo sin rechazar', async () => {
+    const rejectOrder = vi.fn()
+    renderSheet({ rejectOrder })
+    fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(screen.getByRole('button', { name: 'Aprobar y enviar QR' })).toBeTruthy()
+    expect(rejectOrder).not.toHaveBeenCalled()
+  })
+
+  it('da de baja una aprobada y la puede deshacer', async () => {
+    const cancelOrder = vi.fn(async () => ({ orderId: 'o-done', status: 'cancelado' }))
+    const reinstateOrder = vi.fn(async () => ({ orderId: 'o-done', status: 'aprobado', mail: 'sent' }))
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
+    renderSheet({ loadQueue, cancelOrder, reinstateOrder })
+    await screen.findByText('No hay compras esperando aprobación.')
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'sofia' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dar de baja' }))
+    fireEvent.change(screen.getByLabelText('Motivo (le llega por mail a quien compró)'), {
+      target: { value: 'Vendida dos veces' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Dar de baja las entradas' }))
+    await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith('o-done', 'Vendida dos veces'))
+    expect(
+      await screen.findByText('Sofía Ramírez: dada de baja. Sus QR ya no abren la puerta.'),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+    await waitFor(() => expect(reinstateOrder).toHaveBeenCalledWith('o-done'))
+    expect(
+      await screen.findByText('Sofía Ramírez: activa de nuevo. El QR le vuelve a llegar por mail.'),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
+  })
+
+  it('si deshacer falla, lo dice y deja el botón', async () => {
+    const cancelOrder = vi.fn(async () => ({ orderId: 'o-done', status: 'cancelado' }))
+    const reinstateOrder = vi.fn(async () => {
+      throw new Error('No hay cupo para volver a activarla.')
+    })
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
+    renderSheet({ loadQueue, cancelOrder, reinstateOrder })
+    await screen.findByText('No hay compras esperando aprobación.')
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'sofia' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dar de baja' }))
+    fireEvent.change(screen.getByLabelText('Motivo (le llega por mail a quien compró)'), {
+      target: { value: 'Vendida dos veces' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Dar de baja las entradas' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+    expect(
+      await screen.findByText('No se pudo deshacer: No hay cupo para volver a activarla.'),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Deshacer' })).toBeTruthy()
+  })
+
   it('buscando, una transferencia vencida se explica sin botón de aprobar ni conteo', async () => {
     const EXPIRED = {
       ...ORDER,

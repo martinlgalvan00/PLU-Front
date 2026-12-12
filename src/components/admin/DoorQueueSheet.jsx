@@ -27,6 +27,9 @@ import {
   doorQueueProofUrl,
   enableDoorQueueOrder,
   listDoorQueue,
+  cancelDoorQueueOrder,
+  reinstateDoorQueueOrder,
+  rejectDoorQueueOrder,
   requestDoorQueueProofUpload,
   resendDoorQueueOrder,
 } from '../../services/ticketApi.js'
@@ -90,6 +93,9 @@ export default function DoorQueueSheet({
   uploadProof = uploadQueueProof,
   resendOrder = resendDoorQueueOrder,
   changeEmail = changeDoorQueueEmail,
+  rejectOrder = rejectDoorQueueOrder,
+  cancelOrder = cancelDoorQueueOrder,
+  reinstateOrder = reinstateDoorQueueOrder,
   // Desde el puesto: «Sin pagar» abre la hoja ya buscando a esa persona, y el
   // aviso de fotos sin revisar la abre en «Con comprobante».
   initialQuery = '',
@@ -112,6 +118,11 @@ export default function DoorQueueSheet({
   const [failedProofs, setFailedProofs] = useState(() => new Set())
   const [photos, setPhotos] = useState({})
   const [emailDrafts, setEmailDrafts] = useState({})
+  // Dar de baja: `{ [orderId]: { action: 'reject' | 'cancel', reason } }`.
+  const [reasonDrafts, setReasonDrafts] = useState({})
+  // Lo rechazado o dado de baja acá, con «Deshacer» por si fue un error.
+  const [removed, setRemoved] = useState([])
+  const [undoingId, setUndoingId] = useState(null)
   const [copied, setCopied] = useState(false)
   const requestRef = useRef(null)
   // Lo aprobado acá no vuelve como pendiente aunque un refresco que salió
@@ -265,6 +276,124 @@ export default function DoorQueueSheet({
         setFailure(order.id, error?.message || t('admin.ticketOrders.doorQueue.emailError'))
       }
     })
+  }
+
+  function openReason(orderId, action) {
+    setReasonDrafts((current) => ({ ...current, [orderId]: { action, reason: '' } }))
+  }
+
+  function closeReason(orderId) {
+    setReasonDrafts((current) => ({ ...current, [orderId]: undefined }))
+  }
+
+  function remove(order, event) {
+    event.preventDefault()
+    const draft = reasonDrafts[order.id]
+    const reason = String(draft?.reason ?? '').trim()
+    if (!draft || reason.length < 3) return undefined
+    const action = draft.action
+    return runFor(order, async () => {
+      try {
+        if (action === 'reject') await rejectOrder(order.id, reason)
+        else await cancelOrder(order.id, reason)
+        enabledIdsRef.current.add(order.id)
+        setRemoved((current) => [
+          { id: order.id, name: displayName(order), action, state: 'done' },
+          ...current.filter((item) => item.id !== order.id),
+        ])
+        setOrders((current) => current.filter((item) => item.id !== order.id))
+        closeReason(order.id)
+        setOpenId(null)
+      } catch (error) {
+        setFailure(
+          order.id,
+          error?.message ||
+            t(
+              action === 'reject'
+                ? 'admin.ticketOrders.doorQueue.rejectError'
+                : 'admin.ticketOrders.doorQueue.cancelError',
+            ),
+        )
+      }
+    })
+  }
+
+  async function undoRemoval(item) {
+    if (undoingId || workingId) return
+    const release = acquireDoorBusy()
+    setUndoingId(item.id)
+    try {
+      await reinstateOrder(item.id)
+      enabledIdsRef.current.delete(item.id)
+      setRemoved((current) =>
+        current.map((entry) => (entry.id === item.id ? { ...entry, state: 'undone', error: null } : entry)),
+      )
+    } catch (error) {
+      setRemoved((current) =>
+        current.map((entry) =>
+          entry.id === item.id ? { ...entry, error: error?.message || '' } : entry,
+        ),
+      )
+    } finally {
+      setUndoingId(null)
+      release()
+    }
+  }
+
+  function renderReasonForm(order) {
+    const draft = reasonDrafts[order.id]
+    const working = workingId === order.id
+    const fieldId = `door-queue-reason-${order.id}`
+    const reject = draft.action === 'reject'
+    return (
+      <form className="door-queue__email" onSubmit={(event) => remove(order, event)}>
+        <label className="admin-sheet__label" htmlFor={fieldId}>
+          {t('admin.ticketOrders.doorQueue.reasonLabel')}
+        </label>
+        <input
+          id={fieldId}
+          type="text"
+          autoComplete="off"
+          required
+          minLength={3}
+          maxLength={500}
+          value={draft.reason}
+          onChange={(event) =>
+            setReasonDrafts((current) => ({
+              ...current,
+              [order.id]: { ...draft, reason: event.target.value },
+            }))
+          }
+        />
+        <div className="door-queue__actions">
+          <Button
+            type="submit"
+            variant="secondary"
+            className="door-queue__danger-btn"
+            disabled={busy || draft.reason.trim().length < 3}
+          >
+            {working ? (
+              <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+            ) : (
+              <Ban size={16} aria-hidden />
+            )}
+            {t(
+              reject
+                ? 'admin.ticketOrders.doorQueue.rejectConfirm'
+                : 'admin.ticketOrders.doorQueue.cancelConfirm',
+            )}
+          </Button>
+          <button
+            type="button"
+            className="door-sale__link"
+            disabled={busy}
+            onClick={() => closeReason(order.id)}
+          >
+            {t('admin.ticketOrders.doorQueue.reasonBack')}
+          </button>
+        </div>
+      </form>
+    )
   }
 
   function markMismatch(orderId) {
@@ -428,35 +557,47 @@ export default function DoorQueueSheet({
           </div>
         ) : null}
         {renderFailure(order.id)}
-        <div className="door-queue__actions">
-          <Button type="button" onClick={() => approve(order)} disabled={busy}>
-            {working ? (
-              <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
-            ) : (
-              <CheckCircle2 size={16} aria-hidden />
-            )}
-            {working
-              ? t('admin.ticketOrders.doorQueue.enabling')
-              : order.kind === 'cash'
-                ? amount && order.attendees.length > 1
-                  ? t('admin.ticketOrders.doorQueue.enableCashGroup', {
-                      amount,
-                      count: order.attendees.length,
-                    })
-                  : amount
-                    ? t('admin.ticketOrders.doorQueue.enableCash', { amount })
-                    : t('admin.ticketOrders.doorQueue.enableCashNoAmount')
-                : t('admin.ticketOrders.doorQueue.enable')}
-          </Button>
-          <button
-            type="button"
-            className="door-sale__link"
-            disabled={busy}
-            onClick={() => markMismatch(order.id)}
-          >
-            {t('admin.ticketOrders.doorQueue.mismatch')}
-          </button>
-        </div>
+        {reasonDrafts[order.id] ? (
+          renderReasonForm(order)
+        ) : (
+          <div className="door-queue__actions">
+            <Button type="button" onClick={() => approve(order)} disabled={busy}>
+              {working ? (
+                <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+              ) : (
+                <CheckCircle2 size={16} aria-hidden />
+              )}
+              {working
+                ? t('admin.ticketOrders.doorQueue.enabling')
+                : order.kind === 'cash'
+                  ? amount && order.attendees.length > 1
+                    ? t('admin.ticketOrders.doorQueue.enableCashGroup', {
+                        amount,
+                        count: order.attendees.length,
+                      })
+                    : amount
+                      ? t('admin.ticketOrders.doorQueue.enableCash', { amount })
+                      : t('admin.ticketOrders.doorQueue.enableCashNoAmount')
+                  : t('admin.ticketOrders.doorQueue.enable')}
+            </Button>
+            <button
+              type="button"
+              className="door-sale__link"
+              disabled={busy}
+              onClick={() => markMismatch(order.id)}
+            >
+              {t('admin.ticketOrders.doorQueue.mismatch')}
+            </button>
+            <button
+              type="button"
+              className="door-sale__link door-queue__danger"
+              disabled={busy}
+              onClick={() => openReason(order.id, 'reject')}
+            >
+              {t('admin.ticketOrders.doorQueue.reject')}
+            </button>
+          </div>
+        )}
       </>
     )
   }
@@ -480,7 +621,9 @@ export default function DoorQueueSheet({
           </p>
         ) : null}
         {renderFailure(order.id)}
-        {draft === undefined ? (
+        {reasonDrafts[order.id] ? (
+          renderReasonForm(order)
+        ) : draft === undefined ? (
           <div className="door-queue__actions">
             <Button type="button" onClick={() => resend(order)} disabled={busy}>
               {working ? (
@@ -499,6 +642,14 @@ export default function DoorQueueSheet({
               onClick={() => setEmailDrafts((current) => ({ ...current, [order.id]: '' }))}
             >
               {t('admin.ticketOrders.doorQueue.fixEmail')}
+            </button>
+            <button
+              type="button"
+              className="door-sale__link door-queue__danger"
+              disabled={busy}
+              onClick={() => openReason(order.id, 'cancel')}
+            >
+              {t('admin.ticketOrders.doorQueue.cancelTicket')}
             </button>
           </div>
         ) : (
@@ -665,6 +816,47 @@ export default function DoorQueueSheet({
           </button>
         ))}
       </div>
+
+      {removed.length > 0 ? (
+        <ul className="door-queue__done" aria-label={t('admin.ticketOrders.doorQueue.doneLabel')}>
+          {removed.map((item) => (
+            <li
+              key={item.id}
+              role="status"
+              className={item.state === 'undone' ? undefined : 'door-queue__removed'}
+            >
+              {item.state === 'undone' ? <CheckCircle2 size={18} aria-hidden /> : <Ban size={18} aria-hidden />}
+              <span>
+                {item.state === 'undone'
+                  ? t('admin.ticketOrders.doorQueue.undone', { name: item.name })
+                  : t(
+                      item.action === 'reject'
+                        ? 'admin.ticketOrders.doorQueue.rejected'
+                        : 'admin.ticketOrders.doorQueue.cancelled',
+                      { name: item.name },
+                    )}
+                {item.error !== undefined && item.error !== null ? (
+                  <small className="door-queue__undo-error">
+                    {t('admin.ticketOrders.doorQueue.undoError', { message: item.error })}
+                  </small>
+                ) : null}
+              </span>
+              {item.state === 'done' && item.action === 'cancel' ? (
+                <button
+                  type="button"
+                  className="door-sale__link"
+                  disabled={Boolean(undoingId) || busy}
+                  onClick={() => undoRemoval(item)}
+                >
+                  {undoingId === item.id
+                    ? t('admin.ticketOrders.doorQueue.undoing')
+                    : t('admin.ticketOrders.doorQueue.undo')}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {enabled.length > 0 ? (
         <ul className="door-queue__done" aria-label={t('admin.ticketOrders.doorQueue.doneLabel')}>

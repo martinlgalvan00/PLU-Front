@@ -205,6 +205,39 @@ export const AprobadaReenviar = {
   },
 }
 
+// Dar de baja (12/12): el motivo abierto sobre una aprobada.
+export const DarDeBajaMotivo = {
+  args: {
+    ...base,
+    loadQueue: async (_slug, query) => ({ orders: query ? [APPROVED] : ORDERS, dniStatus: null }),
+    cancelOrder: async () => ({ status: 'cancelado' }),
+    reinstateOrder: async () => ({ status: 'aprobado', mail: 'sent' }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(await screen.findByLabelText('DNI, nombre, mail o código'), 'pablo')
+    await userEvent.click(await screen.findByRole('button', { name: /Pablo Insaurralde/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Dar de baja' }))
+    await userEvent.type(
+      screen.getByLabelText('Motivo (le llega por mail a quien compró)'),
+      'Vendida dos veces',
+    )
+    const confirm = screen.getByRole('button', { name: 'Dar de baja las entradas' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+  },
+}
+
+export const DadaDeBaja = {
+  args: DarDeBajaMotivo.args,
+  play: async (context) => {
+    await DarDeBajaMotivo.play(context)
+    const screen = page(context.canvasElement)
+    await userEvent.click(screen.getByRole('button', { name: 'Dar de baja las entradas' }))
+    const undo = await screen.findByRole('button', { name: 'Deshacer' })
+    await waitFor(() => expect(undo).toBeVisible())
+  },
+}
+
 /**
  * Un DNI entero que no está en la fila: el servidor dice qué pasa con esa
  * persona y la hoja la manda a donde corresponde. Uno por caso.

@@ -248,6 +248,49 @@ describe('Aprobar QRs contra la base', () => {
     expect((await orderState(orderId)).email).toBe('corregido.puerta@pluarg.test')
   })
 
+  // 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
+  it('rechazar un efectivo sin cobrar: queda cancelado y la entrada no abre', async () => {
+    const { orderId } = await buy('cash_pitbull')
+    const rejected = await request('POST', `/api/tickets/orders/${orderId}/door-reject`, stationCookie, {
+      reason: 'No vino a pagar',
+    })
+    expect(rejected.status, JSON.stringify(rejected.body)).toBe(200)
+    expect(rejected.body).toEqual({ orderId, status: 'cancelado' })
+    expect(await orderState(orderId)).toMatchObject({ status: 'cancelado', tickets: 'cancelada' })
+    // Era una compra sin cobrar: no hay «deshacer» que la acredite.
+    const undo = await request('POST', `/api/tickets/orders/${orderId}/door-reinstate`, stationCookie)
+    expect(undo.status).toBe(409)
+    expect((await orderState(orderId)).status).toBe('cancelado')
+  })
+
+  it('dar de baja una aprobada y deshacerlo: la entrada deja de abrir y vuelve', async () => {
+    const { orderId } = await buy('cash_pitbull')
+    await request('POST', `/api/tickets/orders/${orderId}/door-enable`, stationCookie, {
+      cashCollected: true,
+    })
+    expect((await orderState(orderId)).status).toBe('aprobado')
+
+    const cancelled = await request('POST', `/api/tickets/orders/${orderId}/door-cancel`, stationCookie, {
+      reason: 'Vendida dos veces',
+    })
+    expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200)
+    expect(await orderState(orderId)).toMatchObject({ status: 'cancelado', tickets: 'cancelada' })
+
+    const undone = await request('POST', `/api/tickets/orders/${orderId}/door-reinstate`, stationCookie)
+    expect(undone.status, JSON.stringify(undone.body)).toBe(200)
+    expect(await orderState(orderId)).toMatchObject({ status: 'aprobado', tickets: 'pagada' })
+  })
+
+  it('el puesto de otro evento no da de baja compras ajenas', async () => {
+    const { orderId } = await buy('cash_pitbull')
+    const otherStation = await station(otherEvent)
+    const denied = await request('POST', `/api/tickets/orders/${orderId}/door-reject`, otherStation, {
+      reason: 'No corresponde',
+    })
+    expect(denied.status).toBe(403)
+    expect((await orderState(orderId)).status).toBe('pendiente')
+  })
+
   it('el puesto de otro evento no aprueba compras ajenas', async () => {
     const { orderId } = await buy('cash_pitbull')
     const otherStation = await station(otherEvent)
