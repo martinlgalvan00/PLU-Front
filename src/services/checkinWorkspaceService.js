@@ -295,6 +295,10 @@ export function buildCheckinRows({
       ticketTypeDescription: ticket.ticketTypeDescription ?? null,
       credentialLabel: ticket.credentialLabel ?? null,
       credentialScopes: ticket.credentialScopes ?? [],
+      // El juego y el tipo: en la puerta general el ENTRENADOR entra con el
+      // Espectador de su juego (20280130).
+      bundleId: ticket.bundleId ?? null,
+      ticketTypeId: ticket.ticketTypeId ?? null,
       purchasedAt: ticket.createdAt ?? null,
       orderId: ticket.orderId ?? ticket.order?.id ?? null,
       paymentProofPath: ticket.paymentProofPath ?? ticket.order?.paymentProofPath ?? null,

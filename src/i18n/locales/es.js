@@ -1317,6 +1317,10 @@ export default {
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
     station: {
+      admitVia: {
+        title: 'Entra con su credencial {{credential}}',
+        scanned: 'Mostró: {{scanned}}',
+      },
       practice: {
         badge: 'Práctica',
         admitted: 'Práctica: no entró nadie',
@@ -5090,6 +5094,7 @@ export default {
       bundleNote_other:
         'Esta compra emite {{count}} credenciales, una por zona, y ocupa un solo lugar del cupo.',
       credentialOpens: 'Abre: {{zones}}',
+      showAtMainGate: 'Mostrá este en la puerta principal',
       credentialsFor: 'Credenciales de {{name}}',
       paymentMethod: 'Método de pago',
       paymentTransfer: 'Transferencia bancaria',

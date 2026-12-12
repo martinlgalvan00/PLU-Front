@@ -8,6 +8,7 @@ import {
   getDeviceId,
   markCheckedInLocally,
   ticketLocalWindowKey,
+  withBundleGateSibling,
 } from '../lib/offlineCheckinDb.js'
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { looksLikeSignedTicketCredential } from '../../shared/ticketCredential.js'
@@ -160,7 +161,20 @@ export function normalizeStationScan(result) {
       ? 'offline_credential_invalid'
       : (result?.outcome ?? null)
   const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
-  return { outcome, person, previous, ...(agoSeconds != null ? { agoSeconds } : {}) }
+  const admitVia = stationAdmitVia(result?.admitVia)
+  return {
+    outcome,
+    person,
+    previous,
+    ...(admitVia ? { admitVia } : {}),
+    ...(agoSeconds != null ? { agoSeconds } : {}),
+  }
+}
+
+/** 12/12 (20280130): con qué credencial del juego entra y cuál mostró. */
+export function stationAdmitVia(raw) {
+  const credentialLabel = text(raw?.credentialLabel)
+  return credentialLabel ? { credentialLabel, scannedLabel: text(raw?.scannedLabel) } : null
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */
@@ -450,6 +464,11 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     const doorCode = prepareCheckinScan(code).kind === 'door'
     return { outcome: doorCode ? 'offline_door_code' : 'offline_not_found', person: null, previous: null, listAt }
   }
+  // 12/12 (20280130): el ENTRENADOR en la puerta general se juzga con su
+  // Espectador. No con el QR firmado (apagado): ese sigue con su propia regla.
+  if (!signedCredential) found = withBundleGateSibling(allowlist, found, zoneScope)
+  const admitVia = found.admitVia ?? null
+  const scannedEntry = found.scannedEntry ?? null
   // Zona desconocida (pestaña nueva sin respuesta del servidor): se juzga como
   // puerta general para no perder los rechazos ("ya ingresó", "no pagó"), pero
   // nunca se aprueba: la zona podía cerrarle el paso y sin ella no se sabe.
@@ -490,20 +509,26 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
   // Lista v2: el número impreso (TCK-…) encuentra la fila, pero sin el QR no
   // hay token con qué sincronizar desde el puesto. Se pide el QR, como el
   // código dictado.
-  if (ticket && !row.qrToken && !signedCredential) {
+  // Con la lista en huellas la hermana no trae token: se sincroniza con el QR
+  // escaneado (el servidor redirige igual) y la marca local va a la hermana.
+  const syncToken = row.qrToken ?? scannedEntry?.qrToken ?? null
+  if (ticket && !syncToken && !signedCredential) {
     return { outcome: 'offline_door_code', person: null, previous: null, listAt }
   }
-  if (preview) return { outcome: 'identified', person, previous: null, local: true, listAt }
+  if (preview) {
+    return { outcome: 'identified', person, previous: null, local: true, ...(admitVia ? { admitVia } : {}), listAt }
+  }
   let queued
   try {
     queued = await enqueueCheckin({
       eventSlug,
       kind: ticket ? 'ticket' : 'registration',
       zoneScope: zoneUnknown ? null : zoneScope,
-      qrToken: ticket ? (row.qrToken ?? null) : null,
+      qrToken: ticket ? syncToken : null,
       ...(ticket && signedCredential
         ? { signedCredential, qrHash: row.qrHash ?? null, ticketId: row.ticketId ?? null }
         : {}),
+      ...(ticket && scannedEntry && !row.qrToken ? { qrHash: row.qrHash ?? null } : {}),
       registrationId: ticket ? null : (row.registrationId ?? null),
       gate,
       label: row.ticketCode || null,
@@ -517,5 +542,5 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
   if (queued?.duplicate) {
     return { outcome: 'already_used', person, previous: null, local: true, listAt }
   }
-  return { outcome: 'queued_offline', person, previous: null, listAt }
+  return { outcome: 'queued_offline', person, previous: null, ...(admitVia ? { admitVia } : {}), listAt }
 }

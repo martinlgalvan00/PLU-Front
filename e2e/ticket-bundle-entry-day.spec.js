@@ -228,11 +228,12 @@ test.describe('Pase de 1 día con dos QRs', () => {
     expect(new Date(coachPass.valid_from).getTime()).toBe(argentinaMidnight(today))
     expect(new Date(coachPass.valid_until).getTime()).toBe(argentinaMidnight(tomorrow))
 
-    // El de entrenador abre su zona (entrada en calor), no la puerta del
-    // público: acá el puesto lo frena por zona antes de abrir la ficha. Que
-    // entra hoy con el día fijado por el par se prueba al final, en su zona.
+    // En la puerta del público el ENTRENADOR entra con el Espectador de su
+    // juego (#292): como ese ya entró hoy, es la misma persona y no pasa de
+    // nuevo. Que entra hoy con el día fijado por el par se prueba al final, en
+    // su zona.
     await scanCredential(page, coach.gate_code)
-    await assertScanResult(page, { outcome: /no abre esta zona/i, name: 'Coach Juego' })
+    await assertScanResult(page, { outcome: /ya ingresó/i, name: 'Coach Juego' })
     await assertMarkEntryHidden(page)
 
     // El comprador, con sólo el espectador escaneado: el QR de ENTRENADOR
@@ -313,12 +314,16 @@ test.describe('Pase de 1 día con dos QRs', () => {
     await expect(confirmation).toContainText(/credencial vencida/i)
     await expect(confirmation.locator('.ticket-pass-preview--live')).toHaveCount(0)
 
-    // La puerta del público tampoco le abre la ficha: no es su zona. Que el
-    // día ya pasó lo dice su zona, abajo.
+    // En la puerta del público el ENTRENADOR va por el Espectador de su juego
+    // (#292). La ficha sale (la vigencia la decide la confirmación) y al
+    // confirmar no pasa: el día del juego fue ayer.
     await enterGate(page)
     await scanCredential(page, ticketCredentialScanValue(coach.qr_token, fixture.ticketEventSlug))
-    await assertScanResult(page, { outcome: /no abre esta zona/i, name: 'Coach Ayer' })
-    await assertMarkEntryHidden(page)
+    await assertScanResult(page, { outcome: IDENTIFIED, name: 'Coach Ayer' })
+    await expect(page.locator('.station-result__via')).toContainText(/entra con su credencial espectador/i)
+    await page.locator('.station-confirm').getByRole('button', { name: /confirmar ingreso/i }).click()
+    await expect(page.locator('.station-result')).toContainText(/vencido/i, { timeout: 10_000 })
+    await expect(page.locator('.station-result')).not.toContainText(/ingreso registrado/i)
 
     // Y la RPC, aunque alguien la llame directo, tampoco lo deja pasar.
     const warmUp = await admin.rpc('staff_check_in_ticket', {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Clock, ScanLine, XCircle } from 'lucide-react'
 import AdminTicketAddonRedemption from './AdminTicketAddonRedemption.jsx'
+import { StationAdmitVia } from './SecurityStationResult.jsx'
 import DoorTicketDecision from './DoorTicketDecision.jsx'
 import { StatusBadge } from '../ui/DataTable.jsx'
 import {
@@ -308,6 +309,11 @@ export default function CheckInScanResult({
           ) : null}
         </div>
       </div>
+
+      {/* 12/12: el ENTRENADOR entra con el Espectador de su juego. */}
+      {scanResult.admitVia && effectiveOutcome === 'ready' ? (
+        <StationAdmitVia admitVia={scanResult.admitVia} t={t} />
+      ) : null}
 
       {/* La decisión salió de la lista guardada en el teléfono, no del
           servidor: se dice en texto, no sólo con el borde punteado. */}

@@ -117,6 +117,48 @@ describe('juego de credenciales sin señal', () => {
   })
 })
 
+describe('12/12: sin señal el ENTRENADOR entra por la general con su Espectador', () => {
+  const GATE = 'gate_tickets'
+
+  it('ENTRENADOR en la general con el Espectador libre: ficha con la marca de la hermana', async () => {
+    await load([ticket(21, { bundleId: 'g1' }), ticket(22, { bundleId: 'g1', scopes: [WARMUP] })])
+    const result = await scan(22, GATE, true)
+    expect(result.outcome).toBe('identified')
+    expect(result.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
+  })
+
+  it('confirmado sin señal: se encola el QR del Espectador y después ninguno de los dos pasa', async () => {
+    await load([ticket(23, { bundleId: 'g2' }), ticket(24, { bundleId: 'g2', scopes: [WARMUP] })])
+    const queued = await scan(24, GATE)
+    expect(queued.outcome).toBe('queued_offline')
+    const pending = await db.listPending(EVENT)
+    expect(pending.map((item) => item.qrToken)).toContain(token(23))
+    expect(pending.map((item) => item.qrToken)).not.toContain(token(24))
+    expect((await scan(23, GATE, true)).outcome).toBe('already_used')
+    expect((await scan(24, GATE, true)).outcome).toBe('already_used')
+  })
+
+  it('con el Espectador ya usado hoy (según la lista), el ENTRENADOR en la general ya ingresó', async () => {
+    await load([
+      ticket(25, { bundleId: 'g3', checkedInAt: new Date().toISOString() }),
+      ticket(26, { bundleId: 'g3', scopes: [WARMUP] }),
+    ])
+    expect((await scan(26, GATE, true)).outcome).toBe('already_used')
+  })
+
+  it('en la entrada en calor el ENTRENADOR sigue con su propia regla', async () => {
+    await load([ticket(27, { bundleId: 'g4' }), ticket(28, { bundleId: 'g4', scopes: [WARMUP] })])
+    const result = await scan(28, WARMUP, true)
+    expect(result.outcome).toBe('identified')
+    expect(result.admitVia).toBeUndefined()
+  })
+
+  it('una credencial de calor sin juego sigue siendo otra zona en la general', async () => {
+    await load([ticket(29, { scopes: [WARMUP] })])
+    expect((await scan(29, GATE, true)).outcome).toBe('wrong_zone')
+  })
+})
+
 describe('la lista trae el juego de cada entrada', () => {
   function fakeClient({ bundles, bundlesError = null }) {
     const query = {
@@ -164,5 +206,41 @@ describe('la lista trae el juego de cada entrada', () => {
     const repo = createSupabaseTicketRepository(fakeClient({ bundlesError: { message: 'caída' } }))
     expect((await repo.allowlist(EVENT)).tickets).toEqual([{ ticketId: 't1' }, { ticketId: 't2' }])
     warn.mockRestore()
+  })
+})
+
+describe('12/12: lista en huellas (la de producción)', async () => {
+  const { protectCheckinAllowlist } = await import('../server/lib/doorPrivacy.js')
+  const V2 = 'pitbull-v2'
+  const GATE = 'gate_tickets'
+
+  async function loadV2() {
+    await db.downloadAllowlist(
+      V2,
+      protectCheckinAllowlist(
+        {
+          tickets: [
+            { ...ticket(41, { bundleId: 'h1' }), ticketId: 'spec-41' },
+            { ...ticket(42, { bundleId: 'h1', scopes: [WARMUP] }), ticketId: 'coach-42' },
+          ],
+          registrations: [],
+        },
+        V2,
+      ),
+    )
+  }
+  const scanV2 = (n, preview = false) =>
+    scanStationOffline({ eventSlug: V2, code: token(n), zoneScope: GATE, preview })
+
+  it('encola el QR escaneado (el servidor redirige) y marca al Espectador en el teléfono', async () => {
+    await loadV2()
+    const queued = await scanV2(42)
+    expect(queued.outcome).toBe('queued_offline')
+    expect(queued.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
+    const pending = await db.listPending(V2)
+    expect(pending).toHaveLength(1)
+    expect(pending[0].qrToken).toBe(token(42))
+    expect((await scanV2(41, true)).outcome).toBe('already_used')
+    expect((await scanV2(42, true)).outcome).toBe('already_used')
   })
 })

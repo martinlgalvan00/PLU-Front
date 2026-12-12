@@ -8375,6 +8375,7 @@ export default {
       not_yet: 'Todavía no vale',
       notYetFrom: 'Vale desde {{date}}',
       expired: 'Fuera de fecha',
+      used: 'Ya ingresó con su otra credencial',
     },
     guideTab: 'Tutorial',
     historyTab: 'Escaneos',

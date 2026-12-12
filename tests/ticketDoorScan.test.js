@@ -86,3 +86,36 @@ describe('escaneo de puerta con código dictado', () => {
     expect(spoken.ticket.gateCode).toBe('K4M-7QP')
   })
 })
+
+describe('12/12: el panel en la puerta general con el QR de ENTRENADOR', () => {
+  it('con su Espectador en la lista, queda habilitado y avisa con qué credencial entra', async () => {
+    apiPost.mockResolvedValue({
+      ticket: {
+        ticket: {
+          id: 'coach',
+          ticket_code: 'TCK-00000002',
+          qr_token: QR_TOKEN,
+          attendee_name: 'Ana',
+          status: 'pagada',
+          bundle_id: 'b-1',
+          ticket_type_id: 'tt',
+          credential_label: 'ENTRENADOR',
+          credential_scopes: ['athletes_coaches'],
+        },
+        event: null,
+        checkIn: null,
+      },
+    })
+    const spec = { id: 'tkt-spec', bundleId: 'b-1', ticketTypeId: 'tt', credentialLabel: 'Espectador', credentialScopes: ['gate_tickets'], status: 'pagada' }
+    const gateSiblingFor = vi.fn((row) => (row.bundleId === 'b-1' ? spec : null))
+    const result = await resolveTicketScan(QR_TOKEN, {
+      staff: true,
+      defaultEventSlug: 'pitbull',
+      zoneScope: 'gate_tickets',
+      gateSiblingFor,
+    })
+    expect(result.outcome).toBe('ready')
+    expect(result.canCheckIn).toBe(true)
+    expect(result.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
+  })
+})

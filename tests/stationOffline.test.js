@@ -12,6 +12,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   getAllowlist: vi.fn(async () => db.allowlist),
   findInAllowlist: vi.fn(async () => db.found),
+  withBundleGateSibling: (_allowlist, found) => found,
   enqueueCheckin: (...args) => db.enqueue(...args),
 }))
 

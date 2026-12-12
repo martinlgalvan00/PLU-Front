@@ -1305,6 +1305,10 @@ export default {
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
     station: {
+      admitVia: {
+        title: 'Enters with their {{credential}} credential',
+        scanned: 'Showed: {{scanned}}',
+      },
       practice: {
         badge: 'Practice',
         admitted: 'Practice: nobody was admitted',
@@ -5037,6 +5041,7 @@ export default {
       bundleNote_other:
         'This purchase issues {{count}} credentials, one per area, and takes a single spot.',
       credentialOpens: 'Opens: {{zones}}',
+      showAtMainGate: 'Show this one at the main gate',
       credentialsFor: 'Credentials for {{name}}',
       paymentMethod: 'Payment method',
       paymentTransfer: 'Bank transfer',

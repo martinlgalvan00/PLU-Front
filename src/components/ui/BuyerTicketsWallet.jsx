@@ -147,6 +147,9 @@ export default function BuyerTicketsWallet({
     (selectedMulti || selectedScopes.some((scope) => scope !== 'gate_tickets'))
       ? zoneScopeList(selectedScopes, t)
       : ''
+  // 12/12: en una entrada de varios QR, el que abre la puerta general es el que
+  // se muestra ahí (el ENTRENADOR también entra con él, pero así no se frena la fila).
+  const selectedMainGate = selectedMulti && selectedScopes.includes('gate_tickets')
 
   // El servidor dice cómo estaba al leer; la hora del teléfono, cómo está
   // ahora. Si la lectura quedó de ayer (sin señal a la medianoche), un pase de
@@ -432,6 +435,11 @@ export default function BuyerTicketsWallet({
         ) : null}
         {selectedAccess.note ? (
           <p className="buyer-tickets-wallet__note">{selectedAccess.note}</p>
+        ) : null}
+        {selectedMainGate ? (
+          <p className="buyer-tickets-wallet__zones buyer-tickets-wallet__main-gate">
+            <strong>{t('pages.tickets.showAtMainGate')}</strong>
+          </p>
         ) : null}
         {selectedZones ? (
           <p className="buyer-tickets-wallet__zones">

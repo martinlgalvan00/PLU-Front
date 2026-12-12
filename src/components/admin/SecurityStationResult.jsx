@@ -1,9 +1,24 @@
 import { useState } from 'react'
-import { CalendarDays, Flame, GraduationCap, History, Ticket, UserRound, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Flame, GraduationCap, History, Ticket, UserRound, Users } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatScheduleDate, formatScheduleTime } from '../../lib/eventSchedule.js'
 
 const ZERO_WIDTH = String.fromCharCode(0x200b)
+
+/** Franja ámbar: entra con otra credencial de su juego que la que mostró. */
+export function StationAdmitVia({ admitVia, t }) {
+  return (
+    <p className="station-result__via">
+      <ArrowLeftRight size={18} aria-hidden />
+      <span>
+        <strong>{t('securityGate.station.admitVia.title', { credential: admitVia.credentialLabel })}</strong>
+        {admitVia.scannedLabel ? (
+          <span>{t('securityGate.station.admitVia.scanned', { scanned: admitVia.scannedLabel })}</span>
+        ) : null}
+      </span>
+    </p>
+  )
+}
 
 /** Fecha de hoy en Argentina (AAAA-MM-DD): el día del torneo es el de la sede, no el del teléfono. */
 function todayInArgentina(now = new Date()) {
@@ -128,6 +143,7 @@ export default function SecurityStationResult({
   clearMs = 0,
   note = '',
   next = '',
+  admitVia = null,
   ref = null,
 }) {
   const { t, locale } = useI18n()
@@ -191,6 +207,8 @@ export default function SecurityStationResult({
           </span>
         </p>
       )}
+      {/* 12/12: el ENTRENADOR entra con el Espectador de su juego. */}
+      {admitVia ? <StationAdmitVia admitVia={admitVia} t={t} /> : null}
       {/* Sin señal: contra qué lista se validó y que falta confirmarlo. */}
       {note && <p className="station-result__note">{note}</p>}
       {clearMs > 0 && (
