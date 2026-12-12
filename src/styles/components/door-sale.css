@@ -1,0 +1,338 @@
+/*
+ * Venta en puerta (DoorSaleSheet). Se apoya en la hoja de las altas manuales
+ * (admin-sheet.css): tramos, campos de 44 px, filas de opción y pie fijo. Acá
+ * va solo lo propio: el comprobante, el borrador retomado y el pase final.
+ */
+
+.door-sale .admin-sheet__body {
+  padding-block: var(--space-sm) var(--space-lg);
+}
+
+.door-sale__form {
+  display: grid;
+  gap: 0;
+}
+
+.door-sale__sr-only {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* Medio de pago: dos opciones lado a lado, se eligen con el pulgar. */
+.door-sale__channels {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.door-sale__channels .admin-sheet__choice + .admin-sheet__choice {
+  border-left: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-top: 0;
+}
+
+.door-sale__types[aria-invalid='true'] {
+  border-color: var(--admin-status-danger, var(--color-error));
+}
+
+/* ---- Botón en la cabecera del puesto ----
+   Al lado de salir y del tema, pero con el acento: es una acción de trabajo,
+   no un ajuste. Con texto también en el teléfono ("Vender"): un ícono de
+   entrada solo no dice que ahí se cobra. */
+.door-sale-trigger {
+  align-items: center;
+  background: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-accent, var(--color-brand-celeste));
+  border-radius: var(--door-radius, var(--border-radius-md));
+  color: var(--admin-accent, var(--color-brand-celeste));
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.door-sale-trigger:hover {
+  background: var(--admin-accent-soft, var(--admin-control-hover, transparent));
+}
+
+.door-sale-trigger:active {
+  transform: var(--door-press, scale(0.98));
+}
+
+.door-sale-trigger:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+/* ---- Comprobante ---- */
+
+.door-sale__proof {
+  display: grid;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.door-sale__proof-actions {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.door-sale__proof-pick {
+  align-items: center;
+  border: 1px dashed var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  display: flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: var(--space-sm);
+  justify-content: center;
+  min-height: 56px;
+  padding: 12px;
+  position: relative;
+  text-align: center;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+/* La acción que más se usa en la puerta: la cámara. Borde lleno y acento. */
+.door-sale__proof-pick--camera {
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+  border-style: solid;
+  color: var(--admin-accent, var(--color-brand-celeste));
+}
+
+.door-sale__proof-pick:hover {
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+/* El input cubre la etiqueta entera: toque, teclado y lector de pantalla van
+   al control nativo, la etiqueta solo lo viste. */
+.door-sale__proof-pick input {
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.door-sale__proof-pick:has(input:focus-visible) {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-sale__proof-pick:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.door-sale__proof.is-invalid .door-sale__proof-pick {
+  border-color: var(--admin-status-danger, var(--color-error));
+}
+
+.door-sale__proof-chosen {
+  align-items: center;
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  display: flex;
+  gap: var(--space-md);
+  justify-content: space-between;
+  padding: var(--space-sm);
+}
+
+.door-sale__proof-thumb {
+  border-radius: var(--border-radius-sm);
+  display: block;
+  height: 96px;
+  object-fit: cover;
+  width: 72px;
+}
+
+.door-sale__proof-file {
+  align-items: center;
+  display: inline-flex;
+  font-size: 13.5px;
+  gap: var(--space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-left: var(--space-xs);
+}
+
+/* Acción de texto (quitar, descartar): 44 px de alto aunque se vea liviana. */
+.door-sale__link {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  color: var(--admin-accent, var(--color-brand-celeste));
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 var(--space-sm);
+}
+
+.door-sale__link:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.door-sale__link:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-sale__link:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.door-sale__link--danger {
+  color: var(--admin-status-danger, var(--color-error));
+  margin-left: calc(var(--space-sm) * -1);
+}
+
+/* ---- Borrador retomado ---- */
+
+.door-sale__draft {
+  border-left: 3px solid var(--admin-accent, var(--color-brand-celeste));
+  display: grid;
+  gap: 4px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: var(--space-md) 0 0;
+  padding: 4px 0 0 12px;
+}
+
+.door-sale__draft > svg {
+  color: var(--admin-accent, var(--color-brand-celeste));
+  margin-top: 2px;
+}
+
+.door-sale__draft strong {
+  font-size: 14px;
+}
+
+.door-sale__draft p {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 2px 0 0;
+}
+
+.door-sale__draft .door-sale__link {
+  margin-left: calc(var(--space-sm) * -1);
+}
+
+.door-sale__error p {
+  margin: 0;
+}
+
+/* ---- Pie ---- */
+
+.door-sale__send-to {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.door-sale__submit {
+  min-height: 48px;
+}
+
+/* ---- Pase final ---- */
+
+.door-sale__done {
+  display: grid;
+  gap: var(--space-lg);
+  justify-items: center;
+  padding: var(--space-lg) 0;
+  text-align: center;
+}
+
+.door-sale__pass {
+  animation: door-sale-pass-in var(--motion-slow) var(--ease-out) both;
+  animation-delay: var(--motion-base);
+  display: grid;
+  gap: var(--space-md);
+  justify-items: center;
+}
+
+.door-sale__gate-code {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.door-sale__gate-code span {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+}
+
+.door-sale__gate-code strong {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.door-sale__done-note {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 40ch;
+  overflow-wrap: anywhere;
+}
+
+@keyframes door-sale-pass-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-enter-y));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  /* En el teléfono el cobro manda: el botón ocupa todo el ancho, abajo. */
+  .door-sale .admin-sheet__footer > .door-sale__submit {
+    flex-basis: 100%;
+    order: 3;
+  }
+}
+
+@media (max-width: 380px) {
+  .door-sale__proof-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door-sale__pass {
+    animation: none;
+  }
+
+  .door-sale__proof-pick,
+  .door-sale-trigger {
+    transition: none;
+  }
+}

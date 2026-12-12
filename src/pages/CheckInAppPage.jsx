@@ -45,6 +45,7 @@ import {
   summarizeTicketControl,
 } from '../services/checkinWorkspaceService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
@@ -223,6 +224,10 @@ export default function CheckInAppPage({
   ticketTypes = [],
   tickets,
   kiosk = false,
+  /** Venta en puerta (ver DoorSaleButton): sin `onSellAtDoor`, no se ofrece. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
 }) {
   const { locale, t, messages } = useI18n()
   const adminReady = Boolean(messages?.admin?.checkinApp?.exit)
@@ -523,6 +528,17 @@ export default function CheckInAppPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          {kiosk ? null : (
+            <DoorSaleButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              ticketTypes={ticketTypes}
+              onSell={onSellAtDoor}
+              onDiscard={onDiscardDoorSale}
+              getDraft={getDoorSaleDraft}
+            />
+          )}
           <DoorPendingSync
             eventSlug={eventSlug}
             isOnline={workspace.offlineSync.isOnline}

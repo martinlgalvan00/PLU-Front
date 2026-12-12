@@ -108,6 +108,10 @@ export default function AdminPage({
   onReopenTicketOrder,
   onSettleTicketOrder,
   onRejectTicketOrder,
+  /** Venta en puerta (App decide con `canSellAtDoor`): llega solo si se puede. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
   onCreateManualTicketOrder,
   onRefreshPendingTicketOrders,
   canCheckIn = false,
@@ -897,6 +901,9 @@ export default function AdminPage({
           registrations={registrations}
           ticketTypes={checkinEvent?.ticketTypes ?? []}
           tickets={tickets}
+          onSellAtDoor={onSellAtDoor}
+          onDiscardDoorSale={onDiscardDoorSale}
+          getDoorSaleDraft={getDoorSaleDraft}
         />
       )
     }

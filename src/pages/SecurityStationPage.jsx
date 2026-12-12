@@ -71,6 +71,7 @@ import { openTurnstile } from '../services/turnstileBridge.js'
 import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
 import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
+import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -182,6 +183,12 @@ export default function SecurityStationPage({
   kiosk = false,
   onExit,
   onReauthenticate,
+  eventTitle = '',
+  ticketTypes = [],
+  /** Venta en puerta (ver DoorSaleButton): sin `onSellAtDoor`, no se ofrece. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
 }) {
   const { t, locale } = useI18n()
   // Personas ficticias de los QR de práctica (hoja de entrenamiento).
@@ -1086,6 +1093,17 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          {!candidate && !kiosk ? (
+            <DoorSaleButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              ticketTypes={ticketTypes}
+              onSell={onSellAtDoor}
+              onDiscard={onDiscardDoorSale}
+              getDraft={getDoorSaleDraft}
+            />
+          ) : null}
           {!candidate && (
             <button
               type="button"
