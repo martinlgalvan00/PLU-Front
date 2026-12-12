@@ -170,6 +170,17 @@ const DEGRADED_MS = 30_000
 // Desde cuándo el puesto avisa que cierra con ingresos sin enviar. Al cierre
 // la cuenta vence y lo que quedó en el teléfono ya no puede subir.
 const CLOSING_WARN_MS = 60 * 60_000
+// Código de compra tipeado: el final de la referencia (TORD-…) que muestra
+// la tarjeta «En la puerta», 6 a 8 caracteres de 0-9 y A-F. Solo números
+// queda afuera: puede ser un DNI o un número de socio.
+const PURCHASE_CODE = /^[0-9a-f]{6,8}$/i
+
+function typedPurchaseCode(raw, source) {
+  if (source !== 'manual') return null
+  const compact = String(raw ?? '').replace(/[\s-]/g, '')
+  return PURCHASE_CODE.test(compact) && !/^\d+$/.test(compact) ? compact.toLowerCase() : null
+}
+
 const OFFLINE_STATUSES = new Set([
   'queued_offline',
   'purchase_offline',
@@ -791,7 +802,13 @@ export default function SecurityStationPage({
       // QR de compra que muestra quien todavía no tiene su entrada: abre
       // «Aprobar QRs» en esa compra. Antes del servidor y de la lista: no es
       // un ingreso, no se registra ni se encola, y sin señal no se aprueba.
-      const purchase = parsePurchaseScan(scanned)
+      // El código de compra tipeado que no es un código de puerta (tiene 0 o 1,
+      // o 7-8 caracteres) va directo a la compra; si además vale como código
+      // de puerta, se prueba como entrada y el «no figura» ofrece buscarla.
+      const purchaseCode = typedPurchaseCode(code, source)
+      const purchase =
+        parsePurchaseScan(scanned) ??
+        (purchaseCode && prepareCheckinScan(code).kind !== 'door' ? { reference: purchaseCode } : null)
       if (purchase) {
         if (candidateRef.current || scanningRef.current || lockedRef.current) return
         if (kiosk || !onSellAtDoor) {
@@ -898,6 +915,7 @@ export default function SecurityStationPage({
               viaDni,
               typedDni,
               dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+              purchaseCode,
             }
             // El servidor dice "habilitado", pero todavía no recibió lo que
             // quedó en la cola de este teléfono (ver commitScan).
@@ -1081,11 +1099,13 @@ export default function SecurityStationPage({
       ? null
       : status === 'not_ready' && resultPerson?.kind === 'ticket'
         ? 'approve'
-        : status === 'not_found' && scan.viaDni && scan.dni
+        : status === 'not_found' && ((scan.viaDni && scan.dni) || scan.purchaseCode)
           ? 'search'
           : null
   const unpaidQuery = unpaidAction
-    ? String(scan.dni ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '').trim()
+    ? String(
+        scan.dni ?? scan.purchaseCode ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '',
+      ).trim()
     : ''
   // El resultado con acción no se borra a los 8 s: queda 30 s o hasta el
   // próximo escaneo, para que el guardia llegue a tocar el botón.

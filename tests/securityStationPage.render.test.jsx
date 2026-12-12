@@ -347,6 +347,44 @@ describe('puesto: QR de compra (PLUCOMPRA)', () => {
     expect(api.scans).toHaveLength(0)
   })
 
+  it('el código de compra tipeado (con 0 o 1) abre la compra en vez de «No se entendió»', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('09E-1EE', 'manual')
+    expect(await screen.findByRole('button', { name: /cobré/i }, { timeout: 2000 })).toBeTruthy()
+    expect(queries).toContain('09e1ee')
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('un código de compra que también vale como código de puerta: si no figura, ofrece buscarla', async () => {
+    const queries = []
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+        return { outcome: 'not_found', person: null, previous: null }
+      }
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        queries.push(new URL(path, 'http://x').searchParams.get('q') ?? '')
+        return { orders: [order] }
+      }
+      return serverRoute(path, options)
+    })
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('2D3-2BC', 'manual')
+    await act(async () => (await screen.findByRole('button', { name: 'Buscar su compra' })).click())
+    await waitFor(() => expect(queries).toContain('2d32bc'), { timeout: 2000 })
+  })
+
+  it('leído por la cámara, un texto con forma de código no abre compras', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('09E1EE', 'camera')
+    await waitFor(() => expect(result()).not.toBeNull())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(queries).not.toContain('09e1ee')
+  })
+
   it('un puesto que no vende en la puerta no la abre', async () => {
     const queries = []
     routeQueue(queries)
