@@ -2133,7 +2133,12 @@ export function useAppData() {
         setCreatedOrder(nextOrder)
         return { tickets: mappedTickets, createdOrder: nextOrder }
       } catch (error) {
-        return { error: error.message ?? 'No se pudo completar la compra.' }
+        // El id del pedido y el status viajan con el mensaje: son el código que
+        // la persona le pasa a soporte (ver lib/supportReport.js).
+        return {
+          error: error.message ?? 'No se pudo completar la compra.',
+          errorInfo: { requestId: error.requestId ?? null, status: error.status ?? null },
+        }
       }
     },
     [session],
@@ -2437,7 +2442,10 @@ export function useAppData() {
         )
         return { order }
       } catch (error) {
-        return { error: error.message ?? 'No se pudo enviar el comprobante.' }
+        return {
+          error: error.message ?? 'No se pudo enviar el comprobante.',
+          errorInfo: { requestId: error.requestId ?? null, status: error.status ?? null },
+        }
       }
     },
     [createdOrder],

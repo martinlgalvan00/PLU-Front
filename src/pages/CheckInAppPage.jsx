@@ -34,7 +34,7 @@ import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useCheckInWorkspace } from '../hooks/useCheckInWorkspace.js'
 import { loadAdminMessagesForStoredLocale } from '../i18n/adminMessages.js'
 import { installCheckinAudioUnlock } from '../lib/checkinFeedback.js'
-import { setDoorBusy } from '../lib/doorActivity.js'
+import { enterDoorSurface, setDoorBusy } from '../lib/doorActivity.js'
 import { formatDocumentWithKind } from '../lib/format.js'
 import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
@@ -290,6 +290,8 @@ export default function CheckInAppPage({
     setDoorBusy(doorBusy)
   }, [doorBusy])
   useEffect(() => () => setDoorBusy(false), [])
+  // Con la puerta abierta una versión nueva se aplica sola, con el puesto libre.
+  useEffect(() => enterDoorSurface(), [])
 
   // Se sincronizó todo con el aviso abierto: no queda nada que perder.
   useEffect(() => {

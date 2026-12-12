@@ -429,6 +429,10 @@ export default {
     logoutHint: 'Tu cuenta y tus datos quedan a salvo.',
     loginAgain: 'Volver a ingresar',
     logoutDismissAria: 'Cerrar aviso',
+    updateEyebrow: 'NUEVA VERSIÓN',
+    updateTitle: 'Hay una versión nueva de la página.',
+    updateAction: 'Actualizar ahora',
+    updateDismissAria: 'Seguir con esta versión',
     mobileMenu: 'Menú móvil',
     admin: 'Administración',
     myProfile: 'Perfil',
@@ -4650,7 +4654,7 @@ export default {
         topics: {
           dni: {
             q: 'Me dice que el DNI ya tiene una entrada',
-            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
+            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. También podés combinar tipos, como Público General 2 Días y Entrenador 1 Día. Lo que no hace falta es sumarle Público a Entrenador 2 Días: esa ya trae el QR de público. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
           },
           coach: {
             q: 'Soy entrenador/a y voy los dos días',
@@ -5096,7 +5100,7 @@ export default {
       paymentMpHint: 'Acreditación automática',
       paymentMpAssurance: 'Tu QR abre la puerta al confirmarse',
       paymentTransferHint: 'Validación por Administración · hasta 48 horas',
-      paymentTransferAssurance: 'QR al aprobarse, no al pagar',
+      paymentTransferAssurance: 'Adjuntás el comprobante al finalizar. El QR se habilita al aprobarse.',
       paymentSavings: 'Ahorrás {{amount}}',
       paymentNarrowedByType:
         'El tipo de entrada elegido limita los medios de pago disponibles para esta compra.',
@@ -5122,8 +5126,6 @@ export default {
       paymentMpCheckout: 'Pagás, Mercado Pago acredita solo y tu QR abre la puerta.',
       paymentMpPending:
         'Pagá con Mercado Pago para confirmar al instante. Tu entrada con QR se habilita automáticamente.',
-      transferCheckoutNote:
-        'Con transferencia, adjuntás el comprobante al finalizar y Administración valida el pago en hasta 48 horas. El QR se habilita al aprobarse.',
       proofLabel: 'Comprobante de transferencia',
       proofHelp: 'Adjuntá captura o PDF del comprobante para acelerar la validación.',
       proofSelected: 'Archivo seleccionado: {{name}}',
@@ -5150,6 +5152,20 @@ export default {
       closedOrderCancelled: 'Tu compra {{reference}} se canceló. Podés comprar de nuevo acá.',
       paymentChannelsLoading: 'Cargando medios de pago…',
       submitErrorHelp: 'Cómo resolverlo',
+      support: {
+        code: 'Código para soporte',
+        copy: 'Copiar datos para soporte',
+        copied: 'Copiado: pegalo en el mensaje',
+        mail: 'Mandar por mail',
+        mailSubject: 'Error al comprar entradas · código {{code}}',
+        hint: 'Si nos escribís, pasanos este código o una captura de esta pantalla: con eso vemos qué pasó.',
+        reportTitle: 'Error al comprar entradas en PLU',
+        reportEvent: 'Evento',
+        reportError: 'Mensaje',
+        reportWhen: 'Fecha y hora',
+        reportVersion: 'Versión de la app',
+        reportDevice: 'Dispositivo',
+      },
       buySubmitting: 'Procesando…',
       confirmationTitle: 'Tus entradas para {{event}}',
       confirmationCount_one: '{{count}} entrada',
@@ -6035,7 +6051,10 @@ export default {
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
     attendeeDniAllDays:
       'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
+    attendeeDniCoachIncludes:
+      'La de Entrenador ya trae el ingreso de público (2 QR). Sacá la entrada {{remove}}.',
     attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
+    attendeeDniTooMany: 'Este DNI ya tiene {{max}} entradas en esta compra.',
     attendeeDay: 'Seleccioná un día válido.',
   },
   documents: {

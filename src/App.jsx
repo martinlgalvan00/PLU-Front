@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import NavbarPublic from './components/layout/NavbarPublic.jsx'
 import MobileTabBar from './components/layout/MobileTabBar.jsx'
 import Footer from './components/layout/Footer.jsx'
@@ -119,6 +119,7 @@ import {
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
 import { peekTicketClaim } from './lib/ticketClaimParam.js'
+import { shouldReloadOnNavigation } from './lib/appUpdateNavigation.js'
 
 /**
  * Con un enlace "pasar mis entradas a mi cuenta" pendiente (se abrió sin
@@ -304,6 +305,16 @@ export default function App() {
   // la portada si se abrió desde su carril, no siempre al calendario.
   const [viewTrail, setViewTrail] = useState({ current: view, previous: null })
   if (viewTrail.current !== view) setViewTrail({ current: view, previous: viewTrail.current })
+
+  // Versión nueva lista y sin aplicar: cambiar de vista pública es una carga
+  // entera (appUpdateNavigation.js). Antes de pintar, para no mostrar la
+  // vista con el código viejo y enseguida recargar.
+  const lastViewRef = useRef(view)
+  useLayoutEffect(() => {
+    if (lastViewRef.current === view) return
+    lastViewRef.current = view
+    if (shouldReloadOnNavigation(view)) window.location.reload()
+  }, [view])
   const [selectedEvent, setSelectedEvent] = useState(UPCOMING_EVENTS[0])
   const [pendingAthleteDestination, setPendingAthleteDestination] = useState(null)
   // Intent liviano al abrir el checkout desde Pagos / Torneos: p.ej. abrir

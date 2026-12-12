@@ -48,6 +48,9 @@ export async function openAdminEventSecurity(page, eventSlug) {
     timeout: 20_000,
   })
   await page.getByRole('tab', { name: /zonas y seguridad/i }).click()
+  // Desde #237 el primer capítulo es «Seguimiento»: zonas y equipo están en
+  // «Preparar», que hay que abrir.
+  await page.getByRole('tab', { name: /^preparar/i }).click()
   await expect(page.locator('.admin-event-zones')).toBeVisible({ timeout: 15_000 })
   // El reporte de escaneo comparte la clase raíz: se apunta a la sección de equipo.
   await expect(page.locator('.admin-event-security:not(.admin-event-scan-report)')).toBeVisible()
