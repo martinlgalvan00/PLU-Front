@@ -210,7 +210,13 @@ export default function TicketsPage({
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
 
   // Precio "desde" de la portada: el tipo más barato del evento elegido.
-  const heroFromPrice = ticketSalesOpen ? cheapestTicketTypePrice(pricing) : null
+  // Con Mercado Pago cerrado, el "desde" es el precio de transferencia/efectivo,
+  // que es lo que se cobra.
+  const heroFromPrice = ticketSalesOpen
+    ? cheapestTicketTypePrice(pricing, {
+        mercadoPagoOpen: ticketCheckout?.channels?.mercado_pago === true,
+      })
+    : null
   // "Mis tickets" va arriba con una compra recuperada (es lo que la persona
   // vino a ver) o con la sesión abierta cuando no hay venta. Con la venta
   // abierta, primero la compra: quien ya tiene entradas llega a las suyas con
@@ -591,7 +597,11 @@ export default function TicketsPage({
               const active =
                 itemId === (selectedEvent?.id ?? selectedEvent?.slug ?? selectedEvent?.title)
               const itemPricing = ticketPricingFromEvent(item)
-              const fromPrice = cheapestTicketTypePrice(itemPricing)
+              // La pasarela se apaga en la plataforma, no por evento: el estado
+              // del evento elegido vale para la lista.
+              const fromPrice = cheapestTicketTypePrice(itemPricing, {
+                mercadoPagoOpen: ticketCheckout?.channels?.mercado_pago === true,
+              })
               const itemOffer = active
                 ? ticketOffer
                 : resolvePublicTicketOffer({ event: item, checkoutOpen: paidCheckoutOpen })

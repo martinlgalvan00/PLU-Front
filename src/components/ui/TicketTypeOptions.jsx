@@ -71,7 +71,7 @@ function ZoneChips({ zoneScopes = [], t }) {
   )
 }
 
-function TicketTypeBody({ type, locale, t, showAddons }) {
+function TicketTypeBody({ type, locale, t, showAddons, priceFor }) {
   const count = type.credentialCount ?? 1
   const included = showAddons ? (type.includedAddons ?? []) : []
   // El nombre puede traer su descripción entre paréntesis: se muestra como
@@ -86,7 +86,9 @@ function TicketTypeBody({ type, locale, t, showAddons }) {
           <span className="ticket-type-options__name">{title || type.name}</span>
           {description ? <p className="ticket-type-options__description">{description}</p> : null}
         </div>
-        <span className="ticket-type-options__price">{money(type.price, locale)}</span>
+        <span className="ticket-type-options__price">
+          {money(priceFor ? priceFor(type) : type.price, locale)}
+        </span>
       </div>
 
       {/* Qué abre, cuándo vale y cuántas credenciales emite: una sola fila de
@@ -171,6 +173,10 @@ export default function TicketTypeOptions({
   name,
   onChange,
   onQuantityChange,
+  // Precio que se muestra por tipo. Sin él, el de lista (`type.price`). La
+  // compra pasa el del medio que de verdad se puede usar: con Mercado Pago
+  // apagado, el de transferencia/efectivo.
+  priceFor,
   quantities = {},
   showAddons = true,
   t,
@@ -194,7 +200,13 @@ export default function TicketTypeOptions({
               className={`ticket-type-options__option${count > 0 ? ' is-selected' : ''}`}
             >
               <div className="ticket-type-options__body">
-                <TicketTypeBody type={type} locale={locale} t={t} showAddons={showAddons} />
+                <TicketTypeBody
+              type={type}
+              locale={locale}
+              t={t}
+              showAddons={showAddons}
+              priceFor={priceFor}
+            />
               </div>
               <TicketTypeStepper
                 count={count}
@@ -218,7 +230,13 @@ export default function TicketTypeOptions({
       >
         {ticketTypes.map((type) => (
           <li key={type.id} className="ticket-type-options__option">
-            <TicketTypeBody type={type} locale={locale} t={t} showAddons={showAddons} />
+            <TicketTypeBody
+              type={type}
+              locale={locale}
+              t={t}
+              showAddons={showAddons}
+              priceFor={priceFor}
+            />
           </li>
         ))}
       </ul>
@@ -240,7 +258,13 @@ export default function TicketTypeOptions({
             checked={value === type.id}
             onChange={() => onChange(type.id)}
           />
-          <TicketTypeBody type={type} locale={locale} t={t} showAddons={showAddons} />
+          <TicketTypeBody
+              type={type}
+              locale={locale}
+              t={t}
+              showAddons={showAddons}
+              priceFor={priceFor}
+            />
         </label>
       ))}
     </fieldset>
