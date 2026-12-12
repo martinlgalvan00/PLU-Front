@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Clock3, ShieldCheck } from 'lucide-react'
 import { m } from 'motion/react'
 import heroPhoto from '../assets/DSC00392-display.jpg'
@@ -244,6 +244,15 @@ export default function TicketsPage({
     if (result?.order?.status === 'aprobado') setTicketScroll((current) => current + 1)
     return result
   }
+
+  // Link de la fila (`?puerta=1`): la persona ya está en la puerta, no viene a
+  // conocer el evento. Arranca en la compra apenas está abierta, una sola vez.
+  const doorScrolledRef = useRef(false)
+  useEffect(() => {
+    if (!doorMode || !ticketSalesOpen || doorScrolledRef.current) return
+    doorScrolledRef.current = true
+    document.getElementById('checkout')?.scrollIntoView?.({ behavior: 'auto', block: 'start' })
+  }, [doorMode, ticketSalesOpen])
 
   useEffect(() => {
     if (!ticketScroll) return
