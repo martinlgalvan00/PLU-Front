@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import Button from './Button.jsx'
 import BuyerTicketsWallet from './BuyerTicketsWallet.jsx'
+import TicketDoorCode from './TicketDoorCode.jsx'
 import CashPaymentPlace from './CashPaymentPlace.jsx'
 import CopyButton from './CopyButton.jsx'
 import ConfirmationSeal from './ConfirmationSeal.jsx'
@@ -36,6 +37,7 @@ import { env } from '../../config/env.js'
 import { getFormOptions } from '../../lib/formOptions.js'
 import { displayTicketTypePrice, ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { money } from '../../lib/format.js'
+import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
 import { toggleAttendeeAddon as applyAttendeeAddonToggle } from '../../lib/ticketAddons.js'
 import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
 import { TICKETS_PATH } from '../../lib/ticketsRoute.js'
@@ -1247,6 +1249,15 @@ export default function TicketPurchaseSection({
         )}
 
         <TicketOrderProgress order={visibleOrder} proofUploaded={proofUploaded} t={t} />
+
+        {/* Efectivo o transferencia con foto: el código corto que la puerta
+            busca en «Aprobar QRs». En la venta en puerta ya lo dice el cierre. */}
+        {doorMode ? null : (
+          <TicketDoorCode
+            className="ticket-purchase__door-code-card"
+            door={ticketDoorCode(visibleOrder, { proofUploaded })}
+          />
+        )}
 
         {awaitingPayment ? (
           <p className="ticket-purchase__confirmation-lead">

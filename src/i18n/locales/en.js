@@ -5086,6 +5086,18 @@ export default {
       proofTooLarge: 'The file exceeds the 2 MB limit.',
       proofSubmit: 'Send receipt',
       proofSubmitting: 'Uploading…',
+      // Unpaid purchase: the short code the person shows at the door.
+      doorCode: {
+        eyebrow: 'At the door',
+        title: 'Show this code to security',
+        codeAria: 'Code {{code}}',
+        hint: {
+          cash: 'You pay {{amount}} in cash there and they enable your QR on the spot.',
+          proof:
+            'We have your receipt. If you arrive before your QR does, they check it at the door and enable it on the spot.',
+        },
+        meta: 'Purchase {{reference}} · They can also find you by your ID number',
+      },
       door: {
         noteTitle: 'You are at the door',
         noteLead:
