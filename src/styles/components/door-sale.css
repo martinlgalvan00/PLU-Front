@@ -477,6 +477,22 @@
   color: var(--color-bg-primary);
 }
 
+/* Llegó una foto que este puesto no había visto: borde y etiqueta en el
+   acento durante un minuto. Estático, como el ámbar: no compite con el
+   escáner. */
+.door-queue-trigger.door-queue-trigger--fresh {
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+  box-shadow: 0 0 0 2px var(--admin-accent, var(--color-brand-celeste));
+}
+
+.door-queue-trigger__new {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
 .door-queue-trigger__age {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
