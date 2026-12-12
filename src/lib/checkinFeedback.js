@@ -40,6 +40,8 @@ const FEEDBACK_BY_OUTCOME = {
   dni_ambiguous: 'warning',
   // El ingreso no quedó guardado en ningún lado: es un error, no una espera.
   storage_failed: 'error',
+  // «Aprobar QRs»: no es un escaneo, una foto de transferencia espera hace rato.
+  door_queue_reminder: 'reminder',
 }
 
 const VIBRATION_PATTERNS = {
@@ -49,6 +51,7 @@ const VIBRATION_PATTERNS = {
   warning: [90],
   error: [180, 80, 180],
   offline: [40, 60, 40],
+  reminder: [60, 90, 60, 90, 60],
 }
 
 /*
@@ -83,6 +86,13 @@ const SOUND_SEQUENCES = {
   // Ficha en pantalla, falta confirmar: una sola nota media, corta y plana. Ni
   // sube (éxito) ni baja (rechazo): "mirá la pantalla".
   notice: [{ frequency: 740, duration: 120, type: 'sine', volume: 0.26 }],
+  // «Aprobar QRs»: una foto de transferencia espera hace rato. Timbre de dos
+  // golpes en la misma nota aguda, que ni sube ni baja: no es el resultado de
+  // ningún escaneo.
+  reminder: [
+    { frequency: 1568, duration: 140, type: 'sine', volume: 0.24 },
+    { frequency: 1568, duration: 220, type: 'sine', volume: 0.22, delay: 260 },
+  ],
   // Guardado en el teléfono, falta señal: sube como un ingreso, pero más corto.
   offline: [
     { frequency: 880, duration: 90, type: 'triangle', volume: 0.28 },
