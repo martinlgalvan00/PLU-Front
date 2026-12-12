@@ -8549,6 +8549,7 @@ export default {
     listLead: 'Buscá una persona, verificá su estado y registrá el ingreso desde el mismo lugar.',
     scanOnList: 'Escanear',
     hideScanOnList: 'Ocultar escáner',
+    paperAndExport: 'Papel y exportar',
     visiblePerson: '{{count}} persona visible',
     visiblePeople: '{{count}} personas visibles',
     admitted: 'Ingresó',

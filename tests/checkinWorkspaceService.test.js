@@ -216,6 +216,66 @@ describe('checkinWorkspaceService', () => {
     ])
   })
 
+  describe('búsqueda en la puerta: encuentra como lo dice la persona', () => {
+    const people = [
+      { id: 'a', name: 'Jonatan Chiappa', document: '36755171', type: 'espectador', status: 'usada' },
+      { id: 'b', name: 'Lucía Núñez González', document: '40.123.456', type: 'atleta', status: 'habilitada' },
+      { id: 'c', name: 'Martina Rivas', document: '40111222', type: 'atleta', status: 'habilitada', credentialLabel: 'ENTRENADOR' },
+    ]
+    const ids = (query) => filterCheckinRows(people, { query }).map((row) => row.id)
+
+    it('sin acentos ni mayúsculas', () => {
+      expect(ids('nunez')).toEqual(['b'])
+      expect(ids('gonzalez')).toEqual(['b'])
+      expect(ids('LUCIA')).toEqual(['b'])
+      expect(ids('Núñez')).toEqual(['b'])
+    })
+
+    it('las palabras en cualquier orden, y todas tienen que estar', () => {
+      expect(ids('chiappa jonatan')).toEqual(['a'])
+      expect(ids('  rivas   martina ')).toEqual(['c'])
+      expect(ids('nuñez gonzalez')).toEqual(['b'])
+      expect(ids('martina chiappa')).toEqual([])
+    })
+
+    it('nombre y parte del DNI juntos', () => {
+      expect(ids('martina 40111')).toEqual(['c'])
+      expect(ids('39 111')).toEqual([])
+    })
+
+    it('el DNI sigue andando con puntos o espacios', () => {
+      expect(ids('36.755.171')).toEqual(['a'])
+      expect(ids('36 755 171')).toEqual(['a'])
+      expect(ids('40123456')).toEqual(['b'])
+    })
+
+    it('sólo números también busca en el código de entrada y la categoría', () => {
+      const coded = [
+        { id: 't', name: 'Sofía López', document: '39111444', ticketCode: 'PLU-D1-001', type: 'espectador', status: 'pagada' },
+        { id: 'k', name: 'Ana Peso', document: '30999888', meta: 'Raw · -83 kg', type: 'atleta', status: 'habilitada' },
+      ]
+      expect(filterCheckinRows(coded, { query: '001' }).map((row) => row.id)).toEqual(['t'])
+      expect(filterCheckinRows(coded, { query: '83' }).map((row) => row.id)).toEqual(['k'])
+    })
+
+    it('la credencial también se busca', () => {
+      expect(ids('entrenador')).toEqual(['c'])
+    })
+
+    it('un DNI entero no trae a otra persona que comparte los últimos 4', () => {
+      // La lista sin señal sólo guarda `···5171`: el guardia no puede comparar
+      // el resto, así que un DNI que no está no debe mostrar a otro.
+      const offline = [
+        { id: 'x', name: 'Otra Persona', document: '···5171', type: 'espectador', status: 'pagada' },
+      ]
+      expect(filterCheckinRows(offline, { query: '36755171' })).toEqual([])
+      expect(filterCheckinRows(offline, { query: '36.755.171' })).toEqual([])
+      expect(filterCheckinRows(offline, { query: '36755' })).toEqual([])
+      expect(filterCheckinRows(offline, { query: 'tck-05171' })).toEqual([])
+      expect(filterCheckinRows(offline, { query: '5171' }).map((row) => row.id)).toEqual(['x'])
+    })
+  })
+
   it('arma atletas y entradas desde la allowlist de puerta', () => {
     const sources = mapAllowlistToCheckinSources(
       {

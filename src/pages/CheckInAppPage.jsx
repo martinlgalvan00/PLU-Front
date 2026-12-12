@@ -5,10 +5,12 @@ import {
   Activity,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   CirclePlay,
   Download,
   History,
   LogOut,
+  Printer,
   ScanLine,
   Search,
   ShieldCheck,
@@ -744,43 +746,51 @@ export default function CheckInAppPage({
                 {syncQuiet ? offlineStatus : null}
               </div>
               {canCheckIn && eventSlug ? (
-                <div
-                  className="checkin-app__list-exports"
-                  role="group"
-                  aria-label={t('admin.checkinApp.exports')}
-                >
-                  <SecurityPdfButton
-                    kind="entry"
-                    disabled={!hasLocalList && !workspace.allRows.length}
-                    options={{
-                      rows: workspace.allRows,
-                      eventDays,
-                      eventSlug,
-                      eventTitle,
-                      snapshot: workspace.offlineSync.isOnline
-                        ? null
-                        : workspace.offlineSync.lastDownloadedAt,
-                      offline: !workspace.offlineSync.isOnline,
-                      pendingCount:
-                        workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    disabled={!workspace.allRows.length}
-                    onClick={() =>
-                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
-                    }
-                  >
-                    <Download size={16} aria-hidden />
-                    {t('admin.securityPdf.excel')}
-                  </button>
-                </div>
+                // Papel y descargas son el respaldo, no la tarea: plegados, así en
+                // el teléfono la búsqueda queda arriba y no debajo de cuatro
+                // renglones de controles de impresión.
+                <details className="checkin-app__paper">
+                  <summary className="checkin-app__paper-toggle">
+                    <Printer size={16} aria-hidden />
+                    {t('admin.checkinApp.paperAndExport')}
+                    <ChevronDown size={16} aria-hidden className="checkin-app__paper-chevron" />
+                  </summary>
+                    <div
+                      className="checkin-app__list-exports"
+                      role="group"
+                      aria-label={t('admin.checkinApp.exports')}
+                    >
+                      <SecurityPdfButton
+                        kind="entry"
+                        disabled={!hasLocalList && !workspace.allRows.length}
+                        options={{
+                          rows: workspace.allRows,
+                          eventDays,
+                          eventSlug,
+                          eventTitle,
+                          snapshot: workspace.offlineSync.isOnline
+                            ? null
+                            : workspace.offlineSync.lastDownloadedAt,
+                          offline: !workspace.offlineSync.isOnline,
+                          pendingCount:
+                            workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--small"
+                        disabled={!workspace.allRows.length}
+                        onClick={() =>
+                          downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
+                        }
+                      >
+                        <Download size={16} aria-hidden />
+                        {t('admin.securityPdf.excel')}
+                      </button>
+                    </div>
+                </details>
               ) : null}
             </header>
-
-            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
 
             <div className="checkin-app__list-toolbar">
               <div className="checkin-app__find">
@@ -894,6 +904,10 @@ export default function CheckInAppPage({
               </div>
             </div>
 
+            {/* Guardar la lista sin señal: importante, pero después de la
+                búsqueda, que es lo que el guardia usa en cada persona. */}
+            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
+
             {listScannerOpen || workspace.scanResult ? (
               <div id="checkin-list-scanner" className="checkin-app__list-scan">
                 {workspace.scanResult ? scanResultPanel : null}
@@ -959,7 +973,10 @@ export default function CheckInAppPage({
                   key: 'type',
                   label: t('admin.columns.category'),
                   className: 'data-table__column--clip',
-                  mobile: 'hidden',
+                  // En el teléfono también: competidor, entrenador o espectador
+                  // es lo primero que pregunta seguridad.
+                  mobile: 'default',
+                  mobileLabel: '',
                   width: 240,
                   render: (row) => (
                     <span className="checkin-app__kind">

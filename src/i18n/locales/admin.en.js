@@ -8417,6 +8417,7 @@ export default {
     listLead: 'Find a person, verify their status and record their entry in one place.',
     scanOnList: 'Scan',
     hideScanOnList: 'Hide scanner',
+    paperAndExport: 'Paper and export',
     visiblePerson: '{{count}} person visible',
     visiblePeople: '{{count}} people visible',
     admitted: 'Checked in',
