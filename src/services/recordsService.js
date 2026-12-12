@@ -6,6 +6,7 @@
  * Cuando exista fuente federativa, cablear buildRecordsRegisterFromMeets.
  */
 
+import { downloadBlob } from './exportService.js'
 import {
   inferDivisionGroup,
   inferDivisionSex,
@@ -278,10 +279,7 @@ export function buildRecordsCsv(entries, t) {
 export function downloadRecordsCsv(csv, filename = 'plu-records.csv') {
   if (typeof document === 'undefined') return
   const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.click()
-  URL.revokeObjectURL(url)
+  // La misma descarga que el resto: Safari cancelaba la de antes (revocaba
+  // la URL en el mismo tick del clic).
+  downloadBlob(blob, filename)
 }

@@ -7,6 +7,7 @@ import {
 } from './checkinWorkspaceService.js'
 import { downloadBlob } from './exportService.js'
 import { paperTypeLabel } from '../lib/paperTypeLabel.js'
+import { pdfCharFallback, withPdfSafeText } from '../lib/pdfSafeText.js'
 
 export { paperTypeLabel }
 
@@ -17,7 +18,8 @@ const BRAND = 'Powerlifting United Argentina'
 
 function pdfText(value) {
   // Helvetica de PDF admite Latin-1. Componer primero conserva las tildes y
-  // la ñ aun si el nombre llegó con sus marcas Unicode descompuestas.
+  // la ñ aun si el nombre llegó con sus marcas Unicode descompuestas; lo que
+  // igual queda afuera se aproxima (Ł → L, Ş → S) en vez de volverse "?".
   return (
     String(value ?? '')
       .normalize('NFC')
@@ -25,8 +27,26 @@ function pdfText(value) {
       .trim()
       .replace(/[–—−]/g, '-')
       .replace(/…/g, '...')
-      .replace(/[^\x20-\x7e\xa0-\xff]/gu, '?') || '-'
+      .replace(/[‘’]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[^\x20-\x7e\xa0-\xff]/gu, (char) => {
+        const fallback = pdfCharFallback(char)
+        return /^[\x20-\x7e\xa0-\xff]*$/.test(fallback) ? fallback : '?'
+      })
+      .trim() || '-'
   )
+}
+
+// Una celda nunca pasa de este alto (~12 cm): un texto que no entraría en una
+// hoja entera cortaba la descarga completa con "A PDF row exceeds the
+// printable page". Se recorta con puntos suspensivos.
+const MAX_CELL_LINES = 30
+
+function clampCellLines(lines) {
+  if (lines.length <= MAX_CELL_LINES) return lines
+  const kept = lines.slice(0, MAX_CELL_LINES)
+  kept[MAX_CELL_LINES - 1] = `${String(kept[MAX_CELL_LINES - 1]).slice(0, -3).trimEnd()}...`
+  return kept
 }
 
 function dateLabel(value, locale) {
@@ -74,7 +94,7 @@ function createSecurityTablePdf({
   strongColumn = null,
   t,
 }) {
-  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true })
+  const pdf = withPdfSafeText(new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true }))
   const { width, height } = pdf.internal.pageSize
   const usableWidth = width - 2 * MARGIN
   pdf.setProperties({ title, subject: event, creator: BRAND })
@@ -107,7 +127,7 @@ function createSecurityTablePdf({
     const cells = cols.map(([, columnWidth], index) => {
       if (boxed && (index === 0 || values[index] === '')) return ['']
       pdf.setFont('helvetica', fontFor(index))
-      return pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING)
+      return clampCellLines(pdf.splitTextToSize(pdfText(values[index]), columnWidth - 2 * CELL_PADDING))
     })
     const rowHeight = Math.max(minHeight, Math.max(...cells.map((cell) => cell.length)) * LINE_HEIGHT + 3)
     if (y + rowHeight > height - 17) return null
@@ -595,7 +615,7 @@ export function createCheckinListPhonePdf({
   const cutoff = snapshot ?? now
   const rangeLabel = partition?.from && partition?.to ? `${partition.from}-${partition.to}` : 'A-Z'
   const title = listMeta ? t('admin.securityPdf.officialListTitle') : t('admin.securityPdf.entryTitle')
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [PHONE.width, PHONE.height], compress: true })
+  const pdf = withPdfSafeText(new jsPDF({ orientation: 'portrait', unit: 'mm', format: [PHONE.width, PHONE.height], compress: true }))
   pdf.setProperties({ title, subject: eventTitle || eventSlug, creator: BRAND })
   const C = PHONE_COLOR
   const left = PHONE.margin
