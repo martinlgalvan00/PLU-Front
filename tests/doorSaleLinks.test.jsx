@@ -9,6 +9,29 @@ import {
 } from '../src/lib/securityGateRoute.js'
 import DoorSaleButton from '../src/components/admin/DoorSaleButton.jsx'
 
+// El puesto real (antd, cámara, lista) es pesado y con la suite entera en
+// paralelo no llegaba a montar a tiempo. Lo que se prueba acá es que
+// SecurityGatePage lea `?venta=1` antes del login y se lo pase al puesto: el
+// stub hace lo mismo que el puesto con esas props (montar el botón).
+vi.mock('../src/pages/CheckInAppPage.jsx', async () => {
+  const { default: Button } = await import('../src/components/admin/DoorSaleButton.jsx')
+  return {
+    default: (props) => (
+      <Button
+        eventSlug={props.eventSlug}
+        ticketTypes={props.ticketTypes}
+        onSell={props.onSellAtDoor}
+        getDraft={props.getDoorSaleDraft}
+        defaultOpen={props.openDoorSale}
+        onAutoOpen={props.onDoorSaleAutoOpen}
+      />
+    ),
+  }
+})
+vi.mock('../src/providers/AppConfigProvider.jsx', () => ({
+  AppConfigProvider: ({ children }) => children,
+}))
+
 afterEach(() => {
   cleanup()
   window.history.replaceState(null, '', '/')
@@ -123,8 +146,7 @@ describe('SecurityGatePage con el link del grupo', () => {
         </I18nProvider>
       </ThemeProvider>,
     )
-    // El puesto se carga en diferido (lazy): con la suite entera en paralelo tarda.
-    expect(await screen.findByRole('dialog', {}, { timeout: 20_000 })).toBeTruthy()
+    expect(await screen.findByRole('dialog', {}, { timeout: 10_000 })).toBeTruthy()
     // La URL se limpia en el efecto que sigue a la apertura.
     await waitFor(() => expect(window.location.search).toBe(''))
   }, 30_000)
