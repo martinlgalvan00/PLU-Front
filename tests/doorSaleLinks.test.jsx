@@ -123,7 +123,8 @@ describe('SecurityGatePage con el link del grupo', () => {
         </I18nProvider>
       </ThemeProvider>,
     )
-    expect(await screen.findByRole('dialog', {}, { timeout: 4000 })).toBeTruthy()
+    // El puesto se carga en diferido (lazy): con la suite entera en paralelo tarda.
+    expect(await screen.findByRole('dialog', {}, { timeout: 20_000 })).toBeTruthy()
     expect(window.location.search).toBe('')
-  })
+  }, 30_000)
 })

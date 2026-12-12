@@ -2167,6 +2167,28 @@ export function createSupabaseTicketRepository(client) {
      * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así
      * se distinguen sin columna nueva.
      */
+    /**
+     * Transferencias con comprobante que esperan en la puerta de un evento
+     * ("Cargadas desde el celular"). `buildDoorQueue` las filtra y enmascara.
+     */
+    async listDoorQueue(eventId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, reference, buyer_name, amount, currency, created_at, payment_proof_uploaded_at, tickets(attendee_name,attendee_dni,ticket_types(name))',
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('manual_payment_channel', 'bank_transfer')
+          .eq('status', 'pendiente')
+          .not('payment_proof_path', 'is', null)
+          .order('payment_proof_uploaded_at', { ascending: false, nullsFirst: false })
+          .limit(200),
+        'No se pudieron listar las compras que esperan en la puerta.',
+      )
+      return rows ?? []
+    },
     async findOrderForDoorApproval(orderId) {
       const row = assertSupabaseResult(
         await client

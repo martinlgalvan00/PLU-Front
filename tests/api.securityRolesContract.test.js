@@ -42,6 +42,11 @@ const DOOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-approve',
   'POST /api/tickets/orders/:orderId/door-discard',
   'POST /api/tickets/orders/manual',
+  // Cargadas desde el celular (12/12): la fila de transferencias con comprobante
+  // de su evento, su foto y habilitarla (tests/api.doorQueue.test.js).
+  'GET /api/tickets/door-queue/:eventSlug',
+  'GET /api/tickets/orders/:orderId/door-proof',
+  'POST /api/tickets/orders/:orderId/door-enable',
   // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
   'POST /api/tickets/checkin/pulse',
   'GET /api/tickets/checkin/pulse/:eventSlug/request',
@@ -97,6 +102,11 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-approve',
   'POST /api/tickets/orders/:orderId/door-discard',
   'POST /api/tickets/orders/manual',
+  // Cargadas desde el celular (12/12): la fila de transferencias con comprobante
+  // de su evento, su foto y habilitarla (tests/api.doorQueue.test.js).
+  'GET /api/tickets/door-queue/:eventSlug',
+  'GET /api/tickets/orders/:orderId/door-proof',
+  'POST /api/tickets/orders/:orderId/door-enable',
   'POST /api/tickets/registrations/:registrationId/checkin',
   // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
   'GET /api/tickets/allowlist/:eventSlug',
