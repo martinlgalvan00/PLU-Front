@@ -36,6 +36,7 @@ import { installCheckinAudioUnlock, playCheckinFeedback } from '../lib/checkinFe
 import { enterDoorSurface, setDoorBusy } from '../lib/doorActivity.js'
 import { doorDate, doorNow } from '../lib/doorClock.js'
 import { formatScheduleTime, formatStampTime } from '../lib/eventSchedule.js'
+import { money } from '../lib/format.js'
 import { CHECKIN_SYNC, shouldReopenExhausted } from '../lib/checkinSyncConfig.js'
 import {
   getAllowlist,
@@ -1101,7 +1102,9 @@ export default function SecurityStationPage({
         ? 'approve'
         : status === 'not_found' && ((scan.viaDni && scan.dni) || scan.purchaseCode)
           ? 'search'
-          : null
+          : scan.viaDni && scan.dni && scan.buyerPending
+            ? 'buyer'
+            : null
   const unpaidQuery = unpaidAction
     ? String(
         scan.dni ?? scan.purchaseCode ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '',
@@ -1347,7 +1350,15 @@ export default function SecurityStationPage({
           }
           note={localNote}
           next={
-            unpaidAction
+            unpaidAction === 'buyer'
+              ? t(`securityGate.station.unpaidNext.buyer.${scan.buyerPending.channel}`, {
+                  count: scan.buyerPending.entries,
+                  amount:
+                    scan.buyerPending.amount != null
+                      ? money(scan.buyerPending.amount, locale, scan.buyerPending.currency)
+                      : '',
+                })
+              : unpaidAction
               ? t(`securityGate.station.unpaidNext.${unpaidAction}`)
               : !candidate && STATION_BRIEF.has(status)
               ? t(`securityGate.station.briefNext.${status}`)
@@ -1375,7 +1386,9 @@ export default function SecurityStationPage({
             {t(
               unpaidAction === 'search'
                 ? 'securityGate.station.unpaidSearch'
-                : 'securityGate.station.unpaidApprove',
+                : unpaidAction === 'buyer'
+                  ? 'securityGate.station.unpaidBuyer'
+                  : 'securityGate.station.unpaidApprove',
             )}
           </button>
         )}

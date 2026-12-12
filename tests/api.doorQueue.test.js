@@ -277,6 +277,47 @@ describe('GET /door-queue/:eventSlug', () => {
     )
   })
 
+  it('el DNI de quien compró para otros encuentra su compra (12/12)', async () => {
+    const family = queueRow({
+      buyer_name: 'Bruno Ferreyra',
+      buyer_athlete_id: 'athlete-comprador',
+      manual_payment_channel: 'cash_pitbull',
+      payment_proof_path: null,
+      amount: 75000,
+      tickets: [
+        { attendee_name: 'Lucía Ferreyra', attendee_dni: '31222333', ticket_types: { name: 'PG' } },
+        { attendee_name: 'Ana Rossi', attendee_dni: '31444555', ticket_types: { name: 'PG' } },
+      ],
+    })
+    const athleteIdsByDni = vi.fn(async () => ['athlete-comprador'])
+    const findDoorDniCredentials = vi.fn(async () => ({ tickets: [], athlete: null }))
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}?q=30.999.888`)).json()
+        expect(athleteIdsByDni).toHaveBeenCalledWith('30.999.888')
+        expect(body.orders).toHaveLength(1)
+        expect(body.orders[0]).toMatchObject({ kind: 'cash', boughtByQuery: true, buyerName: 'Bruno Ferreyra' })
+        expect(body.dniStatus).toBeUndefined()
+        expect(JSON.stringify(body)).not.toContain('athlete-comprador')
+      },
+      { repo: { listDoorQueue: vi.fn(async () => [family]), athleteIdsByDni, findDoorDniCredentials } },
+    )
+  })
+
+  it('si falla la búsqueda del comprador, la fila responde con lo demás', async () => {
+    const athleteIdsByDni = vi.fn(async () => {
+      throw new Error('timeout')
+    })
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}?q=30111222`)
+        expect(response.status).toBe(200)
+        expect((await response.json()).orders).toHaveLength(1)
+      },
+      { repo: { athleteIdsByDni, findDoorDniCredentials: vi.fn(async () => ({ tickets: [], athlete: null })) } },
+    )
+  })
+
   it('si la búsqueda del DNI falla, la fila igual responde y dice "nadie" sin inventar', async () => {
     const findDoorDniCredentials = vi.fn(async () => {
       throw new Error('timeout')

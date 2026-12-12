@@ -205,7 +205,12 @@ import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
-import { buildDoorQueue, describeDoorDni, maskEmail } from '../modules/ticketing/doorQueue.js'
+import {
+  buildDoorQueue,
+  describeDoorDni,
+  maskEmail,
+  summarizeBuyerPending,
+} from '../modules/ticketing/doorQueue.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import {
   PULSE_TOPICS,
@@ -2534,8 +2539,19 @@ export function createTicketRoutes({
         : null
       // Las aprobadas sólo aparecen buscando a alguien: sin búsqueda serían
       // cientos de filas que nadie en la puerta necesita ver.
-      const rows = await repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) })
-      const orders = buildDoorQueue(rows, query)
+      const buyerRead = isDoorDniQuery(query)
+        ? Promise.resolve()
+            .then(() => repo().athleteIdsByDni?.(query) ?? [])
+            .catch((error) => {
+              logger.warn('tickets.door_queue_buyer_dni_failed', { eventId, err: error })
+              return []
+            })
+        : Promise.resolve([])
+      const [rows, buyerAthleteIds] = await Promise.all([
+        repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
+        buyerRead,
+      ])
+      const orders = buildDoorQueue(rows, query, { buyerAthleteIds })
       const found = dniRead && orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({
@@ -4933,6 +4949,23 @@ export function createTicketRoutes({
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.
         lookupRead.catch(() => {})
+        // Buscado por DNI: lo que esa persona compró para otros y falta cobrar
+        // (la compra de la familia no lleva su DNI). En paralelo; si falla, el
+        // escaneo responde igual.
+        const typedDni = !dniWithoutTyping && !deny ? parseStationDniCode(code) : null
+        const buyerPendingRead =
+          typedDni && user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+            ? Promise.resolve()
+                .then(() =>
+                  Promise.all([repo().resolveEventIdBySlug(eventSlug), repo().athleteIdsByDni?.(typedDni.dni) ?? []]),
+                )
+                .then(([eventId, ids]) => (ids.length ? repo().findBuyerPendingOrders?.(eventId, ids) : []))
+                .then(summarizeBuyerPending)
+                .catch((error) => {
+                  logger.warn('tickets.station_buyer_pending_failed', { err: error })
+                  return null
+                })
+            : Promise.resolve(null)
         const { event, closesAt } = await eventRead
         timing.mark('event')
         const gate = resolveGateLabel(req)
@@ -5112,7 +5145,9 @@ export function createTicketRoutes({
         // pasa en verde y no se escribe nada. El rastro queda como "ya usada":
         // es lo que pasó. Un ingreso de otro día sigue sin pasar.
         const verifiedEntry = gateControl && outcome === 'already_used' && enteredToday(previous?.at)
+        const buyerPending = await buyerPendingRead
         res.json({
+          ...(buyerPending ? { buyerPending } : {}),
           outcome: verifiedEntry ? 'entry_verified' : outcome,
           ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar

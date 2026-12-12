@@ -298,6 +298,38 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     ).toBeTruthy()
   })
 
+  // 12/12: un efectivo de varias entradas se cobra y se habilita junto; la
+  // confirmación nombra a todos los que ya pueden pasar.
+  it('efectivo de un grupo: cobra el total, habilita todas y las nombra', async () => {
+    const group = {
+      ...CASH,
+      id: 'o-familia',
+      buyerName: 'Bruno Ferreyra',
+      amount: 75000,
+      boughtByQuery: true,
+      attendees: ['Lucía Ferreyra', 'Ana Rossi', 'Tomás Ferreyra'].map((name) => ({
+        name,
+        dniTail: '•••123',
+        ticketType: 'PÚBLICO GENERAL 1 DÍA',
+      })),
+    }
+    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => queue([group])) })
+    const row = await screen.findByRole('button', { name: /Lucía Ferreyra/ })
+    expect(row.textContent).toContain('Compra de Bruno Ferreyra · 3 entradas')
+    // El grupo se resume por tipo; el DNI de cada uno está en la lista de abajo.
+    expect(row.textContent).toContain('3 × PÚBLICO GENERAL 1 DÍA')
+    expect(row.textContent).not.toContain('•••123')
+    fireEvent.click(row)
+    expect(screen.getByText(/Cobrale .*75\.000.* en efectivo: son 3 entradas, se habilitan todas juntas\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Cobré .*75\.000.* · habilitar 3 entradas$/ }))
+    await waitFor(() => expect(enableOrder).toHaveBeenCalledWith('o-familia', { cashCollected: true }))
+    expect(
+      await screen.findByText(
+        '3 entradas habilitadas: Lucía Ferreyra, Ana Rossi y Tomás Ferreyra. Los QR le llegan por mail a quien compró; ya pueden pasar.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('sin comprobante y sin foto: aprueba como vista en el celular', async () => {
     const uploadProof = vi.fn()
     const { enableOrder } = renderSheet({
