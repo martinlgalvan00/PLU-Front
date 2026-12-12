@@ -5123,7 +5123,7 @@ export default {
       paymentWiseHint: 'Transferencia internacional · QR al acreditarse',
       paymentWiseAssurance: 'QR de ingreso al acreditarse la transferencia',
       cashNote:
-        'Pagá en efectivo en la sede del evento mostrando este código. Administración acredita la compra en el momento y tu QR queda habilitado.',
+        'Pagá en efectivo en la sede del evento: en la puerta mostrá el código de tu compra y te habilitan el QR en el momento.',
       cashWhereLabel: 'Dónde pagar',
       cashWhereFallback: 'En la sede del evento',
       paymentMpCheckout: 'Pagás, Mercado Pago acredita solo y tu QR abre la puerta.',
@@ -5149,9 +5149,9 @@ export default {
         hint: {
           cash: 'Pagás {{amount}} en efectivo ahí y te habilitan el QR al momento.',
           proof:
-            'Ya tenemos tu comprobante. Si llegás antes de que te llegue el QR, en la puerta lo revisan y te lo habilitan al momento.',
+            'Si llegás antes de que te llegue el QR, en la puerta revisan tu comprobante y te lo habilitan al momento.',
         },
-        meta: 'Compra {{reference}} · También te encuentran por tu DNI',
+        meta: 'Compra {{reference}} · También te encuentran por el DNI de quien entra',
       },
       door: {
         noteTitle: 'Estás en la puerta',

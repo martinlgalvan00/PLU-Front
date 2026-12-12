@@ -653,7 +653,9 @@ export default function TicketPurchaseSection({
   const [proofUploading, setProofUploading] = useState(false)
   const [proofUploadError, setProofUploadError] = useState('')
   const [proofUploadSupport, setProofUploadSupport] = useState(null)
-  const [proofUploaded, setProofUploaded] = useState(false)
+  // A qué compra corresponde la foto recién subida: con otra compra en la
+  // misma pestaña (la anterior rechazada) vuelve a pedirse.
+  const [proofUploadedFor, setProofUploadedFor] = useState(null)
   const proofInputRef = useRef(null)
 
   // Memoizado desde que la cotización en USD lo toma como dependencia: el `??
@@ -837,6 +839,7 @@ export default function TicketPurchaseSection({
   const closedOrder =
     ticketsOrder && CLOSED_TICKET_ORDER_STATUSES.includes(ticketsOrder.status) ? ticketsOrder : null
   const visibleOrder = closedOrder ? null : ticketsOrder
+  const proofUploaded = Boolean(proofUploadedFor) && proofUploadedFor === visibleOrder?.orderId
 
   const orderTickets = visibleOrder
     ? tickets.filter((item) => item.orderId === visibleOrder.orderId)
@@ -1093,7 +1096,7 @@ export default function TicketPurchaseSection({
       return
     }
     setProofUploadSupport(null)
-    setProofUploaded(true)
+    setProofUploadedFor(visibleOrder.orderId)
     setProofFile(null)
   }
 

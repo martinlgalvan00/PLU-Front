@@ -43,9 +43,21 @@
   letter-spacing: 0.12em;
   line-height: 1.1;
   margin: var(--space-xs) 0;
+  max-width: 100%;
   /* El último carácter no deja aire de más a la derecha: queda centrado. */
   padding-left: 0.12em;
+  /* Un código largo (referencia toda de números) corta antes que desbordar. */
+  overflow-wrap: anywhere;
+}
+
+/* Se copia sólo el código, no el texto para el lector de pantalla. */
+.ticket-door-code__code > [aria-hidden] {
   user-select: all;
+}
+
+/* Desde 9 caracteres el código baja de tamaño para entrar en 360 px. */
+.ticket-door-code__code[data-long] {
+  font-size: clamp(26px, 8vw, 40px);
 }
 
 .ticket-door-code__hint {

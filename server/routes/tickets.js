@@ -1572,6 +1572,10 @@ export function createTicketRoutes({
         status: found.order.status,
         amount: Number.isFinite(Number(found.order.amount)) ? Number(found.order.amount) : null,
         currency: found.order.currency ?? null,
+        // Medio de pago y fecha de la foto: la compra sin pagar muestra el
+        // código para la puerta (ticketDoorCode). La ruta del archivo, nunca.
+        manualPaymentChannel: found.order.manual_payment_channel ?? null,
+        paymentProofUploadedAt: found.order.payment_proof_uploaded_at ?? null,
         eventTitle: found.order.event?.title ?? null,
         eventSlug: found.order.event?.slug ?? null,
         eventStartsAt: found.order.event?.starts_at ?? null,

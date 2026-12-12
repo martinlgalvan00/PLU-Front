@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { goToPaymentStep } from './helpers/ticketCheckoutSteps.js'
@@ -295,6 +295,49 @@ describe('instrucciones posteriores a la compra en efectivo', () => {
     cleanup()
     renderSection({ createdOrder: transfer })
     expect(screen.queryByText('09E1EE')).toBeNull()
+  })
+})
+
+describe('la foto subida es de su compra, no de la siguiente', () => {
+  it('con otra compra por transferencia vuelve a pedir la foto y no muestra el código', async () => {
+    const first = {
+      type: 'tickets',
+      orderId: 'tord-a',
+      eventTitle: 'Pitbull Classic 2026',
+      quantity: 1,
+      amount: 20000,
+      currency: 'ARS',
+      paymentMethod: 'manual',
+      manualPaymentChannel: 'bank_transfer',
+      reference: 'TORD-aaaaaa111111',
+      status: 'pendiente',
+      tickets: [],
+    }
+    const onUploadPaymentProof = vi.fn().mockResolvedValue({ ok: true })
+    const view = mount({ createdOrder: first, onUploadPaymentProof })
+    const file = new File(['x'], 'comprobante.jpg', { type: 'image/jpeg' })
+    fireEvent.change(document.querySelector('.ticket-purchase__proof-upload input[type="file"]'), {
+      target: { files: [file] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comprobante' }))
+    await screen.findByText(/Comprobante enviado/)
+
+    const second = { ...first, orderId: 'tord-b', reference: 'TORD-bbbbbb222222' }
+    view.rerender(
+      <I18nProvider>
+        <TicketPurchaseSection
+          editorial
+          event={event}
+          pricing={pricing}
+          tickets={[]}
+          createdOrder={second}
+          onSubmit={() => {}}
+          onUploadPaymentProof={onUploadPaymentProof}
+        />
+      </I18nProvider>,
+    )
+    expect(document.querySelector('.ticket-purchase__proof-upload')).not.toBeNull()
+    expect(screen.queryByText('222222')).toBeNull()
   })
 })
 

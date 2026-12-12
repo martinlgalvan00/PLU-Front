@@ -12,6 +12,8 @@ export default function AccountTicketWallets({
   // billetera, y `onExportStateChange(key, state)` avisa si su PDF se arma.
   walletActions = null,
   onExportStateChange = null,
+  // Referencia cuyo código ya muestra la compra en curso: no se repite.
+  doorCodeShownFor = null,
 }) {
   if (!wallets.length) return null
   return (
@@ -37,7 +39,13 @@ export default function AccountTicketWallets({
           orderStatus={wallet.order?.status}
           // Varias compras sin pagar del mismo evento van juntas: sin saber
           // cuál es, no se muestra un código que podría ser el de otra.
-          doorCode={wallet.references?.length === 1 ? ticketDoorCode(wallet.order) : null}
+          doorCode={
+            wallet.references?.length === 1 &&
+            !wallet.foreignTickets &&
+            wallet.references[0] !== doorCodeShownFor
+              ? ticketDoorCode(wallet.order)
+              : null
+          }
           tickets={wallet.tickets}
         />
       ))}
