@@ -1707,6 +1707,8 @@ export default {
       unnamed: 'Sin nombre cargado',
       // Rótulo sobre la puerta asignada, en el encabezado del puesto.
       zoneLabel: 'Tu puesto',
+      // Menú del encabezado del puesto en el teléfono: manual, idioma, tema y salir.
+      moreTools: 'Más opciones',
       portraitAlt: 'Foto de {{name}} para cotejar',
       previous: 'Ingresó a las {{time}} por {{gate}}',
       previousNoGate: 'Ingresó a las {{time}}',

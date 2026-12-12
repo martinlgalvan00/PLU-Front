@@ -1688,6 +1688,7 @@ export default {
       athleteCoach: 'Competitor · Coach',
       unnamed: 'No name on file',
       zoneLabel: 'Your post',
+      moreTools: 'More options',
       portraitAlt: 'Photo of {{name}} for identity check',
       previous: 'Entered at {{time}} through {{gate}}',
       previousNoGate: 'Entered at {{time}}',
