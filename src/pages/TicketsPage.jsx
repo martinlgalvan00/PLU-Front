@@ -17,6 +17,7 @@ import TicketPassPreview from '../components/ui/TicketPassPreview.jsx'
 import TicketPurchaseSection from '../components/ui/TicketPurchaseSection.jsx'
 import TicketPurchaseHelp from '../components/ui/TicketPurchaseHelp.jsx'
 import { TICKET_HELP_ANCHOR } from '../lib/ticketPurchaseHelp.js'
+import { isDoorPurchase } from '../lib/ticketsRoute.js'
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { zonesTicketsCanOpen } from '../services/securityZoneService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
@@ -190,6 +191,8 @@ export default function TicketsPage({
   const recoveredOrder = createdOrder?.type === 'tickets' ? createdOrder : null
   const checkoutOwnsTickets = Boolean(ticketSalesOpen && visibleCreatedOrder)
   const holdingPass = visibleCreatedOrder?.status === 'aprobado'
+  // Link de la fila (`?puerta=1`): se lee una vez, aunque la URL cambie al comprar.
+  const [doorMode] = useState(isDoorPurchase)
   // Compra creada que todavía espera el pago: el encabezado deja de invitar a
   // reservar y habla de la compra en curso.
   const trackingOrder = Boolean(
@@ -517,6 +520,16 @@ export default function TicketsPage({
             </div>
           </header>
 
+          {doorMode && ticketSalesOpen && !holdingPass ? (
+            <aside className="tickets-page__door-note" aria-labelledby="tickets-door-note-title">
+              <ShieldCheck size={20} aria-hidden />
+              <div>
+                <strong id="tickets-door-note-title">{t('pages.tickets.door.noteTitle')}</strong>
+                <p>{t('pages.tickets.door.noteLead')}</p>
+              </div>
+            </aside>
+          ) : null}
+
           <div className="tickets-page__checkout-panel">
             {!ticketSalesOpen && pageOrder && pageOrder.status !== 'aprobado' ? (
               <TicketPurchaseSection
@@ -540,6 +553,7 @@ export default function TicketsPage({
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
                 onShowHelp={showTicketHelp}
+                doorMode={doorMode}
               />
             ) : ticketSalesOpen ? (
               // El tipo y la cantidad se eligen en el primer paso del checkout:
@@ -570,6 +584,7 @@ export default function TicketsPage({
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
                 onShowHelp={showTicketHelp}
+                doorMode={doorMode}
               />
             ) : (
               <p className="tickets-page__closed">{ticketClosedLead}</p>

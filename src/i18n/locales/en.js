@@ -5084,6 +5084,16 @@ export default {
       proofTooLarge: 'The file exceeds the 2 MB limit.',
       proofSubmit: 'Send receipt',
       proofSubmitting: 'Uploading…',
+      door: {
+        noteTitle: 'You are at the door',
+        noteLead:
+          'Pick your ticket, fill in your details and pay by bank transfer. Upload the receipt photo and show your ID to security: they enable your ticket right there and the QR arrives by email.',
+        doneTitle: 'Done: show your ID to security',
+        doneLead: 'They enable your ticket at the door and the QR arrives by email.',
+        doneCode: 'Your purchase code',
+        manualNote:
+          'Transfer the amount to these details and upload the receipt photo below. Then show your ID to security: they enable you at the door.',
+      },
       proofUploaded:
         'Receipt sent. Administration reviews it within up to 48 hours to enable your QR.',
       proofUploadError: 'Could not upload the receipt. Please try again.',

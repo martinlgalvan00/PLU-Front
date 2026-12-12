@@ -1226,3 +1226,42 @@ a.ticket-purchase__submit-error-help {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+/* Modo puerta: con el comprobante subido, lo próximo es mostrar el DNI. */
+.ticket-purchase__door-done {
+  background: var(--color-success-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+}
+
+.ticket-purchase__door-done h3 {
+  color: var(--color-success-text);
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ticket-purchase__door-done p {
+  margin: 0;
+}
+
+.ticket-purchase__door-code {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+.ticket-purchase__door-code span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.ticket-purchase__door-code strong {
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}

@@ -606,6 +606,10 @@ export default function TicketPurchaseSection({
   // tema del error. Sin ella, el error se muestra solo.
   onShowHelp,
   onUploadPaymentProof,
+  // Link de la fila (`/entradas?puerta=1`): la transferencia arranca elegida
+  // y, con el comprobante subido, manda a mostrar el DNI en la puerta en vez
+  // de esperar la validación de 48 horas.
+  doorMode = false,
 }) {
   const { locale, t } = useI18n()
   const { reducedMotion } = useMotionConfig()
@@ -624,7 +628,9 @@ export default function TicketPurchaseSection({
   const stepHeadingRef = useRef(null)
   const stepChangedRef = useRef(false)
   const quantityTouchedRef = useRef(false)
-  const [paymentMethod, setPaymentMethod] = useState('mercado_pago')
+  const [paymentMethod, setPaymentMethod] = useState(() =>
+    doorMode && manualPaymentEnabled ? 'transferencia' : 'mercado_pago',
+  )
   // Quien compra no es necesariamente quien entra: una persona puede comprar
   // seis entradas para otras seis. El email es la única vía por la que le llega
   // el QR y el aviso de acreditación, así que vive acá y no por asistente.
@@ -1283,7 +1289,9 @@ export default function TicketPurchaseSection({
                   caja y Finanzas acredita sin comprobante. */}
               {visibleOrder.manualPaymentChannel === 'cash_pitbull'
                 ? t('pages.tickets.cashNote')
-                : t('pages.tickets.manualNote')}
+                : doorMode
+                  ? t('pages.tickets.door.manualNote')
+                  : t('pages.tickets.manualNote')}
             </p>
             {/* El plazo de 24 h y la validación de hasta 48 h ya los dice manualNote:
                 repetirlos en otro párrafo era el mismo aviso tres veces. */}
@@ -1389,7 +1397,19 @@ export default function TicketPurchaseSection({
             {/* Efectivo: no hay archivo que subir, así que el bloque de
                 comprobante no aparece en vez de pedir algo que no existe. */}
             {visibleOrder.manualPaymentChannel ===
-            'cash_pitbull' ? null : visibleOrder.paymentProofUploadedAt || proofUploaded ? (
+            'cash_pitbull' ? null : (visibleOrder.paymentProofUploadedAt || proofUploaded) &&
+              doorMode ? (
+              <div className="ticket-purchase__door-done" role="status">
+                <h3>{t('pages.tickets.door.doneTitle')}</h3>
+                <p>{t('pages.tickets.door.doneLead')}</p>
+                {visibleOrder.reference ? (
+                  <p className="ticket-purchase__door-code">
+                    <span>{t('pages.tickets.door.doneCode')}</span>
+                    <strong className="data-table__mono">{visibleOrder.reference}</strong>
+                  </p>
+                ) : null}
+              </div>
+            ) : visibleOrder.paymentProofUploadedAt || proofUploaded ? (
               <p className="ticket-purchase__proof-success">{t('pages.tickets.proofUploaded')}</p>
             ) : (
               <div className="ticket-purchase__proof-upload">
