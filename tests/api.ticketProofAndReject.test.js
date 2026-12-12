@@ -95,6 +95,28 @@ describe('comprobante de transferencia (público)', () => {
     }, { registerProof })
   })
 
+  it('después de registrar la foto lee la compra para avisar a Seguridad', async () => {
+    const registerProof = vi.fn(async () => ({ order: { id: ORDER_ID, status: 'pendiente' } }))
+    const findOrderForProofAlert = vi.fn(async () => ({ id: ORDER_ID, status: 'aprobado' }))
+    await withPublicApp(async (post) => {
+      const response = await post(`${ORDER_ID}/proof`, { accessToken: TOKEN, proofPath: `orders/${ORDER_ID}/c.pdf` })
+      expect(response.status).toBe(200)
+      expect(findOrderForProofAlert).toHaveBeenCalledWith(ORDER_ID)
+    }, { registerProof, findOrderForProofAlert })
+  })
+
+  it('si el aviso a Seguridad falla, el comprador igual ve su foto registrada', async () => {
+    const registerProof = vi.fn(async () => ({ order: { id: ORDER_ID, status: 'pendiente' } }))
+    const findOrderForProofAlert = vi.fn(async () => {
+      throw new Error('base caída')
+    })
+    await withPublicApp(async (post) => {
+      const response = await post(`${ORDER_ID}/proof`, { accessToken: TOKEN, proofPath: `orders/${ORDER_ID}/c.pdf` })
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ order: { id: ORDER_ID, status: 'pendiente' } })
+    }, { registerProof, findOrderForProofAlert })
+  })
+
   it('no acepta una ruta que se sale de la carpeta (../)', async () => {
     const registerProof = vi.fn()
     await withPublicApp(async (post) => {

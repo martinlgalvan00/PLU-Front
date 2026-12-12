@@ -174,6 +174,7 @@ import {
   prepareDoorSaleProof,
   uploadDoorSaleProof,
   uploadTicketPaymentProof,
+  uploadTicketPaymentProofByLink,
 } from '../services/ticketProofService.js'
 import {
   discardDoorSale as discardDoorSaleFlow,
@@ -5153,6 +5154,8 @@ export function useAppData() {
     saveMyCoachAction,
     submitTicketPurchase,
     uploadTicketPaymentProofAction,
+    // Comprobante desde el link del mail: la firma del link es la credencial.
+    uploadTicketProofByLink: uploadTicketPaymentProofByLink,
     approveTicketPurchase,
     rejectTicketPurchase,
     reopenTicketPurchase,

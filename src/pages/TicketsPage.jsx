@@ -137,6 +137,7 @@ export default function TicketsPage({
   onLookupTicketOrder,
   onSubmitTicketPurchase,
   onUploadPaymentProof,
+  onUploadProofByLink,
   onSwitchPaymentMethod,
   onStartNewPurchase,
   session = null,
@@ -353,6 +354,7 @@ export default function TicketsPage({
                 onLookup={handleLookupTicketOrder}
                 onResend={resendTicketOrderByBuyer}
                 onRecoverByEmail={recoverTicketOrdersByEmail}
+                onUploadProof={onUploadProofByLink}
               />
             )}
           </div>

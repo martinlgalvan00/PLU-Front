@@ -6,6 +6,43 @@
 
 .door-sale .admin-sheet__body {
   padding-block: var(--space-sm) var(--space-lg);
+  /* Barra fina y del color del borde: la nativa, con flechas, ensuciaba la
+     hoja en Windows. */
+  scrollbar-color: var(--admin-hairline-strong, var(--color-border-light)) transparent;
+  scrollbar-width: thin;
+}
+
+/* Radios dibujados con los tokens: el nativo vacío se veía como un disco
+   gris relleno en dark. Hueco sin elegir, aro y punto de acento al elegir. */
+.door-sale .admin-sheet__choice input[type='radio'] {
+  appearance: none;
+  background: transparent;
+  border: 1.5px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: 50%;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast);
+}
+
+.door-sale .admin-sheet__choice:hover input[type='radio']:not(:checked):not(:disabled) {
+  border-color: var(--admin-text-secondary, var(--color-text-secondary));
+}
+
+.door-sale .admin-sheet__choice input[type='radio']:checked {
+  /* El punto va como fondo, no como sombra: así no depende del color de la
+     fila elegida, que cambia entre temas. */
+  background: radial-gradient(
+    circle,
+    var(--admin-accent, var(--color-brand-celeste)) 0 4px,
+    transparent 4.5px
+  );
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+}
+
+/* Sin entrada elegida, el total dice qué falta en vez de una raya. */
+.door-sale .door-sale__summary-empty {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 14px;
+  font-weight: 500;
 }
 
 .door-sale__form {
@@ -114,9 +151,26 @@
   }
 }
 
-.door-sale__types[aria-invalid='true'] {
-  border-color: var(--admin-status-danger, var(--color-error));
+/* «¿Quién entra?»: las opciones siempre en una fila (dos o tres, según haya
+   entradas de entrenador). En el teléfono va sólo el nombre: la aclaración
+   aparece cuando hay lugar. */
+.door-sale__audience {
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-columns: none;
 }
+
+@media (max-width: 639px) {
+  .door-sale__audience .admin-sheet__choice {
+    column-gap: 8px;
+    padding-inline: 10px;
+  }
+
+  .door-sale__audience .admin-sheet__choice-hint {
+    display: none;
+  }
+}
+
 
 /* ---- Botón en la cabecera del puesto ----
    Al lado de salir y del tema, pero con el acento: es una acción de trabajo,
@@ -155,12 +209,176 @@
   outline-offset: 2px;
 }
 
+/* «¿Quién entra?» queda fuera del formulario: sin esto la primera sección
+   del formulario no llevaba filete y quedaba un hueco de 48 px sin
+   separación. */
+.door-sale .admin-sheet__section + .door-sale__form > .admin-sheet__section:first-of-type {
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+}
+
+/* «¿Quién entra?» como control segmentado: una sola pieza con la opción
+   elegida llena, sin punto de radio ni barra lateral. El input sigue
+   cubriendo el segmento: toque, teclado y lector van al control nativo. */
+.door-sale .door-sale__audience {
+  background: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  gap: 4px;
+  overflow: visible;
+  padding: 4px;
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice,
+.door-sale .door-sale__audience .admin-sheet__choice + .admin-sheet__choice {
+  border: 1px solid transparent;
+  border-radius: calc(var(--border-radius-md) - 3px);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  min-height: 44px;
+  padding: 8px 6px;
+  text-align: center;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice input[type='radio'] {
+  border: 0;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice .admin-sheet__choice-title {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice-hint {
+  grid-column: 1;
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice.is-selected {
+  background: var(--admin-selected, var(--admin-accent-soft, transparent));
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice.is-selected .admin-sheet__choice-title {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice.is-selected::before {
+  content: none;
+}
+
+.door-sale .door-sale__audience .admin-sheet__choice:has(input:focus-visible) {
+  outline-offset: 1px;
+}
+
+/* ---- Tipos de entrada: grilla de dos, sin la aclaración larga ----
+   Cuatro tipos entran en dos filas en vez de cuatro: la hoja casi no
+   necesita scroll en el teléfono. */
+.door-sale .door-sale__types {
+  border: 0;
+  border-radius: 0;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+}
+
+.door-sale .door-sale__types .admin-sheet__choice {
+  align-content: start;
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  gap: 4px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 72px;
+  padding: 12px;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.door-sale .door-sale__types .admin-sheet__choice + .admin-sheet__choice {
+  border-top: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+}
+
+.door-sale .door-sale__types .admin-sheet__choice.is-selected {
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+}
+
+/* La barra lateral es de las filas; en la grilla marca el borde. */
+.door-sale .door-sale__types .admin-sheet__choice.is-selected::before {
+  content: none;
+}
+
+.door-sale .door-sale__types .admin-sheet__choice:has(input:focus-visible) {
+  outline-offset: 2px;
+}
+
+.door-sale .door-sale__types .admin-sheet__choice-title {
+  line-height: 1.3;
+}
+
+.door-sale__type-detail {
+  align-items: baseline;
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 2px 8px;
+  grid-column: 2;
+  justify-content: space-between;
+}
+
+.door-sale__type-detail strong {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Falta elegir: todas las opciones en rojo (después de las reglas de la
+   grilla, que si no le ganaban al borde). */
+.door-sale .door-sale__types[aria-invalid='true'] .admin-sheet__choice,
+.door-sale .door-sale__types[aria-invalid='true'] .admin-sheet__choice + .admin-sheet__choice {
+  border-color: var(--admin-status-danger, var(--color-error));
+}
+
+/* Un solo tipo: ocupa el ancho, no media grilla vacía. */
+.door-sale .door-sale__types .admin-sheet__choice:only-of-type {
+  grid-column: 1 / -1;
+}
+
 /* ---- Comprobante ---- */
 
 .door-sale__proof {
   display: grid;
   gap: var(--space-sm);
   margin-top: var(--space-md);
+}
+
+.door-sale__proof-title {
+  align-items: baseline;
+  color: var(--admin-ink, var(--color-text-primary));
+  display: flex;
+  font-size: 14px;
+  font-weight: 600;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.door-sale__proof-title span {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.door-sale__proof-title + .admin-sheet__help {
+  margin-top: calc(var(--space-sm) * -1 + 2px);
 }
 
 .door-sale__proof-actions {
@@ -327,9 +545,34 @@
 
 /* ---- Pie ---- */
 
+/* A quién se habilita, antes de cobrar: nombre, DNI y el mail al que va el
+   QR, de un vistazo. Un mail mal tipeado deja a la persona sin su entrada. */
+.door-sale__confirm {
+  border-left: 2px solid var(--admin-accent, var(--color-brand-celeste));
+  display: grid;
+  flex-basis: 100%;
+  gap: 2px;
+  padding-left: var(--space-sm);
+}
+
+.door-sale__confirm-who {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 14px;
+  gap: 2px 8px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.door-sale__confirm-who span {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .door-sale__send-to {
   color: var(--admin-text-secondary, var(--color-text-secondary));
-  flex-basis: 100%;
   font-size: 13px;
   margin: 0;
   overflow-wrap: anywhere;

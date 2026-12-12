@@ -59,6 +59,11 @@ const ORGANIZER_ALLOWED = new Set([
   // Alta sin cargo en la puerta: verifica el evento del cuerpo antes de emitir
   // (tests/api.doorSale.test.js).
   'POST /api/tickets/orders/door-courtesy',
+  // Entrada → Atleta (12/12): busca inscripciones del evento de la URL y
+  // confirma o reenvía sólo si la inscripción es de ese evento
+  // (tests/api.doorAthletes.test.js).
+  'GET /api/tickets/door-athletes/:eventSlug',
+  'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',

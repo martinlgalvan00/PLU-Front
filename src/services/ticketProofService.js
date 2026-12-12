@@ -135,4 +135,22 @@ export async function uploadDoorQueueProof(orderId, file, { requestUpload }) {
   return storagePath
 }
 
+/**
+ * Comprobante desde el link del mail (`?ref=&k=`): la referencia y la firma
+ * hacen de credencial en lugar del token del checkout. Misma compresión y
+ * tope que la subida del checkout. Devuelve la compra como `/orders/lookup`.
+ */
+export async function uploadTicketPaymentProofByLink({ reference, openKey }, file) {
+  const prepared = await prepareDoorSaleProof(file)
+  const { proofUpload } = await apiPost('/api/tickets/buyer-link/proof-upload', {
+    reference,
+    openKey,
+    fileName: sanitizeFileName(file.name),
+    contentType: prepared.type,
+    size: prepared.size,
+  })
+  const { storagePath } = await uploadDoorSaleProof(proofUpload, prepared)
+  return apiPost('/api/tickets/buyer-link/proof', { reference, openKey, proofPath: storagePath })
+}
+
 export { PROOF_BUCKET }

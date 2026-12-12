@@ -228,6 +228,9 @@ test.describe('Venta en puerta desde el puesto', () => {
     await openSheet(page)
     const dialog = sheet(page)
     const dni = uniqueDni('9')
+    // «¿Quién entra?» (#321): las entradas de entrenador aparecen al elegir
+    // Entrenador. Antes de elegirlo, la única opción que empieza así es esa.
+    await dialog.getByRole('radio', { name: /^Entrenador/ }).check()
     await dialog.getByRole('radio', { name: /Entrenadores/ }).check()
     await dialog.getByLabel('Nombre y apellido').fill('Sofi Cortesía')
     await dialog.getByLabel('DNI').fill(dni)

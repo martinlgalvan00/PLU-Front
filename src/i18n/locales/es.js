@@ -5431,6 +5431,17 @@ export default {
         recoverSent:
           'Listo. Si ese mail tiene entradas acreditadas, te llegan en unos minutos: revisá la bandeja y el spam. Si no llega nada, probá con otro mail que puedas haber usado. Creando tu cuenta con ese mail también las ves en Mi cuenta.',
         recoverFailed: 'No pudimos hacer el pedido. Intentá de nuevo en un momento.',
+        proof: {
+          title: 'Falta el comprobante de tu transferencia',
+          lead: 'Subí la foto o la captura del comprobante. Lo revisamos y te llega el QR por mail apenas lo aprobemos.',
+          pick: 'Elegir foto o PDF',
+          change: 'Cambiar archivo',
+          hint: 'JPG, PNG, WEBP o PDF.',
+          submit: 'Mandar comprobante',
+          submitting: 'Mandando…',
+          sent: 'Recibimos tu comprobante. Te avisamos por mail apenas lo aprobemos.',
+          failed: 'No pudimos mandar el comprobante. Intentá de nuevo en un momento.',
+        },
       },
     },
     register: {

@@ -519,6 +519,38 @@ describe('DoorQueueButton', () => {
     })
   }
 
+  const waitingFor = (minutes) => ({
+    ...ORDER,
+    proofUploadedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+  })
+
+  it('una foto que espera 15 min o más suena una vez, no en cada consulta', async () => {
+    const remind = vi.fn()
+    const loadQueue = vi.fn(async () => queue([waitingFor(20)]))
+    renderButton({ enabled: true, loadQueue, remind })
+    await waitFor(() => expect(remind).toHaveBeenCalledTimes(1))
+    returnToTab()
+    await waitFor(() => expect(loadQueue).toHaveBeenCalledTimes(2))
+    expect(remind).toHaveBeenCalledTimes(1)
+  })
+
+  it('con menos de 15 min no suena (el ámbar de 10 min alcanza)', async () => {
+    const remind = vi.fn()
+    const loadQueue = vi.fn(async () => queue([waitingFor(12)]))
+    renderButton({ enabled: true, loadQueue, remind })
+    await screen.findByRole('button', { name: /hace 12 min/ })
+    expect(remind).not.toHaveBeenCalled()
+  })
+
+  it('mientras el puesto muestra un escaneo no suena', async () => {
+    const remind = vi.fn()
+    const loadQueue = vi.fn(async () => queue([waitingFor(40)]))
+    renderButton({ enabled: true, loadQueue, remind, quiet: true })
+    await waitFor(() => expect(loadQueue).toHaveBeenCalled())
+    await screen.findByRole('button', { name: /hace 40 min/ })
+    expect(remind).not.toHaveBeenCalled()
+  })
+
   it('al volver a la pestaña consulta en el momento, sin esperar los 30 s', async () => {
     const loadQueue = vi.fn(async () => queue([]))
     renderButton({ enabled: true, loadQueue })
