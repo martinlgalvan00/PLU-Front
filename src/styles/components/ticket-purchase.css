@@ -460,6 +460,44 @@ a.ticket-purchase__submit-error-help {
   padding: 0;
 }
 
+/* El mail y su "¿Quisiste decir…?" van juntos, sin el hueco entre campos. */
+.ticket-purchase__email {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.ticket-purchase__email-fix {
+  background: transparent;
+  border: 1px dashed var(--color-brand-celeste);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  text-align: left;
+  transition: border-color var(--transition-fast);
+}
+
+.ticket-purchase__email-fix:hover {
+  border-style: solid;
+}
+
+.ticket-purchase__email-fix:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-purchase__email-fix {
+    transition: none;
+  }
+}
+
 .ticket-purchase__buyer-lead {
   color: var(--color-text-muted);
   font-size: 12px;

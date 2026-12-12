@@ -40,6 +40,7 @@ import { money } from '../../lib/format.js'
 import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
 import { toggleAttendeeAddon as applyAttendeeAddonToggle } from '../../lib/ticketAddons.js'
 import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
+import { suggestEmailFix } from '../../lib/emailTypo.js'
 import { TICKETS_PATH } from '../../lib/ticketsRoute.js'
 import { isTicketTypeChannelOpen } from '../../lib/ticketTypePaymentChannels.js'
 import { validateTicketAttendees, validateTicketBuyer } from '../../lib/ticketValidation.js'
@@ -269,6 +270,9 @@ function isManualTicketPayment(method) {
  * dirección: el comprador dependía de no cerrar la pestaña.
  */
 function TicketBuyerFields({ buyer, errors, onChange, t, editorial = false }) {
+  // "…@gamil.com": el QR rebota y la persona llega a la puerta sin nada
+  // (12/12). Se sugiere el dominio conocido; nunca se cambia solo.
+  const emailFix = suggestEmailFix(buyer.email)
   return (
     <fieldset className="ticket-purchase__buyer">
       <legend>
@@ -285,17 +289,28 @@ function TicketBuyerFields({ buyer, errors, onChange, t, editorial = false }) {
           placeholder={t('pages.tickets.buyerNamePlaceholder')}
           autoComplete="name"
         />
-        <Field
-          label={t('pages.tickets.buyerEmail')}
-          name="buyer-email"
-          type="email"
-          value={buyer.email}
-          onChange={(event) => onChange('email', event.target.value)}
-          error={errors['buyer-email']}
-          placeholder={t('pages.tickets.buyerEmailPlaceholder')}
-          autoComplete="email"
-          inputMode="email"
-        />
+        <div className="ticket-purchase__email">
+          <Field
+            label={t('pages.tickets.buyerEmail')}
+            name="buyer-email"
+            type="email"
+            value={buyer.email}
+            onChange={(event) => onChange('email', event.target.value)}
+            error={errors['buyer-email']}
+            placeholder={t('pages.tickets.buyerEmailPlaceholder')}
+            autoComplete="email"
+            inputMode="email"
+          />
+          {emailFix ? (
+            <button
+              type="button"
+              className="ticket-purchase__email-fix"
+              onClick={() => onChange('email', emailFix)}
+            >
+              {t('pages.tickets.buyerEmailFix', { email: emailFix })}
+            </button>
+          ) : null}
+        </div>
         <Field
           label={t('pages.tickets.buyerPhone')}
           name="buyer-phone"

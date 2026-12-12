@@ -24,6 +24,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { acquireDoorBusy } from '../../lib/doorActivity.js'
 import { formatRelativeTime, money } from '../../lib/format.js'
 import { buildDoorPurchaseLink } from '../../lib/ticketsRoute.js'
+import { suggestEmailFix } from '../../lib/emailTypo.js'
 import {
   changeDoorQueueEmail,
   doorQueueProofUrl,
@@ -308,14 +309,19 @@ export default function DoorQueueSheet({
 
   function saveEmail(order, event) {
     event.preventDefault()
-    const email = String(emailDrafts[order.id] ?? '').trim()
+    return submitEmail(order, String(emailDrafts[order.id] ?? '').trim())
+  }
+
+  function submitEmail(order, email) {
     if (!email) return undefined
     return runFor(order, async () => {
       try {
         const result = await changeEmail(order.id, email)
         const hint = result?.emailHint || email
         setOrders((current) =>
-          current.map((item) => (item.id === order.id ? { ...item, emailHint: hint } : item)),
+          current.map((item) =>
+            item.id === order.id ? { ...item, emailHint: hint, mailIssue: null } : item,
+          ),
         )
         setEmailDrafts((current) => ({ ...current, [order.id]: undefined }))
         setNotice(order.id, t('admin.ticketOrders.doorQueue.emailSaved', { email: hint }))
@@ -701,6 +707,13 @@ export default function DoorQueueSheet({
     const working = workingId === order.id
     const draft = emailDrafts[order.id]
     const emailFieldId = `door-queue-email-${order.id}`
+    // Con el mail completo (Administrador de Seguridad), un dominio mal
+    // tipeado se arregla de un toque: se corrige y se reenvía.
+    const typoFix =
+      order.mailIssue && order.emailHint && !order.emailHint.includes('•')
+        ? suggestEmailFix(order.emailHint)
+        : null
+    const draftFix = draft ? suggestEmailFix(draft) : null
     return (
       <>
         {order.mailIssue ? (
@@ -719,6 +732,16 @@ export default function DoorQueueSheet({
                 },
               )}
             </p>
+            {typoFix ? (
+              <button
+                type="button"
+                className="door-sale__email-fix"
+                disabled={busy}
+                onClick={() => submitEmail(order, typoFix)}
+              >
+                {t('admin.ticketOrders.doorQueue.fixTypoResend', { email: typoFix })}
+              </button>
+            ) : null}
           </div>
         ) : (
           <p className="door-queue__instruction">
@@ -788,6 +811,18 @@ export default function DoorQueueSheet({
                 setEmailDrafts((current) => ({ ...current, [order.id]: event.target.value }))
               }
             />
+            {draftFix ? (
+              <button
+                type="button"
+                className="door-sale__email-fix"
+                disabled={busy}
+                onClick={() =>
+                  setEmailDrafts((current) => ({ ...current, [order.id]: draftFix }))
+                }
+              >
+                {t('admin.ticketOrders.doorSale.emailFix', { email: draftFix })}
+              </button>
+            ) : null}
             <div className="door-queue__actions">
               <Button type="submit" disabled={busy || !draft.trim()}>
                 {working ? (

@@ -4910,6 +4910,7 @@ export default {
         rejected: 'the provider rejected it',
       },
       resendAnyway: 'Resend anyway',
+      fixTypoResend: 'Fix to {{email}} and resend',
       gateCode: 'Door code: {{code}}',
       onlineDetail: 'Started paying online and did not finish. The door does not charge it: to get in, sell from “Ticket”.',
       closedDetail: 'This purchase was rejected or cancelled: it does not open the door.',

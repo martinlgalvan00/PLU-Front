@@ -784,3 +784,51 @@ describe('DoorQueueSheet · Todas las entradas', () => {
     expect(await screen.findByText(/Lucas Maique: activa de nuevo/)).toBeTruthy()
   })
 })
+
+describe('DoorQueueSheet · mail mal tipeado', () => {
+  it('rebotó por un dominio mal escrito: corrige y reenvía con un toque', async () => {
+    const order = {
+      id: 'o-typo',
+      kind: 'approved',
+      status: 'aprobado',
+      reference: 'TORD-typo',
+      buyerName: 'Noelia Lopez',
+      createdAt: new Date().toISOString(),
+      emailHint: 'erazokarend@gamil.com',
+      mailIssue: { status: 'suppressed', at: new Date().toISOString() },
+      attendees: [{ name: 'Noelia Lopez', dniTail: '•••001', gateCode: 'XYN-VPS', entered: false }],
+    }
+    const changeEmail = vi.fn(async (_id, email) => ({ emailHint: email, mail: 'sent' }))
+    renderSheet({
+      initialView: 'all',
+      changeEmail,
+      loadQueue: vi.fn(async () => ({ orders: [order], dniStatus: null, summary: null })),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Noelia Lopez/ }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Corregir a erazokarend@gmail.com y reenviar' }),
+    )
+    await waitFor(() => expect(changeEmail).toHaveBeenCalledWith('o-typo', 'erazokarend@gmail.com'))
+    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
+  })
+
+  it('el puesto, con el mail enmascarado, no ofrece la corrección automática', async () => {
+    const order = {
+      id: 'o-masked',
+      kind: 'approved',
+      status: 'aprobado',
+      reference: 'TORD-m',
+      buyerName: 'Noelia Lopez',
+      createdAt: new Date().toISOString(),
+      emailHint: 'er•••@gamil.com',
+      mailIssue: { status: 'bounced', at: new Date().toISOString() },
+      attendees: [{ name: 'Noelia Lopez', dniTail: '•••001', entered: false }],
+    }
+    renderSheet({
+      initialView: 'all',
+      loadQueue: vi.fn(async () => ({ orders: [order], dniStatus: null, summary: null })),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Noelia Lopez/ }))
+    expect(screen.queryByRole('button', { name: /Corregir a/ })).toBeNull()
+  })
+})
