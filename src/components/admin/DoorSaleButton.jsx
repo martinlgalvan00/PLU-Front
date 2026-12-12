@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import DoorSaleSheet from './DoorSaleSheet.jsx'
 
 /**
- * Botón "Venta en puerta" y su hoja. Lo usan el puesto del celular, la
+ * Botón "Entrada en puerta" (venta o alta sin cargo) y su hoja. Lo usan el puesto del celular, la
  * puerta del panel y Evento → Seguridad: un solo lugar decide cómo se abre.
  *
  * Sin `onSell` no se pinta: la cuenta no vende (lo decide `canSellAtDoor`
@@ -24,6 +24,7 @@ export default function DoorSaleButton({
   onSell,
   onDiscard,
   getDraft,
+  onCourtesy = null,
   variant = 'toolbar',
   defaultOpen = false,
   onAutoOpen,
@@ -70,6 +71,7 @@ export default function DoorSaleButton({
           onSell={onSell}
           onDiscard={onDiscard}
           getDraft={getDraft}
+          onCourtesy={onCourtesy}
           onClose={() => setOpen(false)}
         />
       ) : null}

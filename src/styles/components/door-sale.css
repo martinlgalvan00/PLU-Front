@@ -94,6 +94,26 @@
   border-top: 0;
 }
 
+/* Con el alta sin cargo son tres: en el teléfono los dos cobros quedan lado a
+   lado y "Sin cargo" ocupa la fila de abajo; con lugar, los tres en fila. */
+.door-sale__channels--three .admin-sheet__choice:last-child {
+  border-left: 0;
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+  .door-sale__channels--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .door-sale__channels--three .admin-sheet__choice:last-child {
+    border-left: 1px solid var(--admin-hairline, var(--color-border-subtle));
+    border-top: 0;
+    grid-column: auto;
+  }
+}
+
 .door-sale__types[aria-invalid='true'] {
   border-color: var(--admin-status-danger, var(--color-error));
 }
@@ -341,6 +361,30 @@
   display: grid;
   gap: var(--space-md);
   justify-items: center;
+}
+
+/* El juego del entrenador: un QR por credencial, cada uno con su nombre. */
+.door-sale__passes {
+  display: grid;
+  gap: var(--space-xl);
+  justify-items: center;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .door-sale__passes.is-bundle {
+    gap: var(--space-lg);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.door-sale__pass-label {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
 }
 
 .door-sale__gate-code {
@@ -777,23 +821,6 @@ p.door-queue__state {
   .door-sale__proof-actions {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  /* En los teléfonos más angostos la cabecera del puesto no tiene lugar para
-     el texto: queda el ícono, con "Venta en puerta" como nombre accesible. */
-  .door-sale-trigger--top {
-    justify-content: center;
-    min-width: 44px;
-    padding: 0;
-  }
-
-  .door-sale-trigger--top span {
-    display: none;
-  }
-
-  /* El número de la fila sigue a la vista: es lo que avisa que hay alguien. */
-  .door-sale-trigger--top .door-queue-trigger__count {
-    display: inline-flex;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -814,12 +841,14 @@ p.door-queue__state {
   }
 }
 
-/* Venta y fila en la barra del puesto: no agregan caja propia al layout. */
+/* Venta y fila en la barra del puesto: con lugar, no agregan caja propia al
+   layout. */
 .checkin-app__door-actions {
   display: contents;
 }
 
-.checkin-app__door-actions[hidden] {
+.checkin-app__door-actions[hidden],
+.checkin-app__door-actions:empty {
   display: none;
 }
 
@@ -875,4 +904,64 @@ p.door-queue__state {
 .door-queue__dni--warning strong,
 .door-queue__dni--danger strong {
   color: inherit;
+}
+
+/* Con venta y fila, la cabecera no entra en un renglón hasta tablet: el nombre
+   del puesto quedaba en cero y "Salir" fuera de la pantalla. Arriba quedan el
+   puesto y la nube; abajo, las acciones a lo ancho. */
+@media (max-width: 1023px) {
+  .checkin-app__top:has(
+    > .checkin-app__top-actions > .checkin-app__door-actions:not([hidden]):not(:empty)
+  ) {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .checkin-app__top:has(
+      > .checkin-app__top-actions > .checkin-app__door-actions:not([hidden]):not(:empty)
+    )
+    > .checkin-app__brand {
+    flex: 1 1 0;
+    min-width: 0;
+    order: 1;
+  }
+
+  .checkin-app__top:has(
+      > .checkin-app__top-actions > .checkin-app__door-actions:not([hidden]):not(:empty)
+    )
+    > .door-pending-sync {
+    order: 2;
+  }
+
+  .checkin-app__top-actions:has(> .checkin-app__door-actions:not([hidden]):not(:empty)) {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-inline-start: 0;
+    max-width: none;
+    order: 3;
+    row-gap: 8px;
+  }
+
+  .checkin-app__door-actions {
+    display: flex;
+    gap: 7px;
+    margin-inline-end: auto;
+  }
+}
+
+/* En el teléfono, venta y fila van en su propio renglón, a mitades y con su
+   texto: es lo que más se toca en la fila. */
+@media (max-width: 640px) {
+  .checkin-app__door-actions {
+    flex: 1 1 100%;
+    margin-inline-end: 0;
+    order: 1;
+  }
+
+  .checkin-app__door-actions > * {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+  }
 }

@@ -175,16 +175,16 @@ describe('DoorSaleSheet', () => {
     fireEvent.click(submitButton())
     expect(await screen.findByText('K7Q-2MX')).toBeTruthy()
     expect(screen.getByText(/juana@example\.com/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Otra venta' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Otra entrada' })).toBeTruthy()
   })
 
-  it('Otra venta conserva tipo y medio y limpia la persona', async () => {
+  it('Otra entrada conserva tipo y medio y limpia la persona', async () => {
     renderSheet()
     fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
     fireEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
     fillPerson()
     fireEvent.click(submitButton())
-    fireEvent.click(await screen.findByRole('button', { name: 'Otra venta' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Otra entrada' }))
     expect(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }).checked).toBe(true)
     expect(screen.getByRole('radio', { name: /Efectivo/ }).checked).toBe(true)
     expect(screen.getByLabelText('Nombre y apellido').value).toBe('')
@@ -337,15 +337,103 @@ describe('DoorSaleSheet', () => {
       expect(email.value).toBe('juana@hotmail.com')
     })
 
-    it('Otra venta deja el foco en el nombre para la próxima persona', async () => {
+    it('Otra entrada deja el foco en el nombre para la próxima persona', async () => {
       renderSheet({ ticketTypes: [PUBLIC_2D] })
       fillPerson()
       fireEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
       fireEvent.click(submitButton())
-      fireEvent.click(await screen.findByRole('button', { name: 'Otra venta' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Otra entrada' }))
       await waitFor(() =>
         expect(document.activeElement).toBe(screen.getByLabelText('Nombre y apellido')),
       )
+    })
+  })
+  describe('alta sin cargo (entrenador o espectador)', () => {
+    const COURTESY = {
+      approved: true,
+      order: { id: 'order-c', amount: 0, currency: 'ARS', manualPaymentChannel: 'courtesy' },
+      tickets: [
+        {
+          id: 'tc-2',
+          attendeeName: 'Sofía Entrenadora',
+          gateCode: 'R8T-4ZX',
+          qrToken: 'qr-coach',
+          credentialLabel: 'ENTRENADOR',
+          isPrimaryCredential: false,
+        },
+        {
+          id: 'tc-1',
+          attendeeName: 'Sofía Entrenadora',
+          gateCode: 'R8T-3QW',
+          qrToken: 'qr-spectator',
+          credentialLabel: 'Espectador',
+          isPrimaryCredential: true,
+        },
+      ],
+    }
+
+    it('sin onCourtesy no se ofrece "Sin cargo"', () => {
+      renderSheet()
+      expect(screen.queryByRole('radio', { name: /Sin cargo/ })).toBeNull()
+    })
+
+    it('habilita sin mail, sin comprobante ni precio, y no pasa por onSell', async () => {
+      const onCourtesy = vi.fn().mockResolvedValue(COURTESY)
+      const { onSell } = renderSheet({ onCourtesy })
+      fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
+      fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
+      expect(screen.queryByText('Sacar foto')).toBeNull()
+      expect(screen.queryByText(/25\.000/)).toBeNull()
+      fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: '' })
+      fireEvent.click(submitButton())
+      await waitFor(() => expect(onCourtesy).toHaveBeenCalledTimes(1))
+      expect(onCourtesy).toHaveBeenCalledWith({
+        eventSlug: 'pitbull-classic-2026',
+        ticketTypeId: 'type-coach-1d',
+        guest: { fullName: 'Sofía Entrenadora', dni: '28444555', email: '' },
+      })
+      expect(onSell).not.toHaveBeenCalled()
+    })
+
+    it('muestra los dos QR del entrenador, el de espectador primero', async () => {
+      renderSheet({ onCourtesy: vi.fn().mockResolvedValue(COURTESY) })
+      fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
+      fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
+      fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: '' })
+      fireEvent.click(submitButton())
+      const labels = await screen.findAllByText(/^QR /)
+      expect(labels.map((node) => node.textContent)).toEqual(['QR Espectador', 'QR ENTRENADOR'])
+      expect(screen.getByText('R8T-3QW')).toBeTruthy()
+      expect(screen.getByText('R8T-4ZX')).toBeTruthy()
+      expect(screen.getByText(/Sin mail/)).toBeTruthy()
+    })
+
+    it('un mail mal escrito igual se marca', async () => {
+      const onCourtesy = vi.fn()
+      renderSheet({ onCourtesy })
+      fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
+      fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
+      fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: 'sofi@' })
+      fireEvent.click(submitButton())
+      await waitFor(() =>
+        expect(screen.getByLabelText('Email').getAttribute('aria-invalid')).toBe('true'),
+      )
+      expect(onCourtesy).not.toHaveBeenCalled()
+    })
+
+    it('si ya tiene entrada, el error del servidor se ve sin ofrecer descartar', async () => {
+      renderSheet({
+        onCourtesy: vi.fn().mockResolvedValue({
+          error: 'Esta persona ya tiene una entrada para este evento: buscala por DNI.',
+        }),
+      })
+      fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
+      fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
+      fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: '' })
+      fireEvent.click(submitButton())
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toMatch(/ya tiene una entrada/)
+      expect(within(alert).queryByRole('button')).toBeNull()
     })
   })
 })

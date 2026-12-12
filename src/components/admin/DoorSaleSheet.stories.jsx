@@ -171,3 +171,57 @@ export const Lista = {
     await waitFor(() => expect(code).toBeVisible())
   },
 }
+
+const COURTESY_COACH = {
+  approved: true,
+  order: { id: 'order-cortesia', amount: 0, currency: 'ARS', manualPaymentChannel: 'courtesy' },
+  tickets: [
+    {
+      id: 'ticket-espectador',
+      attendeeName: 'Sofía Entrenadora',
+      ticketTypeId: 'tt-coach-2d',
+      ticketCode: 'PLU-8RT3',
+      gateCode: 'R8T-3QW',
+      qrToken: 'demo-qr-espectador',
+      credentialLabel: 'Espectador',
+      isPrimaryCredential: true,
+    },
+    {
+      id: 'ticket-entrenador',
+      attendeeName: 'Sofía Entrenadora',
+      ticketTypeId: 'tt-coach-2d',
+      ticketCode: 'PLU-8RT4',
+      gateCode: 'R8T-4ZX',
+      qrToken: 'demo-qr-entrenador',
+      credentialLabel: 'ENTRENADOR',
+      isPrimaryCredential: false,
+    },
+  ],
+}
+
+// Alta sin cargo: un entrenador con sus dos QR, sin mail (el mail es opcional).
+export const AltaSinCargoEntrenador = {
+  args: { ...base, onCourtesy: async () => COURTESY_COACH },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(screen.getByRole('radio', { name: /^ENTRENADOR 2 DÍAS/ }))
+    await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Sofía Entrenadora')
+    await userEvent.type(screen.getByLabelText('DNI'), '28444555')
+    await userEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
+    // Los QR entran con una animación corta: se espera a que estén a la vista.
+    await waitFor(() => expect(screen.getByText('QR ENTRENADOR')).toBeVisible())
+    await waitFor(() => expect(screen.getByText('QR Espectador')).toBeVisible())
+  },
+}
+
+// Antes de habilitar: "Sin cargo" elegido, sin precios ni comprobante.
+export const AltaSinCargoCargando = {
+  args: { ...base, onCourtesy: async () => COURTESY_COACH },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(screen.getByRole('radio', { name: /^ENTRENADOR 2 DÍAS/ }))
+    await userEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
+    await waitFor(() => expect(screen.queryByText('Sacar foto')).toBeNull())
+  },
+}

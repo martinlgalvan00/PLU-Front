@@ -147,6 +147,7 @@ export default function SecurityGatePage({
   onSellAtDoor = null,
   onDiscardDoorSale = null,
   getDoorSaleDraft = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
@@ -166,6 +167,7 @@ export default function SecurityGatePage({
     getDoorSaleDraft,
     openDoorSale,
     onDoorSaleAutoOpen,
+    onGrantDoorCourtesy,
   }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug

@@ -970,6 +970,7 @@ export default function App() {
         onSellAtDoor: app.sellAtDoor,
         onDiscardDoorSale: app.discardDoorSale,
         getDoorSaleDraft: app.getDoorSaleDraft,
+        onGrantDoorCourtesy: app.grantDoorCourtesy,
       }
     : {}
 

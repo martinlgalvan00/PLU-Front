@@ -108,7 +108,7 @@ describe('DoorSaleButton abierto desde el link', () => {
   it('sin defaultOpen la hoja espera el toque', () => {
     renderButton()
     expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /venta en puerta/i }))
+    fireEvent.click(screen.getByRole('button', { name: /entrada en puerta/i }))
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })
@@ -204,7 +204,7 @@ describe('SecurityGatePage con el link del grupo', () => {
     const scan = screen.getByRole('button', { name: 'Escaneo simulado' })
     fireEvent.click(scan)
     fireEvent.click(scan)
-    expect(await screen.findByRole('button', { name: /venta en puerta/i })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /entrada en puerta/i })).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
   }, 30_000)
 })

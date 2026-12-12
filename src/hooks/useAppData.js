@@ -153,6 +153,7 @@ import {
   createManualTicketOrder as createManualTicketOrderRequest,
   createTicketOrder as createTicketOrderRequest,
   discardDoorSale as discardDoorSaleRequest,
+  issueDoorCourtesy as issueDoorCourtesyRequest,
   getEventScanReport,
   listPendingTicketOrders as listPendingTicketOrdersRequest,
   listTicketsForEvent as listTicketsForEventRequest,
@@ -2532,6 +2533,25 @@ export function useAppData() {
   )
 
   const getDoorSaleDraft = useCallback(() => readDoorSaleDraft(globalThis.sessionStorage), [])
+
+  /**
+   * Alta sin cargo en la puerta (entrenador o espectador): un solo pedido, sin
+   * comprobante ni borrador. Un reintento tras un corte no duplica: el
+   * servidor rechaza un segundo alta para el mismo DNI.
+   */
+  const grantDoorCourtesy = useCallback(
+    async (payload) => {
+      if (!canSellAtDoor(session) || isDemoSession(session)) {
+        return { error: 'Sin permisos para dar altas en la puerta.' }
+      }
+      try {
+        return await issueDoorCourtesyRequest(payload)
+      } catch (error) {
+        return { error: error?.message || 'No se pudo habilitar la entrada sin cargo.', code: error?.code }
+      }
+    },
+    [session],
+  )
 
   /**
    * Venta de mostrador cargada por un operador (efectivo en la puerta o
@@ -5072,6 +5092,7 @@ export function useAppData() {
     sellAtDoor,
     discardDoorSale,
     getDoorSaleDraft,
+    grantDoorCourtesy,
     checkInTicketAction,
     redeemTicketAddonAction,
     refreshTickets,

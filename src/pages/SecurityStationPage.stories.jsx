@@ -108,7 +108,7 @@ export default {
 export const Listo = {}
 
 /**
- * Cuenta que vende en la puerta: "Vender" en la cabecera abre la hoja de
+ * Cuenta que vende en la puerta: "Entrada" en la cabecera abre la hoja de
  * venta en puerta (DoorSaleSheet tiene sus propios estados).
  */
 export const ConVentaEnPuerta = {
@@ -126,10 +126,11 @@ export const ConVentaEnPuerta = {
     onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
     onDiscardDoorSale: async () => ({ ok: true }),
     getDoorSaleDraft: () => null,
+    onGrantDoorCourtesy: async () => ({ error: 'Demo: sin servidor.' }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByRole('button', { name: 'Venta en puerta' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Entrada en puerta' })).toBeVisible()
   },
 }
 

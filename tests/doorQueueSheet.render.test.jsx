@@ -222,9 +222,9 @@ describe('DoorQueueSheet', () => {
     expect(card.textContent).toContain('Tomás Gil es competidor')
   })
 
-  it('DNI con compra sin pagar o cerrada: vender desde «Vender»', async () => {
+  it('DNI con compra sin pagar o cerrada: vender desde «Entrada»', async () => {
     let card = await searchDni('40999888', { status: 'unpaid', name: 'Lucía Paz' })
-    expect(card.textContent).toContain('«Vender»')
+    expect(card.textContent).toContain('«Entrada»')
     cleanup()
     card = await searchDni('40999888', { status: 'closed', name: 'Lucía Paz' })
     expect(card.textContent).toContain('ya no está vigente')

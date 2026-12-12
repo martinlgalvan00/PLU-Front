@@ -528,3 +528,138 @@ describe('POST /orders/:orderId/door-discard', () => {
     )
   })
 })
+
+describe('POST /orders/door-courtesy (alta sin cargo en la puerta)', () => {
+  const COACH = [
+    { id: 'tc-1', is_primary_credential: true, credential_label: 'Espectador' },
+    { id: 'tc-2', is_primary_credential: false, credential_label: 'ENTRENADOR' },
+  ]
+
+  function courtesyBody(guest = {}) {
+    return {
+      eventSlug: PITBULL,
+      ticketTypeId: TICKET_TYPE_ID,
+      guest: { fullName: 'Sofía Entrenadora', dni: '28.444.555', email: '', ...guest },
+    }
+  }
+
+  function issued({ email = null } = {}) {
+    return vi.fn(async () => ({
+      issued: [
+        {
+          order: {
+            id: ORDER_ID,
+            event_id: EVENT_ID,
+            status: 'aprobado',
+            amount: 0,
+            buyer_name: 'Sofía Entrenadora',
+            buyer_email: email,
+            reference: 'TORD-cortesia',
+          },
+          tickets: COACH,
+        },
+      ],
+      skipped: [],
+    }))
+  }
+
+  it('el puesto habilita a un entrenador con sus dos QR, sin rótulo de invitado', async () => {
+    const issueGuestTickets = issued()
+    await withDoorApp(
+      async ({ post, send }) => {
+        const response = await post('/orders/door-courtesy', courtesyBody())
+        expect(response.status).toBe(201)
+        const body = await response.json()
+        expect(body.approved).toBe(true)
+        expect(body.tickets.map((ticket) => ticket.credential_label)).toEqual([
+          'Espectador',
+          'ENTRENADOR',
+        ])
+        expect(issueGuestTickets).toHaveBeenCalledWith(
+          {
+            eventSlug: PITBULL,
+            ticketTypeId: TICKET_TYPE_ID,
+            guests: [{ fullName: 'Sofía Entrenadora', dni: '28444555', email: '' }],
+            label: null,
+          },
+          expect.anything(),
+        )
+        // Sin mail cargado no se intenta mandar nada.
+        expect(send).not.toHaveBeenCalled()
+      },
+      { repo: { issueGuestTickets } },
+    )
+  })
+
+  it('con mail, le manda la entrada', async () => {
+    await withDoorApp(
+      async ({ post, send }) => {
+        const response = await post(
+          '/orders/door-courtesy',
+          courtesyBody({ email: 'sofi@example.com' }),
+        )
+        expect(response.status).toBe(201)
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      },
+      { repo: { issueGuestTickets: issued({ email: 'sofi@example.com' }) } },
+    )
+  })
+
+  it('si la persona ya tiene entrada: 409 con código, sin emitir otra', async () => {
+    await withDoorApp(
+      async ({ post }) => {
+        const response = await post('/orders/door-courtesy', courtesyBody())
+        expect(response.status).toBe(409)
+        const body = await response.json()
+        expect(body.code).toBe('already_has_ticket')
+      },
+      {
+        repo: {
+          issueGuestTickets: vi.fn(async () => ({
+            issued: [],
+            skipped: [
+              { fullName: 'Sofía Entrenadora', dni: '28444555', reason: 'already_has_ticket' },
+            ],
+          })),
+        },
+      },
+    )
+  })
+
+  it('el puesto no da altas de otro evento: 403 sin tocar la base', async () => {
+    const issueGuestTickets = issued()
+    await withDoorApp(
+      async ({ post }) => {
+        const response = await post('/orders/door-courtesy', {
+          ...courtesyBody(),
+          eventSlug: 'otro-torneo-2027',
+        })
+        expect(response.status).toBe(403)
+        expect(issueGuestTickets).not.toHaveBeenCalled()
+      },
+      { repo: { issueGuestTickets } },
+    )
+  })
+
+  it('DNI inválido: 400', async () => {
+    const issueGuestTickets = issued()
+    await withDoorApp(
+      async ({ post }) => {
+        const response = await post('/orders/door-courtesy', courtesyBody({ dni: '12' }))
+        expect(response.status).toBe(400)
+        expect(issueGuestTickets).not.toHaveBeenCalled()
+      },
+      { repo: { issueGuestTickets } },
+    )
+  })
+
+  it('administración (sin evento asignado) también puede', async () => {
+    await withDoorApp(
+      async ({ post }) => {
+        const response = await post('/orders/door-courtesy', courtesyBody())
+        expect(response.status).toBe(201)
+      },
+      { session: adminSession(), repo: { issueGuestTickets: issued() } },
+    )
+  })
+})
