@@ -40,6 +40,7 @@ import {
 } from './lib/publicViewPaths.js'
 import { readPasswordResetToken } from './lib/passwordResetRoute.js'
 import { buildSecurityGatePath, matchSecurityGateRoute } from './lib/securityGateRoute.js'
+import { matchCashDeskRoute } from './lib/cashDeskRoute.js'
 import { resolveCheckinEvent } from './lib/checkinEvent.js'
 import {
   clearStaffEmailChangeToken,
@@ -195,6 +196,14 @@ const SecurityGatePage = lazyWithRetry(async () => {
   const [{ default: Page }] = await Promise.all([
     import('./pages/SecurityGatePage.jsx'),
     // Los textos del escáner también se usan en la puerta dedicada.
+    loadAdminMessagesForStoredLocale(),
+  ])
+  return { default: Page }
+})
+// Caja del evento: Finanzas confirma pagos desde el teléfono (12/12).
+const CashDeskPage = lazyWithRetry(async () => {
+  const [{ default: Page }] = await Promise.all([
+    import('./pages/CashDeskPage.jsx'),
     loadAdminMessagesForStoredLocale(),
   ])
   return { default: Page }
@@ -358,6 +367,8 @@ export default function App() {
     // la sede, compitiendo con la lista y los primeros escaneos (y compilando
     // JS en un teléfono de gama baja). El guardia no los abre.
     if (matchSecurityGateRoute() || sessionRole === 'seguridad_plu_arg') return undefined
+    // La caja tampoco: Finanzas cobra desde el teléfono con la señal de la sede.
+    if (matchCashDeskRoute()) return undefined
     const views = [
       ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
       ...(sessionSeesAdmin ? ['admin'] : []),
@@ -961,6 +972,23 @@ export default function App() {
         getDoorSaleDraft: app.getDoorSaleDraft,
       }
     : {}
+
+  const cashDeskRoute = matchCashDeskRoute()
+  if (cashDeskRoute) {
+    return (
+      <Suspense fallback={<PageLoadFallback />}>
+        <CashDeskPage
+          key={cashDeskRoute.eventSlug}
+          eventSlug={cashDeskRoute.eventSlug}
+          events={[...(app.adminEvents ?? []), ...(app.events ?? [])]}
+          session={app.session}
+          sessionPending={app.sessionPending}
+          onLogin={app.login}
+          onLogout={() => app.logout({ notify: false })}
+        />
+      </Suspense>
+    )
+  }
 
   const securityRoute = matchSecurityGateRoute() ??
     (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug

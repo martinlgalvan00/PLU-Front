@@ -1,7 +1,9 @@
 import manualEntry from './admin.manualEntry.es.js'
+import cashDesk from './admin.cashDesk.es.js'
 
 export default {
   manualEntry,
+  cashDesk,
   // Compartido entre secciones: la vista es de solo lectura para el rol
   // activo. El motivo puntual va en el `title` del tag (ver AdminReadOnlyTag).
   readonlyTag: 'Solo lectura',
