@@ -573,6 +573,18 @@ describe('señal y cola del teléfono', () => {
   })
 })
 
+describe('lista de resueltos', () => {
+  it('trae solo los resueltos: muchos abiertos no la vacían ni se mandan dos veces', () => {
+    const open = Array.from({ length: 45 }, (_, i) =>
+      row({ id: `o${i}`, account_id: `u${i}`, ok: false, status: 'open', note: 'Cámara', answered_at: minutesAgo(1 + i / 10) }),
+    )
+    const resolved = row({ id: 'r1', ok: false, status: 'resolved', note: 'Señal', resolved_at: minutesAgo(1), answered_at: minutesAgo(30) })
+    const summary = summarizePulses([...open, resolved], open, { now: NOW })
+    expect(summary.issues.map((issue) => issue.id)).toEqual(['r1'])
+    expect(summary.openIssues).toHaveLength(45)
+  })
+})
+
 describe('estado por área', () => {
   const zones = [
     { name: 'Puerta 1', members: [{ id: 'u1', name: 'Ana' }, { id: 'u2', name: 'Beto' }] },

@@ -280,7 +280,9 @@ export function summarizePulses(
   const openIssues = openRows
     .map(mapPulse)
     .sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
-  const issues = pulses.filter((pulse) => !pulse.ok).slice(0, 40)
+  // Solo los resueltos: los abiertos ya viajan en `openIssues` (antes iban dos
+  // veces, y con 40 abiertos la lista de resueltos quedaba vacía).
+  const issues = pulses.filter((pulse) => !pulse.ok && pulse.status === 'resolved').slice(0, 40)
   // Cuánto se tarda en atender un "Problema": mediana de los resueltos de la
   // ventana, y hace cuánto espera el abierto más viejo.
   const resolveMinutes = pulses
