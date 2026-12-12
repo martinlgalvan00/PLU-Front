@@ -489,6 +489,14 @@ export const createOrderSchema = z
   })
   .superRefine(assertDniLimits)
 const accessSchema = z.object({ accessToken: z.string().trim().min(32) })
+// Link firmado del mail de la compra (ticketOpenLink.js): referencia + firma.
+const buyerLinkSchema = z.object({
+  reference: z.string().trim().min(1).max(60),
+  openKey: z.string().trim().min(16).max(200),
+})
+// Por el link sólo se manda la foto de una transferencia: el efectivo se paga
+// en la sede y Mercado Pago no lleva comprobante.
+const BUYER_LINK_PROOF_CHANNELS = new Set(['bank_transfer', 'wise_transfer'])
 const rejectOrderSchema = z.object({ reason: z.string().trim().min(3).max(500) })
 // Mismo piso que la RPC: reabrir una cancelación del cron no es un clic
 // vacío. Un motivo corto no explica por qué la orden vuelve a la cola.
@@ -1533,6 +1541,87 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * Comprobante desde el link del mail (12/12). El token del checkout vive
+   * sólo en la pestaña de la compra: quien la cerraba no tenía por dónde
+   * mandar la foto y la transferencia vencía. El link firmado del mail
+   * (`ref` + `k`, ticketOpenLink.js) hace de credencial, igual que para ver
+   * la compra en `/orders/lookup`. El id de la orden no sale del servidor.
+   */
+  async function requireBuyerLinkOrder({ reference, openKey }) {
+    const found = await repo().findOrderByReference(reference)
+    const generation = found ? await orderOpenKeyGeneration(found.order?.id) : 0
+    if (!found?.order?.id || !ticketOpenKeyMatches(reference, openKey, { generation })) {
+      throw new HttpError(404, 'No encontramos una compra con esos datos.')
+    }
+    const { order } = found
+    if (!['creado', 'pendiente'].includes(order.status)) {
+      throw new HttpError(409, 'Esta compra ya no espera comprobante.')
+    }
+    if (!BUYER_LINK_PROOF_CHANNELS.has(order.manual_payment_channel)) {
+      throw new HttpError(409, 'Esta compra no se paga con transferencia.')
+    }
+    if (order.payment_proof_uploaded_at) {
+      throw new HttpError(409, 'Ya recibimos el comprobante de esta compra.')
+    }
+    return order
+  }
+
+  router.post(
+    '/buyer-link/proof-upload',
+    ticketPublicWriteLimiter,
+    validateBody(
+      buyerLinkSchema.extend({
+        fileName: z.string().trim().min(1).max(120),
+        contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+        size: z
+          .number()
+          .int()
+          .positive()
+          .max(2 * 1024 * 1024),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const order = await requireBuyerLinkOrder(req.validatedBody)
+        const upload = await repo().createStaffProofUpload(order.id, req.validatedBody.fileName)
+        res.json({ proofUpload: upload })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/buyer-link/proof',
+    ticketPublicWriteLimiter,
+    validateBody(
+      buyerLinkSchema.extend({
+        proofPath: z
+          .string()
+          .trim()
+          .min(3)
+          .max(300)
+          .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const order = await requireBuyerLinkOrder(req.validatedBody)
+        // La carpeta es la de ESTA orden: el link no sube a la de otra.
+        if (!req.validatedBody.proofPath.startsWith(`${order.id}/`)) {
+          throw new HttpError(400, 'Ruta de comprobante inválida.')
+        }
+        await repo().registerStaffProof(order.id, req.validatedBody.proofPath)
+        const found = await repo().findOrderByReference(req.validatedBody.reference)
+        logger.info('tickets.buyer_link_proof', { orderId: order.id })
+        res.json(serializeBuyerOrder(found))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.post(
     '/orders/:orderId/proof-upload',
     ticketPublicWriteLimiter,

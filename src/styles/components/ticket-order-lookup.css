@@ -116,3 +116,93 @@
   outline: 2px solid var(--color-brand-gold);
   outline-offset: 3px;
 }
+
+/* Comprobante desde el link del mail: transferencia abierta y sin foto. */
+.ticket-link-proof {
+  border-top: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.ticket-link-proof__title {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.ticket-link-proof__lead {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  margin: 0;
+}
+
+.ticket-link-proof__pick {
+  align-items: center;
+  background: var(--color-bg-surface);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--border-radius-md);
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 14px;
+  position: relative;
+}
+
+.ticket-link-proof__pick:focus-within {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* El input sigue en el árbol (teclado y lector de pantalla); se ve la etiqueta. */
+.ticket-link-proof__input {
+  block-size: 1px;
+  clip-path: inset(50%);
+  inline-size: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+}
+
+.ticket-link-proof__pick-icon {
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  flex: none;
+}
+
+.ticket-link-proof__pick-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ticket-link-proof__pick-copy strong {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ticket-link-proof__pick-copy small {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.ticket-link-proof__error {
+  color: var(--color-danger-text);
+  font-size: 13px;
+  margin: 0;
+}
+
+.ticket-link-proof__sent {
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+  padding-top: 12px;
+}
