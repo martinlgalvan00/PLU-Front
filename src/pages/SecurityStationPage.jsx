@@ -1244,30 +1244,29 @@ export default function SecurityStationPage({
         <div className="checkin-app__top-actions">
           {/* Ocultos (no desmontados) mientras se confirma un escaneo: al
               volver a montarse, el contador de la fila consultaba el servidor
-              en cada escaneo. */}
-          {!kiosk ? (
-            <div className="checkin-app__door-actions" hidden={Boolean(candidate)}>
-              <DoorSaleButton
-                variant="top"
-                eventSlug={eventSlug}
-                eventTitle={eventTitle}
-                ticketTypes={ticketTypes}
-                onSell={onSellAtDoor}
-                onDiscard={onDiscardDoorSale}
-                getDraft={getDoorSaleDraft}
-                onCourtesy={onGrantDoorCourtesy}
-                defaultOpen={openDoorSale}
-                onAutoOpen={onDoorSaleAutoOpen}
-              />
-              <DoorQueueButton
-                variant="top"
-                eventSlug={eventSlug}
-                eventTitle={eventTitle}
-                enabled={Boolean(onSellAtDoor)}
-                quiet={Boolean(candidate)}
-              />
-            </div>
-          ) : null}
+              en cada escaneo. También en el molinete: toda cuenta de
+              seguridad vende y habilita entradas desde su puesto. */}
+          <div className="checkin-app__door-actions" hidden={Boolean(candidate)}>
+            <DoorSaleButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              ticketTypes={ticketTypes}
+              onSell={onSellAtDoor}
+              onDiscard={onDiscardDoorSale}
+              getDraft={getDoorSaleDraft}
+              onCourtesy={onGrantDoorCourtesy}
+              defaultOpen={openDoorSale}
+              onAutoOpen={onDoorSaleAutoOpen}
+            />
+            <DoorQueueButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              enabled={Boolean(onSellAtDoor)}
+              quiet={Boolean(candidate)}
+            />
+          </div>
           {/* Con el tutorial abierto, volver al puesto queda siempre a la vista
               (fuera de «Más»): es la única salida de la guía en el teléfono. */}
           {!candidate && tutorialOpen && (
