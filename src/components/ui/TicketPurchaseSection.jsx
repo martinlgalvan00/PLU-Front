@@ -33,7 +33,7 @@ import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { env } from '../../config/env.js'
 import { getFormOptions } from '../../lib/formOptions.js'
-import { ticketTypeNameParts } from '../../lib/eventPricing.js'
+import { displayTicketTypePrice, ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { money } from '../../lib/format.js'
 import { toggleAttendeeAddon as applyAttendeeAddonToggle } from '../../lib/ticketAddons.js'
 import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
@@ -1322,6 +1322,16 @@ export default function TicketPurchaseSection({
         ? t('pages.tickets.buy_one')
         : t('pages.tickets.buy_other', { count: ticketCount })
   const saleBlocked = isTicketSaleBlockedError(submitError)
+  // «Ahorrás $X» compara contra Mercado Pago: con la pasarela cerrada no hay
+  // contra qué ahorrar y el texto prometía una diferencia que nadie ve.
+  const visiblePaymentPriceLabels = effectiveMercadoPagoEnabled
+    ? paymentPriceLabels
+    : Object.fromEntries(
+        Object.entries(paymentPriceLabels).map(([method, labels]) => [
+          method,
+          { ...labels, savingsLabel: null },
+        ]),
+      )
   // Sin ningún medio confirmado por el servidor (la disponibilidad todavía no
   // llegó o falló y se está reintentando), la selección quedaba en Mercado
   // Pago y el botón dejaba enviar una compra que rebotaba con 409.
@@ -1363,6 +1373,9 @@ export default function TicketPurchaseSection({
           quantities={quantities}
           t={t}
           ticketTypes={pricing.ticketTypes ?? []}
+          priceFor={(type) =>
+            displayTicketTypePrice(type, { mercadoPagoOpen: effectiveMercadoPagoEnabled })
+          }
         />
         {maxReached ? (
           <p className="ticket-purchase__step-note">
@@ -1427,7 +1440,7 @@ export default function TicketPurchaseSection({
           cashEnabled={effectiveCashEnabled}
           wiseEnabled={effectiveWiseEnabled}
           paymentMethod={paymentMethod}
-          priceLabels={paymentPriceLabels}
+          priceLabels={visiblePaymentPriceLabels}
           wiseLabel={wiseLabel}
           onChange={(value) => {
             setPaymentMethod(value)
