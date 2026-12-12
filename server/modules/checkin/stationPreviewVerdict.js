@@ -48,24 +48,37 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
       return { outcome: 'not_ready', errorCode: 'PLU05' }
     }
     const scopes = target.holder?.credential_scopes ?? ticket?.credential_scopes ?? null
+    // 12/12 (20280130): en la puerta general, la credencial que no la abre
+    // entra con la hermana del juego que sí la abre. Desde acá los chequeos
+    // miran a la hermana: es la que registra el ingreso.
+    let admitVia = null
+    let ticketId = target.ticketId
     if (zoneScope && !credentialOpensZone(scopes, zoneScope)) {
-      return { outcome: 'wrong_zone', errorCode: 'PLU16' }
+      const sibling = zoneScope === 'gate_tickets' ? await bundleGateSibling(client, target.ticketId) : null
+      if (!sibling) return { outcome: 'wrong_zone', errorCode: 'PLU16' }
+      admitVia = {
+        credentialLabel: sibling.credentialLabel,
+        scannedLabel: target.holder?.credential_label ?? ticket?.credential_label ?? null,
+      }
+      ticketId = sibling.ticketId
     }
     // Una entrada de un solo uso registra su ingreso con 'once_total', no con
     // la clave del día: sin mirarla, el puesto abría "Cotejá y confirmá" para
     // alguien que ya entró y el rechazo recién llegaba al confirmar.
     const today = competitorAccessWindowKey(now)
     const keys = today ? [today, 'once_total'] : ['once_total']
-    if (await hasCheckInWithKey(client, { ticketId: target.ticketId }, keys)) {
-      return { outcome: 'already_used', errorCode: 'PLU06' }
+    if (await hasCheckInWithKey(client, { ticketId }, keys)) {
+      return admitVia
+        ? { outcome: 'already_used', errorCode: 'PLU06', siblingCredential: admitVia.credentialLabel }
+        : { outcome: 'already_used', errorCode: 'PLU06' }
     }
     // Un juego es UNA persona en la puerta general (20280115): si otra
     // credencial del juego QUE ABRE LA GENERAL ya entró hoy, el commit da
     // PLU06 "ya ingresó con su credencial …". El ENTRENADOR que sólo abre el
     // calor no cuenta (20280123): su Espectador sigue pasando. La ficha dice
     // lo mismo que el commit, sin esperar a "Confirmar".
-    if (effectiveZone(scopes, zoneScope) === 'gate_tickets') {
-      const sibling = await siblingEntered(client, target.ticketId, keys)
+    if (admitVia || effectiveZone(scopes, zoneScope) === 'gate_tickets') {
+      const sibling = await siblingEntered(client, ticketId, keys)
       if (sibling) {
         return {
           outcome: 'already_used',
@@ -74,7 +87,7 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
         }
       }
     }
-    return null
+    return admitVia ? { outcome: 'identified', admitVia } : null
   }
 
   if (target.registrationId) {
@@ -144,6 +157,39 @@ async function siblingEntered(client, ticketId, keys) {
     const hit = entered?.data?.[0]
     if (entered?.error || !hit) return null
     return { credentialLabel: others.find((row) => row.id === hit.ticket_id)?.credential_label ?? null }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * La credencial del mismo juego (mismo `bundle_id` y tipo) que abre la puerta
+ * general, como plu_private.ticket_bundle_gate_sibling (20280130): primero la
+ * primaria, después por etiqueta. Null si no hay o si la lectura falla (queda
+ * el `wrong_zone` de siempre).
+ */
+export async function bundleGateSibling(client, ticketId) {
+  if (!client?.from || !ticketId) return null
+  try {
+    const own = await client.from('tickets').select('id, bundle_id, ticket_type_id').eq('id', ticketId).limit(1)
+    const bundle = own?.data?.[0]
+    if (own?.error || !bundle?.bundle_id) return null
+    const siblings = await client
+      .from('tickets')
+      .select('id, credential_label, credential_scopes, is_primary_credential')
+      .eq('bundle_id', bundle.bundle_id)
+      .eq('ticket_type_id', bundle.ticket_type_id)
+      .limit(10)
+    if (siblings?.error) return null
+    const [first] = (siblings?.data ?? [])
+      .filter((row) => row.id !== ticketId && opensGeneralGate(row.credential_scopes))
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.is_primary_credential)) - Number(Boolean(a.is_primary_credential)) ||
+          String(a.credential_label ?? '').localeCompare(String(b.credential_label ?? '')) ||
+          String(a.id).localeCompare(String(b.id)),
+      )
+    return first ? { ticketId: first.id, credentialLabel: first.credential_label ?? null } : null
   } catch {
     return null
   }

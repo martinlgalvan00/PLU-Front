@@ -4202,6 +4202,9 @@ export function createTicketRoutes({
         let target = null
         let personRead = null
         let verdict = null
+        // 12/12 (20280130): entró, o va a entrar, con la credencial hermana
+        // del juego que abre la puerta general.
+        let admitVia = null
         try {
           const lookup = await lookupRead
           if (lookup?.dniLookup) {
@@ -4284,6 +4287,7 @@ export function createTicketRoutes({
                 if (early) {
                   outcome = early.outcome
                   scan.errorCode = early.errorCode
+                  admitVia = early.admitVia ?? null
                 } else outcome = 'identified'
               }
             } else if (target.ticketId) {
@@ -4293,7 +4297,16 @@ export function createTicketRoutes({
                 eventId: event.id, kind: 'ticket', qrToken: target.qrToken, gate, zoneScope,
                 expectedGeneration: signedGeneration ?? null,
               })
-              if (!verdict) await repo().checkIn(target.qrToken, gate, actor(req), zoneScope)
+              const admitted = verdict
+                ? verdict.result
+                : await repo().checkIn(target.qrToken, gate, actor(req), zoneScope)
+              if (admitted?.admittedVia === 'bundle_sibling') {
+                admitVia = {
+                  credentialLabel: admitted.admittedCredentialLabel ?? null,
+                  scannedLabel: target.holder?.credential_label ?? null,
+                }
+                scan.metadata = { ...scan.metadata, admittedVia: 'bundle_sibling' }
+              }
             } else {
               if (zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
                 throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
@@ -4358,6 +4371,7 @@ export function createTicketRoutes({
           // tiene que enterarse en vez de recibir un 200 mudo.
           ...(outcome === 'denied_by_staff' ? { audited: recorded === true } : {}),
           ...(person ? { person } : {}),
+          ...(admitVia && (outcome === 'identified' || outcome === 'checked_in') ? { admitVia } : {}),
           ...(previous
             ? {
                 previous: {

@@ -1197,3 +1197,90 @@ describe('credencial para la puerta', () => {
     }
   })
 })
+
+describe('12/12: el ENTRENADOR entra por la general con su Espectador', () => {
+  const openEvent = {
+    id: EVENT_ID,
+    slug: 'torneo-a',
+    ends_at: '2000-01-01T12:00:00Z',
+    event_days: [{ date: '2099-12-06' }, { date: '2099-12-05' }],
+  }
+  const bundleTickets = [
+    { id: 'coach', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'ENTRENADOR', credential_scopes: ['athletes_coaches'], is_primary_credential: false },
+    { id: 'spec', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'Espectador', credential_scopes: ['gate_tickets'], is_primary_credential: true },
+  ]
+
+  /** El doble de siempre, más la tabla tickets para buscar la hermana del juego. */
+  function withTickets(base, tickets) {
+    return {
+      from: (table) => {
+        if (table !== 'tickets') return base.from(table)
+        let result = tickets
+        const query = {
+          select: () => query,
+          eq: (column, value) => ((result = result.filter((row) => row[column] === value)), query),
+          limit: async () => ({ data: result, error: null }),
+        }
+        return query
+      },
+    }
+  }
+
+  function gateSession() {
+    return doorSession({
+      role: 'seguridad_plu_arg',
+      securityZone: { name: 'Puerta principal', scope: 'gate_tickets' },
+    })
+  }
+
+  function scan(server, extra = {}) {
+    return fetch(`${server.url}/api/tickets/checkin/station`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ eventSlug: 'torneo-a', code: QR_TOKEN, ...extra }),
+    })
+  }
+
+  const holder = { attendee_name: 'Persona Ficticia', credential_label: 'ENTRENADOR', credential_scopes: ['athletes_coaches'] }
+  const located = { id: 'coach', event_id: EVENT_ID, status: 'pagada', holder }
+
+  it('preview: abre la ficha y avisa que entra con su credencial Espectador', async () => {
+    readSessionFromRequest.mockResolvedValue(gateSession())
+    const checkIn = vi.fn()
+    const server = listen(appWith(
+      { locateTicketForCheckIn: vi.fn(async () => located), checkIn },
+      { supabase: withTickets(supabaseDouble(null, openEvent), bundleTickets) },
+    ))
+    try {
+      const body = await (await scan(server, { mode: 'preview' })).json()
+      expect(body.outcome).toBe('identified')
+      expect(body.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
+      expect(checkIn).not.toHaveBeenCalled()
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('confirmado: la base lo deja entrar con la hermana y la respuesta lo dice', async () => {
+    readSessionFromRequest.mockResolvedValue(gateSession())
+    const checkIn = vi.fn(async (token) => ({
+      ticket: { qr_token: token },
+      checkIn: { id: 'in-1' },
+      admittedVia: 'bundle_sibling',
+      admittedTicketId: 'spec',
+      admittedCredentialLabel: 'Espectador',
+    }))
+    const server = listen(appWith(
+      { locateTicketForCheckIn: vi.fn(async () => located), checkIn },
+      { supabase: withTickets(supabaseDouble(null, openEvent), bundleTickets) },
+    ))
+    try {
+      const body = await (await scan(server)).json()
+      expect(body.outcome).toBe('checked_in')
+      expect(body.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
+      expect(checkIn).toHaveBeenCalledWith(QR_TOKEN, expect.anything(), expect.anything(), 'gate_tickets')
+    } finally {
+      await server.close()
+    }
+  })
+})
