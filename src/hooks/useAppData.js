@@ -730,7 +730,7 @@ export function useAppData() {
       }, CATALOG_NOTICE_DEBOUNCE_MS)
     }
 
-    void getSupabaseClient()
+    void getSupabaseClient({ whenIdle: true })
       .then((supabase) => {
         if (disposed || !supabase) return
         client = supabase
