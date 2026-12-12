@@ -1325,9 +1325,17 @@ export default {
       unpaidApprove: 'Aprobar su compra',
       // DNI que "no figura": la busca en Aprobar QRs, donde también se explica.
       unpaidSearch: 'Buscar su compra',
+      // Buscado por DNI y compró para otros (familia, amigos) sin pagar todavía.
+      unpaidBuyer: 'Ver lo que compró',
       unpaidNext: {
         approve: 'Todavía no pasa. Si pagó en efectivo o te muestra la transferencia, aprobalo acá y después registrá su ingreso.',
         search: 'Puede tener la compra con otro DNI cargado: buscala acá antes de mandarlo a comprar.',
+        buyer: {
+          cash: 'Compró {{count}} entradas para otras personas, en efectivo y sin pagar: {{amount}}. Cobrale y habilitalas acá.',
+          proof: 'Compró {{count}} entradas para otras personas y subió la transferencia ({{amount}}). Revisala y habilitalas acá.',
+          no_proof: 'Compró {{count}} entradas para otras personas, por transferencia sin foto ({{amount}}). Pedile el comprobante y habilitalas acá.',
+          mixed: 'Compró {{count}} entradas para otras personas que faltan pagar. Resolvelas acá.',
+        },
       },
       practice: {
         badge: 'Práctica',
@@ -1753,6 +1761,10 @@ export default {
     athleteAccountHint: 'Entrá con la contraseña de tu cuenta de PLU.',
     tokenLoadingTitle: 'Validando tu credencial',
     tokenLoadingLead: 'Estamos verificando tu acceso a la puerta…',
+    slowLoadingTitle: 'Está tardando',
+    slowLoadingLead: 'Más de lo normal: puede ser la señal del lugar. Probá de nuevo o entrá con tu código de puerta.',
+    slowLoadingRetry: 'Reintentar',
+    slowLoadingUseCode: 'Entrar con código de puerta',
     tokenLoadingLeadWithEvent: 'Verificando tu acceso a la puerta de {{event}}…',
     tokenError: 'El código o el enlace no es válido o venció. Revisalo o pedile al organizador que te lo reenvíe.',
     doorCodeLabel: 'Código de puerta',

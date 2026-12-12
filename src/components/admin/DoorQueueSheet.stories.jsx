@@ -136,6 +136,48 @@ export const Efectivo = {
   },
 }
 
+// 12/12: quien compró para su familia se presenta con su propio DNI.
+const FAMILY = {
+  id: 'o-familia',
+  kind: 'cash',
+  reference: 'TORD-f00dcafe12345678',
+  buyerName: 'Bruno Ferreyra',
+  amount: 75000,
+  currency: 'ARS',
+  createdAt: minutesAgo(26 * 60),
+  boughtByQuery: true,
+  attendees: ['Lucía Ferreyra', 'Ana Rossi', 'Tomás Ferreyra', 'Martina Ferreyra', 'Julia Rossi'].map(
+    (name, index) => ({ name, dniTail: `•••0${index}9`, ticketType: 'PÚBLICO GENERAL 1 DÍA' }),
+  ),
+}
+
+const familyArgs = {
+  ...base,
+  initialQuery: '30999888',
+  loadQueue: async (_slug, query) => ({ orders: query ? [FAMILY] : ORDERS, dniStatus: null }),
+}
+
+export const EfectivoDeUnGrupo = {
+  args: familyArgs,
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    const cobre = await screen.findByRole('button', { name: /^Cobré .*75\.000.* · habilitar 5 entradas$/ })
+    await waitFor(() => expect(cobre).toBeVisible())
+  },
+}
+
+export const GrupoHabilitado = {
+  args: familyArgs,
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(
+      await screen.findByRole('button', { name: /^Cobré .*75\.000.* · habilitar 5 entradas$/ }),
+    )
+    const done = await screen.findByText(/^5 entradas habilitadas: Lucía Ferreyra/)
+    await waitFor(() => expect(done).toBeVisible())
+  },
+}
+
 export const SinComprobante = {
   args: base,
   play: async ({ canvasElement }) => {

@@ -191,6 +191,21 @@ export default function SecurityGatePage({
   const [retryCode, setRetryCode] = useState('')
   const attemptedRef = useRef(false)
   const chooseAccount = hasInvite && Boolean(session) && !switchConfirmed
+  // Con mala señal en la sede, la sesión o el código pueden no contestar
+  // nunca: a los SLOW_GATE_LOADING_MS la rueda deja paso a «Reintentar» y a
+  // entrar con el código de puerta. Si la sesión llega después, el puesto se
+  // abre solo igual (12/12: "en seguridad no carga nada").
+  const loading = sessionPending || tokenPhase === 'loading'
+  const [slowLoading, setSlowLoading] = useState(false)
+  const [skipWait, setSkipWait] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false)
+      return undefined
+    }
+    const timer = setTimeout(() => setSlowLoading(true), SLOW_GATE_LOADING_MS)
+    return () => clearTimeout(timer)
+  }, [loading])
   const inviteFailed = tokenPhase.startsWith('securityGate.')
 
   function keepCurrentSession() {
@@ -299,7 +314,7 @@ export default function SecurityGatePage({
     )
   }
 
-  if (sessionPending || tokenPhase === 'loading') {
+  if (loading && !skipWait) {
     return (
       <main className="page auth-layout auth-layout--solo auth-layout--security-gate">
         <section className="auth-layout__content">
@@ -311,16 +326,41 @@ export default function SecurityGatePage({
               <span className="security-gate-loading__icon" aria-hidden>
                 <ShieldCheck size={24} />
               </span>
-              <h1 className="auth-immersive-glass__title">{t('securityGate.tokenLoadingTitle')}</h1>
+              <h1 className="auth-immersive-glass__title">
+                {slowLoading
+                  ? t('securityGate.slowLoadingTitle')
+                  : t('securityGate.tokenLoadingTitle')}
+              </h1>
               <p className="auth-immersive-glass__lead">
-                {event
-                  ? t('securityGate.tokenLoadingLeadWithEvent', { event: event.title })
-                  : t('securityGate.tokenLoadingLead')}
+                {slowLoading
+                  ? t('securityGate.slowLoadingLead')
+                  : event
+                    ? t('securityGate.tokenLoadingLeadWithEvent', { event: event.title })
+                    : t('securityGate.tokenLoadingLead')}
               </p>
-              <span
-                className="plu-spinner plu-spinner--lg security-gate-loading__spinner"
-                aria-hidden
-              />
+              {slowLoading ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    onClick={() => window.location.reload()}
+                  >
+                    {t('securityGate.slowLoadingRetry')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => setSkipWait(true)}
+                  >
+                    {t('securityGate.slowLoadingUseCode')}
+                  </button>
+                </>
+              ) : (
+                <span
+                  className="plu-spinner plu-spinner--lg security-gate-loading__spinner"
+                  aria-hidden
+                />
+              )}
             </div>
           </div>
         </section>
@@ -352,6 +392,10 @@ export default function SecurityGatePage({
     />
   )
 }
+
+// Lo que puede tardar abrir la sesión con buena señal, con margen: pasado
+// esto, quien está en la puerta tiene que poder hacer algo.
+const SLOW_GATE_LOADING_MS = 8000
 
 function SecurityGateLogin({
   event,

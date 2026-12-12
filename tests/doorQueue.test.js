@@ -5,6 +5,7 @@ import {
   doorQueueKind,
   maskDni,
   maskEmail,
+  summarizeBuyerPending,
 } from '../server/modules/ticketing/doorQueue.js'
 
 /**
@@ -358,5 +359,83 @@ describe('compras que la puerta no encontraba', () => {
       },
     ]
     expect(describeDoorDni(rows).status).toBe('closed')
+  })
+})
+
+// 12/12, caso real: una persona compró 5 entradas en efectivo para su familia y se
+// presentó con su DNI, que no figura en ninguna entrada. La compra no aparecía.
+describe('DNI de quien compró', () => {
+  const family = row({
+    id: 'o-familia',
+    manual_payment_channel: 'cash_pitbull',
+    payment_proof_path: null,
+    buyer_name: 'Bruno Ferreyra',
+    buyer_athlete_id: 'athlete-comprador',
+    amount: 75000,
+    tickets: ['Lucía Ferreyra', 'Ana Rossi', 'Tomás Ferreyra'].map((name, index) => ({
+      ticket_code: `TCK-0000900${index}`,
+      attendee_name: name,
+      attendee_dni: `3122233${index}`,
+      is_primary_credential: true,
+      ticket_types: { name: 'PÚBLICO GENERAL 1 DÍA' },
+    })),
+  })
+
+  it('el DNI de la cuenta que compró encuentra la compra, marcada como suya', () => {
+    const [entry] = buildDoorQueue([family, row()], '30.999.888', { buyerAthleteIds: ['athlete-comprador'] })
+    expect(entry).toMatchObject({ id: 'o-familia', kind: 'cash', boughtByQuery: true, buyerName: 'Bruno Ferreyra' })
+    expect(entry.attendees).toHaveLength(3)
+  })
+
+  it('sin la cuenta del comprador, su DNI sigue sin encontrar nada', () => {
+    expect(buildDoorQueue([family], '30999888')).toEqual([])
+  })
+
+  it('encontrada por el DNI de un asistente no lleva la marca de comprador', () => {
+    const [entry] = buildDoorQueue([family], '31222331', { buyerAthleteIds: ['athlete-comprador'] })
+    expect(entry.id).toBe('o-familia')
+    expect(entry).not.toHaveProperty('boughtByQuery')
+  })
+
+  it('la cuenta del comprador no se usa para buscar por nombre ni código', () => {
+    expect(buildDoorQueue([row()], 'zzz', { buyerAthleteIds: ['athlete-comprador'] })).toEqual([])
+  })
+})
+
+describe('summarizeBuyerPending', () => {
+  const order = (overrides = {}) => ({
+    amount: 75000,
+    currency: 'ARS',
+    manual_payment_channel: 'cash_pitbull',
+    payment_proof_path: null,
+    tickets: [
+      { status: 'pendiente_pago', is_primary_credential: true },
+      { status: 'pendiente_pago', is_primary_credential: true },
+    ],
+    ...overrides,
+  })
+
+  it('suma entradas y monto, y dice el canal', () => {
+    expect(summarizeBuyerPending([order()])).toEqual({ entries: 2, amount: 75000, currency: 'ARS', channel: 'cash' })
+  })
+
+  it('cuenta una vez a quien tiene Espectador + ENTRENADOR', () => {
+    const coach = order({
+      tickets: [
+        { status: 'pendiente_pago', is_primary_credential: true },
+        { status: 'pendiente_pago', is_primary_credential: false },
+      ],
+    })
+    expect(summarizeBuyerPending([coach]).entries).toBe(1)
+  })
+
+  it('canales distintos: mixed; monedas distintas: sin monto', () => {
+    const transfer = order({ manual_payment_channel: 'bank_transfer', payment_proof_path: 'x.jpg', currency: 'USD' })
+    expect(summarizeBuyerPending([order(), transfer])).toMatchObject({ entries: 4, amount: null, channel: 'mixed' })
+  })
+
+  it('nada pendiente: null', () => {
+    expect(summarizeBuyerPending([])).toBeNull()
+    expect(summarizeBuyerPending(null)).toBeNull()
   })
 })
