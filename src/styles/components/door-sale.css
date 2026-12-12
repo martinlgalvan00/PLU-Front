@@ -27,14 +27,28 @@
 .door-sale__domains {
   display: flex;
   gap: var(--space-xs);
-  grid-column: 1 / -1;
+  /* Bajo el mail: la última columna (en el teléfono, la única). */
+  grid-column: -2 / -1;
   margin-top: calc(var(--space-xs) * -1);
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
 .door-sale__domains::-webkit-scrollbar {
   display: none;
+}
+
+/* Con mouse no se desliza: los atajos bajan de línea en vez de cortarse. */
+@media (hover: hover) and (pointer: fine) {
+  .door-sale__domains {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .door-sale__domain {
+    min-height: 34px;
+  }
 }
 
 .door-sale__domain {
