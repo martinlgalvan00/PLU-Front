@@ -4750,7 +4750,7 @@ export default {
       lead: 'Bank transfer purchases with a receipt photo. Look the person up by ID, check the photo and enable it.',
       searchLabel: 'ID, name or purchase code',
       searchPlaceholder: 'e.g. 30111222',
-      partialDni: 'Type the full ID number (7 or 8 digits).',
+      partialDni: 'Type the full ID number (6 to 8 digits).',
       loading: 'Looking for purchases…',
       loadError: 'We could not load the list. Check the connection.',
       retry: 'Retry',

@@ -12,10 +12,13 @@ import '../../styles/components/door-sale.css'
 const SEARCH_DEBOUNCE_MS = 250
 const REFRESH_MS = 15_000
 
-/** Un DNI a medio tipear no se busca: el servidor pide el número entero. */
+/**
+ * Un DNI a medio tipear no se busca: el servidor pide el número entero (6 a 8
+ * cifras, como `canonicalDni`).
+ */
 function isPartialDni(query) {
   const text = query.trim()
-  return /^[\d.\s-]+$/.test(text) && text.replace(/\D/g, '').length < 7
+  return /^[\d.\s-]+$/.test(text) && text.replace(/\D/g, '').replace(/^0+/, '').length < 6
 }
 
 /**
@@ -46,24 +49,32 @@ export default function DoorQueueSheet({
   const [failedProofs, setFailedProofs] = useState(() => new Set())
   const [copied, setCopied] = useState(false)
   const requestRef = useRef(null)
+  // Lo habilitado acá no vuelve aunque un refresco que salió antes la traiga
+  // todavía pendiente.
+  const enabledIdsRef = useRef(new Set())
 
   const partialDni = isPartialDni(query)
 
   const refresh = useCallback(
     async ({ quiet = false } = {}) => {
       if (isPartialDni(query)) return
-      requestRef.current?.abort()
+      // El refresco de fondo no pisa una búsqueda que el guardia está esperando.
+      if (quiet && requestRef.current && !requestRef.current.quiet) return
+      requestRef.current?.controller.abort()
       const controller = new AbortController()
-      requestRef.current = controller
+      const request = { controller, quiet }
+      requestRef.current = request
       if (!quiet) setStatus('loading')
       try {
         const next = await loadQueue(eventSlug, query, { signal: controller.signal })
         if (controller.signal.aborted) return
-        setOrders(next)
+        setOrders(next.filter((order) => !enabledIdsRef.current.has(order.id)))
         setStatus('ready')
       } catch (error) {
         if (controller.signal.aborted || error?.name === 'AbortError') return
         if (!quiet) setStatus('error')
+      } finally {
+        if (requestRef.current === request) requestRef.current = null
       }
     },
     [eventSlug, loadQueue, query],
@@ -83,7 +94,7 @@ export default function DoorQueueSheet({
     return () => window.clearInterval(timer)
   }, [refresh])
 
-  useEffect(() => () => requestRef.current?.abort(), [])
+  useEffect(() => () => requestRef.current?.controller.abort(), [])
 
   async function enable(order) {
     if (enablingId) return
@@ -92,9 +103,12 @@ export default function DoorQueueSheet({
     setFailures((current) => ({ ...current, [order.id]: null }))
     try {
       await enableOrder(order.id)
+      enabledIdsRef.current.add(order.id)
       setEnabled((current) => [{ id: order.id, name: displayName(order) }, ...current])
       setOrders((current) => current.filter((item) => item.id !== order.id))
       setOpenId(null)
+      // Listo el que estaba: el buscador queda vacío para el próximo DNI.
+      setQuery('')
       searchRef.current?.focus()
     } catch (error) {
       setFailures((current) => ({
@@ -159,7 +173,9 @@ export default function DoorQueueSheet({
       footer={footer}
     >
       <div className="admin-sheet__field door-queue__search">
-        <label className="admin-sheet__label" htmlFor={searchId}>{t('admin.ticketOrders.doorQueue.searchLabel')}</label>
+        <label className="admin-sheet__label" htmlFor={searchId}>
+          {t('admin.ticketOrders.doorQueue.searchLabel')}
+        </label>
         <input
           ref={searchRef}
           id={searchId}

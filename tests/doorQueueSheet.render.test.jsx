@@ -54,7 +54,7 @@ describe('DoorQueueSheet', () => {
     fireEvent.change(screen.getByLabelText('DNI, nombre o código de la compra'), {
       target: { value: '3011' },
     })
-    expect(await screen.findByText('Escribí el DNI completo (7 u 8 números).')).toBeTruthy()
+    expect(await screen.findByText('Escribí el DNI completo (6 a 8 números).')).toBeTruthy()
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(loadQueue).not.toHaveBeenCalled()
   })
@@ -87,6 +87,47 @@ describe('DoorQueueSheet', () => {
         'Camila Rearte: entrada habilitada. El QR le llega por mail; ya puede pasar.',
       ),
     ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+  })
+
+  it('un DNI de 6 cifras también se busca', async () => {
+    const { loadQueue } = renderSheet()
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre o código de la compra'), {
+      target: { value: '611222' },
+    })
+    await waitFor(() =>
+      expect(loadQueue).toHaveBeenLastCalledWith(
+        'pitbull-classic-2026',
+        '611222',
+        expect.anything(),
+      ),
+    )
+  })
+
+  it('habilitada: vacía el buscador y un refresco viejo no la trae de vuelta', async () => {
+    const { loadQueue } = renderSheet()
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    const search = screen.getByLabelText('DNI, nombre o código de la compra')
+    fireEvent.change(search, { target: { value: '30111222' } })
+    await waitFor(() =>
+      expect(loadQueue).toHaveBeenLastCalledWith(
+        'pitbull-classic-2026',
+        '30111222',
+        expect.anything(),
+      ),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Habilitar entrada' }))
+    await screen.findByText(
+      'Camila Rearte: entrada habilitada. El QR le llega por mail; ya puede pasar.',
+    )
+    expect(search.value).toBe('')
+    // La lista sin filtro vuelve con la orden todavía pendiente (salió antes).
+    await waitFor(() =>
+      expect(loadQueue).toHaveBeenLastCalledWith('pitbull-classic-2026', '', expect.anything()),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
     expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
   })
 

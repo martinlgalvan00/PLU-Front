@@ -4820,7 +4820,7 @@ export default {
       lead: 'Compras por transferencia con la foto del comprobante. Buscá a la persona por su DNI, mirá la foto y habilitala.',
       searchLabel: 'DNI, nombre o código de la compra',
       searchPlaceholder: 'Ej.: 30111222',
-      partialDni: 'Escribí el DNI completo (7 u 8 números).',
+      partialDni: 'Escribí el DNI completo (6 a 8 números).',
       loading: 'Buscando compras…',
       loadError: 'No pudimos traer la lista. Revisá la conexión.',
       retry: 'Reintentar',

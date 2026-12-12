@@ -520,7 +520,13 @@ export default function TicketsPage({
             </div>
           </header>
 
-          {doorMode && ticketSalesOpen && !holdingPass ? (
+          {/* El aviso dice «pagá por transferencia»: sólo si está abierta. */}
+          {doorMode &&
+          ticketSalesOpen &&
+          !holdingPass &&
+          (ticketCheckout.channels
+            ? ticketCheckout.channels.bank_transfer === true
+            : ticketCheckout.ticketManualEnabled !== false) ? (
             <aside className="tickets-page__door-note" aria-labelledby="tickets-door-note-title">
               <ShieldCheck size={20} aria-hidden />
               <div>
