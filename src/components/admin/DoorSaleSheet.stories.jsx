@@ -86,8 +86,10 @@ export const ConErrores = {
     const screen = page(canvasElement)
     await userEvent.type(screen.getByLabelText('DNI'), '12')
     await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
-    await expect(await screen.findByText('Falta la foto del comprobante.')).toBeVisible()
-    await expect(screen.getByText('Elegí la entrada.')).toBeVisible()
+    // La hoja entra con una animación: se espera a que los errores se vean.
+    const proofError = await screen.findByText('Falta la foto del comprobante.')
+    await waitFor(() => expect(proofError).toBeVisible())
+    await waitFor(() => expect(screen.getByText('Elegí la entrada.')).toBeVisible())
   },
 }
 
@@ -114,7 +116,8 @@ export const Enviando = {
     await fillPerson(screen)
     await userEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
     await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
-    await expect(await screen.findByText('Habilitando entrada…')).toBeVisible()
+    const working = await screen.findByText('Habilitando entrada…')
+    await waitFor(() => expect(working).toBeVisible())
   },
 }
 
@@ -134,7 +137,9 @@ export const ErrorConOrdenCreada = {
     await userEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
     await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
     const alert = await screen.findByRole('alert')
-    await expect(within(alert).getByRole('button', { name: 'Descartar venta' })).toBeVisible()
+    await waitFor(() =>
+      expect(within(alert).getByRole('button', { name: 'Descartar venta' })).toBeVisible(),
+    )
   },
 }
 
