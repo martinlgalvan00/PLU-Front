@@ -6,8 +6,10 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronDown,
+  CircleDollarSign,
   CirclePlay,
   Download,
+  Mail,
   History,
   LogOut,
   Printer,
@@ -256,6 +258,8 @@ export default function CheckInAppPage({
   const [exitOpen, setExitOpen] = useState(false)
   // «Aprobar QRs» abierta desde un escaneo sin pagar, ya buscando a esa persona.
   const [approveQuery, setApproveQuery] = useState(null)
+  // Teléfono: credencial y orden plegados bajo «Más filtros».
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
   // Un escaneo anterior abierto desde la pestaña Escaneos. Es consulta: al
   // volver a escanear no tiene que quedar arriba de la cámara.
   const [historyReview, setHistoryReview] = useState(false)
@@ -480,6 +484,15 @@ export default function CheckInAppPage({
     />
   )
 
+  // Habilitar una compra o reenviar su QR pasa por «Aprobar QRs»: necesita
+  // señal y una cuenta que venda en la puerta. El molinete no.
+  const canResolvePurchases = Boolean(!kiosk && onSellAtDoor && workspace.offlineSync.isOnline)
+  const searchingEmail = workspace.query.includes('@')
+  const secondaryFilterCount =
+    (workspace.credential !== 'all' ? 1 : 0) + (workspace.order !== 'name' ? 1 : 0)
+  // La compra se busca por su referencia: abre esa y no otra del mismo nombre.
+  const purchaseQuery = (row) => row.orderReference || row.buyerName || row.name || ''
+
   const scanResultPanel = (
     <CheckInScanResult
       canCheckIn={canCheckIn}
@@ -490,9 +503,7 @@ export default function CheckInAppPage({
       onEnableTicket={workspace.handleEnableTicket}
       // Toda cuenta de puerta aprueba: sin permiso de Finanzas, por «Aprobar
       // QRs» (necesita señal, como en el puesto).
-      onOpenDoorQueue={
-        !kiosk && onSellAtDoor && workspace.offlineSync.isOnline ? setApproveQuery : null
-      }
+      onOpenDoorQueue={canResolvePurchases ? setApproveQuery : null}
       onForceCheckIn={workspace.handleForceCheckIn}
       onRedeemAddon={workspace.handleRedeemAddon}
       onRejectTicket={workspace.handleRejectTicket}
@@ -807,8 +818,8 @@ export default function CheckInAppPage({
                   <input
                     type="search"
                     value={workspace.query}
-                    placeholder={t('admin.checkin.searchPlaceholder')}
-                    aria-label={t('admin.checkin.searchPlaceholder')}
+                    placeholder={t('admin.checkinApp.searchPlaceholder')}
+                    aria-label={t('admin.checkinApp.searchPlaceholder')}
                     onChange={(event) => workspace.setQuery(event.target.value)}
                   />
                 </label>
@@ -852,6 +863,25 @@ export default function CheckInAppPage({
                       clearable
                       hideEmpty
                     />
+                    {workspace.credentialOptions.length > 0 || workspace.hasPurchaseTimes ? (
+                      <button
+                        type="button"
+                        className="checkin-app__more-toggle"
+                        aria-expanded={moreFiltersOpen}
+                        aria-controls="checkin-more-filters"
+                        onClick={() => setMoreFiltersOpen((open) => !open)}
+                      >
+                        {t('admin.checkinApp.moreFilters')}
+                        {secondaryFilterCount > 0 ? (
+                          <span className="checkin-app__more-count">{secondaryFilterCount}</span>
+                        ) : null}
+                        <ChevronDown size={16} aria-hidden className="checkin-app__more-chevron" />
+                      </button>
+                    ) : null}
+                    <div
+                      id="checkin-more-filters"
+                      className={`checkin-app__more-filters${moreFiltersOpen ? ' is-open' : ''}`}
+                    >
                     {workspace.credentialOptions.length > 0 ? (
                       <AdminFilterChipGroup
                         compact
@@ -880,6 +910,7 @@ export default function CheckInAppPage({
                         ]}
                       />
                     ) : null}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -961,7 +992,10 @@ export default function CheckInAppPage({
                       name={row.name}
                       sub={[
                         formatDocumentWithKind(row.document),
-                        row.ticketCode,
+                        // Guion que no corta: «TCK-» quedaba solo al final del renglón.
+                        row.ticketCode ? row.ticketCode.replace(/-/g, '\u2011') : null,
+                        // Buscando por mail: se ve con qué mail compró.
+                        searchingEmail ? row.buyerEmail : null,
                         // Ordenada por "Últimas vendidas", la fila dice cuándo.
                         showPurchaseTime && row.purchasedAt
                           ? t('admin.checkinApp.purchasedAt', {
@@ -1055,7 +1089,7 @@ export default function CheckInAppPage({
                   label: t('admin.columns.action'),
                   mobile: 'action',
                   fixed: 'right',
-                  width: 156,
+                  width: 176,
                   render: (row) => {
                     if (row.status === 'usada') {
                       // La pastilla ya dice "Ingresó": acá solo la hora, que
@@ -1083,6 +1117,23 @@ export default function CheckInAppPage({
                         ? t(`admin.checkinApp.blockReason.${reason}`)
                         : null
                     const reasonId = reasonText ? `checkin-block-${row.id}` : undefined
+                    const isTicketRow = row.type === 'espectador' && Boolean(row.orderId)
+                    // Sin pagar: se habilita acá (comprobante a la vista, QR por mail).
+                    if (isTicketRow && canResolvePurchases && row.status === 'pendiente_pago') {
+                      return (
+                        <span className="checkin-app__action">
+                          <button
+                            type="button"
+                            className="checkin-app__resolve-btn"
+                            onClick={() => setApproveQuery(purchaseQuery(row))}
+                          >
+                            <CircleDollarSign size={14} aria-hidden />
+                            {t('securityGate.station.unpaidApprove')}
+                          </button>
+                        </span>
+                      )
+                    }
+                    const canResend = isTicketRow && canResolvePurchases && row.status === 'pagada'
                     return (
                       <span className="checkin-app__action">
                         <button
@@ -1099,6 +1150,16 @@ export default function CheckInAppPage({
                           <small id={reasonId} className="checkin-app__block-reason">
                             {reasonText}
                           </small>
+                        ) : null}
+                        {canResend ? (
+                          <button
+                            type="button"
+                            className="checkin-app__resend-btn"
+                            onClick={() => setApproveQuery(purchaseQuery(row))}
+                          >
+                            <Mail size={14} aria-hidden />
+                            {t('admin.checkinApp.resendQr')}
+                          </button>
                         ) : null}
                       </span>
                     )

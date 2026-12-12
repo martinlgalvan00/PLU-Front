@@ -2415,38 +2415,54 @@
 
 }
 
-/* Filtros en un solo renglón que se desliza (teléfono y tablet vertical):
-   envueltos ocupaban hasta cuatro renglones dentro de una barra fija. */
+/* Teléfono y tablet vertical: el estado manda y sus chips bajan de renglón
+   (en una tira que se deslizaba, «Sin pagar» quedaba cortado y los demás
+   grupos fuera de la pantalla). Credencial y orden, plegados en «Más
+   filtros». */
 @media (max-width: 899px) {
   .checkin-app__filters {
+    align-items: flex-start;
     display: flex;
-    gap: 16px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-
-  .checkin-app__filters::-webkit-scrollbar {
-    display: none;
-  }
-
-  .checkin-app__filters .admin-filter-group {
-    align-items: center;
-    display: flex;
-    flex: none;
+    flex-wrap: wrap;
     gap: 8px;
-    width: auto;
   }
 
-  .checkin-app__filters .admin-filter-chips {
-    flex-wrap: nowrap;
+  /* Los chips de estado y «Más filtros» comparten la misma fila que baja de
+     renglón: el grupo no arma una caja propia (su rótulo ya está oculto). */
+  .checkin-app__filters > .admin-filter-group:first-child,
+  .checkin-app__filters > .admin-filter-group:first-child > .admin-filter-chips-rail,
+  .checkin-app__filters > .admin-filter-group:first-child .admin-filter-chips {
+    display: contents;
+  }
+
+  /* Otro grupo a la vista (Tipo, en los días): su renglón con rótulo, así sus
+     «Todos» no se confunden con los del estado. */
+  .checkin-app__filters > .admin-filter-group:not(:first-child) {
+    display: grid;
+    flex-basis: 100%;
+    gap: 6px;
+  }
+
+  .checkin-app__more-filters {
+    display: none;
+    flex-basis: 100%;
+    gap: 10px;
+  }
+
+  .checkin-app__more-filters.is-open {
+    display: grid;
+  }
+
+  .checkin-app__more-filters .admin-filter-group {
+    align-items: flex-start;
+    display: grid;
+    gap: 6px;
   }
 
   /* «Estado» y «Tipo» se entienden por los chips mismos: en el teléfono el
      rótulo le robaba el ancho a «Ingresados», que quedaba cortado. Sigue
      nombrando al grupo para el lector de pantalla (aria-labelledby). */
   #checkin-status-label,
-  #checkin-type-label,
   #checkin-ticket-status-label {
     clip-path: inset(50%);
     height: 1px;
@@ -2454,11 +2470,6 @@
     position: absolute;
     white-space: nowrap;
     width: 1px;
-  }
-
-  .checkin-app__filters {
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-    padding-right: 28px;
   }
 
   .checkin-app__list-head {
@@ -5157,4 +5168,110 @@
 
 .checkin-app--station .checkin-app__top:has(> .door-pending-sync) .checkin-app__top-actions {
   margin-inline-start: auto;
+}
+
+/* «Más filtros»: solo en el teléfono. En pantalla ancha los grupos van en la
+   misma fila que el estado, como siempre. */
+.checkin-app__more-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--admin-brand);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.checkin-app__more-toggle[aria-expanded='true'] {
+  background: var(--admin-brand-soft);
+  border-color: var(--admin-brand-border);
+}
+
+.checkin-app__more-chevron {
+  transition: transform var(--motion-fast, 160ms) var(--ease-standard, ease);
+}
+
+.checkin-app__more-toggle[aria-expanded='true'] .checkin-app__more-chevron {
+  transform: rotate(180deg);
+}
+
+.checkin-app__more-count {
+  background: var(--admin-brand);
+  border-radius: 999px;
+  color: var(--admin-on-brand);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  text-align: center;
+}
+
+@media (min-width: 900px) {
+  .checkin-app__more-toggle {
+    display: none;
+  }
+
+  .checkin-app__more-filters {
+    display: contents;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app__more-chevron {
+    transition: none;
+  }
+}
+
+/* Fila de una compra: sin pagar se habilita acá; paga, se le reenvía el QR.
+   Los dos abren «Aprobar QRs» con esa compra. El relleno queda para
+   «Registrar ingreso». */
+.checkin-app__resolve-btn,
+.checkin-app__resend-btn {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 6px;
+  justify-content: center;
+  min-height: 44px;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.checkin-app__resolve-btn {
+  background: var(--admin-brand-soft);
+  border: 1px solid var(--admin-brand-border);
+  border-radius: var(--door-radius, 10px);
+  color: var(--admin-ink);
+  padding: 6px 12px;
+}
+
+.checkin-app__resolve-btn:hover {
+  background: color-mix(in srgb, var(--admin-brand) 18%, var(--admin-surface));
+}
+
+.checkin-app__resend-btn {
+  background: transparent;
+  border: 0;
+  color: var(--admin-brand);
+  padding: 0 8px;
+}
+
+.checkin-app__resend-btn:hover {
+  text-decoration: underline;
+}
+
+.checkin-app__list .data-table-card--admin .checkin-app__resolve-btn {
+  width: auto;
 }

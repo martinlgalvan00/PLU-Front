@@ -8635,6 +8635,9 @@ export default {
     },
   },
   checkinApp: {
+    searchPlaceholder: 'Nombre, mail o DNI',
+    moreFilters: 'Más filtros',
+    resendQr: 'Reenviar QR',
     metricsTab: 'Métricas',
     title: 'Control de ingreso',
     operation: 'Operación de puerta',
