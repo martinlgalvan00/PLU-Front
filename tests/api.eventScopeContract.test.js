@@ -56,6 +56,9 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Alta sin cargo en la puerta: verifica el evento del cuerpo antes de emitir
+  // (tests/api.doorSale.test.js).
+  'POST /api/tickets/orders/door-courtesy',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',

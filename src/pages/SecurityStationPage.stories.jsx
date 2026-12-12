@@ -126,10 +126,11 @@ export const ConVentaEnPuerta = {
     onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
     onDiscardDoorSale: async () => ({ ok: true }),
     getDoorSaleDraft: () => null,
+    onGrantDoorCourtesy: async () => ({ error: 'Demo: sin servidor.' }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(await canvas.findByRole('button', { name: 'Venta en puerta' })).toBeVisible()
+    await expect(await canvas.findByRole('button', { name: 'Entrada en puerta' })).toBeVisible()
   },
 }
 

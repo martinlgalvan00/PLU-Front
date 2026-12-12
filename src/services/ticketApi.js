@@ -287,6 +287,20 @@ export async function changeDoorQueueEmail(orderId, email) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-email`, { email })
 }
 
+/**
+ * Alta sin cargo en la puerta: entrenador o espectador con su propio QR. Vuelve
+ * como una venta habilitada (`{ order, tickets, approved }`), con todas las
+ * credenciales del juego (ENTRENADOR = Espectador + ENTRENADOR).
+ */
+export async function issueDoorCourtesy({ eventSlug, ticketTypeId, guest }) {
+  const result = await apiPost('/api/tickets/orders/door-courtesy', { eventSlug, ticketTypeId, guest })
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    approved: true,
+  }
+}
+
 /** Venta en puerta a medias: la cancela y libera el cupo, sin mail. */
 export async function discardDoorSale(orderId) {
   return apiPost(`/api/tickets/orders/${orderId}/door-discard`, {})

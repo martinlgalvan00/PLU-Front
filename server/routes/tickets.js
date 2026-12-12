@@ -719,6 +719,17 @@ export const createManualOrderSchema = z
 export const DOOR_SALE_WITHOUT_PROOF_REASON =
   'Venta en puerta: transferencia vista en el celular, sin foto del comprobante.'
 
+/**
+ * Alta sin cargo en la puerta: una persona, un tipo (el de entrenador emite
+ * Espectador + ENTRENADOR; el de público, la de espectador). Mismas reglas que
+ * la lista de invitados: nombre, DNI y mail opcional.
+ */
+const doorCourtesySchema = z.object({
+  eventSlug: z.string().trim().min(1).max(200),
+  ticketTypeId: z.string().uuid(),
+  guest: guestSchema,
+})
+
 const doorApproveSchema = z.object({
   proofPath: z
     .string()
@@ -2709,6 +2720,52 @@ export function createTicketRoutes({
             })
         }
         res.json({ emailHint: maskEmail(changed.order?.buyer_email), mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Alta sin cargo (cortesía) desde la puerta: Seguridad o administración
+   * habilita a un entrenador o a un espectador con su propio QR, sin cobro.
+   * Reusa `staff_issue_guest_tickets` (cupo, DNI único por evento, auditoría
+   * con la cuenta que la emitió) con el rótulo de su credencial: la puerta lee
+   * "ENTRENADOR" o el de espectador, no "Invitado especial".
+   */
+  router.post(
+    '/orders/door-courtesy',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorCourtesySchema),
+    async (req, res, next) => {
+      try {
+        const { eventSlug, ticketTypeId, guest } = req.validatedBody
+        assertDoorSaleEvent(req, eventSlug)
+        const result = await repo().issueGuestTickets(
+          { eventSlug, ticketTypeId, guests: [guest], label: null },
+          actor(req),
+        )
+        const issued = Array.isArray(result?.issued) ? result.issued[0] : null
+        if (!issued?.order) {
+          const reason = Array.isArray(result?.skipped) ? result.skipped[0]?.reason : null
+          if (reason === 'already_has_ticket') {
+            throw new HttpError(409, 'Esta persona ya tiene una entrada para este evento: buscala por DNI.', {
+              code: 'already_has_ticket',
+            })
+          }
+          throw new HttpError(409, 'No se pudo habilitar la entrada sin cargo.')
+        }
+        if (issued.order.buyer_email) {
+          await runAfterResponse(
+            () =>
+              sendTicketConfirmation({ ...issued, duplicate: false }).catch((error) =>
+                logger.warn('email.door_courtesy_failed', { orderId: issued.order.id, err: error }),
+              ),
+            { logger, label: 'email.door_courtesy' },
+          )
+        }
+        res.status(201).json({ order: issued.order, tickets: issued.tickets ?? [], approved: true })
       } catch (error) {
         next(error)
       }

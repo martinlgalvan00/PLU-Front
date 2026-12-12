@@ -50,6 +50,8 @@ const DOOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Alta sin cargo de entrenador o espectador, también sobre su evento.
+  'POST /api/tickets/orders/door-courtesy',
   // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
   'POST /api/tickets/checkin/pulse',
   'GET /api/tickets/checkin/pulse/:eventSlug/request',
@@ -113,6 +115,8 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Alta sin cargo de entrenador o espectador, también sobre su evento.
+  'POST /api/tickets/orders/door-courtesy',
   'POST /api/tickets/registrations/:registrationId/checkin',
   // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
   'GET /api/tickets/allowlist/:eventSlug',

@@ -196,6 +196,7 @@ export default function SecurityStationPage({
   /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
   openDoorSale = false,
   onDoorSaleAutoOpen = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { t, locale } = useI18n()
   // Personas ficticias de los QR de práctica (hoja de entrenamiento).
@@ -1130,6 +1131,7 @@ export default function SecurityStationPage({
                 onSell={onSellAtDoor}
                 onDiscard={onDiscardDoorSale}
                 getDraft={getDoorSaleDraft}
+                onCourtesy={onGrantDoorCourtesy}
                 defaultOpen={openDoorSale}
                 onAutoOpen={onDoorSaleAutoOpen}
               />

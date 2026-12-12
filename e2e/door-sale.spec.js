@@ -46,11 +46,11 @@ test.afterAll(async () => {
 })
 
 function sheet(page) {
-  return page.getByRole('dialog', { name: 'Venta en puerta' })
+  return page.getByRole('dialog', { name: 'Entrada en puerta' })
 }
 
 async function openSheet(page) {
-  await page.getByRole('button', { name: 'Venta en puerta' }).click()
+  await page.getByRole('button', { name: 'Entrada en puerta' }).click()
   await expect(sheet(page)).toBeVisible()
 }
 
@@ -129,8 +129,8 @@ test.describe('Venta en puerta desde el puesto', () => {
     const [ticket] = await ticketsOf(order.id)
     expect(ticket.status).toBe('pagada')
 
-    // "Otra venta" deja tipo y medio listos y limpia a la persona.
-    await sheet(page).getByRole('button', { name: 'Otra venta' }).click()
+    // "Otra entrada" deja tipo y medio listos y limpia a la persona.
+    await sheet(page).getByRole('button', { name: 'Otra entrada' }).click()
     await expect(sheet(page).getByRole('radio', { name: /Efectivo/ })).toBeChecked()
     await expect(sheet(page).getByLabel('Nombre y apellido')).toHaveValue('')
     await sheet(page).getByRole('button', { name: 'Cerrar' }).click()
@@ -219,5 +219,77 @@ test.describe('Venta en puerta desde el puesto', () => {
     expect(order.payment_proof_path).toBeNull()
     const [ticket] = await ticketsOf(order.id)
     expect(ticket.status).toBe('cancelada')
+  })
+  test('alta sin cargo: un entrenador recibe sus dos QR sin mail y entra por la puerta y al calor', async ({
+    page,
+    browser,
+  }) => {
+    await openStation(page, day, day.gateAEmail)
+    await openSheet(page)
+    const dialog = sheet(page)
+    const dni = uniqueDni('9')
+    await dialog.getByRole('radio', { name: /Entrenadores/ }).check()
+    await dialog.getByLabel('Nombre y apellido').fill('Sofi Cortesía')
+    await dialog.getByLabel('DNI').fill(dni)
+    await dialog.getByRole('radio', { name: /Sin cargo/ }).check()
+    await expect(dialog.locator('.door-sale__summary')).toContainText('Sin cargo')
+    await expect(dialog.getByText('Sacar foto')).toHaveCount(0)
+    await submit(page)
+
+    await expect(dialog).toContainText('Entrada habilitada')
+    await expect(dialog.getByText('QR Espectador')).toBeVisible()
+    await expect(dialog.getByText('QR ENTRENADOR')).toBeVisible()
+    await expect(dialog).toContainText('Sin mail')
+
+    const { data: tickets, error } = await admin
+      .from('tickets')
+      .select(
+        'id, qr_token, status, attendee_name, credential_label, is_primary_credential, order_id',
+      )
+      .eq('event_id', day.eventId)
+      .eq('attendee_dni', dni)
+    if (error) throw new Error(error.message)
+    expect(tickets.map((ticket) => ticket.credential_label).sort()).toEqual([
+      'ENTRENADOR',
+      'Espectador',
+    ])
+    expect(tickets.every((ticket) => ticket.status === 'pagada')).toBe(true)
+    const { data: order } = await admin
+      .from('ticket_orders')
+      .select('status, amount, manual_payment_channel')
+      .eq('id', tickets[0].order_id)
+      .single()
+    expect(order).toMatchObject({ status: 'aprobado', manual_payment_channel: 'courtesy' })
+    expect(Number(order.amount)).toBe(0)
+
+    // Un segundo alta para el mismo DNI no emite otra entrada.
+    await dialog.getByRole('button', { name: 'Otra entrada' }).click()
+    await dialog.getByLabel('Nombre y apellido').fill('Sofi Cortesía')
+    await dialog.getByLabel('DNI').fill(dni)
+    await submit(page)
+    await expect(dialog.getByRole('alert')).toContainText(/ya tiene una entrada/i)
+    await dialog.getByRole('button', { name: 'Cancelar' }).click()
+
+    // El QR de espectador entra por la puerta general.
+    const spectator = tickets.find((ticket) => ticket.is_primary_credential)
+    await identify(page, day, spectator, 'Sofi Cortesía')
+    await confirmButton(page).click()
+    await expect(page.locator(STATION_RESULT)).toContainText(/ingreso registrado|adelante|pasa/i)
+
+    // Y el de ENTRENADOR abre la entrada en calor, en el teléfono de esa zona.
+    const warmupContext = await browser.newContext()
+    try {
+      const warmup = await warmupContext.newPage()
+      await openStation(warmup, day, day.warmupEmail)
+      const coach = tickets.find((ticket) => !ticket.is_primary_credential)
+      await identify(warmup, day, coach, 'Sofi Cortesía')
+      await confirmButton(warmup).click()
+      await expect(warmup.locator(STATION_RESULT)).toContainText(
+        /ingreso registrado|adelante|pasa/i,
+      )
+      expect((await checkInCounts(admin, [coach.id]))[coach.id]).toBe(1)
+    } finally {
+      await warmupContext.close()
+    }
   })
 })

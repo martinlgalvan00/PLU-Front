@@ -56,6 +56,7 @@ export default function CheckInSection({
   onSellAtDoor = null,
   onDiscardDoorSale = null,
   getDoorSaleDraft = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { locale, t } = useI18n()
   const { startTour } = useAdminTour()
@@ -102,6 +103,7 @@ export default function CheckInSection({
             onSell={onSellAtDoor}
             onDiscard={onDiscardDoorSale}
             getDraft={getDoorSaleDraft}
+            onCourtesy={onGrantDoorCourtesy}
           />
           <SecurityPdfButton
             kind="entry"

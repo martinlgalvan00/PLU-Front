@@ -14,6 +14,8 @@ import '../../styles/components/door-sale.css'
 
 const TRANSFER = 'bank_transfer'
 const CASH = 'cash_pitbull'
+// Alta sin cargo (cortesía): entrenador o espectador con su propio QR.
+const COURTESY = 'courtesy'
 const PROOF_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
 
 const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
@@ -127,6 +129,9 @@ function PersonField({ label, hint = null, error = null, wide = false, inputRef,
  * - `onDiscard()` cancela la orden del intento guardado.
  * - `getDraft()` → `{ payload, created, proofUploaded } | null`: una venta que
  *   quedó sin terminar (corte de red, recarga). Se retoma con sus datos.
+ * - `onCourtesy({ eventSlug, ticketTypeId, guest })` → `{ order, tickets }` o
+ *   `{ error }`: alta sin cargo de un entrenador o espectador. Sin él, la
+ *   opción "Sin cargo" no aparece. El mail es opcional.
  */
 export default function DoorSaleSheet({
   eventSlug,
@@ -136,6 +141,7 @@ export default function DoorSaleSheet({
   onSell,
   onDiscard,
   getDraft,
+  onCourtesy = null,
   // Comprime la foto apenas se elige: al tocar "Habilitar" ya está lista.
   onPrepareProof = prepareDoorSaleProof,
   onClose,
@@ -149,6 +155,7 @@ export default function DoorSaleSheet({
   const emailRef = useRef(null)
   const formRef = useRef(null)
   const proofFileRef = useRef(null)
+  const doneRef = useRef(null)
 
   const activeTypes = useMemo(() => ticketTypes.filter((type) => type?.active), [ticketTypes])
   const onlyTypeId = activeTypes.length === 1 ? activeTypes[0].id : ''
@@ -176,6 +183,12 @@ export default function DoorSaleSheet({
   // Un deploy no recarga la pestaña con la hoja abierta.
   useEffect(() => acquireDoorBusy(), [])
 
+  // El resultado arranca arriba: el nombre y el sello primero, aunque el
+  // formulario haya quedado scrolleado hasta el cobro.
+  useEffect(() => {
+    if (sold) doneRef.current?.closest('.admin-sheet__body')?.scrollTo?.(0, 0)
+  }, [sold])
+
   // El tipo puede llegar después (catálogo en vuelo): si queda uno solo, va solo.
   useEffect(() => {
     if (!ticketTypeId && onlyTypeId) setTicketTypeId(onlyTypeId)
@@ -184,6 +197,8 @@ export default function DoorSaleSheet({
   const selectedType = activeTypes.find((type) => type.id === ticketTypeId) ?? null
   const unitPrice = manualUnitPrice(selectedType)
   const proofAlreadyUploaded = Boolean(draft?.proofUploaded) && channel === TRANSFER
+  const courtesy = channel === COURTESY
+  const channels = onCourtesy ? [TRANSFER, CASH, COURTESY] : [TRANSFER, CASH]
   const email = person.email.trim().toLowerCase()
 
   function patchPerson(field, value) {
@@ -249,7 +264,9 @@ export default function DoorSaleSheet({
       activeTypes.map((type) => type.id),
       { ticketTypes: activeTypes },
     )
-    const buyerResult = validateTicketBuyer({ name: person.fullName, email }, t)
+    // En el alta sin cargo el mail es opcional: si está, tiene que servir.
+    const buyerResult =
+      courtesy && !email ? { errors: {} } : validateTicketBuyer({ name: person.fullName, email }, t)
     if (attendeeResult.errors['attendee-0-fullName']) {
       errors.fullName = attendeeResult.errors['attendee-0-fullName']
     }
@@ -268,6 +285,11 @@ export default function DoorSaleSheet({
     setFailure(null)
     if (Object.keys(errors).length > 0) {
       focusFirstInvalid()
+      return
+    }
+
+    if (courtesy) {
+      await grantCourtesy()
       return
     }
 
@@ -298,6 +320,24 @@ export default function DoorSaleSheet({
     } finally {
       setBusy(false)
       setStage(null)
+    }
+  }
+
+  async function grantCourtesy() {
+    setBusy(true)
+    try {
+      const result = await onCourtesy({
+        eventSlug,
+        ticketTypeId,
+        guest: { fullName: person.fullName.trim(), dni: person.dni.trim(), email },
+      })
+      if (!result || result.error) {
+        setFailure({ message: result?.error ?? '', canDiscard: false })
+        return
+      }
+      setSold({ ...result, email, typeName: splitTypeName(selectedType?.name).title })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -333,7 +373,12 @@ export default function DoorSaleSheet({
   }
 
   const working = busy || discarding
-  const soldTicket = sold?.tickets?.[0] ?? null
+  // El entrenador recibe dos QR (Espectador + ENTRENADOR): se muestran todos,
+  // el principal primero.
+  const soldTickets = [...(sold?.tickets ?? [])].sort(
+    (a, b) => Number(Boolean(b?.isPrimaryCredential)) - Number(Boolean(a?.isPrimaryCredential)),
+  )
+  const soldTicket = soldTickets[0] ?? null
   const soldAmount = Number(sold?.order?.amount)
   const soldCurrency = sold?.order?.currency || currency
 
@@ -361,7 +406,13 @@ export default function DoorSaleSheet({
       ) : null}
       <div className="admin-sheet__summary door-sale__summary" aria-live="polite">
         <span>{t('admin.ticketOrders.doorSale.total')}</span>
-        <strong>{unitPrice != null ? money(unitPrice, locale, currency) : '—'}</strong>
+        <strong>
+          {courtesy
+            ? t('admin.ticketOrders.doorSale.courtesy')
+            : unitPrice != null
+              ? money(unitPrice, locale, currency)
+              : '—'}
+        </strong>
       </div>
       {/* En el teléfono se cierra con la X de la cabecera: el pie queda en una
           sola fila, total y cobro. */}
@@ -404,40 +455,57 @@ export default function DoorSaleSheet({
       footer={footer}
     >
       {sold ? (
-        <div className="door-sale__done">
+        <div className="door-sale__done" ref={doneRef}>
           <ConfirmationSeal
             variant="payment"
             eyebrow={t('admin.ticketOrders.doorSale.success.eyebrow')}
             title={soldTicket?.attendeeName || person.fullName}
             detail={
-              Number.isFinite(soldAmount)
-                ? t('admin.ticketOrders.doorSale.success.detail', {
-                    type: soldTicket?.credentialLabel || sold.typeName,
-                    amount: money(soldAmount, locale, soldCurrency),
+              sold.order?.manualPaymentChannel === COURTESY
+                ? t('admin.ticketOrders.doorSale.success.courtesyDetail', {
+                    type: sold.typeName,
                   })
-                : soldTicket?.credentialLabel || sold.typeName
+                : Number.isFinite(soldAmount)
+                  ? t('admin.ticketOrders.doorSale.success.detail', {
+                      type: soldTicket?.credentialLabel || sold.typeName,
+                      amount: money(soldAmount, locale, soldCurrency),
+                    })
+                  : soldTicket?.credentialLabel || sold.typeName
             }
           />
-          {soldTicket ? (
-            <div className="door-sale__pass">
-              <SoldTicketQr
-                size="md"
-                ticket={soldTicket}
-                eventSlug={eventSlug}
-                alt={t('admin.ticketOrders.doorSale.success.qrAlt', {
-                  name: soldTicket.attendeeName ?? '',
-                })}
-              />
-              {soldTicket.gateCode ? (
-                <p className="door-sale__gate-code">
-                  <span>{t('admin.ticketOrders.doorSale.success.gateCode')}</span>
-                  <strong className="data-table__mono">{soldTicket.gateCode}</strong>
-                </p>
-              ) : null}
+          {soldTickets.length > 0 ? (
+            <div className={`door-sale__passes${soldTickets.length > 1 ? ' is-bundle' : ''}`}>
+              {soldTickets.map((ticket) => (
+                <div className="door-sale__pass" key={ticket.id ?? ticket.ticketCode}>
+                  {soldTickets.length > 1 && ticket.credentialLabel ? (
+                    <p className="door-sale__pass-label">
+                      {t('admin.ticketOrders.doorSale.success.credential', {
+                        label: ticket.credentialLabel,
+                      })}
+                    </p>
+                  ) : null}
+                  <SoldTicketQr
+                    size="md"
+                    ticket={ticket}
+                    eventSlug={eventSlug}
+                    alt={t('admin.ticketOrders.doorSale.success.qrAlt', {
+                      name: ticket.attendeeName ?? '',
+                    })}
+                  />
+                  {ticket.gateCode ? (
+                    <p className="door-sale__gate-code">
+                      <span>{t('admin.ticketOrders.doorSale.success.gateCode')}</span>
+                      <strong className="data-table__mono">{ticket.gateCode}</strong>
+                    </p>
+                  ) : null}
+                </div>
+              ))}
             </div>
           ) : null}
           <p className="door-sale__done-note">
-            {t('admin.ticketOrders.doorSale.success.sentTo', { email: sold.email })}{' '}
+            {sold.email
+              ? t('admin.ticketOrders.doorSale.success.sentTo', { email: sold.email })
+              : t('admin.ticketOrders.doorSale.success.noEmail')}{' '}
             {t('admin.ticketOrders.doorSale.success.entryHint')}
           </p>
         </div>
@@ -508,7 +576,7 @@ export default function DoorSaleSheet({
                         }}
                       />
                       <span className="admin-sheet__choice-title">{title}</span>
-                      {price != null ? (
+                      {price != null && !courtesy ? (
                         <span className="admin-sheet__choice-meta">
                           {money(price, locale, currency)}
                         </span>
@@ -557,7 +625,11 @@ export default function DoorSaleSheet({
               <PersonField
                 inputRef={emailRef}
                 label={t('admin.ticketOrders.doorSale.email')}
-                hint={t('admin.ticketOrders.doorSale.emailHint')}
+                hint={
+                  courtesy
+                    ? t('admin.ticketOrders.doorSale.emailOptionalHint')
+                    : t('admin.ticketOrders.doorSale.emailHint')
+                }
                 error={fieldErrors.email}
                 type="email"
                 inputMode="email"
@@ -591,12 +663,14 @@ export default function DoorSaleSheet({
           </AdminSheetSection>
 
           <AdminSheetSection step={3} title={t('admin.ticketOrders.doorSale.channel')}>
-            <fieldset className="admin-sheet__choices door-sale__channels">
+            <fieldset
+              className={`admin-sheet__choices door-sale__channels${channels.length > 2 ? ' door-sale__channels--three' : ''}`}
+            >
               <legend className="door-sale__sr-only">
                 {t('admin.ticketOrders.doorSale.channel')}
               </legend>
-              {[TRANSFER, CASH].map((value) => {
-                const key = value === CASH ? 'cash' : 'transfer'
+              {channels.map((value) => {
+                const key = value === CASH ? 'cash' : value === COURTESY ? 'courtesy' : 'transfer'
                 const selected = channel === value
                 return (
                   <label

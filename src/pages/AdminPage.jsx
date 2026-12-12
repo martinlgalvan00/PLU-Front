@@ -112,6 +112,7 @@ export default function AdminPage({
   onSellAtDoor = null,
   onDiscardDoorSale = null,
   getDoorSaleDraft = null,
+  onGrantDoorCourtesy = null,
   onCreateManualTicketOrder,
   onRefreshPendingTicketOrders,
   canCheckIn = false,
@@ -905,6 +906,7 @@ export default function AdminPage({
           onSellAtDoor={onSellAtDoor}
           onDiscardDoorSale={onDiscardDoorSale}
           getDoorSaleDraft={getDoorSaleDraft}
+          onGrantDoorCourtesy={onGrantDoorCourtesy}
         />
       )
     }

@@ -94,6 +94,26 @@
   border-top: 0;
 }
 
+/* Con el alta sin cargo son tres: en el teléfono los dos cobros quedan lado a
+   lado y "Sin cargo" ocupa la fila de abajo; con lugar, los tres en fila. */
+.door-sale__channels--three .admin-sheet__choice:last-child {
+  border-left: 0;
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 640px) {
+  .door-sale__channels--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .door-sale__channels--three .admin-sheet__choice:last-child {
+    border-left: 1px solid var(--admin-hairline, var(--color-border-subtle));
+    border-top: 0;
+    grid-column: auto;
+  }
+}
+
 .door-sale__types[aria-invalid='true'] {
   border-color: var(--admin-status-danger, var(--color-error));
 }
@@ -341,6 +361,30 @@
   display: grid;
   gap: var(--space-md);
   justify-items: center;
+}
+
+/* El juego del entrenador: un QR por credencial, cada uno con su nombre. */
+.door-sale__passes {
+  display: grid;
+  gap: var(--space-xl);
+  justify-items: center;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .door-sale__passes.is-bundle {
+    gap: var(--space-lg);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.door-sale__pass-label {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin: 0;
+  text-transform: uppercase;
 }
 
 .door-sale__gate-code {
