@@ -413,28 +413,49 @@ export function sortCheckinRows(rows = [], order = 'name') {
     .map(({ row }) => row)
 }
 
+/** Minúscula y sin acentos: en la puerta nadie tipea «Núñez». */
+function foldSearchText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es')
+}
+
+/**
+ * Dígitos del DNI dentro del de la fila. Sin sufijos: la lista sin señal
+ * guarda sólo `···1234` y un DNI entero que termine igual puede ser de otra
+ * persona; el DNI completo se busca exacto en «Código», contra la huella.
+ */
+function matchesDocumentDigits(document, queryDigits) {
+  return queryDigits.length >= 3 && digitsOnly(document).includes(queryDigits)
+}
+
 export function filterCheckinRows(
   rows = [],
   { query = '', type = 'all', day = 'all', status = 'all', credential = 'all' } = {},
 ) {
-  const normalizedQuery = query.trim().toLocaleLowerCase('es')
-  const queryDigits = digitsOnly(normalizedQuery)
+  const folded = foldSearchText(query).trim()
+  // Un DNI con puntos o espacios es un solo dato, no varias palabras.
+  const onlyDocument = folded !== '' && /^[\d\s.-]+$/.test(folded)
+  const queryDigits = onlyDocument ? digitsOnly(folded) : ''
+  // Cada palabra tiene que estar, en cualquier orden: «chiappa jonatan».
+  const words = onlyDocument ? [] : folded.split(/\s+/).filter(Boolean)
 
   return rows.filter((row) => {
-    const typeMatch = matchesType(row, type)
-    const dayMatch = matchesDay(row, day)
-    const statusMatch = matchesStatus(row, status)
-    const credentialMatch = matchesCredential(row, credential)
-    const documentDigits = digitsOnly(row.document)
-    const queryMatch =
-      !normalizedQuery ||
-      row.name?.toLocaleLowerCase('es').includes(normalizedQuery) ||
-      row.document?.toLocaleLowerCase('es').includes(normalizedQuery) ||
-      (queryDigits.length >= 3 && documentDigits.includes(queryDigits)) ||
-      row.ticketCode?.toLocaleLowerCase('es').includes(normalizedQuery) ||
-      row.meta?.toLocaleLowerCase('es').includes(normalizedQuery) ||
-      row.credentialLabel?.toLocaleLowerCase('es').includes(normalizedQuery)
-
-    return typeMatch && dayMatch && statusMatch && credentialMatch && queryMatch
+    if (!matchesType(row, type) || !matchesDay(row, day) || !matchesStatus(row, status)) {
+      return false
+    }
+    if (!matchesCredential(row, credential)) return false
+    if (!folded) return true
+    const haystack = foldSearchText(
+      [row.name, row.document, row.ticketCode, row.meta, row.credentialLabel].filter(Boolean).join(' '),
+    )
+    // Sólo números puede ser el DNI o un pedazo del código de entrada.
+    if (onlyDocument) {
+      return matchesDocumentDigits(row.document, queryDigits) || haystack.includes(folded)
+    }
+    return words.every(
+      (word) => haystack.includes(word) || matchesDocumentDigits(row.document, digitsOnly(word)),
+    )
   })
 }
