@@ -2503,27 +2503,58 @@ export function useAppData() {
     [createdOrder],
   )
 
-  const refreshPendingTicketOrders = useCallback(async () => {
-    // El listado pendiente es de todos los eventos: el organizador usa el de su evento.
-    if (
-      !hasPermission(session, 'admin.payments.read') ||
-      isDemoSession(session) ||
-      isEventScopedSession(session)
-    ) {
-      return
-    }
-    setPendingTicketOrdersLoading(true)
-    setPendingTicketOrdersError(null)
-    try {
-      const { orders } = await listPendingTicketOrdersRequest()
-      setPendingTicketOrders(orders)
-    } catch (error) {
-      console.error('refreshPendingTicketOrders:', error)
-      setPendingTicketOrdersError(error.message ?? 'No se pudieron cargar las órdenes pendientes.')
-    } finally {
-      setPendingTicketOrdersLoading(false)
-    }
-  }, [session])
+  const watchesPendingTicketOrders =
+    hasPermission(session, 'admin.payments.read') &&
+    !isDemoSession(session) &&
+    !isEventScopedSession(session)
+
+  /**
+   * `silent`: relectura de fondo (aviso en vivo). No pasa por el estado de
+   * carga, así Cobros no parpadea a esqueleto cada vez que alguien sube una
+   * foto, y un error transitorio no tapa la lista que ya se ve.
+   */
+  const refreshPendingTicketOrders = useCallback(
+    async (options) => {
+      // El listado pendiente es de todos los eventos: el organizador usa el de su evento.
+      if (!watchesPendingTicketOrders) return
+      // Llega también como `onRefresh` de botones: un evento de click no es silencioso.
+      const quiet = options?.silent === true
+      if (!quiet) {
+        setPendingTicketOrdersLoading(true)
+        setPendingTicketOrdersError(null)
+      }
+      try {
+        const { orders } = await listPendingTicketOrdersRequest()
+        setPendingTicketOrders(orders)
+        if (quiet) setPendingTicketOrdersError(null)
+      } catch (error) {
+        console.error('refreshPendingTicketOrders:', error)
+        if (!quiet) {
+          setPendingTicketOrdersError(error.message ?? 'No se pudieron cargar las órdenes pendientes.')
+        }
+      } finally {
+        if (!quiet) setPendingTicketOrdersLoading(false)
+      }
+    },
+    [watchesPendingTicketOrders],
+  )
+
+  // 12/12: un comprobante subido esperaba 97 min de mediana (p90 7 h) a que
+  // alguien abriera Cobros; aprobar en sí lleva ~13 s. La base ya avisa por
+  // `ticket-orders` (20271124110000) y solo Cobros escuchaba: ahora el
+  // contador del menú y el título de la pestaña se enteran desde cualquier
+  // sección. Al volver a la pestaña también relee (el socket se frena en
+  // segundo plano).
+  const refreshPendingTicketOrdersLive = useCallback(
+    () => refreshPendingTicketOrders({ silent: true }),
+    [refreshPendingTicketOrders],
+  )
+  useBroadcastTopic(
+    watchesPendingTicketOrders ? 'ticket-orders' : null,
+    ['orders-changed'],
+    refreshPendingTicketOrdersLive,
+    { debounceMs: 1500, maxWaitMs: 5000 },
+  )
 
   /**
    * Venta en puerta de un toque (puesto, Seguridad, Finanzas): crear → subir
