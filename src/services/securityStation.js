@@ -160,7 +160,15 @@ export function normalizeStationScan(result) {
       ? 'offline_credential_invalid'
       : (result?.outcome ?? null)
   const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
-  return { outcome, person, previous, ...(agoSeconds != null ? { agoSeconds } : {}) }
+  // Mostró la otra credencial de su juego y el servidor tomó la de esta zona.
+  const shownCredential = text(result?.shownCredential)
+  return {
+    outcome,
+    person,
+    previous,
+    ...(agoSeconds != null ? { agoSeconds } : {}),
+    ...(shownCredential ? { shownCredential } : {}),
+  }
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */

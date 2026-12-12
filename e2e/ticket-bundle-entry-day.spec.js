@@ -228,11 +228,12 @@ test.describe('Pase de 1 día con dos QRs', () => {
     expect(new Date(coachPass.valid_from).getTime()).toBe(argentinaMidnight(today))
     expect(new Date(coachPass.valid_until).getTime()).toBe(argentinaMidnight(tomorrow))
 
-    // El de entrenador abre su zona (entrada en calor), no la puerta del
-    // público: acá el puesto lo frena por zona antes de abrir la ficha. Que
-    // entra hoy con el día fijado por el par se prueba al final, en su zona.
+    // El de entrenador en la puerta del público: el puesto toma el Espectador
+    // del juego, que ya entró hoy (12/12: antes decía "otra zona"). Que el
+    // ENTRENADOR entra hoy con el día fijado por el par se prueba al final,
+    // en su zona.
     await scanCredential(page, coach.gate_code)
-    await assertScanResult(page, { outcome: /no abre esta zona/i, name: 'Coach Juego' })
+    await assertScanResult(page, { outcome: /ya ingresó/i, name: 'Coach Juego' })
     await assertMarkEntryHidden(page)
 
     // El comprador, con sólo el espectador escaneado: el QR de ENTRENADOR
