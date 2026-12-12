@@ -5097,6 +5097,7 @@ export default {
       bundleNote_other:
         'Esta compra emite {{count}} credenciales, una por zona, y ocupa un solo lugar del cupo.',
       credentialOpens: 'Abre: {{zones}}',
+      showAtMainGate: 'Mostrá este en la puerta principal',
       credentialsFor: 'Credenciales de {{name}}',
       paymentMethod: 'Método de pago',
       paymentTransfer: 'Transferencia bancaria',

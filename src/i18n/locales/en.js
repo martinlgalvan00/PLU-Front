@@ -5043,6 +5043,7 @@ export default {
       bundleNote_other:
         'This purchase issues {{count}} credentials, one per area, and takes a single spot.',
       credentialOpens: 'Opens: {{zones}}',
+      showAtMainGate: 'Show this one at the main gate',
       credentialsFor: 'Credentials for {{name}}',
       paymentMethod: 'Payment method',
       paymentTransfer: 'Bank transfer',
