@@ -15,6 +15,9 @@ import {
 import { getLatestPulseRequest, sendStaffPulse } from '../services/staffPulseApi.js'
 import { useBroadcastTopic } from './useBroadcastTopic.js'
 
+const REQUEST_SPREAD_BASE_MS = 400
+const REQUEST_SPREAD_MS = 4_000
+
 // Pasada la hora, se vuelve a mirar cada tanto por si el reloj del teléfono
 // se durmió (pantalla bloqueada): `setTimeout` largo no es confiable ahí.
 const RECHECK_MS = 30_000
@@ -98,9 +101,17 @@ export function useStaffPulse({
   // Relee al abrir el puesto y al volver a la pantalla: un teléfono que recargó
   // o tenía la pantalla bloqueada cuando se pidió el chequeo también lo ve. Un
   // pedido de más de 15 min o ya contestado no abre nada (pulseRequestApplies).
+  //
+  // «Pedir chequeo ahora» llega a todos los teléfonos en el mismo instante: sin
+  // repartirlos, ~30 pedidos a la API caen en el mismo medio segundo (cada uno
+  // con su lectura de sesión). Cada teléfono espera un tramo propio de 0,4 a
+  // 4,4 s, fijo mientras dure la pantalla; la pregunta llega igual.
+  const [requestSpreadMs] = useState(() => REQUEST_SPREAD_BASE_MS + Math.floor(Math.random() * REQUEST_SPREAD_MS))
   useBroadcastTopic(active ? `event-pulse:${eventSlug}` : null, ['pulse-request'], checkRequest, {
     enabled: active && !unavailable,
     refreshOnVisible: false,
+    debounceMs: requestSpreadMs,
+    maxWaitMs: requestSpreadMs,
   })
   useEffect(() => {
     void checkRequest()
