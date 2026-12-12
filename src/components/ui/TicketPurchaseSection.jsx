@@ -43,6 +43,7 @@ import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validati
 import { priceForAttendee, priceForOrder } from '../../services/ticketService.js'
 import { ticketOrderAwaitingPayment } from '../../services/ticketPassWatch.js'
 import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js'
+import { ticketHelpTopicFor } from '../../lib/ticketPurchaseHelp.js'
 import { formatWisePrice } from '../../services/checkoutPricing.js'
 import { resolveTicketOrderWisePricing } from '../../../shared/ticketWisePricing.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
@@ -433,6 +434,27 @@ export function TicketPaymentOptions({
   )
 }
 
+/**
+ * Error de la compra con el camino para resolverlo: el botón abre la guía de
+ * la página en el tema que corresponde a este mensaje.
+ */
+function SubmitErrorNotice({ message, onShowHelp, t }) {
+  return (
+    <div className="ticket-purchase__submit-error" role="alert">
+      <p>{message}</p>
+      {onShowHelp ? (
+        <button
+          className="ticket-purchase__submit-error-help"
+          type="button"
+          onClick={() => onShowHelp(ticketHelpTopicFor(message))}
+        >
+          {t('pages.tickets.submitErrorHelp')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
 export default function TicketPurchaseSection({
   editorial = false,
   event,
@@ -460,6 +482,9 @@ export default function TicketPurchaseSection({
   createdOrder,
   showWallet = true,
   onSubmit,
+  // Lleva a la guía «¿Problemas para comprar?» de la página, abierta en el
+  // tema del error. Sin ella, el error se muestra solo.
+  onShowHelp,
   onUploadPaymentProof,
 }) {
   const { locale, t } = useI18n()
@@ -1286,9 +1311,7 @@ export default function TicketPurchaseSection({
                   </div>
                 ) : null}
                 {proofUploadError ? (
-                  <p className="ticket-purchase__submit-error" role="alert">
-                    {proofUploadError}
-                  </p>
+                  <SubmitErrorNotice message={proofUploadError} onShowHelp={onShowHelp} t={t} />
                 ) : null}
               </div>
             )}
@@ -1383,9 +1406,7 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
         {errors.tickets ? (
-          <p className="ticket-purchase__submit-error" role="alert">
-            {errors.tickets}
-          </p>
+          <SubmitErrorNotice message={errors.tickets} onShowHelp={onShowHelp} t={t} />
         ) : null}
       </>
     )
@@ -1459,9 +1480,7 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
         {submitError ? (
-          <p className="ticket-purchase__submit-error" role="alert">
-            {submitError}
-          </p>
+          <SubmitErrorNotice message={submitError} onShowHelp={onShowHelp} t={t} />
         ) : null}
       </div>
     )
@@ -1640,7 +1659,9 @@ export default function TicketPurchaseSection({
               <strong>{money(total, locale)}</strong>
             </div>
           </div>
-          {submitError && <p className="ticket-purchase__submit-error">{submitError}</p>}
+          {submitError ? (
+            <SubmitErrorNotice message={submitError} onShowHelp={onShowHelp} t={t} />
+          ) : null}
           <Button
             type="submit"
             className="btn--small"

@@ -4587,6 +4587,52 @@ export default {
       checkoutStep2: 'Details',
       checkoutStep3: 'Payment',
       secureFlow: 'Entry with QR · enabled on confirmation',
+      help: {
+        title: 'Trouble buying?',
+        lead: 'Tap what is happening and follow the steps. If it is not solved, write to us.',
+        headerLink: 'Trouble buying?',
+        contactLead: 'If it is not solved, write to us with your ID number and, if you have it, the purchase code (TCK-…).',
+        instagram: 'Instagram @powerlifting.united.ar',
+        mailSubject: '{{event}} tickets: trouble buying',
+        topics: {
+          dni: {
+            q: 'It says the ID already has a ticket',
+            a: 'Each ticket carries the ID of the person who attends. With the same ID you can get two 1-day tickets, one for each day, or a single 2-day ticket, which covers both. If the ticket is for someone else, enter their ID, not yours.',
+          },
+          coach: {
+            q: 'I am a coach and I am going both days',
+            a: 'Choose "Coach 2 Days": one ticket is valid for both days and costs less than two 1-day tickets. If you prefer two 1-day tickets, you can, with your same ID: one for each day.',
+          },
+          payment: {
+            q: 'Payment methods do not show up or the button says "Loading"',
+            a: 'Wait a few seconds: if the connection fails, the page retries on its own. If they still do not show up, reload the page. The methods you see are the ones enabled for this event.',
+          },
+          proof: {
+            q: 'I cannot upload the receipt',
+            a: 'Upload a screenshot of the receipt (JPG or PNG) or a PDF up to 2 MB; large photos are shrunk automatically. If it still fails, try another connection or send us the receipt by Instagram or email with the purchase code.',
+          },
+          email: {
+            q: 'It says the email is not valid',
+            a: 'Check that it has no spaces, accents or a trailing dot, and that it ends correctly (for example, @gmail.com). Your tickets are sent to that email.',
+          },
+          connection: {
+            q: 'It says "Too many requests" or keeps loading',
+            a: 'Wait a minute and try again. If you are on shared wifi, try your phone data. Do not repeat the purchase many times: if it was created, it shows on screen with its purchase code.',
+          },
+          paid: {
+            q: 'I paid and I do not have the ticket',
+            a: 'With bank transfer, the ticket is enabled when we validate the payment and it is emailed to you: check spam and promotions too. You can also see it in My tickets, on this page, with the purchase email. With cash, it is enabled when you pay at the venue. If several hours went by, write to us with the receipt and the purchase code.',
+          },
+          closed: {
+            q: 'It says sales are closed or sold out',
+            a: 'Online sales close before the event; during the event you can buy at the door. If it says sold out, write to us and we will let you know if a spot opens up.',
+          },
+          rejected: {
+            q: 'My purchase was rejected or cancelled',
+            a: 'It is cancelled automatically if it is not paid in time, and rejected if the receipt does not match. You can make a new purchase here. If you had already paid, do not buy again: write to us with the receipt and the purchase code.',
+          },
+        },
+      },
       closed: 'Ticket sales are not enabled for this event.',
       checkoutSoon:
         'Ticket sales open with registration. Ask for a notification from Home or Pitbull Classic.',
@@ -5048,6 +5094,7 @@ export default {
       closedOrderRejected: 'Your purchase {{reference}} was rejected. If you already paid, contact us with the receipt; otherwise you can buy again here.',
       closedOrderCancelled: 'Your purchase {{reference}} was cancelled. You can buy again here.',
       paymentChannelsLoading: 'Loading payment methods…',
+      submitErrorHelp: 'How to fix it',
       buySubmitting: 'Processing…',
       confirmationTitle: 'Your tickets for {{event}}',
       confirmationCount_one: '{{count}} ticket',
