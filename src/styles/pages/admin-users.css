@@ -832,6 +832,17 @@ tr:hover .admin-users__role-select svg,
   margin: 0;
 }
 
+/* Qué pasa si se cambia el mail de un empleado (StaffProfileSheet). */
+.admin-users__edit-note {
+  background: var(--color-warning-bg);
+  border-radius: 8px;
+  color: var(--color-warning-text);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+}
+
 .admin-users__notice--error {
   color: var(--admin-status-danger);
 }

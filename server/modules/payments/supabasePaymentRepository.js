@@ -125,6 +125,7 @@ export function createSupabasePaymentRepository(
       preferenceId: ticketData.provider_preference_id,
       initPoint: ticketData.provider_init_point,
       payerEmail: ticketData.payer_email ?? ticketData.buyer_email ?? null,
+      buyerEmail: ticketData.buyer_email ?? null,
       expiresAt: ticketData.reservation_expires_at ?? null,
       approvedAt: ticketData.approved_at ?? null,
       rejectedAt: ticketData.rejected_at ?? null,

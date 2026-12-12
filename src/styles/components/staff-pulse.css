@@ -13,7 +13,7 @@
   max-width: 460px;
   margin-inline: auto;
   border: 1px solid var(--admin-hairline-strong);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--admin-surface);
   color: var(--admin-ink);
   box-shadow: var(--admin-shadow-panel);
@@ -74,17 +74,30 @@
   color: var(--admin-brand);
 }
 
+/* En el teléfono la pregunta va en su renglón y los dos botones debajo, del
+   mismo ancho: el pulgar encuentra «Todo OK» siempre en el mismo lugar y la
+   pregunta no se parte en tres renglones. */
 @media (max-width: 479px) {
-  .staff-pulse--ask .staff-pulse__title {
-    font-size: 14px;
+  .staff-pulse--ask {
+    display: grid;
+    gap: 12px;
+    padding: 14px 12px 12px;
   }
 
-  .staff-pulse--ask .staff-pulse__title-icon {
-    display: none;
+  .staff-pulse--ask .staff-pulse__copy {
+    padding-inline: 4px;
   }
 
-  .staff-pulse--ask .staff-pulse__sub {
+  .staff-pulse--ask .staff-pulse__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: 8px;
     margin-inline-start: 0;
+  }
+
+  .staff-pulse--ask .staff-pulse__yes,
+  .staff-pulse--ask .staff-pulse__no {
+    min-height: 48px;
   }
 }
 
@@ -115,7 +128,7 @@
   justify-content: center;
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 15px;
   font-weight: 650;
   white-space: nowrap;
@@ -200,12 +213,17 @@
 /* --- Problema: temas para tocar ------------------------------------------ */
 
 .staff-pulse--issue {
-  padding: 14px;
+  padding: 18px 14px 14px;
+}
+
+.staff-pulse--issue .staff-pulse__title {
+  padding-inline: 4px;
+  font-size: 17px;
 }
 
 .staff-pulse__form {
   display: grid;
-  gap: 10px;
+  gap: 12px;
 }
 
 .staff-pulse__topics {
@@ -221,14 +239,15 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  min-height: 48px;
-  padding: 0 12px;
+  min-height: 52px;
+  padding: 6px 12px;
   border: 1px solid var(--admin-hairline-strong);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--admin-control-bg);
   color: var(--admin-ink);
   font-size: 14px;
   font-weight: 550;
+  line-height: 1.2;
   text-align: start;
   transition:
     background-color var(--motion-fast) var(--ease-out),
@@ -241,22 +260,25 @@
   color: var(--admin-muted);
 }
 
+/* Elegido: en tinta, como una tecla apretada. El aviso ya es «problema»; el
+   ámbar no suma información y ensucia la hoja. */
 .staff-pulse__topic[aria-pressed='true'] {
-  border-color: var(--admin-status-warning-border);
-  background: var(--admin-status-warning-bg);
+  border-color: var(--admin-ink);
+  background: var(--admin-ink);
+  color: var(--admin-surface);
   font-weight: 650;
 }
 
 .staff-pulse__topic[aria-pressed='true'] svg {
-  color: var(--admin-status-warning);
+  color: currentColor;
 }
 
 .staff-pulse__note {
   width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
+  min-height: 48px;
+  padding: 0 14px;
   border: 1px solid var(--admin-hairline-strong);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--admin-control-bg);
   color: var(--admin-ink);
   /* 16 px: iOS no hace zoom al enfocar. */
@@ -281,6 +303,10 @@
   gap: 8px;
 }
 
+.staff-pulse__issue-actions button {
+  min-height: 48px;
+}
+
 .staff-pulse__send[aria-disabled='true'] {
   opacity: 0.5;
 }
@@ -289,9 +315,9 @@
 
 .staff-pulse--thanks {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
-  padding: 10px 14px;
+  padding: 12px 16px;
 }
 
 .staff-pulse__mark {
@@ -340,6 +366,18 @@
     animation:
       staff-pulse-in var(--motion-fast) var(--ease-out) both,
       staff-pulse-out var(--motion-base) var(--ease-out) 1.6s forwards;
+  }
+
+  /* La marca de «gracias» asienta con un golpe corto: la respuesta llegó. */
+  .staff-pulse--thanks .staff-pulse__mark {
+    animation: staff-pulse-mark 320ms var(--ease-out) both;
+  }
+}
+
+@keyframes staff-pulse-mark {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
   }
 }
 

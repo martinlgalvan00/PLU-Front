@@ -20,6 +20,33 @@ describe('código de puerta cantado', () => {
     expect(formatManualScanInput('k4m7qp')).toBe('K4M-7QP')
   })
 
+  it('lo tipeado en minúscula se ve en mayúscula y con guion desde la primera tecla', () => {
+    // El campo reformatea en cada tecla. Antes quedaba «Ph», «Phus»… hasta la
+    // sexta y la guía de seis marcas desaparecía: parecía que sólo andaba en mayúscula.
+    let value = ''
+    const steps = []
+    for (const key of 'phusua') {
+      value = formatManualScanInput(value + key)
+      steps.push(value)
+    }
+    expect(steps).toEqual(['P', 'PH', 'PHU', 'PHU-S', 'PHU-SU', 'PHU-SUA'])
+    expect(formatManualScanInput('Ab2c')).toBe('AB2-C')
+    expect(formatManualScanInput('phu s')).toBe('PHU-S')
+  })
+
+  it('un código de compra de 7 u 8 no se corta en 6', () => {
+    // doorShortCode alarga el código hasta que tenga una letra: ~6 % de las compras.
+    expect(formatManualScanInput('a1234567')).toBe('A1234567')
+    expect(formatManualScanInput('E1234567')).toBe('E1234567')
+    expect(formatManualScanInput('k4m7qp')).toBe('K4M-7QP')
+  })
+
+  it('lo que no puede ser un código queda como se escribió', () => {
+    expect(formatManualScanInput('ka cuatro eme')).toBe('ka cuatro eme')
+    expect(formatManualScanInput('https://plu.test/?credencial=abc')).toBe('https://plu.test/?credencial=abc')
+    expect(formatManualScanInput('TCK-00000001')).toBe('TCK-00000001')
+  })
+
   it('rechaza I, L, O, 0 y 1 en vez de adivinarlos', () => {
     expect(prepareCheckinScan('K4I-7QP').reason).toBe('ambiguous')
     expect(prepareCheckinScan('ele cuatro eme siete cu pe').reason).toBe('ambiguous')

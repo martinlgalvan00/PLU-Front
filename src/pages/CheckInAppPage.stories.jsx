@@ -115,6 +115,23 @@ export default {
 
 export const Scanner = {}
 
+/**
+ * Cuenta que vende en la puerta: "Entrada" y "Del celular" en la cabecera. En
+ * el teléfono bajan a su renglón sin empujar "Salir" fuera de la pantalla.
+ */
+export const ConVentaEnPuerta = {
+  args: {
+    onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
+    onDiscardDoorSale: async () => ({ ok: true }),
+    getDoorSaleDraft: () => null,
+    onGrantDoorCourtesy: async () => ({ error: 'Demo: sin servidor.' }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Entrada en puerta' })).toBeVisible()
+  },
+}
+
 export const Kiosk = {
   args: { kiosk: true },
   play: async ({ canvasElement }) => {
@@ -166,6 +183,26 @@ async function typeDoorCode(canvasElement, code) {
   })
   await userEvent.type(input, `${code}{enter}`)
   await waitFor(() => expect(canvasElement.querySelector('.admin-checkin-result')).toBeTruthy())
+}
+
+// La búsqueda va primero: papel y descargas quedan plegados hasta pedirlos, y
+// la búsqueda encuentra sin acentos y con el apellido adelante.
+export const PapelPlegadoYBusqueda = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /día 1/i }))
+    const toggle = await canvas.findByText(/papel y exportar/i)
+    // Plegado: el botón existe pero no se ve hasta abrir «Papel y exportar».
+    await expect(canvas.getByRole('button', { name: /descargar excel/i, hidden: true })).not.toBeVisible()
+
+    await userEvent.click(toggle)
+    await expect(await canvas.findByRole('button', { name: /descargar excel/i })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: /lista completa en pdf/i })).toBeVisible()
+
+    await userEvent.type(canvas.getByRole('searchbox'), 'fernandez lucia')
+    await waitFor(() => expect(canvas.getByText(/1 persona visible/i)).toBeInTheDocument())
+    await expect(canvas.getByText('Lucía Fernández')).toBeInTheDocument()
+  },
 }
 
 /**

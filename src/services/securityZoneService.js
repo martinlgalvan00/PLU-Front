@@ -9,8 +9,17 @@
  * La lógica vive acá y no en el componente: el alcance decide qué se puede
  * escanear, y eso es una regla de negocio, no una decisión de presentación.
  */
+import { GATE_CONTROL_SCOPE } from '../../shared/securityZoneScope.js'
 
+/** Zonas que una credencial (entrada) puede declarar que abre. */
 export const ZONE_SCOPES = ['gate_tickets', 'athletes_only', 'athletes_coaches', 'staff_only']
+
+/**
+ * Tipos de zona de un puesto: los de arriba más el control de ingreso
+ * (segunda puerta, shared/securityZoneScope.js). Ese no lo declara ninguna
+ * entrada: valida como la puerta general y sólo cambia el "ya ingresó" de hoy.
+ */
+export const STATION_ZONE_SCOPES = [...ZONE_SCOPES, GATE_CONTROL_SCOPE]
 
 export const ZONE_MEMBERS_MAX = 20
 
@@ -31,6 +40,7 @@ export const ZONE_MEMBERS_MAX = 20
  */
 const SCOPE_CREDENTIALS = {
   gate_tickets: ['ticket', 'registration', 'membership'],
+  [GATE_CONTROL_SCOPE]: ['ticket', 'registration', 'membership'],
   athletes_only: ['registration'],
   athletes_coaches: ['registration', 'ticket'],
   staff_only: [],
@@ -82,7 +92,7 @@ export function credentialOpensZone(credentialScopes, zoneScope) {
 
 /** Opciones del selector de alcance, traducidas. */
 export function getZoneScopeOptions(t) {
-  return ZONE_SCOPES.map((scope) => [scope, t(`admin.eventZones.scope.${scope}`)])
+  return STATION_ZONE_SCOPES.map((scope) => [scope, t(`admin.eventZones.scope.${scope}`)])
 }
 
 /**
@@ -166,13 +176,25 @@ export function buildZoneTeamSummary(grouped) {
   }
 }
 
+/**
+ * `datetime-local` da la hora sin zona ("2026-12-12T09:00"). El servidor corre
+ * en UTC y la leía como 09:00 UTC (06:00 en Argentina): el turno quedaba 3 h
+ * antes y cada edición lo corría otras 3 h. Se manda con zona, leída en la
+ * hora del navegador, que es la que la persona cargó.
+ */
+function localDateTimeToIso(value) {
+  if (!value) return null
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+}
+
 /** Payload del alta/edición de una zona a partir del borrador del formulario. */
 export function buildZonePayload(form) {
   return {
     name: String(form?.name ?? '').trim(),
-    scope: isValidZoneScope(form?.scope) ? form.scope : 'gate_tickets',
-    shiftStart: form?.shiftStart ? form.shiftStart : null,
-    shiftEnd: form?.shiftEnd ? form.shiftEnd : null,
+    scope: STATION_ZONE_SCOPES.includes(form?.scope) ? form.scope : 'gate_tickets',
+    shiftStart: localDateTimeToIso(form?.shiftStart),
+    shiftEnd: localDateTimeToIso(form?.shiftEnd),
   }
 }
 
@@ -182,7 +204,7 @@ export function validateZoneForm(form) {
 
   if (name.length < 2) errors.name = 'nameMin'
   else if (name.length > 60) errors.name = 'nameMax'
-  if (!isValidZoneScope(form?.scope)) errors.scope = 'scopeInvalid'
+  if (!STATION_ZONE_SCOPES.includes(form?.scope)) errors.scope = 'scopeInvalid'
   if (form?.shiftStart && form?.shiftEnd && form.shiftEnd <= form.shiftStart) {
     errors.shiftEnd = 'shiftOrder'
   }

@@ -55,25 +55,22 @@ describe('TicketPaymentOptions', () => {
     renderChooser()
 
     expect(screen.getByText('Tu QR abre la puerta al confirmarse')).toBeTruthy()
-    expect(screen.queryByText('QR al aprobarse, no al pagar')).toBeNull()
+    expect(screen.queryByText('Adjuntás el comprobante al finalizar. El QR se habilita al aprobarse.')).toBeNull()
   })
 
-  it('Wise cerrado sigue anunciado y no se puede elegir', () => {
+  it('Wise cerrado no se ofrece', () => {
     renderChooser()
 
-    const wise = screen.getByRole('radio', { name: /Wise/ })
-    expect(wise.disabled).toBe(true)
-    expect(wise.getAttribute('value')).toBe('wise_transfer')
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /Wise/ })).toBeNull()
   })
 
-  it('transferencia promete el QR al aprobarse, no al pagar', () => {
+  it('transferencia dice que se adjunta el comprobante y el QR llega al aprobarse', () => {
     renderChooser()
 
     fireEvent.click(screen.getByRole('radio', { name: /Transferencia bancaria/ }))
 
     expect(screen.getByTestId('value').textContent).toBe('transferencia')
-    expect(screen.getByText('QR al aprobarse, no al pagar')).toBeTruthy()
+    expect(screen.getByText('Adjuntás el comprobante al finalizar. El QR se habilita al aprobarse.')).toBeTruthy()
     expect(screen.queryByText('Tu QR abre la puerta al confirmarse')).toBeNull()
   })
 
@@ -85,5 +82,29 @@ describe('TicketPaymentOptions', () => {
     expect(amounts.textContent).toContain('$ 16.000')
     expect(amounts.textContent).toContain('Ahorrás $ 1.000')
     expect(amounts.textContent).not.toContain('pagando así')
+  })
+
+  it('con el mismo precio en todos los medios no repite el monto en cada opción', () => {
+    renderChooser({
+      mercadoPagoEnabled: false,
+      cashEnabled: true,
+      paymentMethod: 'transferencia',
+      priceLabels: {
+        transferencia: { priceLabel: '$ 35.000', savingsLabel: null },
+        cash_pitbull: { priceLabel: '$ 35.000', savingsLabel: null },
+      },
+    })
+
+    expect(document.querySelector('.ticket-purchase__payment-amounts')).toBeNull()
+    expect(screen.queryByText('$ 35.000')).toBeNull()
+  })
+
+  it('cada opción lleva su marca de selección visible', () => {
+    renderChooser()
+
+    const marks = document.querySelectorAll('.ticket-purchase__payment-mark')
+    expect(marks.length).toBe(2)
+    const selected = document.querySelector('.ticket-purchase__payment-option.is-selected')
+    expect(selected.querySelector('input').value).toBe('mercado_pago')
   })
 })

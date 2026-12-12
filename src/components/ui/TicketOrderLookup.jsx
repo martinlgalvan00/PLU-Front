@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Mail, Search } from 'lucide-react'
 import Button from './Button.jsx'
 import { Field } from './FormFields.jsx'
+import TicketDoorCode from './TicketDoorCode.jsx'
+import TicketLinkProofUpload from './TicketLinkProofUpload.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getTicketsRouteOpenKey, getTicketsRouteOrderReference } from '../../lib/ticketsRoute.js'
+import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
+import { needsProofByLink } from '../../lib/ticketLinkProof.js'
 import '../../styles/components/ticket-order-lookup.css'
 
 /**
@@ -14,7 +18,12 @@ import '../../styles/components/ticket-order-lookup.css'
  * alcanza para que la pantalla de al lado (TicketPurchaseSection) muestre el
  * QR con el render que ya existe -- esta pieza sólo resuelve la búsqueda.
  */
-export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail }) {
+export default function TicketOrderLookup({
+  onLookup,
+  onResend,
+  onRecoverByEmail,
+  onUploadProof,
+}) {
   const { t } = useI18n()
   const [initialReference] = useState(() => getTicketsRouteOrderReference() ?? '')
   const [openKey] = useState(() => getTicketsRouteOpenKey() ?? '')
@@ -25,6 +34,10 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
   const [resending, setResending] = useState(false)
   const [matched, setMatched] = useState(null)
   const [feedback, setFeedback] = useState(null)
+  // Compra encontrada sin pagar que se resuelve en la puerta: su código.
+  const [doorCode, setDoorCode] = useState(null)
+  // Transferencia abierta desde el link del mail y sin foto: se manda acá.
+  const [proofTarget, setProofTarget] = useState(null)
   // Sin el código de compra (vive en el mail perdido) se piden las entradas
   // sólo con el mail: llegan a esa casilla, la pantalla no muestra nada.
   const [byEmail, setByEmail] = useState(false)
@@ -36,11 +49,18 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
 
   function settleLookup(result, identity) {
     const status = result?.order?.status
+    setDoorCode(ticketDoorCode(result?.order))
     if (status === 'aprobado') {
       if (onResendRef.current) setMatched(identity)
       return
     }
     setMatched(null)
+    if (onUploadProof && needsProofByLink(result?.order, identity.openKey)) {
+      setProofTarget({ reference: identity.reference, openKey: identity.openKey })
+      setFeedback(null)
+      return
+    }
+    setProofTarget(null)
     if (status === 'rechazado' || status === 'cancelado') {
       setFeedback({ tone: 'error', message: t('pages.tickets.lookup.rejected') })
       return
@@ -50,6 +70,8 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
 
   function failLookup(error) {
     setMatched(null)
+    setProofTarget(null)
+    setDoorCode(null)
     setFeedback({
       tone: 'error',
       message:
@@ -236,6 +258,10 @@ export default function TicketOrderLookup({ onLookup, onResend, onRecoverByEmail
           {feedback.message}
         </p>
       ) : null}
+      {proofTarget ? (
+        <TicketLinkProofUpload onUpload={(file) => onUploadProof(proofTarget, file)} />
+      ) : null}
+      <TicketDoorCode door={doorCode} className="ticket-order-lookup__door-code" />
     </div>
   )
 }

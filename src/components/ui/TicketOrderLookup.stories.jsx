@@ -38,3 +38,29 @@ export const SoloConElMail = {
     await expect(await canvas.findByRole('status')).toHaveTextContent(/Si ese mail tiene entradas acreditadas/)
   },
 }
+
+/**
+ * Link del mail (`?ref=&k=`) de una transferencia sin foto: la misma búsqueda
+ * pide el comprobante. La URL del iframe suma `ref` y `k` mientras dura.
+ */
+export const FaltaElComprobante = {
+  args: {
+    onLookup: async () => ({
+      order: { status: 'pendiente', manualPaymentChannel: 'bank_transfer', paymentProofUploadedAt: null },
+    }),
+    onUploadProof: async () => ({ order: { status: 'pendiente' } }),
+  },
+  beforeEach: () => {
+    const before = window.location.href
+    const url = new URL(before)
+    url.searchParams.set('ref', 'TORD-DEMO00000001')
+    url.searchParams.set('k', 'firma-de-ejemplo')
+    window.history.replaceState(window.history.state, '', url)
+    return () => window.history.replaceState(window.history.state, '', before)
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText('Falta el comprobante de tu transferencia')).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: /Mandar comprobante/ })).toBeDisabled()
+  },
+}

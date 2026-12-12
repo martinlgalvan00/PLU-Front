@@ -180,7 +180,7 @@
   --station-nudge: none;
 }
 
-:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline']) {
+:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline'], [data-outcome='entry_verified']) {
   --station-tone: var(--admin-status-success);
   --station-nudge: none;
 }
@@ -691,6 +691,16 @@
   .station-confirm__actions {
     grid-template-columns: minmax(0, 1fr) auto;
   }
+}
+
+/* «Sin pagar» → «Aprobar su compra»: mismo tamaño que confirmar un ingreso,
+   el guardia lo toca con el teléfono en una mano. */
+.station-unpaid__approve {
+  font-size: 17px;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+  width: 100%;
 }
 
 .station-confirm__actions .btn {
@@ -1725,6 +1735,65 @@
   padding-inline: 8px;
 }
 
+/* «Papel y exportar»: el respaldo en papel y las descargas, plegados. Cerrado
+   es un botón chico a la derecha del título; abierto ocupa el renglón entero
+   y adentro quedan el rango, el PDF y el Excel como antes. */
+.checkin-app__paper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.checkin-app__paper[open] {
+  flex-basis: 100%;
+}
+
+.checkin-app__paper-toggle {
+  align-items: center;
+  align-self: flex-end;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 8px;
+  list-style: none;
+  min-height: 44px;
+  padding: 0 14px;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.checkin-app__paper-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.checkin-app__paper-toggle:hover {
+  background: var(--admin-control-hover);
+  color: var(--admin-ink);
+}
+
+.checkin-app__paper[open] > .checkin-app__paper-toggle {
+  color: var(--admin-ink);
+}
+
+.checkin-app__paper-chevron {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.checkin-app__paper[open] .checkin-app__paper-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app__paper-chevron {
+    transition: none;
+  }
+}
+
 /* Las descargas son un solo grupo en un renglón: rango de iniciales, PDF y
    Excel. Antes el rango, el PDF y el Excel caían en tres alturas distintas. */
 .checkin-app__list-exports {
@@ -1782,7 +1851,7 @@
   background: transparent;
   border: 0;
   border-radius: 0;
-  border-top: 1px solid var(--admin-hairline);
+  border-top: 0;
   margin: 0;
   padding: 12px 0 0;
 }
@@ -1873,6 +1942,20 @@
   box-shadow: 0 0 0 3px var(--admin-focus-soft);
 }
 
+/* El foco lo muestra la caja entera: el anillo del input adentro era un
+   segundo recuadro. */
+.checkin-app .checkin-app__search input:focus-visible {
+  outline: none;
+}
+
+/* Alto contraste de Windows borra el box-shadow: ahí el foco va con outline. */
+@media (forced-colors: active) {
+  .checkin-app__search:focus-within {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
+
 .checkin-app__search input {
   background: transparent;
   border: 0;
@@ -1900,6 +1983,16 @@
   color: var(--admin-ink-muted);
   font-size: 12px;
   min-width: 0;
+}
+
+/* En la tarjeta del teléfono el tipo ocupa su renglón y el día va abajo,
+   sin el punto separador: si no, «· Día 1» caía solo en otra línea. */
+.checkin-app .data-table-card__meta-value:has(> .checkin-app__kind) {
+  flex-basis: 100%;
+}
+
+.checkin-app .data-table-card__meta-value:has(> .checkin-app__kind) ~ .data-table-card__meta-value > .data-table-card__meta-sep {
+  display: none;
 }
 
 .checkin-app__action {
@@ -2136,6 +2229,7 @@
 }
 
 .checkin-app button:focus-visible,
+.checkin-app summary:focus-visible,
 .checkin-app input:focus-visible,
 .checkin-app .admin-filter-chip:focus-visible {
   outline: 2px solid var(--admin-focus);
@@ -2348,6 +2442,20 @@
     flex-wrap: nowrap;
   }
 
+  /* «Estado» y «Tipo» se entienden por los chips mismos: en el teléfono el
+     rótulo le robaba el ancho a «Ingresados», que quedaba cortado. Sigue
+     nombrando al grupo para el lector de pantalla (aria-labelledby). */
+  #checkin-status-label,
+  #checkin-type-label,
+  #checkin-ticket-status-label {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
   .checkin-app__filters {
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     padding-right: 28px;
@@ -2362,6 +2470,11 @@
    sin partir el texto; si no entran las dos, la segunda baja. El rango no
    tiene padding propio: se le devuelve el corrimiento de los botones. */
 @media (max-width: 559px) {
+  /* Abierto o cerrado, el botón no cambia de lugar. */
+  .checkin-app__paper-toggle {
+    align-self: flex-start;
+  }
+
   .checkin-app__list-exports {
     gap: 0 8px;
     justify-content: flex-start;

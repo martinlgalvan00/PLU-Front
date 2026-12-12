@@ -6,6 +6,7 @@ import CredentialQr from './CredentialQr.jsx'
 import TicketBundleSummary from './TicketBundleSummary.jsx'
 import TicketDayChange from './TicketDayChange.jsx'
 import TicketSealedCard from './TicketSealedCard.jsx'
+import TicketDoorCode from './TicketDoorCode.jsx'
 import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
@@ -77,6 +78,9 @@ export default function BuyerTicketsWallet({
   actionsRef = null,
   anchorId,
   catalogTypes = [],
+  // Compra sin pagar que se resuelve en la puerta: el código para seguridad
+  // (ticketDoorCode). Con la compra aprobada no se muestra.
+  doorCode = null,
   event = null,
   heroImageUrl = null,
   // Con una búsqueda escrita, la lista de resultados reemplaza a "Repartir
@@ -147,6 +151,9 @@ export default function BuyerTicketsWallet({
     (selectedMulti || selectedScopes.some((scope) => scope !== 'gate_tickets'))
       ? zoneScopeList(selectedScopes, t)
       : ''
+  // 12/12: en una entrada de varios QR, el que abre la puerta general es el que
+  // se muestra ahí (el ENTRENADOR también entra con él, pero así no se frena la fila).
+  const selectedMainGate = selectedMulti && selectedScopes.includes('gate_tickets')
 
   // El servidor dice cómo estaba al leer; la hora del teléfono, cómo está
   // ahora. Si la lectura quedó de ayer (sin señal a la medianoche), un pase de
@@ -433,6 +440,11 @@ export default function BuyerTicketsWallet({
         {selectedAccess.note ? (
           <p className="buyer-tickets-wallet__note">{selectedAccess.note}</p>
         ) : null}
+        {selectedMainGate ? (
+          <p className="buyer-tickets-wallet__zones buyer-tickets-wallet__main-gate">
+            <strong>{t('pages.tickets.showAtMainGate')}</strong>
+          </p>
+        ) : null}
         {selectedZones ? (
           <p className="buyer-tickets-wallet__zones">
             {t('pages.tickets.credentialOpens', { zones: selectedZones })}
@@ -545,6 +557,7 @@ export default function BuyerTicketsWallet({
             <Clock size={14} aria-hidden />
             {t('pages.tickets.qrHeldTicket')}
           </p>
+          <TicketDoorCode door={doorCode} />
           {bundles.map((bundle) => {
             const multi = bundle.credentials.length > 1
             const holder = bundle.credentials[0]?.attendeeName ?? ''

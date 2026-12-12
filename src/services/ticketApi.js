@@ -194,6 +194,12 @@ export async function createManualTicketOrder({
   buyer,
   manualPaymentChannel,
   idempotencyKey = crypto.randomUUID(),
+  // Venta en puerta por transferencia: datos de la foto; la respuesta trae
+  // `proofUpload` ({ path, token }) para subirla.
+  proof,
+  // Transferencia sin foto: el servidor la habilita en el acto (ver
+  // doorSaleService.js).
+  withoutProof = false,
 }) {
   const result = await apiPost('/api/tickets/orders/manual', {
     eventSlug,
@@ -201,12 +207,128 @@ export async function createManualTicketOrder({
     buyer,
     manualPaymentChannel,
     idempotencyKey,
+    ...(proof ? { proof } : {}),
+    ...(withoutProof ? { withoutProof: true } : {}),
   })
   return {
     order: toCamelOrder(result.order),
     tickets: result.tickets.map((ticket) => toCamelTicket(ticket)),
     approved: Boolean(result.approved),
+    ...(result.proofUpload ? { proofUpload: result.proofUpload } : {}),
   }
+}
+
+/** Venta en puerta: con la foto ya subida, la habilita (QR + mail). */
+export async function approveDoorSale(orderId, proofPath) {
+  const result = await apiPost(`/api/tickets/orders/${orderId}/door-approve`, { proofPath })
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    approved: true,
+  }
+}
+
+/**
+ * "Aprobar QRs": compras manuales pendientes del evento (efectivo y
+ * transferencias, con o sin comprobante). `query` busca por DNI completo,
+ * nombre, código de compra o de entrada, y trae también las ya aprobadas.
+ * `dniStatus` llega sólo con un DNI entero que no aparece: dice qué pasa con
+ * esa persona (competidor, compra sin pagar, ya no vale…).
+ *
+ * @returns {Promise<{ orders: object[], dniStatus: object | null }>}
+ */
+export async function listDoorQueue(eventSlug, query = '', { signal } = {}) {
+  const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+  const { orders, dniStatus } = await apiGet(
+    `/api/tickets/door-queue/${encodeURIComponent(eventSlug)}${search}`,
+    { signal },
+  )
+  return { orders: orders ?? [], dniStatus: dniStatus ?? null }
+}
+
+/** La foto del comprobante de una compra de la fila (proxy autenticado). */
+export function doorQueueProofUrl(orderId) {
+  return `/api/tickets/orders/${encodeURIComponent(orderId)}/door-proof`
+}
+
+/**
+ * Aprueba una compra de la fila: QR + mail a quien compró.
+ * `cashCollected` (efectivo), `proofPath` (foto sacada en la puerta) o
+ * `withoutProof` (transferencia vista en el celular).
+ */
+export async function enableDoorQueueOrder(orderId, body = {}) {
+  const result = await apiPost(
+    `/api/tickets/orders/${encodeURIComponent(orderId)}/door-enable`,
+    body,
+  )
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    approved: true,
+  }
+}
+
+/** Dónde subir la foto del comprobante que se saca en la puerta. */
+export async function requestDoorQueueProofUpload(orderId, { fileName, contentType, size }) {
+  const { proofUpload } = await apiPost(
+    `/api/tickets/orders/${encodeURIComponent(orderId)}/door-proof-upload`,
+    { fileName, contentType, size },
+  )
+  return proofUpload
+}
+
+/** Reenvía el QR de una compra aprobada; devuelve el estado y la pista del mail. */
+export async function resendDoorQueueOrder(orderId) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-resend`, {})
+}
+
+/**
+ * "Entrada → Atleta": inscripciones del evento por DNI entero o nombre. Sin DNI
+ * completo, mail ni QR: el final del DNI, el mail enmascarado y el estado.
+ */
+export async function findDoorAthletes(eventSlug, query, { signal } = {}) {
+  const { athletes } = await apiGet(
+    `/api/tickets/door-athletes/${encodeURIComponent(eventSlug)}?q=${encodeURIComponent(query.trim())}`,
+    { signal },
+  )
+  return athletes ?? []
+}
+
+/**
+ * Reenvía el QR del atleta o, si su inscripción quedó pendiente u observada,
+ * la confirma con `reason`. Devuelve `{ athlete, mail }` (sent, already,
+ * skipped o failed).
+ */
+export async function enableDoorAthlete(eventSlug, registrationId, reason = '') {
+  const trimmed = reason.trim()
+  return apiPost(
+    `/api/tickets/door-athletes/${encodeURIComponent(eventSlug)}/${encodeURIComponent(registrationId)}/enable`,
+    trimmed ? { reason: trimmed } : {},
+  )
+}
+
+/** Corrige el mail desde la puerta; si está aprobada, el QR sale al nuevo. */
+export async function changeDoorQueueEmail(orderId, email) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-email`, { email })
+}
+
+/**
+ * Alta sin cargo en la puerta: entrenador o espectador con su propio QR. Vuelve
+ * como una venta habilitada (`{ order, tickets, approved }`), con todas las
+ * credenciales del juego (ENTRENADOR = Espectador + ENTRENADOR).
+ */
+export async function issueDoorCourtesy({ eventSlug, ticketTypeId, guest }) {
+  const result = await apiPost('/api/tickets/orders/door-courtesy', { eventSlug, ticketTypeId, guest })
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    approved: true,
+  }
+}
+
+/** Venta en puerta a medias: la cancela y libera el cupo, sin mail. */
+export async function discardDoorSale(orderId) {
+  return apiPost(`/api/tickets/orders/${orderId}/door-discard`, {})
 }
 
 export async function approveTicketOrder(orderId, { overrideReason } = {}) {
@@ -406,6 +528,9 @@ export function mapTicketOrderRow(row) {
     attendees: row.attendees ?? [],
     ticketTypes: row.ticketTypes ?? [],
     entries: row.entries ?? [],
+    // El último mail con las entradas no llegó a la casilla actual (ver
+    // attachTicketMailIssues en el servidor): { status, at } o null.
+    mailIssue: row.mailIssue ?? null,
   }
 }
 
@@ -489,6 +614,11 @@ export async function previewTicketScan(code, eventSlug, { timeoutMs } = {}) {
     // quedó fijado y si el otro ya entró. Null en una entrada de un solo QR.
     bundle: normalizeTicketBundle(result.bundle),
   }
+}
+
+/** Corrige el mail del comprador; ver POST /orders/:orderId/buyer-email. */
+export async function changeTicketOrderBuyerEmail(orderId, email) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/buyer-email`, { email })
 }
 
 export async function resendTicketOrder(orderId) {
@@ -686,6 +816,18 @@ export async function fetchTicketOrderPass(orderId, accessToken) {
     order: result.order,
     tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
   }
+}
+
+/**
+ * El comprador cambia de medio de pago: su orden de transferencia o efectivo,
+ * sin comprobante, se cancela y libera el cupo. Lo autoriza el token de la compra.
+ */
+export async function abandonTicketOrder(orderId, accessToken) {
+  return apiPost(
+    `/api/tickets/orders/${encodeURIComponent(orderId)}/abandon`,
+    {},
+    { headers: { 'X-Order-Access-Token': accessToken } },
+  )
 }
 
 export async function lookupTicketOrder(reference, email, { openKey } = {}) {

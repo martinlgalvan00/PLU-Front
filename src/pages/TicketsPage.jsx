@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Clock3, ShieldCheck } from 'lucide-react'
 import { m } from 'motion/react'
 import heroPhoto from '../assets/DSC00392-display.jpg'
@@ -17,6 +17,7 @@ import TicketPassPreview from '../components/ui/TicketPassPreview.jsx'
 import TicketPurchaseSection from '../components/ui/TicketPurchaseSection.jsx'
 import TicketPurchaseHelp from '../components/ui/TicketPurchaseHelp.jsx'
 import { TICKET_HELP_ANCHOR } from '../lib/ticketPurchaseHelp.js'
+import { isDoorPurchase } from '../lib/ticketsRoute.js'
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { zonesTicketsCanOpen } from '../services/securityZoneService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
@@ -36,6 +37,7 @@ import { recoverTicketOrdersByEmail, resendTicketOrderByBuyer } from '../service
 import { ticketOrderAwaitingPayment } from '../services/ticketPassWatch.js'
 import { useAccountTickets } from '../hooks/useAccountTickets.js'
 import AccountTicketWallets from '../components/ui/AccountTicketWallets.jsx'
+import { ticketDoorCode } from '../lib/ticketDoorCode.js'
 import { env } from '../config/env.js'
 import { isPaidCheckoutOpen } from '../lib/registrationSchedule.js'
 import { compactEventDate, money } from '../lib/format.js'
@@ -135,6 +137,9 @@ export default function TicketsPage({
   onLookupTicketOrder,
   onSubmitTicketPurchase,
   onUploadPaymentProof,
+  onUploadProofByLink,
+  onSwitchPaymentMethod,
+  onStartNewPurchase,
   session = null,
 }) {
   const { locale, t } = useI18n()
@@ -190,6 +195,8 @@ export default function TicketsPage({
   const recoveredOrder = createdOrder?.type === 'tickets' ? createdOrder : null
   const checkoutOwnsTickets = Boolean(ticketSalesOpen && visibleCreatedOrder)
   const holdingPass = visibleCreatedOrder?.status === 'aprobado'
+  // Link de la fila (`?puerta=1`): se lee una vez, aunque la URL cambie al comprar.
+  const [doorMode] = useState(isDoorPurchase)
   // Compra creada que todavía espera el pago: el encabezado deja de invitar a
   // reservar y habla de la compra en curso.
   const trackingOrder = Boolean(
@@ -210,6 +217,11 @@ export default function TicketsPage({
     accountTickets.wallets.flatMap((wallet) => wallet.references ?? []),
   )
   const lookupAlreadyListed = Boolean(pageOrder?.reference && accountRefs.has(pageOrder.reference))
+  // Con la venta cerrada, la compra recuperada sin pagar se muestra entera en
+  // la sección de compra, código de la puerta incluido: el resto no lo repite.
+  const sectionShowsPageOrder = Boolean(
+    !ticketSalesOpen && pageOrder && pageOrder.status !== 'aprobado',
+  )
 
   // Precio "desde" de la portada: el tipo más barato del evento elegido.
   // Con Mercado Pago cerrado, el "desde" es el precio de transferencia/efectivo,
@@ -241,6 +253,15 @@ export default function TicketsPage({
     if (result?.order?.status === 'aprobado') setTicketScroll((current) => current + 1)
     return result
   }
+
+  // Link de la fila (`?puerta=1`): la persona ya está en la puerta, no viene a
+  // conocer el evento. Arranca en la compra apenas está abierta, una sola vez.
+  const doorScrolledRef = useRef(false)
+  useEffect(() => {
+    if (!doorMode || !ticketSalesOpen || doorScrolledRef.current) return
+    doorScrolledRef.current = true
+    document.getElementById('checkout')?.scrollIntoView?.({ behavior: 'auto', block: 'start' })
+  }, [doorMode, ticketSalesOpen])
 
   useEffect(() => {
     if (!ticketScroll) return
@@ -315,12 +336,17 @@ export default function TicketsPage({
             {session && accountTickets.status === 'ready' && accountTickets.wallets.length === 0 ? (
               <p className="tickets-page__my-tickets-status">{t('pages.ticketsPage.myTicketsEmpty')}</p>
             ) : null}
-            <AccountTicketWallets wallets={accountTickets.wallets} onChangeDay={accountTickets.changeDay} />
+            <AccountTicketWallets
+              wallets={accountTickets.wallets}
+              onChangeDay={accountTickets.changeDay}
+              doorCodeShownFor={sectionShowsPageOrder ? pageOrder.reference : null}
+            />
             {pageOrder && !lookupAlreadyListed ? (
               <BuyerTicketsWallet
                 catalogTypes={pageCatalog}
                 event={selectedEvent}
                 orderStatus={pageOrder.status}
+                doorCode={sectionShowsPageOrder ? null : ticketDoorCode(pageOrder)}
                 tickets={pageTickets}
               />
             ) : (
@@ -328,6 +354,7 @@ export default function TicketsPage({
                 onLookup={handleLookupTicketOrder}
                 onResend={resendTicketOrderByBuyer}
                 onRecoverByEmail={recoverTicketOrdersByEmail}
+                onUploadProof={onUploadProofByLink}
               />
             )}
           </div>
@@ -517,8 +544,24 @@ export default function TicketsPage({
             </div>
           </header>
 
+          {/* El aviso dice «pagá por transferencia»: sólo si está abierta. */}
+          {doorMode &&
+          ticketSalesOpen &&
+          !holdingPass &&
+          (ticketCheckout.channels
+            ? ticketCheckout.channels.bank_transfer === true
+            : ticketCheckout.ticketManualEnabled !== false) ? (
+            <aside className="tickets-page__door-note" aria-labelledby="tickets-door-note-title">
+              <ShieldCheck size={20} aria-hidden />
+              <div>
+                <strong id="tickets-door-note-title">{t('pages.tickets.door.noteTitle')}</strong>
+                <p>{t('pages.tickets.door.noteLead')}</p>
+              </div>
+            </aside>
+          ) : null}
+
           <div className="tickets-page__checkout-panel">
-            {!ticketSalesOpen && pageOrder && pageOrder.status !== 'aprobado' ? (
+            {sectionShowsPageOrder ? (
               <TicketPurchaseSection
                 editorial
                 showWallet={false}
@@ -540,6 +583,7 @@ export default function TicketsPage({
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
                 onShowHelp={showTicketHelp}
+                doorMode={doorMode}
               />
             ) : ticketSalesOpen ? (
               // El tipo y la cantidad se eligen en el primer paso del checkout:
@@ -569,7 +613,10 @@ export default function TicketsPage({
                 createdOrder={visibleCreatedOrder}
                 onSubmit={onSubmitTicketPurchase}
                 onUploadPaymentProof={onUploadPaymentProof}
+                onSwitchPaymentMethod={onSwitchPaymentMethod}
+                onStartNewPurchase={onStartNewPurchase}
                 onShowHelp={showTicketHelp}
+                doorMode={doorMode}
               />
             ) : (
               <p className="tickets-page__closed">{ticketClosedLead}</p>

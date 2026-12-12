@@ -68,7 +68,19 @@ export function legacyEmailClaim(account) {
 }
 
 function presentOrderMeta(order, { withReference = true } = {}) {
+  // Cómo se paga y si ya subió la foto: sólo para quien compró, que con eso
+  // ve el código que le muestra a seguridad (ticketDoorCode). Del comprobante
+  // viaja la fecha, nunca la ruta del archivo.
+  const payment = withReference
+    ? {
+        amount: order?.amount ?? null,
+        currency: order?.currency ?? null,
+        manualPaymentChannel: order?.manual_payment_channel ?? null,
+        paymentProofUploadedAt: order?.payment_proof_uploaded_at ?? null,
+      }
+    : {}
   return {
+    ...payment,
     reference: withReference ? (order?.reference ?? null) : null,
     status: order?.status ?? null,
     eventTitle: order?.event?.title ?? order?.eventTitle ?? null,

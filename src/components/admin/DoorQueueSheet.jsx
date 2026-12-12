@@ -1,0 +1,781 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  Ban,
+  Banknote,
+  Camera,
+  CheckCircle2,
+  Copy,
+  Dumbbell,
+  ExternalLink,
+  LoaderCircle,
+  Mail,
+  Paperclip,
+  QrCode,
+  RefreshCw,
+  ScanLine,
+  SearchX,
+  Upload,
+  X,
+} from 'lucide-react'
+import Button from '../ui/Button.jsx'
+import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { acquireDoorBusy } from '../../lib/doorActivity.js'
+import { formatRelativeTime, money } from '../../lib/format.js'
+import { buildDoorPurchaseLink } from '../../lib/ticketsRoute.js'
+import {
+  changeDoorQueueEmail,
+  doorQueueProofUrl,
+  enableDoorQueueOrder,
+  listDoorQueue,
+  requestDoorQueueProofUpload,
+  resendDoorQueueOrder,
+} from '../../services/ticketApi.js'
+import { uploadDoorQueueProof } from '../../services/ticketProofService.js'
+import AdminSheet from './AdminSheet.jsx'
+import '../../styles/components/door-sale.css'
+
+const SEARCH_DEBOUNCE_MS = 250
+const REFRESH_MS = 15_000
+const PROOF_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+
+/**
+ * Lo que la puerta hace con un DNI que no aparece (`dniStatus` del servidor):
+ * ícono y tono de cada caso. Verde, ya puede entrar por otro lado; ámbar, falta
+ * un paso de la persona o de la caja; rojo, esa compra no vale.
+ */
+const DNI_STATUS_VIEW = {
+  has_ticket: { icon: CheckCircle2, tone: 'success' },
+  athlete: { icon: Dumbbell, tone: 'success' },
+  cash_pending: { icon: Banknote, tone: 'warning' },
+  transfer_no_proof: { icon: Upload, tone: 'warning' },
+  unpaid: { icon: Ban, tone: 'danger' },
+  expired_transfer: { icon: Upload, tone: 'warning' },
+  closed: { icon: Ban, tone: 'danger' },
+  none: { icon: SearchX, tone: 'neutral' },
+}
+
+/** Los filtros de la fila, en el orden en que la puerta los usa. */
+const FILTERS = ['all', 'proof', 'cash', 'no_proof']
+
+function uploadQueueProof(orderId, file) {
+  return uploadDoorQueueProof(orderId, file, { requestUpload: requestDoorQueueProofUpload })
+}
+
+/**
+ * Un DNI a medio tipear no se busca: el servidor pide el número entero (6 a 8
+ * cifras, como `canonicalDni`).
+ */
+function isPartialDni(query) {
+  const text = query.trim()
+  return /^[\d.\s-]+$/.test(text) && text.replace(/\D/g, '').replace(/^0+/, '').length < 6
+}
+
+/**
+ * "Aprobar QRs": todo lo que la puerta puede resolver de un evento.
+ * - Con comprobante: la persona la cargó desde el link; se mira la foto y se
+ *   aprueba.
+ * - Efectivo: se cobra en el lugar y se aprueba.
+ * - Sin comprobante: transferencia que llegó sin foto; se le saca una a la
+ *   pantalla de la persona (o se mira en su celular) y se aprueba.
+ * - Aprobadas (buscando): reenviar el QR o corregir el mail.
+ * Lo que no coincide no se rechaza desde la puerta: queda para Finanzas.
+ */
+export default function DoorQueueSheet({
+  eventSlug,
+  eventTitle = '',
+  onClose,
+  loadQueue = listDoorQueue,
+  enableOrder = enableDoorQueueOrder,
+  proofUrl = doorQueueProofUrl,
+  uploadProof = uploadQueueProof,
+  resendOrder = resendDoorQueueOrder,
+  changeEmail = changeDoorQueueEmail,
+  // Desde el puesto: «Sin pagar» abre la hoja ya buscando a esa persona, y el
+  // aviso de fotos sin revisar la abre en «Con comprobante».
+  initialQuery = '',
+  initialFilter = 'all',
+}) {
+  const { t, locale } = useI18n()
+  const searchId = useId()
+  const searchRef = useRef(null)
+  const [query, setQuery] = useState(initialQuery)
+  const [filter, setFilter] = useState(initialFilter)
+  const [orders, setOrders] = useState([])
+  const [dniStatus, setDniStatus] = useState(null)
+  const [status, setStatus] = useState('loading')
+  const [openId, setOpenId] = useState(null)
+  const [workingId, setWorkingId] = useState(null)
+  const [failures, setFailures] = useState({})
+  const [notices, setNotices] = useState({})
+  const [enabled, setEnabled] = useState([])
+  const [setAside, setSetAside] = useState(() => new Set())
+  const [failedProofs, setFailedProofs] = useState(() => new Set())
+  const [photos, setPhotos] = useState({})
+  const [emailDrafts, setEmailDrafts] = useState({})
+  const [copied, setCopied] = useState(false)
+  const requestRef = useRef(null)
+  // Lo aprobado acá no vuelve como pendiente aunque un refresco que salió
+  // antes la traiga todavía así.
+  const enabledIdsRef = useRef(new Set())
+  // Abierta para una persona: si la búsqueda trae una sola compra por
+  // resolver, queda desplegada con su botón. Una vez, no en cada refresco.
+  const autoOpenRef = useRef(Boolean(initialQuery))
+
+  const partialDni = isPartialDni(query)
+  const searching = Boolean(query.trim()) && !partialDni
+
+  const refresh = useCallback(
+    async ({ quiet = false } = {}) => {
+      if (isPartialDni(query)) return
+      // El refresco de fondo no pisa una búsqueda que el guardia está esperando.
+      if (quiet && requestRef.current && !requestRef.current.quiet) return
+      requestRef.current?.controller.abort()
+      const controller = new AbortController()
+      const request = { controller, quiet }
+      requestRef.current = request
+      if (!quiet) setStatus('loading')
+      try {
+        const next = await loadQueue(eventSlug, query, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setOrders(
+          next.orders.filter(
+            (order) => order.kind === 'approved' || !enabledIdsRef.current.has(order.id),
+          ),
+        )
+        setDniStatus(next.dniStatus ?? null)
+        setStatus('ready')
+        if (autoOpenRef.current) {
+          autoOpenRef.current = false
+          const open = next.orders.filter(
+            (order) => order.kind !== 'approved' && order.kind !== 'expired',
+          )
+          if (open.length === 1) setOpenId(open[0].id)
+        }
+      } catch (error) {
+        if (controller.signal.aborted || error?.name === 'AbortError') return
+        if (!quiet) setStatus('error')
+      } finally {
+        if (requestRef.current === request) requestRef.current = null
+      }
+    },
+    [eventSlug, loadQueue, query],
+  )
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => refresh(), query ? SEARCH_DEBOUNCE_MS : 0)
+    return () => window.clearTimeout(timer)
+  }, [query, refresh])
+
+  // La fila se mueve sola: alguien termina de subir la foto mientras el
+  // guardia atiende a otro. Sin recargar a mano ni perder lo que está abierto.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh({ quiet: true })
+    }, REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [refresh])
+
+  useEffect(() => () => requestRef.current?.controller.abort(), [])
+
+  function setFailure(orderId, message) {
+    setFailures((current) => ({ ...current, [orderId]: message }))
+  }
+
+  function setNotice(orderId, message) {
+    setNotices((current) => ({ ...current, [orderId]: message }))
+  }
+
+  async function runFor(order, task) {
+    if (workingId) return
+    const release = acquireDoorBusy()
+    setWorkingId(order.id)
+    setFailure(order.id, null)
+    setNotice(order.id, null)
+    try {
+      await task()
+    } finally {
+      setWorkingId(null)
+      release()
+    }
+  }
+
+  function approve(order) {
+    return runFor(order, async () => {
+      try {
+        const photo = photos[order.id]
+        let body = {}
+        if (order.kind === 'cash') body = { cashCollected: true }
+        if (order.kind === 'no_proof') {
+          body = photo ? { proofPath: await uploadProof(order.id, photo) } : { withoutProof: true }
+        }
+        await enableOrder(order.id, body)
+        enabledIdsRef.current.add(order.id)
+        setEnabled((current) => [{ id: order.id, name: displayName(order) }, ...current])
+        setOrders((current) => current.filter((item) => item.id !== order.id))
+        setOpenId(null)
+        // Listo el que estaba: el buscador queda vacío para el próximo DNI.
+        setQuery('')
+        searchRef.current?.focus()
+      } catch (error) {
+        setFailure(order.id, error?.message || t('admin.ticketOrders.doorQueue.enableError'))
+      }
+    })
+  }
+
+  function resend(order) {
+    return runFor(order, async () => {
+      try {
+        const result = await resendOrder(order.id)
+        if (result?.mail === 'failed') {
+          setFailure(order.id, t('admin.ticketOrders.doorQueue.resendError'))
+          return
+        }
+        setNotice(
+          order.id,
+          t('admin.ticketOrders.doorQueue.resent', {
+            email: result?.emailHint || order.emailHint || '',
+          }),
+        )
+      } catch (error) {
+        setFailure(order.id, error?.message || t('admin.ticketOrders.doorQueue.resendError'))
+      }
+    })
+  }
+
+  function saveEmail(order, event) {
+    event.preventDefault()
+    const email = String(emailDrafts[order.id] ?? '').trim()
+    if (!email) return undefined
+    return runFor(order, async () => {
+      try {
+        const result = await changeEmail(order.id, email)
+        const hint = result?.emailHint || email
+        setOrders((current) =>
+          current.map((item) => (item.id === order.id ? { ...item, emailHint: hint } : item)),
+        )
+        setEmailDrafts((current) => ({ ...current, [order.id]: undefined }))
+        setNotice(order.id, t('admin.ticketOrders.doorQueue.emailSaved', { email: hint }))
+        if (result?.mail === 'failed') {
+          setFailure(order.id, t('admin.ticketOrders.doorQueue.resendError'))
+        }
+      } catch (error) {
+        setFailure(order.id, error?.message || t('admin.ticketOrders.doorQueue.emailError'))
+      }
+    })
+  }
+
+  function markMismatch(orderId) {
+    setSetAside((current) => new Set(current).add(orderId))
+    setOpenId(null)
+  }
+
+  function pickPhoto(orderId, event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) setPhotos((current) => ({ ...current, [orderId]: file }))
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(buildDoorPurchaseLink(window.location.origin, eventSlug))
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  const pending = orders.filter(
+    (order) => order.kind !== 'approved' && order.kind !== 'expired' && !setAside.has(order.id),
+  )
+  const approved = searching ? orders.filter((order) => order.kind === 'approved') : []
+  // Vencidas: sólo buscando y sólo si la persona no tiene otra compra (servidor).
+  const expired = searching ? orders.filter((order) => order.kind === 'expired') : []
+  const counts = Object.fromEntries(
+    FILTERS.map((key) => [
+      key,
+      key === 'all' ? pending.length : pending.filter((order) => order.kind === key).length,
+    ]),
+  )
+  // Buscando a alguien no se filtra: el DNI puede ser de cualquier tipo.
+  const visible =
+    searching || filter === 'all' ? pending : pending.filter((order) => order.kind === filter)
+  const busy = Boolean(workingId)
+
+  const footer = (
+    <>
+      <button type="button" className="door-sale__link door-queue__copy" onClick={copyLink}>
+        {copied ? <CheckCircle2 size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+        <span>
+          {copied
+            ? t('admin.ticketOrders.doorQueue.copied')
+            : t('admin.ticketOrders.doorQueue.copyLink')}
+        </span>
+      </button>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={() => refresh()}
+        disabled={status === 'loading' || partialDni}
+      >
+        <RefreshCw size={16} aria-hidden />
+        {t('admin.ticketOrders.doorQueue.refresh')}
+      </Button>
+    </>
+  )
+
+  function renderFailure(orderId) {
+    return failures[orderId] ? (
+      <div className="admin-sheet__alert door-sale__error" role="alert">
+        <p>{failures[orderId]}</p>
+      </div>
+    ) : null
+  }
+
+  function renderPendingDetail(order, amount) {
+    const proofBroken = failedProofs.has(order.id)
+    const photo = photos[order.id]
+    const working = workingId === order.id
+    return (
+      <>
+        {order.kind === 'proof' ? (
+          <figure className="door-queue__proof">
+            {proofBroken ? null : (
+              <img
+                src={proofUrl(order.id)}
+                alt={t('admin.ticketOrders.doorQueue.proofAlt', { name: displayName(order) })}
+                onError={() => setFailedProofs((current) => new Set(current).add(order.id))}
+              />
+            )}
+            <figcaption>
+              {amount ? t('admin.ticketOrders.doorQueue.proofCheck', { amount }) : null}{' '}
+              <a
+                href={proofUrl(order.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="door-sale__link"
+              >
+                {t('admin.ticketOrders.doorQueue.proofOpen')}
+                <ExternalLink size={14} aria-hidden />
+              </a>
+            </figcaption>
+          </figure>
+        ) : null}
+        {order.kind === 'cash' ? (
+          <p className="door-queue__instruction">
+            <Banknote size={18} aria-hidden />
+            {amount
+              ? t('admin.ticketOrders.doorQueue.cashCheck', { amount })
+              : t('admin.ticketOrders.doorQueue.cashCheckNoAmount')}
+          </p>
+        ) : null}
+        {order.kind === 'no_proof' ? (
+          <div className="door-queue__bare">
+            <p className="door-queue__instruction">
+              <ScanLine size={18} aria-hidden />
+              {amount
+                ? t('admin.ticketOrders.doorQueue.bareCheck', { amount })
+                : t('admin.ticketOrders.doorQueue.bareCheckNoAmount')}
+            </p>
+            {photo ? (
+              <p className="door-queue__photo">
+                <CheckCircle2 size={16} aria-hidden />
+                <span>{t('admin.ticketOrders.doorQueue.photoReady', { name: photo.name })}</span>
+                <button
+                  type="button"
+                  className="door-sale__link"
+                  disabled={busy}
+                  onClick={() => setPhotos((current) => ({ ...current, [order.id]: null }))}
+                >
+                  <X size={14} aria-hidden />
+                  {t('admin.ticketOrders.doorQueue.photoRemove')}
+                </button>
+              </p>
+            ) : (
+              <div className="door-sale__proof-actions">
+                <label className="door-sale__proof-pick door-sale__proof-pick--camera">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    disabled={busy}
+                    onChange={(event) => pickPhoto(order.id, event)}
+                  />
+                  <Camera size={20} aria-hidden />
+                  {t('admin.ticketOrders.doorQueue.photoTake')}
+                </label>
+                <label className="door-sale__proof-pick">
+                  <input
+                    type="file"
+                    accept={PROOF_ACCEPT}
+                    disabled={busy}
+                    onChange={(event) => pickPhoto(order.id, event)}
+                  />
+                  <Paperclip size={18} aria-hidden />
+                  {t('admin.ticketOrders.doorQueue.photoChoose')}
+                </label>
+              </div>
+            )}
+            <p className="door-queue__hint">{t('admin.ticketOrders.doorQueue.photoOptional')}</p>
+          </div>
+        ) : null}
+        {renderFailure(order.id)}
+        <div className="door-queue__actions">
+          <Button type="button" onClick={() => approve(order)} disabled={busy}>
+            {working ? (
+              <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+            ) : (
+              <CheckCircle2 size={16} aria-hidden />
+            )}
+            {working
+              ? t('admin.ticketOrders.doorQueue.enabling')
+              : order.kind === 'cash'
+                ? amount
+                  ? t('admin.ticketOrders.doorQueue.enableCash', { amount })
+                  : t('admin.ticketOrders.doorQueue.enableCashNoAmount')
+                : t('admin.ticketOrders.doorQueue.enable')}
+          </Button>
+          <button
+            type="button"
+            className="door-sale__link"
+            disabled={busy}
+            onClick={() => markMismatch(order.id)}
+          >
+            {t('admin.ticketOrders.doorQueue.mismatch')}
+          </button>
+        </div>
+      </>
+    )
+  }
+
+  function renderApprovedDetail(order) {
+    const working = workingId === order.id
+    const draft = emailDrafts[order.id]
+    const emailFieldId = `door-queue-email-${order.id}`
+    return (
+      <>
+        <p className="door-queue__instruction">
+          <Mail size={18} aria-hidden />
+          {order.emailHint
+            ? t('admin.ticketOrders.doorQueue.approvedTo', { email: order.emailHint })
+            : t('admin.ticketOrders.doorQueue.approvedNoEmail')}
+        </p>
+        {notices[order.id] ? (
+          <p className="door-queue__notice" role="status">
+            <CheckCircle2 size={16} aria-hidden />
+            {notices[order.id]}
+          </p>
+        ) : null}
+        {renderFailure(order.id)}
+        {draft === undefined ? (
+          <div className="door-queue__actions">
+            <Button type="button" onClick={() => resend(order)} disabled={busy}>
+              {working ? (
+                <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+              ) : (
+                <Mail size={16} aria-hidden />
+              )}
+              {working
+                ? t('admin.ticketOrders.doorQueue.resending')
+                : t('admin.ticketOrders.doorQueue.resend')}
+            </Button>
+            <button
+              type="button"
+              className="door-sale__link"
+              disabled={busy}
+              onClick={() => setEmailDrafts((current) => ({ ...current, [order.id]: '' }))}
+            >
+              {t('admin.ticketOrders.doorQueue.fixEmail')}
+            </button>
+          </div>
+        ) : (
+          <form className="door-queue__email" onSubmit={(event) => saveEmail(order, event)}>
+            <label className="admin-sheet__label" htmlFor={emailFieldId}>
+              {t('admin.ticketOrders.doorQueue.emailLabel')}
+            </label>
+            <input
+              id={emailFieldId}
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              value={draft}
+              onChange={(event) =>
+                setEmailDrafts((current) => ({ ...current, [order.id]: event.target.value }))
+              }
+            />
+            <div className="door-queue__actions">
+              <Button type="submit" disabled={busy || !draft.trim()}>
+                {working ? (
+                  <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+                ) : (
+                  <Mail size={16} aria-hidden />
+                )}
+                {t('admin.ticketOrders.doorQueue.emailSave')}
+              </Button>
+              <button
+                type="button"
+                className="door-sale__link"
+                disabled={busy}
+                onClick={() => setEmailDrafts((current) => ({ ...current, [order.id]: undefined }))}
+              >
+                {t('admin.ticketOrders.doorQueue.emailCancel')}
+              </button>
+            </div>
+          </form>
+        )}
+      </>
+    )
+  }
+
+  function renderExpiredDetail(order) {
+    const transfer = order.channel !== 'cash_pitbull'
+    return (
+      <p className="door-queue__instruction">
+        <Ban size={18} aria-hidden />
+        {t(
+          transfer
+            ? 'admin.ticketOrders.doorQueue.expiredTransfer'
+            : 'admin.ticketOrders.doorQueue.expiredCash',
+        )}
+      </p>
+    )
+  }
+
+  function renderItem(order) {
+    const open = openId === order.id
+    const panelId = `door-queue-${order.id}`
+    const amount = Number.isFinite(Number(order.amount))
+      ? money(Number(order.amount), locale, order.currency || 'ARS')
+      : null
+    const when = order.proofUploadedAt || order.createdAt
+    return (
+      <li key={order.id} className={`door-queue__item${open ? ' is-open' : ''}`}>
+        <button
+          type="button"
+          className="door-queue__row"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpenId(open ? null : order.id)}
+        >
+          <span className="door-queue__who">
+            <strong>{displayName(order)}</strong>
+            <small>
+              {order.attendees
+                .map((attendee) =>
+                  [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`]
+                    .filter(Boolean)
+                    .join(' · '),
+                )
+                .join(' / ')}
+            </small>
+          </span>
+          <span className="door-queue__meta">
+            <span className={`door-queue__kind door-queue__kind--${order.kind}`}>
+              {t(`admin.ticketOrders.doorQueue.kind.${order.kind}`)}
+            </span>
+            {amount ? <strong>{amount}</strong> : null}
+            {when ? <small>{formatRelativeTime(when, locale)}</small> : null}
+          </span>
+        </button>
+        {open ? (
+          <div id={panelId} className="door-queue__detail">
+            {order.attendees.length > 1 ? (
+              <ul className="door-queue__attendees">
+                {order.attendees.map((attendee, index) => (
+                  <li key={`${attendee.name}-${index}`}>
+                    {attendee.name}
+                    {attendee.dniTail ? ` · DNI ${attendee.dniTail}` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {order.kind === 'approved'
+              ? renderApprovedDetail(order)
+              : order.kind === 'expired'
+                ? renderExpiredDetail(order)
+                : renderPendingDetail(order, amount)}
+          </div>
+        ) : null}
+      </li>
+    )
+  }
+
+  return (
+    <AdminSheet
+      className="door-sale door-queue"
+      eyebrow={eventTitle || null}
+      icon={QrCode}
+      title={t('admin.ticketOrders.doorQueue.title')}
+      description={t('admin.ticketOrders.doorQueue.lead')}
+      busy={busy}
+      onClose={onClose}
+      initialFocusRef={searchRef}
+      footer={footer}
+    >
+      <div className="admin-sheet__field door-queue__search">
+        <label className="admin-sheet__label" htmlFor={searchId}>
+          {t('admin.ticketOrders.doorQueue.searchLabel')}
+        </label>
+        <input
+          ref={searchRef}
+          id={searchId}
+          type="search"
+          enterKeyHint="search"
+          autoComplete="off"
+          placeholder={t('admin.ticketOrders.doorQueue.searchPlaceholder')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        {partialDni ? (
+          <p className="door-queue__hint">{t('admin.ticketOrders.doorQueue.partialDni')}</p>
+        ) : null}
+      </div>
+
+      <div
+        className="door-queue__filters"
+        role="group"
+        aria-label={t('admin.ticketOrders.doorQueue.filtersLabel')}
+      >
+        {FILTERS.map((key) => (
+          <button
+            key={key}
+            type="button"
+            className={`door-queue__filter${filter === key ? ' is-active' : ''}`}
+            aria-pressed={filter === key}
+            onClick={() => setFilter(key)}
+          >
+            <span>{t(`admin.ticketOrders.doorQueue.filter.${key}`)}</span>
+            <span className="door-queue__filter-count">{counts[key]}</span>
+          </button>
+        ))}
+      </div>
+
+      {enabled.length > 0 ? (
+        <ul className="door-queue__done" aria-label={t('admin.ticketOrders.doorQueue.doneLabel')}>
+          {enabled.map((item) => (
+            <li key={item.id} role="status">
+              <CheckCircle2 size={18} aria-hidden />
+              <span>{t('admin.ticketOrders.doorQueue.enabled', { name: item.name })}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="door-queue__results" aria-live="polite" aria-busy={status === 'loading'}>
+        {partialDni ? null : status === 'loading' && orders.length === 0 ? (
+          <p className="door-queue__state">
+            <LoaderCircle size={18} className="door-queue__spin" aria-hidden />
+            {t('admin.ticketOrders.doorQueue.loading')}
+          </p>
+        ) : status === 'error' ? (
+          <div className="admin-sheet__alert door-sale__error" role="alert">
+            <p>{t('admin.ticketOrders.doorQueue.loadError')}</p>
+            <button type="button" className="door-sale__link" onClick={() => refresh()}>
+              {t('admin.ticketOrders.doorQueue.retry')}
+            </button>
+          </div>
+        ) : visible.length === 0 &&
+          approved.length === 0 &&
+          expired.length === 0 &&
+          query.trim() &&
+          dniStatus &&
+          status === 'ready' ? (
+          <DniStatusCard dniStatus={dniStatus} query={query.trim()} />
+        ) : visible.length === 0 && approved.length === 0 && expired.length === 0 ? (
+          <div className="door-queue__state">
+            <p>
+              <strong>
+                {query.trim()
+                  ? t('admin.ticketOrders.doorQueue.noMatch', { query: query.trim() })
+                  : t('admin.ticketOrders.doorQueue.empty')}
+              </strong>
+            </p>
+            <p>
+              {query.trim()
+                ? t('admin.ticketOrders.doorQueue.noMatchHint')
+                : t('admin.ticketOrders.doorQueue.emptyHint')}
+            </p>
+          </div>
+        ) : (
+          <>
+            {visible.length > 0 ? (
+              <ul className="door-queue__list">{visible.map(renderItem)}</ul>
+            ) : null}
+            {approved.length > 0 ? (
+              <section
+                className="door-queue__approved"
+                aria-label={t('admin.ticketOrders.doorQueue.approvedLabel')}
+              >
+                <h3 className="door-queue__heading">
+                  {t('admin.ticketOrders.doorQueue.approvedLabel')}
+                </h3>
+                <ul className="door-queue__list">{approved.map(renderItem)}</ul>
+              </section>
+            ) : null}
+            {expired.length > 0 ? (
+              <section
+                className="door-queue__approved"
+                aria-label={t('admin.ticketOrders.doorQueue.expiredLabel')}
+              >
+                <h3 className="door-queue__heading">
+                  {t('admin.ticketOrders.doorQueue.expiredLabel')}
+                </h3>
+                <ul className="door-queue__list">{expired.map(renderItem)}</ul>
+              </section>
+            ) : null}
+          </>
+        )}
+        {setAside.size > 0 ? (
+          <p className="door-queue__hint">{t('admin.ticketOrders.doorQueue.mismatchNote')}</p>
+        ) : null}
+      </div>
+    </AdminSheet>
+  )
+}
+
+/**
+ * Un DNI entero que no aparece: quién es y a dónde mandarlo. Sin el nombre (o
+ * con "nadie") dice qué DNI se buscó, para que el guardia lo coteje.
+ */
+function DniStatusCard({ dniStatus, query }) {
+  const { t, locale } = useI18n()
+  const view = DNI_STATUS_VIEW[dniStatus.status] ?? DNI_STATUS_VIEW.none
+  const key = DNI_STATUS_VIEW[dniStatus.status] ? dniStatus.status : 'none'
+  const Icon = view.icon
+  const amount =
+    Number.isFinite(Number(dniStatus.amount)) && dniStatus.amount !== null
+      ? money(Number(dniStatus.amount), locale, dniStatus.currency || 'ARS')
+      : null
+  const params = {
+    name: dniStatus.name || t('admin.ticketOrders.doorQueue.dni.someone'),
+    amount,
+    query,
+  }
+  return (
+    <div
+      className={`door-queue__dni door-queue__dni--${view.tone}`}
+      role="group"
+      aria-label={t('admin.ticketOrders.doorQueue.dni.label', { query })}
+    >
+      <Icon size={20} aria-hidden />
+      <div>
+        <p>
+          <strong>
+            {t(
+              `admin.ticketOrders.doorQueue.dni.${key}.${amount ? 'titleAmount' : 'title'}`,
+              params,
+            )}
+          </strong>
+        </p>
+        <p>{t(`admin.ticketOrders.doorQueue.dni.${key}.hint`, params)}</p>
+      </div>
+    </div>
+  )
+}
+
+function displayName(order) {
+  return order.attendees?.[0]?.name || order.buyerName || order.reference || ''
+}

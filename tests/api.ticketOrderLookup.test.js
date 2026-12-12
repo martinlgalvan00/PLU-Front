@@ -160,6 +160,29 @@ describe('GET /api/tickets/orders/lookup', () => {
     })
   })
 
+  it('pendiente: trae el medio de pago y si subió la foto (para el código de la puerta), nunca la ruta', async () => {
+    const find = vi.fn().mockResolvedValue({
+      order: paidOrder({
+        status: 'pendiente',
+        manual_payment_channel: 'bank_transfer',
+        payment_proof_uploaded_at: '2026-12-12T13:00:00Z',
+        payment_proof_path: 'private/proof.jpg',
+      }),
+      tickets: ticketRows(),
+    })
+    await withApp(find, async (server) => {
+      const response = await fetch(
+        `${server.url}/api/tickets/orders/lookup?reference=TORD-abc123&email=camila@example.com`,
+      )
+      const body = await response.json()
+      expect(body.order).toMatchObject({
+        manualPaymentChannel: 'bank_transfer',
+        paymentProofUploadedAt: '2026-12-12T13:00:00Z',
+      })
+      expect(JSON.stringify(body)).not.toContain('private/proof.jpg')
+    })
+  })
+
   it('responde 404 cuando no hay coincidencia de referencia + mail', async () => {
     const find = vi.fn().mockResolvedValue(null)
     await withApp(find, async (server) => {

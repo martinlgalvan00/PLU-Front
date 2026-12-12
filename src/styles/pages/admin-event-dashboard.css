@@ -239,3 +239,52 @@
     transform: none;
   }
 }
+
+/* Tablero en Excel (Resumen del evento): misma fila que los accesos de
+   Operación, con un estado debajo que dice qué se bajó. */
+.admin-event-dashboard-export__action:disabled {
+  cursor: progress;
+}
+
+.admin-event-dashboard-export__icon {
+  color: var(--admin-muted);
+  flex: none;
+  transition: transform var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-event-dashboard-export__action:hover:not(:disabled) .admin-event-dashboard-export__icon {
+  color: var(--admin-ink);
+  transform: translateY(1px);
+}
+
+.admin-event-dashboard-export__status:empty {
+  display: none;
+}
+
+.admin-event-dashboard-export__status,
+.admin-event-dashboard-export__warning {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin: 8px 4px 0;
+}
+
+.admin-event-dashboard-export__status {
+  color: var(--admin-muted);
+}
+
+.admin-event-dashboard-export__warning {
+  background: var(--color-warning-bg);
+  border-radius: 6px;
+  color: var(--color-warning-text);
+  padding: 6px 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-event-dashboard-export__icon {
+    transition: none;
+  }
+
+  .admin-event-dashboard-export__action:hover:not(:disabled) .admin-event-dashboard-export__icon {
+    transform: none;
+  }
+}

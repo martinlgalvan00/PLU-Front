@@ -70,15 +70,24 @@ async function withApp(
     eventAccess = null,
     send: sendOverride,
     settings = {},
+    repo = {},
+    staffOverrides = {},
   } = {},
 ) {
-  const staff = await buildStaffUser({ role, email: 'mostrador@plu.test', eventAccess })
+  const staff = {
+    ...(await buildStaffUser({
+      role,
+      email: 'mostrador@plu.test',
+      eventAccess,
+    })),
+    ...staffOverrides,
+  }
   const send = sendOverride ?? vi.fn().mockResolvedValue({ messageId: 'brevo-1' })
 
   const app = createApp({
     prisma: createPrismaDouble([staff]),
     supabaseAdmin: null,
-    ticketRepository: { createOrder, approve },
+    ticketRepository: { createOrder, approve, ...repo },
     athleteRepository: { findEventSummary: async () => null },
     platformSettingsRepository: { get: async () => settings },
     brevo: { send, configured: true },
@@ -236,7 +245,7 @@ describe('POST /api/tickets/orders/manual', () => {
     )
   })
 
-  it('sin admin.payments.approve responde 403 y no crea la orden', async () => {
+  it('sin ningún permiso de puerta responde 403 y no crea la orden', async () => {
     const createOrder = vi.fn()
     const approve = vi.fn()
 
@@ -309,6 +318,131 @@ describe('POST /api/tickets/orders/manual', () => {
         expect(createOrder.mock.calls[0][0].attendees).toHaveLength(10)
       },
       { createOrder, approve },
+    )
+  })
+})
+
+describe('POST /api/tickets/orders/manual — venta en puerta', () => {
+  const PITBULL = 'pitbull-classic-2026'
+  const okCreate = () =>
+    vi.fn().mockResolvedValue({ order: pendingOrder(), tickets: ticketRows(), duplicate: false })
+  const okApprove = () =>
+    vi.fn().mockResolvedValue({ order: approvedOrder(), tickets: ticketRows(), duplicate: false })
+  const proof = { fileName: 'comprobante.jpg', contentType: 'image/jpeg', size: 120_000 }
+
+  it('coordinador_seguridad vende en su evento', async () => {
+    const createOrder = okCreate()
+    const approve = okApprove()
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'cash_pitbull' }))
+        expect(response.status).toBe(201)
+      },
+      {
+        createOrder,
+        approve,
+        eventAccess: [{ eventId: EVENT_ID, eventSlug: PITBULL }],
+        staffOverrides: {
+          accessRole: { key: 'coordinador_seguridad', name: 'Administrador de Seguridad', active: true },
+        },
+      },
+    )
+  })
+
+  it('cuenta global con payments.approve y sin checkin.execute sigue vendiendo', async () => {
+    const createOrder = okCreate()
+    const approve = okApprove()
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'cash_pitbull' }))
+        expect(response.status).toBe(201)
+      },
+      {
+        createOrder,
+        approve,
+        role: 'operador_plu_arg',
+        staffOverrides: {
+          accessRole: {
+            key: 'finanzas_custom',
+            name: 'Finanzas',
+            active: true,
+            permissions: [{ permissionKey: 'admin.payments.approve' }],
+          },
+        },
+      },
+    )
+  })
+
+  it('transferencia con proof devuelve proofUpload con carpeta = id de la orden', async () => {
+    const createOrder = okCreate()
+    const approve = vi.fn()
+    const createStaffProofUpload = vi.fn(async (orderId, fileName) => ({
+      path: `${orderId}/1700000000000-${fileName}`,
+      token: 'signed-token',
+    }))
+    await withApp(
+      async ({ post, send }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'bank_transfer', proof }))
+        expect(response.status).toBe(201)
+        const body = await response.json()
+        expect(body.approved).toBe(false)
+        expect(body.proofUpload.path.startsWith(`${ORDER_ID}/`)).toBe(true)
+        expect(body.proofUpload.token).toBe('signed-token')
+        expect(createStaffProofUpload).toHaveBeenCalledWith(ORDER_ID, 'comprobante.jpg')
+        expect(approve).not.toHaveBeenCalled()
+        expect(send).not.toHaveBeenCalled()
+      },
+      { createOrder, approve, repo: { createStaffProofUpload } },
+    )
+  })
+
+  it('proof con efectivo responde 400', async () => {
+    const createOrder = vi.fn()
+    const approve = vi.fn()
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'cash_pitbull', proof }))
+        expect(response.status).toBe(400)
+        expect(createOrder).not.toHaveBeenCalled()
+      },
+      { createOrder, approve },
+    )
+  })
+
+  it('efectivo en replay (approve devuelve duplicate): 201 sin segundo mail', async () => {
+    const createOrder = vi
+      .fn()
+      .mockResolvedValue({ order: approvedOrder(), tickets: ticketRows(), duplicate: true })
+    const approve = vi
+      .fn()
+      .mockResolvedValue({ order: approvedOrder(), tickets: ticketRows(), duplicate: true })
+    await withApp(
+      async ({ post, send }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'cash_pitbull' }))
+        expect(response.status).toBe(201)
+        expect((await response.json()).approved).toBe(true)
+        expect(send).not.toHaveBeenCalled()
+      },
+      { createOrder, approve },
+    )
+  })
+
+  it('transferencia cerrada para el evento: 409 con el mensaje del servidor', async () => {
+    const createOrder = vi.fn()
+    const approve = vi.fn()
+    await withApp(
+      async ({ post }) => {
+        const response = await post(manualOrderBody({ manualPaymentChannel: 'bank_transfer', proof }))
+        expect(response.status).toBe(409)
+        const body = await response.json()
+        expect(typeof body.error === 'string' || typeof body.message === 'string').toBe(true)
+        expect(createOrder).not.toHaveBeenCalled()
+      },
+      {
+        createOrder,
+        approve,
+        settings: { paymentChannels: { ticket: { bank_transfer: false } } },
+      },
     )
   })
 })

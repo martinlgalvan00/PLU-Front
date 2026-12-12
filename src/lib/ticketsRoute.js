@@ -73,3 +73,28 @@ export function clearTicketsRoute() {
     window.history.pushState({ view: 'home' }, '', '/')
   }
 }
+
+/**
+ * Link para el grupo de la gente que está en la fila: la compra de siempre en
+ * "modo puerta" (transferencia primero y, al final, "mostrale tu DNI a
+ * seguridad"). La puerta la habilita desde "Cargadas desde el celular".
+ *
+ * @param {string} origin  p. ej. `https://www.pluarg.com`
+ * @param {string} eventSlug
+ * @returns {string}
+ */
+export function buildDoorPurchaseLink(origin, eventSlug) {
+  const params = new URLSearchParams({ evento: eventSlug, puerta: '1' })
+  return `${String(origin).replace(/\/+$/, '')}${SHORT_TICKETS_PATH}?${params}`
+}
+
+/**
+ * @param {string} [search]
+ * @returns {boolean}
+ */
+export function isDoorPurchase(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+) {
+  const params = new URLSearchParams(search)
+  return params.has('puerta') && params.get('puerta') !== '0'
+}

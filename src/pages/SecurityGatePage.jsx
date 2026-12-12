@@ -1,6 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
 import authVisualPhotoAvif from '../assets/DSC00286-display.avif'
@@ -21,7 +21,12 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, canViewScanReport, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
-import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
+import {
+  buildSecurityGatePath,
+  clearDoorSaleIntentFromUrl,
+  parseSecurityGateLink,
+  wantsDoorSale,
+} from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
@@ -60,6 +65,18 @@ function resolveGateEvent(adminEvents, eventSlug) {
   const fromAdmin = adminEvents?.find((item) => item.slug === eventSlug)
   if (fromAdmin) return fromAdmin
   return UPCOMING_EVENTS.find((item) => item.slug === eventSlug) ?? null
+}
+
+/**
+ * Tipos de entrada para vender en la puerta. Solo de datos reales: el panel
+ * (si la cuenta lo lee) o el catálogo público, que el puesto sí recibe y trae
+ * el precio de puerta. Nunca del contenido estático: sus ids no existen en la
+ * base y la venta fallaría.
+ */
+function resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug) {
+  const withTypes = (events) =>
+    events?.find((item) => item.slug === eventSlug && (item.ticketTypes?.length ?? 0) > 0)
+  return (withTypes(adminEvents) ?? withTypes(catalogEvents))?.ticketTypes ?? []
 }
 
 /**
@@ -105,6 +122,8 @@ function stripGateCredentialFromUrl() {
  */
 export default function SecurityGatePage({
   adminEvents,
+  /** Catálogo público: de ahí salen las entradas a vender en el puesto. */
+  catalogEvents = [],
   athletes,
   canEnableTickets = false,
   canForceCheckIn = false,
@@ -124,9 +143,32 @@ export default function SecurityGatePage({
   session,
   sessionPending = false,
   tickets,
+  /** Venta en puerta: sin `onSellAtDoor` la cuenta no vende. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
+  const doorSaleTicketTypes = resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug)
+  // Link del grupo de seguridad (`?venta=1`): se lee al montar, así sobrevive
+  // al login, y se borra de la URL recién cuando la hoja se abre. Se apaga
+  // también acá: el puesto desmonta el botón mientras confirma un escaneo y,
+  // al volver a montarlo, la hoja no tiene que abrirse sola otra vez.
+  const [openDoorSale, setOpenDoorSale] = useState(wantsDoorSale)
+  const onDoorSaleAutoOpen = useCallback(() => {
+    setOpenDoorSale(false)
+    clearDoorSaleIntentFromUrl()
+  }, [])
+  const doorSaleProps = {
+    onSellAtDoor,
+    onDiscardDoorSale,
+    getDoorSaleDraft,
+    openDoorSale,
+    onDoorSaleAutoOpen,
+    onGrantDoorCourtesy,
+  }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug
   // únicamente con la casilla probada y para la puerta de ese evento. Sin eso
@@ -219,6 +261,9 @@ export default function SecurityGatePage({
           kiosk={kiosk}
           onExit={onExit}
           onReauthenticate={onReauthenticate}
+          eventTitle={event?.title ?? ''}
+          ticketTypes={doorSaleTicketTypes}
+          {...doorSaleProps}
         />
       )
     }
@@ -249,6 +294,7 @@ export default function SecurityGatePage({
         securityZone={session?.securityZone ?? null}
         ticketTypes={event?.ticketTypes ?? []}
         tickets={tickets}
+        {...doorSaleProps}
       />
     )
   }

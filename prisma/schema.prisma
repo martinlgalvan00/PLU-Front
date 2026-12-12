@@ -52,6 +52,8 @@ enum EventSecurityZoneScope {
   athletes_only
   athletes_coaches
   staff_only
+  // Control de ingreso: una segunda puerta (shared/securityZoneScope.js).
+  gate_control
 }
 
 enum AthleteStatus {

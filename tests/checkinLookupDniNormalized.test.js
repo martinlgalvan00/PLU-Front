@@ -109,3 +109,27 @@ describe('lookupCheckinCredentials compara el DNI normalizado', () => {
     expect(await repo.lookupCheckinCredentials(EVENT, { ticketCode: 'TCK-00000412' })).toHaveLength(1)
   })
 })
+
+describe('lookupCheckinCredentials: las canceladas no tapan la vigente (12/12)', () => {
+  it('con 12 entradas canceladas del mismo DNI (reintentos de compra), igual encuentra la pagada', async () => {
+    const cancelled = Array.from({ length: 12 }, (_, index) =>
+      ticket('30123456', { qr_token: `qr-cancel-${index}`, status: 'cancelada' }),
+    )
+    const repo = repoWith({
+      tickets: [...cancelled, ticket('30123456', { qr_token: 'qr-paid', status: 'pagada' })],
+    })
+    const matches = await repo.lookupCheckinCredentials(EVENT, { dni: '30123456' })
+    expect(matches[0]).toMatchObject({ code: 'qr-paid', status: 'pagada' })
+  })
+
+  it('las canceladas siguen apareciendo, después de las vigentes', async () => {
+    const repo = repoWith({
+      tickets: [
+        ticket('30123456', { qr_token: 'qr-cancel', status: 'cancelada' }),
+        ticket('30123456', { qr_token: 'qr-paid', status: 'pagada' }),
+      ],
+    })
+    const matches = await repo.lookupCheckinCredentials(EVENT, { dni: '30123456' })
+    expect(matches.map((match) => match.code)).toEqual(['qr-paid', 'qr-cancel'])
+  })
+})

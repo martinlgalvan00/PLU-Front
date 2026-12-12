@@ -1511,3 +1511,36 @@
   border: 0;
   padding: 0;
 }
+
+/* Link de la fila (`?puerta=1`): quien ya está en la puerta sabe de entrada
+   qué tiene que hacer y qué pasa después. */
+.tickets-page__door-note {
+  align-items: flex-start;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-subtle);
+  border-left: 3px solid var(--color-brand-celeste);
+  border-radius: var(--border-radius-md);
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  padding: var(--space-md);
+}
+
+.tickets-page__door-note svg {
+  color: var(--color-brand-celeste);
+  flex: none;
+  margin-top: 2px;
+}
+
+.tickets-page__door-note strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.tickets-page__door-note p {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+}
