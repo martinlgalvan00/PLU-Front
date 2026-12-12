@@ -1359,6 +1359,8 @@ export default {
         member_code: 'Member numbers are not looked up',
         dni_qr: 'That is an ID, not a ticket',
         dni_throttled: 'ID lookups paused',
+        purchase_offline: 'No signal: approve when online',
+        purchase_no_access: 'This is an unapproved purchase',
       },
       briefNext: {
         entry_verified: 'They came in earlier through another door. Check it is the same person and let them through.',
@@ -1372,6 +1374,8 @@ export default {
         member_code: 'Ask for the QR, the XXX-XXX code or their ID. If they have none, send them to the help desk.',
         dni_qr: 'Do not admit. Ask for the ticket QR, or take the ID card and search it in the ID tab.',
         dni_throttled: 'Paused for a few minutes. Ask for the QR or the XXX-XXX code; if they have neither, use the paper list or send them to the desk.',
+        purchase_offline: 'This is a purchase QR, not a ticket. Approving it needs signal: scan it again once you are back online.',
+        purchase_no_access: 'This is a purchase QR, not a ticket. This station does not approve purchases: send them to the one that approves QRs.',
       },
       list: {
         heading: 'Backup without the system',
