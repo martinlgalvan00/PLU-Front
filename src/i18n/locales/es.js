@@ -1369,6 +1369,8 @@ export default {
       // un título corto en la banda de color y la indicación debajo.
       brief: {
         entry_verified: 'Ya ingresó hoy · puede pasar',
+        athlete_verified: 'Atleta · ya ingresó hoy',
+        used_other_day: 'Ya se usó el {{when}}',
         replayed_admission: 'Ingreso registrado hace {{seconds}} s',
         offline: 'Sin señal y sin lista',
         offline_not_found: 'No está en la lista',
@@ -1384,6 +1386,8 @@ export default {
       },
       briefNext: {
         entry_verified: 'Entró antes por otra puerta. Cotejá que sea la persona y que pase.',
+        athlete_verified: 'Es competidor y ya entró hoy. Cotejá la cara con la foto. Si todavía no se pesó, va al pesaje; mirá su tanda abajo.',
+        used_other_day: 'Es una entrada de 1 día y ya se usó ese día. Hoy no vale: no pasa. Si insiste, derivá a la mesa.',
         replayed_admission: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
         offline: 'Derivá a la mesa o usá la planilla en papel.',
         offline_not_found: 'No pasa: derivá a la mesa.',
@@ -1710,6 +1714,8 @@ export default {
       portraitAlt: 'Foto de {{name}} para cotejar',
       previous: 'Ingresó a las {{time}} por {{gate}}',
       previousNoGate: 'Ingresó a las {{time}}',
+      previousDay: 'Ingresó el {{when}} por {{gate}}',
+      previousDayNoGate: 'Ingresó el {{when}}',
       schedule: {
         label: 'Compite',
         today: 'Hoy',
