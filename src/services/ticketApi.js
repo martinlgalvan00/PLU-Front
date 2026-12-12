@@ -491,6 +491,11 @@ export async function previewTicketScan(code, eventSlug, { timeoutMs } = {}) {
   }
 }
 
+/** Corrige el mail del comprador; ver POST /orders/:orderId/buyer-email. */
+export async function changeTicketOrderBuyerEmail(orderId, email) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/buyer-email`, { email })
+}
+
 export async function resendTicketOrder(orderId) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/resend`, {})
 }

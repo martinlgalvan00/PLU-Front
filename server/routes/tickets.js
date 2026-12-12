@@ -483,6 +483,9 @@ const reopenOrderSchema = z.object({
 // Mismo piso que afiliaciones: acreditar transferencia o Wise sin archivo
 // exige un motivo. La RPC lo vuelve a chequear. Un POST vacío sigue valiendo
 // para efectivo y para órdenes que ya tienen comprobante.
+const buyerEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Ingresá un mail válido.').max(254),
+})
 const approveOrderSchema = z.object({
   overrideReason: z.string().trim().min(8).max(500).optional(),
 })
@@ -1844,6 +1847,45 @@ export function createTicketRoutes({
         }
       }, 'ticket.resend_by_email_failed')
       res.status(202).json({ status: 'queued' })
+    },
+  )
+
+  /**
+   * Corrige el mail del comprador. Si la orden no tiene dueño y el mail nuevo
+   * es el verificado de una cuenta, la compra pasa a su Mis entradas. Con la
+   * orden acreditada, reenvía las entradas al mail nuevo en el mismo paso.
+   */
+  router.post(
+    '/orders/:orderId/buyer-email',
+    ...scopedFinanceWriteGuard,
+    staffLimiter,
+    validateBody(buyerEmailSchema),
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
+        const changed = await repo().changeBuyerEmail(orderId, req.validatedBody.email, actor(req))
+        let mail = null
+        if (changed.order?.status === 'aprobado') {
+          const found = await repo().findOrderForConfirmation({ orderId })
+          mail = found?.order
+            ? await resendFoundOrder(found, 'Orden no encontrada.')
+                .then((result) => result.status)
+                .catch((error) => {
+                  logger.warn('email.ticket_buyer_email_resend_failed', { orderId, err: error })
+                  return 'failed'
+                })
+            : null
+        }
+        res.json({
+          email: changed.order?.buyer_email ?? req.validatedBody.email,
+          linkedAccount: changed.linkedAccount,
+          keptOwner: changed.keptOwner,
+          mail,
+        })
+      } catch (error) {
+        next(error)
+      }
     },
   )
 

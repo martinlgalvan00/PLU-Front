@@ -5033,9 +5033,10 @@ export default {
       },
       account: {
         linkedAll:
-          'Estás comprando con tu cuenta: toda esta compra va a quedar en tu perfil, en Mis entradas, cuando se acredite el pago.',
-        linkedDni:
-          'Las entradas a tu DNI van a quedar en tu perfil, en Mis entradas. Con el mail verificado de tu cuenta queda guardada toda la compra.',
+          'Estás comprando con tu cuenta: toda esta compra queda en tu perfil, en Mis entradas.',
+        emailDiffers:
+          'La compra queda en tu cuenta, pero las entradas y el aviso del pago van a ir a {{typed}}, no a {{account}}.',
+        useAccountEmail: 'Usar {{email}}',
         savedMine: 'Esta compra ya está en tu perfil: tu QR te espera en Mis entradas.',
         pendingMine: 'Cuando se acredite el pago, también la vas a encontrar en tu perfil, en Mis entradas.',
         viewMine: 'Ver en Mis entradas',

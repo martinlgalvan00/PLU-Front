@@ -814,3 +814,32 @@
   text-overflow: clip;
   white-space: normal;
 }
+
+/* Mail de compra distinto al de la cuenta (11/12): la compra queda en la
+   cuenta igual; el aviso dice a dónde llegan las entradas y ofrece corregirlo. */
+.ticket-purchase__account-note p {
+  margin: 0;
+}
+
+.ticket-purchase__account-note .ticket-purchase__account-note-icon--warn {
+  color: var(--color-warning-text);
+}
+
+.ticket-purchase__account-use {
+  background: none;
+  border: 0;
+  color: var(--color-accent-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ticket-purchase__account-use:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

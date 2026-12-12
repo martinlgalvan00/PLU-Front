@@ -856,6 +856,78 @@ export function createSupabaseTicketRepository(client) {
       )
       return updated ?? []
     },
+    /**
+     * Corrige el mail del comprador (11/12: Martín escribió gmail y era
+     * hotmail; la orden quedó sin dueño y no aparecía en su Mis entradas).
+     *
+     * Si la orden no tiene dueño y hay UNA cuenta de atleta con ese mail
+     * verificado, se le asocia: la compra pasa a su Mis entradas. Una orden
+     * que ya tiene dueño lo conserva (sólo cambia a dónde va el mail). Queda
+     * asentado en `domain_audit_logs` con el mail anterior y el nuevo.
+     */
+    async changeBuyerEmail(orderId, email, actorId) {
+      const nextEmail = String(email ?? '').trim().toLowerCase()
+      const order = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, status, buyer_email, buyer_athlete_id, buyer_staff_user_id')
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+      if (!order) throw new HttpError(404, 'Orden no encontrada.')
+      if (CLOSED_ACCOUNT_ORDER_STATUSES.includes(order.status)) {
+        throw new HttpError(409, 'La orden está cerrada: no se le cambia el mail.')
+      }
+      const previousEmail = String(order.buyer_email ?? '').trim().toLowerCase() || null
+      const unowned = !order.buyer_athlete_id && !order.buyer_staff_user_id
+      let linkedAthleteId = null
+      if (unowned) {
+        const matches = assertSupabaseResult(
+          await client
+            .from('athletes')
+            .select('id')
+            .ilike('email', exactEmailPattern(nextEmail))
+            .not('email_verified_at', 'is', null)
+            .limit(2),
+          'No se pudo buscar la cuenta del mail.',
+        )
+        // Dos cuentas con el mismo mail no se adivinan: queda sólo el mail.
+        if (Array.isArray(matches) && matches.length === 1) linkedAthleteId = matches[0].id
+      }
+      const patch = { buyer_email: nextEmail }
+      if (linkedAthleteId) patch.buyer_athlete_id = linkedAthleteId
+      let update = client.from('ticket_orders').update(patch).eq('id', orderId)
+      if (linkedAthleteId) update = update.is('buyer_athlete_id', null).is('buyer_staff_user_id', null)
+      const updated = assertSupabaseResult(
+        await update.select('id, status, reference, buyer_email, buyer_athlete_id, buyer_staff_user_id'),
+        'No se pudo corregir el mail de la orden.',
+      )
+      const row = Array.isArray(updated) ? updated[0] : updated
+      if (!row) throw new HttpError(409, 'La orden cambió mientras se corregía: volvé a intentar.')
+      assertSupabaseResult(
+        await client.from('domain_audit_logs').insert({
+          action: 'ticket_order.buyer_email_changed',
+          entity_type: 'ticket_order',
+          entity_id: String(orderId),
+          actor_type: 'staff',
+          actor_id: actorId ?? null,
+          metadata: {
+            previousEmail,
+            email: nextEmail,
+            linkedAthleteId,
+            keptOwner: !unowned,
+          },
+        }),
+        'No se pudo registrar el cambio en la auditoría.',
+      )
+      return {
+        order: row,
+        linkedAccount: Boolean(linkedAthleteId),
+        keptOwner: !unowned,
+        previousEmail,
+      }
+    },
     async attachBuyerAccount(orderId, account) {
       if (!orderId || !account?.id) return null
       const column = account.kind === 'staff' ? 'buyer_staff_user_id' : 'buyer_athlete_id'
