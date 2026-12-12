@@ -338,6 +338,26 @@ describe('organizador: cuentas de seguridad', () => {
     }
   })
 
+  it('corrige nombre y mail de su equipo; el de otro evento no', async () => {
+    const ctx = await setup()
+    try {
+      const ajena = await call(ctx, 'PATCH', `/api/auth/security-users/${guardB.id}/profile`, {
+        name: 'Nombre Ajeno',
+      })
+      expect(notAssigned(ajena)).toBe(true)
+
+      const propia = await call(ctx, 'PATCH', `/api/auth/security-users/${guardA.id}/profile`, {
+        name: 'Valeria Ortiz',
+        email: 'Valeria.Ortiz@plu.test',
+      })
+      expect(propia.status, JSON.stringify(propia.body)).toBe(200)
+      expect(propia.body.emailChanged).toBe(true)
+      expect(ctx.users.find((user) => user.id === guardA.id).email).toBe('valeria.ortiz@plu.test')
+    } finally {
+      await ctx.target.close()
+    }
+  })
+
   it('el Super Admin sigue pudiendo con cualquier evento', async () => {
     const ctx = await setup({ role: 'admin' })
     try {

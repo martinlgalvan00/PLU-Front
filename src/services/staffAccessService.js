@@ -34,3 +34,37 @@ export function indexAthletesByEmail(athletes) {
   }
   return index
 }
+
+function fold(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+}
+
+function digitsOf(value) {
+  return String(value ?? '').replace(/\D/g, '')
+}
+
+// Lo que cambió al editar un empleado, para mandar sólo eso. El mail se
+// compara como lo guarda el servidor (sin espacios ni mayúsculas).
+export function diffStaffProfile(user, { name, email }) {
+  const changes = {}
+  const nextName = String(name ?? '').trim().replace(/\s+/g, ' ')
+  if (nextName !== String(user?.name ?? '').trim()) changes.name = nextName
+  const nextEmail = normalizeEmail(email)
+  if (nextEmail && nextEmail !== normalizeEmail(user?.email)) changes.email = nextEmail
+  return changes
+}
+
+// Búsqueda de Usuarios: nombre o mail de la cuenta y, si tiene ficha de atleta
+// con el mismo mail, su DNI o su teléfono (desde 4 números, para no listar a
+// medio panel con un dígito).
+export function matchesStaffQuery(user, athlete, query) {
+  const text = fold(query).trim()
+  if (!text) return true
+  if (fold(user?.name).includes(text) || fold(user?.email).includes(text)) return true
+  const digits = digitsOf(text)
+  if (digits.length < 4 || digits.length !== text.replace(/[\s.()+-]/g, '').length) return false
+  return [athlete?.documentId, athlete?.phone].some((value) => digitsOf(value).includes(digits))
+}

@@ -1193,6 +1193,7 @@ export default function App() {
             onSetRegistrationStatus={app.setRegistrationStatusAction}
             onSetTicketAccessOverride={app.setTicketAccessOverrideAction}
             onUpdateSecurityUserStatus={app.updateSecurityUserStatusAction}
+            onUpdateSecurityUserProfile={app.updateSecurityUserProfileAction}
             onUpdateSecurityZone={app.updateSecurityZoneAction}
             payments={app.payments}
             pendingTicketOrders={app.pendingTicketOrders}
@@ -1293,6 +1294,7 @@ export default function App() {
           onGetEventScanReport={app.getEventScanReportAction}
           onSetTicketAccessOverride={app.setTicketAccessOverrideAction}
           onUpdateSecurityUserStatus={app.updateSecurityUserStatusAction}
+          onUpdateSecurityUserProfile={app.updateSecurityUserProfileAction}
           onListSecurityZones={app.listSecurityZonesAction}
           onCreateSecurityZone={app.createSecurityZoneAction}
           onUpdateSecurityZone={app.updateSecurityZoneAction}
@@ -1303,6 +1305,7 @@ export default function App() {
           onDeleteUser={app.deleteUserAction}
           onRequestEmailChange={app.requestEmailChangeAction}
           onResetStaffPassword={app.resetStaffPasswordAction}
+          onUpdateStaffProfile={app.updateStaffUserProfileAction}
           onDeleteAthlete={app.deleteAthleteAction}
           onBulkUpdateAthletes={app.bulkUpdateAthletesAction}
           onNotifyAthletesIncomplete={app.sendAthleteProfileNoticesBulkAction}

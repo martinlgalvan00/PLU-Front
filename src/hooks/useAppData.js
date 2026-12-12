@@ -12,6 +12,8 @@ import {
   createStaffUserRequest,
   requestEmailChangeRequest,
   resetStaffPasswordRequest,
+  updateStaffUserProfileRequest,
+  updateSecurityUserProfileRequest,
   deleteStaffUserRequest,
   deactivateAllSecurityUsersRequest,
   listAccessRolesRequest,
@@ -2830,6 +2832,14 @@ export function useAppData() {
     return { user, emailed, invitationUrl, invitationExpiresAt }
   }, [])
 
+  // Corregir nombre o mail. Cambiar el mail emite una invitación nueva.
+  const updateStaffUserProfileAction = useCallback(async (userId, changes, sendEmail = true) => {
+    const { user, emailed, invitationUrl, invitationExpiresAt } =
+      await updateStaffUserProfileRequest(userId, changes, sendEmail)
+    setUsers((current) => current.map((item) => (item.id === user.id ? user : item)))
+    return { user, emailed, invitationUrl, invitationExpiresAt }
+  }, [])
+
   const acceptStaffInvitationAction = useCallback(
     async (payload) => {
       const { user } = await acceptStaffInvitationRequest(payload)
@@ -3350,6 +3360,11 @@ export function useAppData() {
   const updateSecurityUserStatusAction = useCallback(async (userId, status) => {
     const { user } = await updateSecurityUserStatusRequest(userId, status)
     return user
+  }, [])
+
+  const updateSecurityUserProfileAction = useCallback(async (userId, changes) => {
+    const { user, emailChanged } = await updateSecurityUserProfileRequest(userId, changes)
+    return { user, emailChanged }
   }, [])
 
   const createSecurityAccessLinkAction = useCallback(
@@ -5135,6 +5150,7 @@ export function useAppData() {
     changeOwnPasswordAction,
     requestEmailChangeAction,
     resetStaffPasswordAction,
+    updateStaffUserProfileAction,
     deleteUserAction,
     deleteAthleteAction,
     bulkUpdateAthletesAction,
@@ -5163,6 +5179,7 @@ export function useAppData() {
     getEventScanReportAction,
     setTicketAccessOverrideAction,
     updateSecurityUserStatusAction,
+    updateSecurityUserProfileAction,
     loginWithGateToken,
     handleApprovePayment,
     handleForceSettlePayment,

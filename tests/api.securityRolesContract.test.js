@@ -73,6 +73,7 @@ const COORDINATOR_ALLOWED = [
   'GET /api/auth/security-users',
   'GET /api/auth/security-users/:userId/access-link',
   'GET /api/auth/security-users/access-activity',
+  'PATCH /api/auth/security-users/:userId/profile',
   'PATCH /api/auth/security-users/:userId/status',
   'POST /api/auth/security-users',
   'POST /api/auth/security-users/:userId/access-link',
