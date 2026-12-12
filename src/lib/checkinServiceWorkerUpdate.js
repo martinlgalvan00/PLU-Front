@@ -1,10 +1,15 @@
 import { env } from '../config/env.js'
-import { whenDoorIdle } from './doorActivity.js'
+import { announceAppUpdate } from './appUpdateNotice.js'
+import { isDoorSurfaceActive, subscribeDoorSurface, whenDoorIdle } from './doorActivity.js'
 
-// Una puerta abierta es una SPA que no navega: el navegador no vuelve a mirar
-// sw.js por su cuenta y un arreglo desplegado nunca llegaría a los teléfonos
-// que ya están operando. Se pregunta cada hora, solo con señal y a la vista.
-const UPDATE_CHECK_INTERVAL_MS = 60 * 60_000
+// La app es una SPA que no navega: el navegador no vuelve a mirar sw.js por su
+// cuenta y un deploy nunca llegaría a una pestaña abierta. Se pregunta cada
+// 15 minutos y al volver a la pestaña, solo con señal y a la vista.
+const UPDATE_CHECK_INTERVAL_MS = 15 * 60_000
+const VISIBLE_RECHECK_MIN_GAP_MS = 5 * 60_000
+// Recién abierta y sin nada escrito: la versión vieja salió del precache del
+// worker y la nueva se instaló por detrás. Recargar ahí no le quita nada a nadie.
+const FRESH_LOAD_WINDOW_MS = 30_000
 // Reintento de aplicar la versión nueva cuando no se pudo por falta de señal.
 const APPLY_RETRY_MS = 60_000
 const REACHABILITY_TIMEOUT_MS = 4_000
@@ -31,28 +36,63 @@ async function serverReachable() {
 }
 
 /**
- * Una versión nueva no se activa sola: se aplica (y recarga) recién cuando la
- * puerta no tiene un ingreso en pantalla ni en vuelo, Y hay señal hasta el
- * servidor. Recargar sin señal deja la puerta sin sesión ni lista hasta que
- * vuelva la red: es preferible seguir con la versión vieja un rato más. Fuera
- * de la puerta eso es inmediato, como antes.
+ * Qué pasa cuando hay una versión nueva desplegada:
  *
- * Recibe `registerSW` de `virtual:pwa-register` (solo existe en el build).
+ * - Puerta (check-in o puesto de Seguridad abierto en la pestaña): se recarga
+ *   sola, recién con el puesto libre (sin un ingreso en pantalla ni en vuelo)
+ *   y con señal hasta el servidor. Recargar sin señal deja la puerta sin
+ *   sesión ni lista hasta que vuelva la red.
+ * - Página recién abierta en la que todavía no se escribió nada: se recarga
+ *   sola, con la misma condición de señal.
+ * - Cualquier otro caso: no se recarga. Un aviso ofrece actualizar, para no
+ *   perder un formulario o un checkout a medio completar.
+ *
+ * El worker se activa solo apenas se instala (skipWaiting en vite.config.js),
+ * así que la señal es `onNeedReload` del modo autoUpdate. Recibe `registerSW`
+ * de `virtual:pwa-register` (solo existe en el build).
  */
-export function setupCheckinServiceWorker(registerSW) {
-  let pending = false
+export function setupCheckinServiceWorker(registerSW, options = {}) {
+  const reload = options.reload ?? (() => window.location.reload())
+  const now = options.now ?? (() => Date.now())
+  const startedAt = now()
+  let edited = false
+  let stage = 'idle' // 'idle' | 'applying' | 'announced'
 
-  function applyWhenSafe() {
+  const markEdited = () => {
+    edited = true
+  }
+  document.addEventListener('input', markEdited, true)
+  document.addEventListener('change', markEdited, true)
+
+  function safeToReloadUnasked() {
+    return isDoorSurfaceActive() || !edited
+  }
+
+  function announce() {
+    stage = 'announced'
+    announceAppUpdate()
+    // Si después se abre la puerta en esta misma pestaña, se aplica sola.
+    const stop = subscribeDoorSurface((active) => {
+      if (!active || stage !== 'announced') return
+      stop()
+      apply()
+    })
+  }
+
+  function apply() {
+    stage = 'applying'
     whenDoorIdle(() => {
       void serverReachable().then((reachable) => {
         if (reachable) {
-          void updateSW(true)
+          // Mientras se esperaba la señal pudo empezar a escribir.
+          if (safeToReloadUnasked()) reload()
+          else announce()
           return
         }
         const retry = () => {
           window.removeEventListener('online', retry)
           clearTimeout(timer)
-          applyWhenSafe()
+          apply()
         }
         const timer = setTimeout(retry, APPLY_RETRY_MS)
         window.addEventListener('online', retry)
@@ -60,22 +100,32 @@ export function setupCheckinServiceWorker(registerSW) {
     })
   }
 
-  const updateSW = registerSW({
+  function onNewVersion() {
+    if (stage !== 'idle') return
+    const fresh = !edited && now() - startedAt < FRESH_LOAD_WINDOW_MS
+    if (isDoorSurfaceActive() || fresh) apply()
+    else announce()
+  }
+
+  return registerSW({
     immediate: true,
-    onNeedRefresh() {
-      if (pending) return
-      pending = true
-      applyWhenSafe()
-    },
+    onNeedReload: onNewVersion,
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return
-      setInterval(() => {
+      let lastCheckAt = now()
+      const check = () => {
         if (document.visibilityState !== 'visible' || navigator.onLine === false) return
+        lastCheckAt = now()
         registration.update().catch(() => {
           // Sin señal o con el servidor caído: se vuelve a preguntar en la próxima vuelta.
         })
-      }, UPDATE_CHECK_INTERVAL_MS)
+      }
+      setInterval(check, UPDATE_CHECK_INTERVAL_MS)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return
+        if (now() - lastCheckAt < VISIBLE_RECHECK_MIN_GAP_MS) return
+        check()
+      })
     },
   })
-  return updateSW
 }

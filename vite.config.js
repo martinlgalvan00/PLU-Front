@@ -32,10 +32,13 @@ export default defineConfig(({ mode }) => {
       // ni siquiera entran en esa lista. cleanupOutdatedCaches suelta el
       // build anterior después de un deploy.
       VitePWA({
-        // 'prompt': la versión nueva espera a que la puerta esté libre para
-        // recargar (src/lib/registerCheckinServiceWorker.js). clientsClaim
-        // mantiene el control de la pestaña en la primera instalación.
-        registerType: 'prompt',
+        // 'autoUpdate': con skipWaiting el worker nuevo nunca queda esperando,
+        // así que el 'prompt' no avisaba nunca y solo actualizaba F5. En este
+        // modo `onNeedReload` llega al activarse la versión nueva y
+        // src/lib/checkinServiceWorkerUpdate.js decide cuándo recargar (la
+        // puerta, con el puesto libre y señal; el resto, con un aviso).
+        // clientsClaim mantiene el control de la pestaña en la primera instalación.
+        registerType: 'autoUpdate',
         injectRegister: null,
         manifest: false,
         workbox: {
@@ -46,7 +49,8 @@ export default defineConfig(({ mode }) => {
           // existen tras el deploy) no llega a arrancar la app, nunca aplica
           // la actualización y queda roto hasta cerrar todas las pestañas.
           // El navegador baja sw.js en cada navegación aunque la app no
-          // arranque: esto es lo que lo destraba. No recarga la pestaña.
+          // arranque: esto es lo que lo destraba. La recarga de la pestaña la
+          // decide checkinServiceWorkerUpdate.js.
           skipWaiting: true,
           navigateFallback: 'index.html',
           // Un chunk pedido como navegación no puede caer en index.html: el

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
 import AppProviders from './providers/AppProviders.jsx'
 import PageErrorBoundary from './components/layout/PageErrorBoundary.jsx'
+import AppUpdateNotice from './components/ui/AppUpdateNotice.jsx'
 import { registerCheckinServiceWorker } from './lib/registerCheckinServiceWorker.js'
 import { reloadOnStaleChunks } from './lib/staleChunkReload.js'
 import { installClientErrorReporter } from './lib/clientErrorReporter.js'
@@ -40,6 +41,9 @@ createRoot(document.getElementById('root')).render(
       <PageErrorBoundary onGoHome={() => window.location.assign('/')}>
         <App />
       </PageErrorBoundary>
+      {/* Fuera de App: también lo ven el panel y las vistas que App devuelve
+          antes de sus shells. */}
+      <AppUpdateNotice />
     </AppProviders>
   </StrictMode>,
 )
