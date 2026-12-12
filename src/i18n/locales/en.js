@@ -5362,6 +5362,17 @@ export default {
         recoverSent:
           "Done. If that email has paid tickets, they'll arrive in a few minutes: check your inbox and spam. If nothing arrives, try another email you may have used. Creating your account with that email also shows them in My account.",
         recoverFailed: "We couldn't send the request. Try again in a moment.",
+        proof: {
+          title: 'Your transfer receipt is missing',
+          lead: "Upload a photo or screenshot of the receipt. We'll review it and email you the QR as soon as it's approved.",
+          pick: 'Choose photo or PDF',
+          change: 'Change file',
+          hint: 'JPG, PNG, WEBP or PDF.',
+          submit: 'Send receipt',
+          submitting: 'Sending…',
+          sent: "We got your receipt. We'll email you as soon as it's approved.",
+          failed: "We couldn't send the receipt. Try again in a moment.",
+        },
       },
     },
     register: {

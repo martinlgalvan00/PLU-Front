@@ -206,6 +206,16 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { buildDoorQueue, describeDoorDni, maskEmail } from '../modules/ticketing/doorQueue.js'
+import {
+  buildDoorAthletes,
+  canEnableAtDoor,
+  parseDoorAthleteQuery,
+  toDoorAthlete,
+} from '../modules/ticketing/doorAthletes.js'
+import {
+  createEventCredentialNotificationService,
+  createEventCredentialRepository,
+} from '../modules/notifications/eventCredentialNotificationService.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import {
   PULSE_TOPICS,
@@ -214,6 +224,7 @@ import {
   summarizePulseAreas,
 } from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
+import { sendDoorProofAlert } from '../modules/notifications/doorProofAlert.js'
 import {
   buildTicketConfirmationDelivery,
   ticketRevealMailSettled,
@@ -478,6 +489,14 @@ export const createOrderSchema = z
   })
   .superRefine(assertDniLimits)
 const accessSchema = z.object({ accessToken: z.string().trim().min(32) })
+// Link firmado del mail de la compra (ticketOpenLink.js): referencia + firma.
+const buyerLinkSchema = z.object({
+  reference: z.string().trim().min(1).max(60),
+  openKey: z.string().trim().min(16).max(200),
+})
+// Por el link sólo se manda la foto de una transferencia: el efectivo se paga
+// en la sede y Mercado Pago no lleva comprobante.
+const BUYER_LINK_PROOF_CHANNELS = new Set(['bank_transfer', 'wise_transfer'])
 const rejectOrderSchema = z.object({ reason: z.string().trim().min(3).max(500) })
 // Mismo piso que la RPC: reabrir una cancelación del cron no es un clic
 // vacío. Un motivo corto no explica por qué la orden vuelve a la cola.
@@ -861,6 +880,7 @@ export function createTicketRoutes({
   staffPulseRepository,
   platformSettingsRepository,
   notificationRepository = null,
+  eventCredentialRepository = null,
   env = process.env,
   brevo,
   ticketSigningKeys = null,
@@ -1064,6 +1084,30 @@ export function createTicketRoutes({
     if (!orderId || typeof repo().orderCredentialGenerations !== 'function') return 0
     const generations = await repo().orderCredentialGenerations([orderId])
     return generations.get(orderId) ?? 0
+  }
+
+  const PROOF_ALERT_TIMEOUT_MS = 4000
+
+  // Aviso a los Administradores de Seguridad del evento (doorProofAlert). Nunca
+  // tira: la foto ya quedó registrada y eso es lo que importa al comprador.
+  async function alertSecurityOfProof(orderId) {
+    if (typeof repo().findOrderForProofAlert !== 'function') return
+    let timer
+    try {
+      await Promise.race([
+        (async () => {
+          const order = await repo().findOrderForProofAlert(orderId)
+          await sendDoorProofAlert({ prisma: getPrisma(), send: sendBestEffort, appUrl }, order)
+        })(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, PROOF_ALERT_TIMEOUT_MS)
+        }),
+      ])
+    } catch (error) {
+      logger.warn('ticket.proof_alert_failed', { orderId, err: error })
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   async function sendTicketConfirmation(result, { resend = false, now = new Date() } = {}) {
@@ -1497,6 +1541,87 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * Comprobante desde el link del mail (12/12). El token del checkout vive
+   * sólo en la pestaña de la compra: quien la cerraba no tenía por dónde
+   * mandar la foto y la transferencia vencía. El link firmado del mail
+   * (`ref` + `k`, ticketOpenLink.js) hace de credencial, igual que para ver
+   * la compra en `/orders/lookup`. El id de la orden no sale del servidor.
+   */
+  async function requireBuyerLinkOrder({ reference, openKey }) {
+    const found = await repo().findOrderByReference(reference)
+    const generation = found ? await orderOpenKeyGeneration(found.order?.id) : 0
+    if (!found?.order?.id || !ticketOpenKeyMatches(reference, openKey, { generation })) {
+      throw new HttpError(404, 'No encontramos una compra con esos datos.')
+    }
+    const { order } = found
+    if (!['creado', 'pendiente'].includes(order.status)) {
+      throw new HttpError(409, 'Esta compra ya no espera comprobante.')
+    }
+    if (!BUYER_LINK_PROOF_CHANNELS.has(order.manual_payment_channel)) {
+      throw new HttpError(409, 'Esta compra no se paga con transferencia.')
+    }
+    if (order.payment_proof_uploaded_at) {
+      throw new HttpError(409, 'Ya recibimos el comprobante de esta compra.')
+    }
+    return order
+  }
+
+  router.post(
+    '/buyer-link/proof-upload',
+    ticketPublicWriteLimiter,
+    validateBody(
+      buyerLinkSchema.extend({
+        fileName: z.string().trim().min(1).max(120),
+        contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+        size: z
+          .number()
+          .int()
+          .positive()
+          .max(2 * 1024 * 1024),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const order = await requireBuyerLinkOrder(req.validatedBody)
+        const upload = await repo().createStaffProofUpload(order.id, req.validatedBody.fileName)
+        res.json({ proofUpload: upload })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/buyer-link/proof',
+    ticketPublicWriteLimiter,
+    validateBody(
+      buyerLinkSchema.extend({
+        proofPath: z
+          .string()
+          .trim()
+          .min(3)
+          .max(300)
+          .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const order = await requireBuyerLinkOrder(req.validatedBody)
+        // La carpeta es la de ESTA orden: el link no sube a la de otra.
+        if (!req.validatedBody.proofPath.startsWith(`${order.id}/`)) {
+          throw new HttpError(400, 'Ruta de comprobante inválida.')
+        }
+        await repo().registerStaffProof(order.id, req.validatedBody.proofPath)
+        const found = await repo().findOrderByReference(req.validatedBody.reference)
+        logger.info('tickets.buyer_link_proof', { orderId: order.id })
+        res.json(serializeBuyerOrder(found))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.post(
     '/orders/:orderId/proof-upload',
     ticketPublicWriteLimiter,
@@ -1540,13 +1665,17 @@ export function createTicketRoutes({
     ),
     async (req, res, next) => {
       try {
-        res.json(
-          await repo().registerProof(
-            parseOrderId(req),
-            req.validatedBody.accessToken,
-            req.validatedBody.proofPath,
-          ),
+        const orderId = parseOrderId(req)
+        const registered = await repo().registerProof(
+          orderId,
+          req.validatedBody.accessToken,
+          req.validatedBody.proofPath,
         )
+        // Antes de responder: en Vercel la función se congela al salir la
+        // respuesta y el mail no saldría. Con tope, para no hacer esperar al
+        // comprador si el proveedor de mail tarda.
+        await alertSecurityOfProof(orderId)
+        res.json(registered)
       } catch (error) {
         next(error)
       }
@@ -2546,6 +2675,111 @@ export function createTicketRoutes({
       next(error)
     }
   })
+
+  // "Entrada → Atleta" (12/12): el atleta pasa con el QR de su inscripción.
+  // Seguridad lo busca, le reenvía el QR o, si quedó pendiente u observada,
+  // la confirma con un motivo. Mismo permiso y alcance que la fila.
+  const credentialRepo = () =>
+    eventCredentialRepository ?? createEventCredentialRepository(getSupabaseAdmin?.())
+  const credentialService = () =>
+    createEventCredentialNotificationService({
+      repository: credentialRepo(),
+      dispatcher: mailDispatcher(),
+      env,
+    })
+  const doorAthleteEnableSchema = z.object({
+    reason: z.string().trim().min(3).max(300).optional(),
+  })
+
+  router.get('/door-athletes/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      res.set('Cache-Control', 'private, no-store')
+      const parsed = parseDoorAthleteQuery(req.query.q)
+      if (parsed.kind === 'short') return res.json({ athletes: [] })
+      const repository = credentialRepo()
+      const event = await repository.findEventBySlug(req.params.eventSlug)
+      if (!event) throw new HttpError(404, 'Evento no encontrado.')
+      const registrations = await repository.searchEventRegistrations(event.id, parsed)
+      const described = await credentialService().describeForDoor(event, registrations)
+      res.json({ athletes: buildDoorAthletes(described, parsed) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post(
+    '/door-athletes/:eventSlug/:registrationId/enable',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorAthleteEnableSchema),
+    async (req, res, next) => {
+      try {
+        const { eventSlug } = req.params
+        assertDoorQueueAccess(req, eventSlug)
+        const registrationId = z.string().uuid().safeParse(req.params.registrationId)
+        if (!registrationId.success) throw new HttpError(400, 'Inscripción inválida.')
+        const registration = await credentialRepo().findDoorRegistration(registrationId.data)
+        if (!registration || registration.event?.slug !== eventSlug) {
+          throw new HttpError(404, 'El atleta no está inscripto en este evento.')
+        }
+        const service = credentialService()
+        const [current] = await service.describeForDoor(registration.event, [registration])
+        if (registration.status === 'cancelada') {
+          throw new HttpError(409, 'La inscripción está cancelada: se revisa desde el panel.', {
+            code: 'registration_cancelled',
+          })
+        }
+        // La puerta lo rechazaría igual: confirmarla no lo hace entrar.
+        if (!current.membershipOk) {
+          throw new HttpError(
+            409,
+            'No tiene la afiliación vigente: no entra hasta que se acredite. Se resuelve desde el panel.',
+            { code: 'membership_required' },
+          )
+        }
+        const wasConfirmed = registration.status === 'confirmada'
+        if (!wasConfirmed) {
+          if (!canEnableAtDoor(registration.status)) {
+            throw new HttpError(409, 'Esta inscripción no se puede habilitar desde la puerta.')
+          }
+          const reason = req.validatedBody.reason
+          if (!reason) {
+            throw new HttpError(400, 'Contá por qué la habilitás.', { code: 'reason_required' })
+          }
+          // La RPC deja motivo y responsable en la inscripción (auditoría).
+          await athleteRepo().setRegistrationStatus(
+            registrationId.data,
+            'confirmada',
+            `Habilitada en la puerta: ${reason}`,
+            scanActor(req),
+          )
+        }
+        // El QR va por mail; "Reenviar" abre uno por día (idempotencia).
+        const mail = current.hasEmail
+          ? await service
+              .sendForRegistration(registrationId.data, { resend: wasConfirmed })
+              .catch((error) => {
+                logger.warn('email.door_athlete_credential_failed', {
+                  registrationId: registrationId.data,
+                  err: error,
+                })
+                return 'failed'
+              })
+          : 'skipped'
+        logger.info('tickets.door_athlete_enabled', {
+          registrationId: registrationId.data,
+          eventSlug,
+          confirmedNow: !wasConfirmed,
+          mail,
+          actorId: req.auth.user.id,
+        })
+        res.json({ athlete: toDoorAthlete({ ...current, status: 'confirmada' }), mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   router.get(
     '/orders/:orderId/door-proof',

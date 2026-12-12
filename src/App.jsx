@@ -1493,6 +1493,7 @@ export default function App() {
                       createdOrder: app.createdOrder,
                       onSubmitTicketPurchase: app.submitTicketPurchase,
                       onUploadPaymentProof: app.uploadTicketPaymentProofAction,
+                      onUploadProofByLink: app.uploadTicketProofByLink,
                       onLookupTicketOrder: app.lookupTicketOrderAction,
                       onSwitchPaymentMethod: app.abandonTicketOrderAction,
                       onStartNewPurchase: app.clearCreatedOrder,
