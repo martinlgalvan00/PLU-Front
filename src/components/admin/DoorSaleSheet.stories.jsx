@@ -59,14 +59,15 @@ const base = {
   onDiscard: async () => ({ ok: true }),
   getDraft: () => null,
   onSell: async () => SOLD,
+  findPerson: async () => null,
 }
 
 // La hoja va en un portal sobre `document.body`, fuera del canvas.
 const page = (canvasElement) => within(canvasElement.ownerDocument.body)
 
 async function fillPerson(screen) {
-  await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Juana Pérez')
   await userEvent.type(screen.getByLabelText('DNI'), '30111222')
+  await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Juana Pérez')
   await userEvent.type(screen.getByLabelText('Email'), 'juana@example.com')
 }
 
@@ -93,15 +94,38 @@ export const ConErrores = {
   },
 }
 
+// El DNI ya figura en el evento: se completa el nombre, se avisa qué pasa y
+// el mail mal tipeado se corrige con un toque.
+export const DniConocido = {
+  args: {
+    ...base,
+    ticketTypes: [TICKET_TYPES[0], TICKET_TYPES[2]],
+    findPerson: async () => ({
+      status: 'transfer_no_proof',
+      name: 'Lucía Paz',
+      emailHint: 'lu•••@gmail.com',
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(screen.getByLabelText('DNI'), '40999888')
+    await waitFor(() => expect(screen.getByLabelText('Nombre y apellido')).toHaveValue('Lucía Paz'))
+    await expect(screen.getByText('Lucía Paz ya compró por transferencia')).toBeVisible()
+    await userEvent.type(screen.getByLabelText('Email'), 'lucia.paz@gmial.com')
+    await userEvent.click(screen.getByRole('button', { name: /lucia\.paz@gmail\.com/ }))
+    await expect(screen.getByLabelText('Email')).toHaveValue('lucia.paz@gmail.com')
+  },
+}
+
 // Fila de la puerta: Enter pasa de campo en campo y el mail se completa con
 // un toque en el dominio.
 export const MailConAtajos = {
   args: { ...base, ticketTypes: [TICKET_TYPES[0]] },
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
-    await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Juana Pérez{Enter}')
-    await expect(screen.getByLabelText('DNI')).toHaveFocus()
     await userEvent.type(screen.getByLabelText('DNI'), '30111222{Enter}')
+    await expect(screen.getByLabelText('Nombre y apellido')).toHaveFocus()
+    await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Juana Pérez{Enter}')
     await expect(screen.getByLabelText('Email')).toHaveFocus()
     await userEvent.type(screen.getByLabelText('Email'), 'juana')
     await userEvent.click(screen.getByRole('button', { name: '@gmail.com' }))

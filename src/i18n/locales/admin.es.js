@@ -5034,6 +5034,40 @@ export default {
       proofAlt: 'Comprobante cargado',
       total: 'Total',
       totalPending: 'Elegí la entrada',
+      emailFix: '¿Quisiste decir {{email}}? Tocá para corregir.',
+      known: {
+        someone: 'Esta persona',
+        emailHint: 'Mail de su compra: {{email}}',
+        has_ticket: {
+          title: '{{name}} ya tiene entrada',
+          hint: 'Si es para el otro día, seguí. Si no, escaneá su QR.',
+        },
+        cash_pending: {
+          title: '{{name}} tiene una compra en efectivo sin cobrar',
+          hint: 'Cobrala en «Aprobar QRs»: no le vendas otra.',
+        },
+        transfer_no_proof: {
+          title: '{{name}} ya compró por transferencia',
+          hint: 'Si te la muestra, aprobala en «Aprobar QRs»: no le cobres de nuevo.',
+        },
+        unpaid: {
+          title: '{{name}} empezó una compra y no la pagó',
+          hint: 'Esa compra no vale: vendele acá.',
+        },
+        expired_transfer: {
+          title: 'La transferencia de {{name}} venció sin comprobante',
+          hint: 'Si te la muestra, cargala acá como transferencia: no le cobres de nuevo.',
+        },
+        closed: {
+          title: 'La compra anterior de {{name}} ya no vale',
+          hint: 'Vendele acá.',
+        },
+        athlete: {
+          title: '{{name}} es competidor',
+          hint: 'Entra con su QR de atleta: no compra entrada.',
+          action: 'Buscarlo como atleta',
+        },
+      },
       sendTo: 'Se envía a {{email}}',
       confirmDni: 'DNI {{dni}}',
       submit: 'Habilitar entrada',

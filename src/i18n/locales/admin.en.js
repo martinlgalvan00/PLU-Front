@@ -4964,6 +4964,40 @@ export default {
       proofAlt: 'Uploaded receipt',
       total: 'Total',
       totalPending: 'Pick a ticket',
+      emailFix: 'Did you mean {{email}}? Tap to fix.',
+      known: {
+        someone: 'This person',
+        emailHint: 'Email on their purchase: {{email}}',
+        has_ticket: {
+          title: '{{name}} already has a ticket',
+          hint: 'If it is for the other day, go on. Otherwise, scan their QR.',
+        },
+        cash_pending: {
+          title: '{{name}} has an unpaid cash purchase',
+          hint: 'Collect it in "Approve QRs": do not sell another one.',
+        },
+        transfer_no_proof: {
+          title: '{{name}} already paid by transfer',
+          hint: 'If they show it to you, approve it in "Approve QRs": do not charge again.',
+        },
+        unpaid: {
+          title: '{{name}} started a purchase and did not pay',
+          hint: 'That purchase is not valid: sell here.',
+        },
+        expired_transfer: {
+          title: "{{name}}'s transfer expired without proof",
+          hint: 'If they show it to you, enter it here as a transfer: do not charge again.',
+        },
+        closed: {
+          title: "{{name}}'s previous purchase is no longer valid",
+          hint: 'Sell here.',
+        },
+        athlete: {
+          title: '{{name}} is competing',
+          hint: 'They get in with their athlete QR: no ticket needed.',
+          action: 'Find them as an athlete',
+        },
+      },
       sendTo: 'Sent to {{email}}',
       confirmDni: 'ID {{dni}}',
       submit: 'Enable ticket',

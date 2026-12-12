@@ -279,6 +279,61 @@
   outline-offset: 1px;
 }
 
+/* ---- Persona ya conocida y mail a corregir ----
+   Avisos de una línea debajo de los campos: la filete del acento a la
+   izquierda, como la confirmación del pie. Ocupan el ancho de la grilla. */
+.door-sale__known,
+.door-sale__email-fix {
+  grid-column: 1 / -1;
+}
+
+.door-sale__known {
+  border-left: 2px solid var(--admin-accent, var(--color-brand-celeste));
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  display: grid;
+  font-size: 13px;
+  gap: 2px;
+  justify-items: start;
+  line-height: 1.4;
+  padding: 2px 0 2px 12px;
+}
+
+.door-sale__known strong {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.door-sale__known .door-sale__link {
+  margin-top: 4px;
+}
+
+.door-sale__email-fix {
+  background: transparent;
+  border: 1px dashed var(--admin-accent, var(--color-brand-celeste));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-accent, var(--color-brand-celeste));
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  text-align: left;
+  transition: border-color var(--transition-fast);
+}
+
+.door-sale__email-fix:hover:not(:disabled) {
+  border-style: solid;
+}
+
+.door-sale__email-fix:focus-visible {
+  outline: 2px solid var(--admin-accent, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
 /* ---- Tipos de entrada: grilla de dos, sin la aclaración larga ----
    Cuatro tipos entran en dos filas en vez de cuatro: la hoja casi no
    necesita scroll en el teléfono. */

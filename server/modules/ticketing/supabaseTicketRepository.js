@@ -2363,7 +2363,7 @@ export function createSupabaseTicketRepository(client) {
         await client
           .from('tickets')
           .select(
-            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency, cancelled_at)',
+            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency, cancelled_at, buyer_email)',
           )
           .eq('event_id', eventId)
           .in('attendee_dni', variants)
