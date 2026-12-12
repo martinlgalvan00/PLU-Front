@@ -1,6 +1,6 @@
 import '../styles/pages/cash-desk.css'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Check, Eye, EyeOff, LogOut, RefreshCw, Search, X } from 'lucide-react'
+import { AlertCircle, Check, Eye, EyeOff, LogOut, MailWarning, RefreshCw, Search, X } from 'lucide-react'
 import Button from '../components/ui/Button.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import {
@@ -429,6 +429,7 @@ function CashDeskOrder({ formatAmount, order, onPatch, t }) {
     try {
       const result = await resendTicketOrder(order.orderId)
       if (result?.status === 'sent' || result?.status === 'already') {
+        if (result.status === 'sent') onPatch({ mailIssue: null })
         setMode(null)
         setFeedback({
           tone: 'success',
@@ -471,7 +472,8 @@ function CashDeskOrder({ formatAmount, order, onPatch, t }) {
     try {
       const result = await changeTicketOrderBuyerEmail(order.orderId, next)
       const saved = result?.email ?? next
-      onPatch({ buyerEmail: saved })
+      // La casilla nueva ya no arrastra el rebote de la anterior.
+      onPatch({ buyerEmail: saved, mailIssue: null })
       setMode(null)
       setFeedback({
         tone: 'success',
@@ -515,6 +517,15 @@ function CashDeskOrder({ formatAmount, order, onPatch, t }) {
       <p className="cash-desk-order__email">
         {order.buyerEmail || t('admin.cashDesk.order.noEmail')}
       </p>
+      {order.mailIssue ? (
+        <p className="cash-desk-order__mail-issue" role="note">
+          <MailWarning aria-hidden="true" size={16} />
+          <span>
+            {t(`admin.ticketOrders.mailIssue.${order.mailIssue.status}`)}.{' '}
+            {t('admin.ticketOrders.mailIssue.fix')}
+          </span>
+        </p>
+      ) : null}
       {people.length > 0 ? (
         <ul className="cash-desk-order__people">
           {people.map((person, index) => (

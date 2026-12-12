@@ -348,6 +348,23 @@
   overflow-wrap: anywhere;
 }
 
+.cash-desk-order__mail-issue {
+  align-items: flex-start;
+  background: var(--color-danger-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-danger-text);
+  display: flex;
+  font-size: 14px;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: var(--space-xs) var(--space-sm);
+}
+
+.cash-desk-order__mail-issue svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .cash-desk-order__people {
   border-top: 1px solid var(--color-border-subtle);
   display: grid;

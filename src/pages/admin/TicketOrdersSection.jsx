@@ -7,6 +7,7 @@ import {
   Eye,
   History,
   Mail,
+  MailWarning,
   Paperclip,
   Plus,
   RotateCcw,
@@ -482,6 +483,7 @@ export default function TicketOrdersSection({
           attendees: attendeeLines.join(' · '),
           attendeeLines,
           buyerEmail: order.buyerEmail,
+          mailIssue: order.mailIssue ?? null,
           ticketCount: order.ticketCount,
           buyer: String(order.buyerName ?? '').trim(),
           // Una fila por persona: el tipo que lleva y el día que cubre.
@@ -770,6 +772,8 @@ export default function TicketOrdersSection({
       const result = await resendTicketOrder(row.id)
       if (result?.status === 'sent') {
         notifySuccess(t('admin.ticketOrders.resend.sent', { email: row.buyerEmail }))
+        // Si la fila marcaba un rebote, la relectura muestra el envío nuevo.
+        if (row.mailIssue) void refreshList()
       } else if (result?.status === 'already') {
         notifySuccess(t('admin.ticketOrders.resend.already', { email: row.buyerEmail }))
       } else {
@@ -1239,6 +1243,15 @@ export default function TicketOrdersSection({
                       ) : null}
                     </span>
                     <span className="data-table__mono admin-orders-block__ref">{row.reference}</span>
+                    {row.mailIssue ? (
+                      <span
+                        className="admin-orders-block__mail-issue"
+                        title={t('admin.ticketOrders.mailIssue.fix')}
+                      >
+                        <MailWarning aria-hidden="true" size={13} />
+                        {t(`admin.ticketOrders.mailIssue.${row.mailIssue.status}`)}
+                      </span>
+                    ) : null}
                   </div>
                 )
               },

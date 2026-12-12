@@ -122,6 +122,18 @@ describe('TicketOrdersSection · columna Entrada', () => {
     expect(screen.getAllByText('Día 1 + Día 2').length).toBeGreaterThan(0)
   })
 
+  it('avisa debajo del comprador cuando el mail con las entradas rebotó', async () => {
+    listTicketOrders.mockResolvedValue({
+      orders: [order({ status: 'aprobado', mailIssue: { status: 'bounced', at: '2026-12-12T10:00:00Z' } })],
+      counts,
+    })
+    renderSection()
+
+    await waitFor(() =>
+      expect(screen.getAllByText('El mail con las entradas rebotó').length).toBeGreaterThan(0),
+    )
+  })
+
   it('si la orden no trae tipo lo dice, en vez de dejar la celda vacía', async () => {
     listTicketOrders.mockResolvedValue({ orders: [order({ ticketTypes: [] })], counts })
     renderSection()
