@@ -58,8 +58,6 @@ export function useStaffPulse({
   sendRef.current = send
   const fetchRequestRef = useRef(fetchRequest)
   fetchRequestRef.current = fetchRequest
-  // Errores desde la respuesta anterior; la primera cuenta desde que abrió la app.
-  const lastAnswerRef = useRef(0)
   const telemetryRef = useRef({ pendingOffline, online })
   telemetryRef.current = { pendingOffline, online }
 
@@ -177,8 +175,10 @@ export function useStaffPulse({
     (ok, { note = '', topics = [] } = {}) => {
       if (!active) return
       const now = Date.now()
-      const clientErrors = clientErrorCountSince(lastAnswerRef.current)
-      lastAnswerRef.current = now
+      // Errores desde la respuesta anterior (la guardada: salir del puesto y
+      // volver no vuelve a contar los ya informados); la primera, desde que
+      // abrió la app.
+      const clientErrors = clientErrorCountSince(readPulseState(eventSlug, accountId).lastAnsweredAt ?? 0)
       const { pendingOffline: pending, online: isOnline } = telemetryRef.current
       const payload = buildPulsePayload({
         eventSlug,

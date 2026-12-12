@@ -8348,6 +8348,7 @@ export default {
       late: 'Atrasada',
       ok: 'En orden',
       idle: 'Fuera de turno',
+      unstaffed: 'En turno',
     },
     areaAnswered: '{{active}} de {{assigned}} contestaron',
     areaActive: '{{active}} contestando',

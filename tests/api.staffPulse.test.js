@@ -9,6 +9,7 @@ import {
   summarizePulseAreas,
   summarizePulseRequest,
   summarizePulses,
+  applyZoneShifts,
 } from '../server/modules/checkin/staffPulse.js'
 import { readSessionFromRequest } from '../server/services/sessionService.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
@@ -378,7 +379,7 @@ describe('rutas del pulso', () => {
       )
       const response = await request(server, 'GET', '/api/tickets/checkin/pulse/torneo?hours=6')
       expect(response.status).toBe(200)
-      expect(summary).toHaveBeenCalledWith(EVENT_ID, { windowHours: 6 })
+      expect(summary).toHaveBeenCalledWith(EVENT_ID, { windowHours: 6, currentRelease: null })
       expect((await request(server, 'GET', '/api/tickets/checkin/pulse/torneo?hours=99')).status).toBe(400)
     } finally {
       await server.close()
@@ -433,13 +434,96 @@ describe('telemetría y pedidos de chequeo', () => {
       // Más de 2 h antes del pedido: ya no estaba operando, no se la espera.
       { accountId: 'u9', name: 'Zoe', gate: 'Puerta', ok: true, answeredAt: minutesAgo(200) },
     ]
-    expect(summarizePulseRequest(request, pulses)).toMatchObject({
+    expect(summarizePulseRequest(request, pulses, NOW)).toMatchObject({
       answered: 2,
       ok: 1,
       issues: 1,
       expected: 3,
       missing: [{ accountId: 'u3', name: 'Caro', gate: 'Pesaje' }],
+      open: true,
     })
+  })
+
+  it('quien se fue después del pedido deja de faltar, y el pedido viejo ya no está abierto', () => {
+    // Pedido a las 12; Caro contestó por última vez 11:50 y se fue.
+    const request = { id: 'r1', requestedAt: minutesAgo(180), requestedBy: 'Org', note: null }
+    const pulses = [
+      { accountId: 'u3', name: 'Caro', gate: 'Pesaje', ok: true, answeredAt: minutesAgo(190) },
+      { accountId: 'u1', name: 'Ana', gate: 'Puerta', ok: true, answeredAt: minutesAgo(170) },
+      { accountId: 'u2', name: 'Beto', gate: 'Calor', ok: true, answeredAt: minutesAgo(185) },
+      { accountId: 'u2', name: 'Beto', gate: 'Calor', ok: true, answeredAt: minutesAgo(100) },
+    ]
+    const summary = summarizePulseRequest(request, pulses, NOW)
+    // Beto contestó después del pedido (a los 80 min): no falta. Caro se fue (> 2 h).
+    expect(summary.missing).toEqual([])
+    expect(summary.open).toBe(false)
+  })
+
+  it('la misma persona con dos teléfonos: se suman los ingresos sin enviar de los dos', () => {
+    const summary = summarizePulses(
+      [
+        // Teléfono A, el último en contestar: todo enviado.
+        row({ id: 'a', account_id: 'u1', device_id: 'tel-a', answered_at: minutesAgo(5), pending_offline: 0, online: true }),
+        // Teléfono B, hace 20 min: 40 ingresos en cola y sin señal.
+        row({ id: 'b', account_id: 'u1', device_id: 'tel-b', answered_at: minutesAgo(20), pending_offline: 40, online: false }),
+        // Respuesta vieja del B: no cuenta.
+        row({ id: 'c', account_id: 'u1', device_id: 'tel-b', answered_at: minutesAgo(45), pending_offline: 3, online: true }),
+        // Teléfono C hace 2 h: ya no describe nada.
+        row({ id: 'd', account_id: 'u1', device_id: 'tel-c', answered_at: minutesAgo(110), pending_offline: 9 }),
+      ],
+      [],
+      { now: NOW },
+    )
+    const person = summary.people.find((entry) => entry.accountId === 'u1')
+    expect(person).toMatchObject({ pendingOffline: 40, online: false, devices: 2 })
+    expect(summary.totals.pendingOffline).toBe(40)
+    expect(summary.totals.offlinePeople).toBe(1)
+  })
+
+    it('versión vieja = distinta de la del servidor, solo con respuestas de los últimos 50 min', () => {
+    const summary = summarizePulses(
+      [
+        // Recargaron después del deploy: tienen la del servidor.
+        row({ id: 'a', account_id: 'u1', answered_at: minutesAgo(3), app_release: 'sha-new' }),
+        row({ id: 'b', account_id: 'u2', account_label: 'Beto', answered_at: minutesAgo(6), app_release: 'sha-new' }),
+        // Contestó hace 10 min con la vieja: esa sí hay que recargarla.
+        row({ id: 'c', account_id: 'u3', account_label: 'Caro', answered_at: minutesAgo(10), app_release: 'sha-old' }),
+        // Respuestas viejas (> 50 min): no dicen qué tienen hoy.
+        row({ id: 'd', account_id: 'u4', account_label: 'Dani', answered_at: minutesAgo(70), app_release: 'sha-old' }),
+        row({ id: 'e', account_id: 'u5', account_label: 'Eva', answered_at: minutesAgo(80), app_release: 'sha-old' }),
+        row({ id: 'f', account_id: 'u6', account_label: 'Fede', answered_at: minutesAgo(90), app_release: 'sha-old' }),
+      ],
+      [],
+      { now: NOW, currentRelease: 'sha-new' },
+    )
+    expect(summary.totals.outdatedPeople).toBe(1)
+    expect(summary.releases[0]).toEqual({ release: 'sha-new', people: 2, current: true })
+  })
+
+  it('al terminar el turno de su zona, quien no contesta pasa a fuera de turno, no a atrasado', () => {
+    const shiftZones = [
+      { name: 'Mañana', shiftStart: minutesAgo(8 * 60), shiftEnd: minutesAgo(30), members: [{ id: 'u1', name: 'Ana' }] },
+      { name: 'Tarde', shiftStart: minutesAgo(60), shiftEnd: null, members: [{ id: 'u2', name: 'Beto' }] },
+    ]
+    const summary = summarizePulses(
+      [
+        row({ id: 'a', account_id: 'u1', answered_at: minutesAgo(70) }),
+        row({ id: 'b', account_id: 'u2', account_label: 'Beto', answered_at: minutesAgo(65) }),
+      ],
+      [],
+      { now: NOW },
+    )
+    expect(summary.totals.latePeople).toBe(2)
+    const shifted = applyZoneShifts(summary, shiftZones, NOW)
+    expect(shifted.people.find((person) => person.accountId === 'u1').state).toBe('gone')
+    // Beto sigue en turno: atrasado de verdad.
+    expect(shifted.people.find((person) => person.accountId === 'u2').state).toBe('late')
+    expect(shifted.totals).toMatchObject({ latePeople: 1, activePeople: 1 })
+    const areas = summarizePulseAreas(shifted.people, shifted.openIssues, shiftZones, NOW)
+    expect(areas.map((area) => [area.name, area.state])).toEqual([
+      ['Mañana', 'idle'],
+      ['Tarde', 'late'],
+    ])
   })
 
   it('el resumen suma errores de la última hora y agrupa versiones', () => {
@@ -454,9 +538,11 @@ describe('telemetría y pedidos de chequeo', () => {
     )
     expect(summary.totals.clientErrorsLastHour).toBe(3)
     expect(summary.totals.offlinePeople).toBe(1)
+    // Sin la versión del servidor (local) no se marca a nadie como viejo.
+    expect(summary.totals.outdatedPeople).toBe(0)
     expect(summary.releases).toEqual([
-      { release: 'index-new.js', people: 1 },
-      { release: 'index-old.js', people: 1 },
+      { release: 'index-new.js', people: 1, current: false },
+      { release: 'index-old.js', people: 1, current: false },
     ])
     expect(summary.people.find((person) => person.accountId === 'u1').errorsLastHour).toBe(3)
     expect(summary.lastRequest).toBeNull()
@@ -611,7 +697,8 @@ describe('estado por área', () => {
     expect(areas.map((area) => [area.name, area.state])).toEqual([
       ['Puerta 1', 'ok'],
       ['Calentamiento', 'silent'],
-      ['Puerta 2', 'idle'],
+      // En turno y sin nadie asignado: no es «Fuera de turno».
+      ['Puerta 2', 'unstaffed'],
       ['Puerta noche', 'idle'],
       [null, 'ok'],
     ])

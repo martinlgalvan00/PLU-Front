@@ -8217,6 +8217,7 @@ export default {
       late: 'Late',
       ok: 'All good',
       idle: 'Off shift',
+      unstaffed: 'On shift',
     },
     areaAnswered: '{{active}} of {{assigned}} answered',
     areaActive: '{{active}} answering',
