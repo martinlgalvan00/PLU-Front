@@ -89,12 +89,16 @@ export default function DoorQueueSheet({
   uploadProof = uploadQueueProof,
   resendOrder = resendDoorQueueOrder,
   changeEmail = changeDoorQueueEmail,
+  // Desde el puesto: «Sin pagar» abre la hoja ya buscando a esa persona, y el
+  // aviso de fotos sin revisar la abre en «Con comprobante».
+  initialQuery = '',
+  initialFilter = 'all',
 }) {
   const { t, locale } = useI18n()
   const searchId = useId()
   const searchRef = useRef(null)
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('all')
+  const [query, setQuery] = useState(initialQuery)
+  const [filter, setFilter] = useState(initialFilter)
   const [orders, setOrders] = useState([])
   const [dniStatus, setDniStatus] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -112,6 +116,9 @@ export default function DoorQueueSheet({
   // Lo aprobado acá no vuelve como pendiente aunque un refresco que salió
   // antes la traiga todavía así.
   const enabledIdsRef = useRef(new Set())
+  // Abierta para una persona: si la búsqueda trae una sola compra por
+  // resolver, queda desplegada con su botón. Una vez, no en cada refresco.
+  const autoOpenRef = useRef(Boolean(initialQuery))
 
   const partialDni = isPartialDni(query)
   const searching = Boolean(query.trim()) && !partialDni
@@ -136,6 +143,11 @@ export default function DoorQueueSheet({
         )
         setDniStatus(next.dniStatus ?? null)
         setStatus('ready')
+        if (autoOpenRef.current) {
+          autoOpenRef.current = false
+          const open = next.orders.filter((order) => order.kind !== 'approved')
+          if (open.length === 1) setOpenId(open[0].id)
+        }
       } catch (error) {
         if (controller.signal.aborted || error?.name === 'AbortError') return
         if (!quiet) setStatus('error')

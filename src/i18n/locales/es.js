@@ -1321,6 +1321,14 @@ export default {
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
     station: {
+      // «Sin pagar» de una entrada: abre Aprobar QRs ya buscando a la persona.
+      unpaidApprove: 'Aprobar su compra',
+      // DNI que "no figura": la busca en Aprobar QRs, donde también se explica.
+      unpaidSearch: 'Buscar su compra',
+      unpaidNext: {
+        approve: 'Todavía no pasa. Si pagó en efectivo o te muestra la transferencia, aprobalo acá y después registrá su ingreso.',
+        search: 'Puede tener la compra con otro DNI cargado: buscala acá antes de mandarlo a comprar.',
+      },
       practice: {
         badge: 'Práctica',
         admitted: 'Práctica: no entró nadie',

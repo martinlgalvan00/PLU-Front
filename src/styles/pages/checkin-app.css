@@ -693,6 +693,16 @@
   }
 }
 
+/* «Sin pagar» → «Aprobar su compra»: mismo tamaño que confirmar un ingreso,
+   el guardia lo toca con el teléfono en una mano. */
+.station-unpaid__approve {
+  font-size: 17px;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+  width: 100%;
+}
+
 .station-confirm__actions .btn {
   font-size: 17px;
   gap: 10px;

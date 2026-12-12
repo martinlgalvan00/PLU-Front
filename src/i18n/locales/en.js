@@ -1309,6 +1309,14 @@ export default {
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
     station: {
+      // Unpaid ticket: opens Approve QRs already searching for this person.
+      unpaidApprove: 'Approve their purchase',
+      // DNI not found: look it up in Approve QRs, which also explains why.
+      unpaidSearch: 'Find their purchase',
+      unpaidNext: {
+        approve: 'Not in yet. If they paid cash or show you the transfer, approve it here, then check them in.',
+        search: 'Their purchase may have another ID number: look it up here before sending them to buy.',
+      },
       practice: {
         badge: 'Practice',
         admitted: 'Practice: nobody was admitted',

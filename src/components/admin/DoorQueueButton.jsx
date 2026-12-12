@@ -3,6 +3,7 @@ import { QrCode } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { listDoorQueue } from '../../services/ticketApi.js'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
+import { staleProofMinutes, waitLabel } from '../../lib/doorQueueWait.js'
 
 const COUNT_REFRESH_MS = 30_000
 
@@ -25,6 +26,7 @@ export default function DoorQueueButton({
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
+  const [staleMinutes, setStaleMinutes] = useState(null)
 
   useEffect(() => {
     if (!enabled || !eventSlug || open) return undefined
@@ -33,7 +35,9 @@ export default function DoorQueueButton({
       if (document.visibilityState !== 'visible') return
       loadQueue(eventSlug, '')
         .then(({ orders }) => {
-          if (!cancelled) setCount(orders.length)
+          if (cancelled) return
+          setCount(orders.length)
+          setStaleMinutes(staleProofMinutes(orders))
         })
         .catch(() => {})
     }
@@ -50,16 +54,21 @@ export default function DoorQueueButton({
   const className =
     variant === 'top' ? 'door-sale-trigger door-sale-trigger--top' : 'btn btn--secondary'
   const label = t('admin.ticketOrders.doorQueue.open')
+  const stale = staleMinutes !== null
+  const waited = stale ? waitLabel(staleMinutes) : ''
+  const waitingText = count > 0 ? t('admin.ticketOrders.doorQueue.waiting', { count }) : ''
+  const staleText = stale ? t('admin.ticketOrders.doorQueue.staleProof', { time: waited }) : ''
 
   return (
     <>
       <button
         type="button"
-        className={`${className} door-queue-trigger`}
+        className={`${className} door-queue-trigger${stale ? ' door-queue-trigger--stale' : ''}`}
         aria-haspopup="dialog"
-        aria-label={
-          count > 0 ? `${label}: ${t('admin.ticketOrders.doorQueue.waiting', { count })}` : label
-        }
+        aria-label={[label, [waitingText, staleText].filter(Boolean).join(' · ')]
+          .filter(Boolean)
+          .join(': ')}
+        title={staleText || undefined}
         onClick={() => setOpen(true)}
       >
         <QrCode size={16} aria-hidden />
@@ -69,12 +78,18 @@ export default function DoorQueueButton({
             {count > 99 ? '99+' : count}
           </span>
         ) : null}
+        {stale ? (
+          <span className="door-queue-trigger__age" aria-hidden>
+            {waited}
+          </span>
+        ) : null}
       </button>
       {open ? (
         <DoorQueueSheet
           eventSlug={eventSlug}
           eventTitle={eventTitle}
           loadQueue={loadQueue}
+          initialFilter={stale ? 'proof' : 'all'}
           onClose={() => setOpen(false)}
         />
       ) : null}

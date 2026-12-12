@@ -4758,6 +4758,7 @@ export default {
       open: 'Approve QRs',
       openShort: 'Approve QRs',
       waiting: '{{count}} waiting',
+      staleProof: 'a transfer receipt has been waiting for {{time}}',
       title: 'Approve QRs',
       lead: 'Look the person up by ID, name or code. Approve it and the QR is emailed to them.',
       searchLabel: 'ID, name or code',
@@ -4797,16 +4798,16 @@ export default {
         cash_pending: {
           title: '{{name}} bought to pay cash at the venue',
           titleAmount: '{{name}} bought to pay cash at the venue: {{amount}}',
-          hint: 'Cash is collected at the event cash desk: send them there. Once it is credited, the QR arrives by email.',
+          hint: 'Collect it here: search their name or purchase code, tap “Collected” and the QR arrives by email.',
         },
         transfer_no_proof: {
           title: '{{name}} paid by transfer and did not upload the receipt',
           titleAmount: '{{name}} paid by transfer ({{amount}}) and did not upload the receipt',
-          hint: 'Ask them to open My tickets with the purchase email and upload the photo. As soon as they do, it shows up here to enable.',
+          hint: 'If they show you the transfer on their phone, search their name or purchase code and approve it here: the photo is optional.',
         },
         unpaid: {
           title: '{{name}} started a purchase and did not pay it',
-          hint: 'That purchase is not valid for entry. If they say they paid, send them to the cash desk; otherwise sell from “Ticket”.',
+          hint: 'That purchase is not valid for entry. Sell from “Ticket” and collect there.',
         },
         closed: {
           title: 'The purchase of {{name}} is no longer valid',

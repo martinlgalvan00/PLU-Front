@@ -463,6 +463,27 @@
   padding: 3px 6px;
 }
 
+/* Una foto de transferencia lleva más de 10 min sin revisar: el botón entero
+   pasa a ámbar y dice hace cuánto. Sin animación: el color alcanza y no
+   distrae al que está escaneando. */
+.door-queue-trigger.door-queue-trigger--stale {
+  background: var(--admin-status-warning-bg);
+  border-color: var(--admin-status-warning-border);
+  color: var(--admin-status-warning);
+}
+
+.door-queue-trigger--stale .door-queue-trigger__count {
+  background: var(--admin-status-warning);
+  color: var(--color-bg-primary);
+}
+
+.door-queue-trigger__age {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .door-queue__search {
   padding-block: var(--space-sm) var(--space-md);
 }
