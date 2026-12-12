@@ -108,7 +108,7 @@ export default {
 export const Listo = {}
 
 /**
- * Cuenta que vende en la puerta: "Vender" en la cabecera abre la hoja de
+ * Cuenta que vende en la puerta: "Entrada" en la cabecera abre la hoja de
  * venta en puerta (DoorSaleSheet tiene sus propios estados).
  */
 export const ConVentaEnPuerta = {

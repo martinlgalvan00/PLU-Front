@@ -4775,7 +4775,7 @@ export default {
       empty: 'No purchases waiting for approval.',
       emptyHint: 'Cash and bank transfer purchases for this event show up here. Search an ID to also see approved ones.',
       noMatch: 'No purchase matches “{{query}}”.',
-      noMatchHint: 'Ask for the ID or code they bought with. If they did not buy, sell from “Sell”.',
+      noMatchHint: 'Ask for the ID or code they bought with. If they did not buy, sell from “Ticket”.',
       dni: {
         label: 'What is going on with ID {{query}}',
         someone: 'This person',
@@ -4799,15 +4799,15 @@ export default {
         },
         unpaid: {
           title: '{{name}} started a purchase and did not pay it',
-          hint: 'That purchase is not valid for entry. If they say they paid, send them to the cash desk; otherwise sell from “Sell”.',
+          hint: 'That purchase is not valid for entry. If they say they paid, send them to the cash desk; otherwise sell from “Ticket”.',
         },
         closed: {
           title: 'The purchase of {{name}} is no longer valid',
-          hint: 'It was cancelled, expired or refunded: not valid for entry. Sell from “Sell”.',
+          hint: 'It was cancelled, expired or refunded: not valid for entry. Sell from “Ticket”.',
         },
         none: {
           title: 'Nobody bought with ID {{query}}',
-          hint: 'If they bought with another document, search by name. Otherwise sell from “Sell”.',
+          hint: 'If they bought with another document, search by name. Otherwise sell from “Ticket”.',
         },
       },
       proofAlt: 'Receipt from {{name}}',

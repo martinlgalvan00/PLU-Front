@@ -7,7 +7,7 @@ import DoorQueueSheet from './DoorQueueSheet.jsx'
 const COUNT_REFRESH_MS = 30_000
 
 /**
- * Botón "Aprobar QRs" del puesto, al lado de "Vender": abre las compras del
+ * Botón "Aprobar QRs" del puesto, al lado de "Entrada": abre las compras del
  * evento que la puerta puede resolver (efectivo, transferencias con o sin
  * comprobante) y, buscando, las aprobadas para reenviar el QR. El número dice
  * cuántas esperan, así el guardia sabe que hay alguien sin abrir nada.

@@ -4845,7 +4845,7 @@ export default {
       empty: 'No hay compras esperando aprobación.',
       emptyHint: 'Las compras en efectivo y por transferencia del evento aparecen acá. Buscá un DNI para ver también las ya aprobadas.',
       noMatch: 'No hay una compra con «{{query}}».',
-      noMatchHint: 'Pedile el DNI o el código con el que compró. Si no compró, vendele desde «Vender».',
+      noMatchHint: 'Pedile el DNI o el código con el que compró. Si no compró, vendele desde «Entrada».',
       dni: {
         label: 'Qué pasa con el DNI {{query}}',
         someone: 'Esta persona',
@@ -4869,15 +4869,15 @@ export default {
         },
         unpaid: {
           title: '{{name}} empezó una compra y no la pagó',
-          hint: 'Esa compra no vale para entrar. Si dice que pagó, mandalo a la caja; si no, vendele desde «Vender».',
+          hint: 'Esa compra no vale para entrar. Si dice que pagó, mandalo a la caja; si no, vendele desde «Entrada».',
         },
         closed: {
           title: 'La compra de {{name}} ya no está vigente',
-          hint: 'Se canceló, venció o se devolvió: no vale para entrar. Vendele desde «Vender».',
+          hint: 'Se canceló, venció o se devolvió: no vale para entrar. Vendele desde «Entrada».',
         },
         none: {
           title: 'Nadie compró con el DNI {{query}}',
-          hint: 'Si compró con otro documento, buscalo por nombre. Si no, vendele desde «Vender».',
+          hint: 'Si compró con otro documento, buscalo por nombre. Si no, vendele desde «Entrada».',
         },
       },
       proofAlt: 'Comprobante de {{name}}',
