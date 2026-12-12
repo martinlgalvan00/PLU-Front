@@ -50,6 +50,8 @@ const DOOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Compartir entrada (12/12): los pases de una compra aprobada, auditado.
+  'POST /api/tickets/orders/:orderId/door-passes',
   // Dar de baja (12/12, pedido del usuario): rechazar una compra pendiente,
   // anular una entrada aprobada y deshacerlo, sobre su evento.
   'POST /api/tickets/orders/:orderId/door-reject',
@@ -126,6 +128,8 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Compartir entrada (12/12): los pases de una compra aprobada, auditado.
+  'POST /api/tickets/orders/:orderId/door-passes',
   // Dar de baja (12/12, pedido del usuario): rechazar una compra pendiente,
   // anular una entrada aprobada y deshacerlo, sobre su evento.
   'POST /api/tickets/orders/:orderId/door-reject',

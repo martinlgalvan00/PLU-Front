@@ -651,6 +651,57 @@ async function readClaimableOrders(client, email, { now = new Date(), limit = 20
   return (rows ?? []).map((row) => ({ id: row.id, reference: row.reference }))
 }
 
+const ORDER_PASSES_SELECT = `id, status, courtesy_label,
+   tickets(id, ticket_code, gate_code, qr_token, attendee_name, attendee_dni, status,
+           credential_label, credential_scopes, is_primary_credential, qr_validity_mode,
+           chosen_event_day_id, access_activated_at,
+           check_ins(id, scanned_at, access_window_key),
+           ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`
+
+/**
+ * Pases para el PDF: solo entradas pagas, con QR y sin el ingreso de hoy usado
+ * (el uso vive en check_ins, una llave por jornada). Un QR que no abre nada no
+ * tiene sentido mandarlo.
+ */
+function mapOrderPasses(rows, now) {
+  return (rows ?? []).flatMap((order) =>
+    (order.tickets ?? [])
+      .filter(
+        (ticket) => ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
+      )
+      .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
+      .map((ticket) => {
+        // Mismas jornadas que ve el comprador en su billetera: la elegida
+        // si la hay, si no todas las del tipo. El PDF las imprime.
+        const days = lookupTicketAccessDays(ticket)
+        const chosen = ticket.chosen_event_day_id
+          ? days.find((day) => day.id === ticket.chosen_event_day_id)
+          : null
+        return {
+          orderId: order.id,
+          ticketId: ticket.id,
+          attendeeName: ticket.attendee_name ?? '',
+          // El PDF lo imprime enmascarado (••••1234); el completo no sale de acá.
+          attendeeDni: ticket.attendee_dni ?? '',
+          ticketCode: ticket.ticket_code ?? '',
+          gateCode: ticket.gate_code ?? '',
+          qrToken: ticket.qr_token,
+          credentialLabel: ticket.credential_label ?? '',
+          credentialScopes: Array.isArray(ticket.credential_scopes) ? ticket.credential_scopes : [],
+          ticketTypeName: ticket.ticket_types?.name ?? '',
+          validityMode: ticket.qr_validity_mode ?? null,
+          accessActivatedAt: ticket.access_activated_at ?? null,
+          accessDays: (chosen ? [chosen] : days).map((day) => ({
+            label: day.label,
+            date: day.date,
+            dayIndex: day.day_index,
+          })),
+          label: order.courtesy_label ?? '',
+        }
+      }),
+  )
+}
+
 export function createSupabaseTicketRepository(client) {
   requireSupabaseClient(client)
   const rpc = async (name, args, fallback) =>
@@ -2189,18 +2240,10 @@ export function createSupabaseTicketRepository(client) {
      * puerta hoy. Un pase de 2 días que entró ayer vuelve a salir.
      */
     async listGuestPasses(eventId, orderIds) {
-      const now = new Date()
       const rows = assertSupabaseResult(
         await client
           .from('ticket_orders')
-          .select(
-            `id, status, courtesy_label,
-             tickets(id, ticket_code, gate_code, qr_token, attendee_name, attendee_dni, status,
-                     credential_label, credential_scopes, is_primary_credential, qr_validity_mode,
-                     chosen_event_day_id, access_activated_at,
-                     check_ins(id, scanned_at, access_window_key),
-                     ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`,
-          )
+          .select(ORDER_PASSES_SELECT)
           .eq('event_id', eventId)
           .eq('provider', 'manual')
           .eq('manual_payment_channel', 'courtesy')
@@ -2208,45 +2251,22 @@ export function createSupabaseTicketRepository(client) {
           .in('id', orderIds),
         'No se pudieron leer las entradas de los invitados.',
       )
-      return (rows ?? []).flatMap((order) =>
-        (order.tickets ?? [])
-          // El ingreso no cambia el estado: el uso vive en check_ins, una llave
-          // por jornada (`access_window_key`). Sólo agota el ingreso de hoy.
-          .filter(
-            (ticket) =>
-              ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
-          )
-          .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
-          .map((ticket) => {
-            // Mismas jornadas que ve el comprador en su billetera: la elegida
-            // si la hay, si no todas las del tipo. El PDF las imprime.
-            const days = lookupTicketAccessDays(ticket)
-            const chosen = ticket.chosen_event_day_id
-              ? days.find((day) => day.id === ticket.chosen_event_day_id)
-              : null
-            return {
-              orderId: order.id,
-              ticketId: ticket.id,
-              attendeeName: ticket.attendee_name ?? '',
-              // El PDF lo imprime enmascarado (••••1234); el completo no sale de acá.
-              attendeeDni: ticket.attendee_dni ?? '',
-              ticketCode: ticket.ticket_code ?? '',
-              gateCode: ticket.gate_code ?? '',
-              qrToken: ticket.qr_token,
-              credentialLabel: ticket.credential_label ?? '',
-              credentialScopes: Array.isArray(ticket.credential_scopes) ? ticket.credential_scopes : [],
-              ticketTypeName: ticket.ticket_types?.name ?? '',
-              validityMode: ticket.qr_validity_mode ?? null,
-              accessActivatedAt: ticket.access_activated_at ?? null,
-              accessDays: (chosen ? [chosen] : days).map((day) => ({
-                label: day.label,
-                date: day.date,
-                dayIndex: day.day_index,
-              })),
-              label: order.courtesy_label ?? '',
-            }
-          }),
+      return mapOrderPasses(rows, new Date())
+    },
+    /**
+     * Pases de UNA compra aprobada, de cualquier canal, para que la puerta baje
+     * el PDF y se lo pase a la persona (12/12). La ruta ya verificó el evento.
+     */
+    async listOrderPasses(orderId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(ORDER_PASSES_SELECT)
+          .eq('id', orderId)
+          .eq('status', 'aprobado'),
+        'No se pudieron leer las entradas de la compra.',
       )
+      return mapOrderPasses(rows, new Date())
     },
     /** Asiento en `domain_audit_logs`. Lanza si no se pudo escribir. */
     async recordAudit({ action, entityType, entityId, actorId, metadata = {} }) {

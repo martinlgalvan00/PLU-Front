@@ -696,6 +696,86 @@ describe('Aprobar QRs: aprobadas, reenvío y mail', () => {
     )
   })
 
+  it('entrega los pases de una compra aprobada para compartir, y queda auditado (12/12)', async () => {
+    const pass = {
+      orderId: ORDER_ID,
+      ticketId: 'tkt-1',
+      attendeeName: 'Camila Rearte',
+      attendeeDni: '30111222',
+      ticketCode: 'TCK-00000412',
+      gateCode: 'PHU-SUA',
+      qrToken: 'qr-token-1',
+    }
+    await withQueueApp(
+      async ({ post, repo }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-passes`)
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toContain('no-store')
+        expect(await response.json()).toEqual({ passes: [pass] })
+        expect(repo.listOrderPasses).toHaveBeenCalledWith(ORDER_ID)
+        expect(repo.recordAudit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'ticket.door_passes_shared',
+            entityType: 'ticket_order',
+            entityId: ORDER_ID,
+            actorId: expect.stringContaining('puerta-1'),
+            metadata: expect.objectContaining({ eventSlug: PITBULL, tickets: 1 }),
+          }),
+        )
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => approvedOrder()),
+          listOrderPasses: vi.fn(async () => [pass]),
+          recordAudit: vi.fn(async () => {}),
+        },
+      },
+    )
+  })
+
+  it('sin auditoría no entrega pases: si falla el registro, 500 (12/12)', async () => {
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-passes`)
+        expect(response.status).toBe(500)
+        expect(JSON.stringify(await response.json())).not.toContain('qr-token-1')
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => approvedOrder()),
+          listOrderPasses: vi.fn(async () => [{ orderId: ORDER_ID, qrToken: 'qr-token-1' }]),
+          recordAudit: vi.fn(async () => {
+            throw new Error('audit caída')
+          }),
+        },
+      },
+    )
+  })
+
+  it('no entrega pases de una compra sin aprobar ni de otro evento (12/12)', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-passes`)).status).toBe(409)
+        expect(repo.listOrderPasses).not.toHaveBeenCalled()
+      },
+      { repo: { listOrderPasses: vi.fn() } },
+    )
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-passes`)).status).toBe(403)
+        expect(repo.listOrderPasses).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ status: 'aprobado', event_slug: 'otro-2027' }),
+          ),
+          listOrderPasses: vi.fn(),
+        },
+      },
+    )
+  })
+
   it('no reenvía una compra que todavía no está aprobada: 409', async () => {
     await withQueueApp(
       async ({ post, send, repo }) => {

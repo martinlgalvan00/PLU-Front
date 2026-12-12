@@ -56,6 +56,9 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Compartir entrada (12/12): los pases de una compra aprobada de su evento,
+  // para bajar el PDF y mandarlo por WhatsApp; queda auditado.
+  'POST /api/tickets/orders/:orderId/door-passes',
   // Dar de baja desde la puerta: lo mismo que ya hace en el panel con
   // admin.payments.approve, sobre su evento.
   'POST /api/tickets/orders/:orderId/door-reject',

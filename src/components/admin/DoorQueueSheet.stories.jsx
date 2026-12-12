@@ -1,4 +1,4 @@
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
 
@@ -202,6 +202,35 @@ export const AprobadaReenviar = {
       'QR reenviado a pa•••@outlook.com.ar. Que revise también spam.',
     )
     await waitFor(() => expect(sent).toBeVisible())
+  },
+}
+
+// Compartir entrada (12/12): si el mail no llega, el PDF con el QR sale por
+// WhatsApp. Acá no se arma el PDF de verdad: se verifica el pedido.
+export const CompartirEntrada = {
+  args: {
+    ...base,
+    loadQueue: async (_slug, query) => ({ orders: query ? [APPROVED] : ORDERS, dniStatus: null }),
+    fetchPasses: async () => [
+      {
+        orderId: APPROVED.id,
+        ticketId: 'tkt-compartir',
+        attendeeName: 'Ana Prueba',
+        attendeeDni: '30111222',
+        ticketCode: 'TCK-00000412',
+        gateCode: 'PHU-SUA',
+        qrToken: 'qr-compartir',
+        accessDays: [{ label: 'Día 1', date: '2026-12-12', dayIndex: 0 }],
+      },
+    ],
+    sharePdf: fn(async () => {}),
+  },
+  play: async ({ args, canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(await screen.findByLabelText('DNI, nombre, mail o código'), 'pablo')
+    await userEvent.click(await screen.findByRole('button', { name: /Pablo Insaurralde/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Compartir entrada' }))
+    await waitFor(() => expect(args.sharePdf).toHaveBeenCalledTimes(1))
   },
 }
 

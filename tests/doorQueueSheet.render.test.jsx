@@ -46,7 +46,7 @@ function renderSheet(props = {}) {
 describe('DoorQueueSheet', () => {
   it('lista las compras que esperan, con DNI enmascarado y monto', async () => {
     const { loadQueue } = renderSheet()
-    const row = await screen.findByRole('button', { name: /Camila Rearte/ })
+    const row = await screen.findByRole('button', { name: /^Camila Rearte/ })
     expect(row.textContent).toContain('•••222')
     expect(row.textContent).toMatch(/20\.000/)
     expect(loadQueue).toHaveBeenCalledWith('pitbull-classic-2026', '', expect.anything())
@@ -90,7 +90,7 @@ describe('DoorQueueSheet', () => {
     expect(
       await screen.findByText('Camila Rearte: aprobada. El QR le llega por mail; ya puede pasar.'),
     ).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Camila Rearte/ })).toBeNull()
   })
 
   it('un DNI de 6 cifras también se busca', async () => {
@@ -129,7 +129,7 @@ describe('DoorQueueSheet', () => {
       expect(loadQueue).toHaveBeenLastCalledWith('pitbull-classic-2026', '', expect.anything()),
     )
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Camila Rearte/ })).toBeNull()
   })
 
   it('si el servidor no la habilita, muestra su motivo y la deja en la lista', async () => {
@@ -151,7 +151,7 @@ describe('DoorQueueSheet', () => {
     const { enableOrder } = renderSheet()
     fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
     fireEvent.click(screen.getByRole('button', { name: 'No coincide' }))
-    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Camila Rearte/ })).toBeNull()
     expect(
       screen.getByText('Las que no coinciden quedan pendientes: las revisa Finanzas.'),
     ).toBeTruthy()
@@ -283,7 +283,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     fireEvent.click(cash)
     expect(cash.getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: /Jimena Quiroga/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Camila Rearte/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Juan Pérez/ })).toBeNull()
   })
 
@@ -392,6 +392,69 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     ).toBeTruthy()
   })
 
+  // 12/12, pedido del usuario: si el mail no llega, la puerta le pasa la
+  // entrada en PDF por WhatsApp.
+  const PASS = {
+    orderId: 'o-done',
+    ticketId: 'tkt-1',
+    attendeeName: 'Sofía Ramírez',
+    attendeeDni: '30111222',
+    ticketCode: 'TCK-00000412',
+    gateCode: 'PHU-SUA',
+    qrToken: 'qr-token-1',
+    ticketTypeName: 'PÚBLICO GENERAL 2 DÍAS',
+    accessDays: [{ label: 'Día 1', date: '2026-12-12', dayIndex: 0 }],
+  }
+
+  it('una aprobada se comparte en PDF con su QR', async () => {
+    const fetchPasses = vi.fn(async () => [PASS])
+    const sharePdf = vi.fn(async () => {})
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
+    renderSheet({ loadQueue, fetchPasses, sharePdf })
+    await screen.findByText('No hay compras esperando aprobación.')
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'sofia' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
+    await waitFor(() => expect(fetchPasses).toHaveBeenCalledWith('o-done'))
+    await waitFor(() => expect(sharePdf).toHaveBeenCalledTimes(1))
+    const request = sharePdf.mock.calls[0][0]
+    expect(request.share).toBe(true)
+    expect(request.items).toHaveLength(1)
+    expect(request.items[0].qrText).toContain('qr-token-1')
+    expect(request.items[0].props.holder).toBe('Sofía Ramírez')
+    // El PDF circula por chats: el DNI va enmascarado.
+    expect(request.items[0].props.holderDocument).not.toContain('30111222')
+    expect(request.filename).toMatch(/\.pdf$/)
+  })
+
+  it('recién aprobada, se comparte desde el aviso', async () => {
+    const fetchPasses = vi.fn(async () => [{ ...PASS, orderId: 'o-1', attendeeName: 'Camila Rearte' }])
+    const sharePdf = vi.fn(async () => {})
+    renderSheet({ fetchPasses, sharePdf })
+    fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar y enviar QR' }))
+    const done = await screen.findByRole('list', { name: 'Aprobadas recién' })
+    fireEvent.click(within(done).getByRole('button', { name: 'Compartir entrada de Camila Rearte' }))
+    await waitFor(() => expect(fetchPasses).toHaveBeenCalledWith('o-1'))
+    await waitFor(() => expect(sharePdf).toHaveBeenCalledTimes(1))
+  })
+
+  it('sin QR para compartir lo dice y no arma nada', async () => {
+    const sharePdf = vi.fn()
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
+    renderSheet({ loadQueue, fetchPasses: vi.fn(async () => []), sharePdf })
+    await screen.findByText('No hay compras esperando aprobación.')
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'sofia' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir entrada' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('no tiene una entrada con QR vigente')
+    expect(sharePdf).not.toHaveBeenCalled()
+  })
+
   // 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
   it('rechaza una pendiente con motivo y la saca de la lista', async () => {
     const rejectOrder = vi.fn(async () => ({ orderId: 'o-1', status: 'rechazado' }))
@@ -406,7 +469,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     fireEvent.click(confirm)
     await waitFor(() => expect(rejectOrder).toHaveBeenCalledWith('o-1', 'El comprobante es de otro monto'))
     expect(await screen.findByText('Camila Rearte: compra rechazada. Le avisamos por mail.')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Camila Rearte/ })).toBeNull()
     // Un rechazo no se deshace desde la puerta: reactivarlo lo acreditaría.
     expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull()
   })

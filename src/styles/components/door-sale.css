@@ -1335,3 +1335,18 @@ p.door-queue__state {
   color: var(--color-danger-text);
   display: block;
 }
+
+/* Compartir entrada (12/12): en el aviso de recién aprobada, al final del renglón. */
+.door-queue__done li > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.door-queue__done li .door-queue__share {
+  align-self: center;
+  color: inherit;
+  flex: none;
+  margin: -10px -6px -10px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
