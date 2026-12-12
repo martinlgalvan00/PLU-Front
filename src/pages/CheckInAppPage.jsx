@@ -228,6 +228,9 @@ export default function CheckInAppPage({
   onSellAtDoor = null,
   onDiscardDoorSale = null,
   getDoorSaleDraft = null,
+  /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
+  openDoorSale = false,
+  onDoorSaleAutoOpen = null,
 }) {
   const { locale, t, messages } = useI18n()
   const adminReady = Boolean(messages?.admin?.checkinApp?.exit)
@@ -539,6 +542,8 @@ export default function CheckInAppPage({
               onSell={onSellAtDoor}
               onDiscard={onDiscardDoorSale}
               getDraft={getDoorSaleDraft}
+              defaultOpen={openDoorSale}
+              onAutoOpen={onDoorSaleAutoOpen}
             />
           )}
           <DoorPendingSync

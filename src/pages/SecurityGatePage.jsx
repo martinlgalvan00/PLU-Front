@@ -21,7 +21,12 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, canViewScanReport, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
-import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
+import {
+  buildSecurityGatePath,
+  clearDoorSaleIntentFromUrl,
+  parseSecurityGateLink,
+  wantsDoorSale,
+} from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
 import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
@@ -146,10 +151,15 @@ export default function SecurityGatePage({
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
   const doorSaleTicketTypes = resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug)
+  // Link del grupo de seguridad (`?venta=1`): se lee al montar, así sobrevive
+  // al login, y se borra de la URL recién cuando la hoja se abre.
+  const [openDoorSale] = useState(wantsDoorSale)
   const doorSaleProps = {
     onSellAtDoor,
     onDiscardDoorSale,
     getDoorSaleDraft,
+    openDoorSale,
+    onDoorSaleAutoOpen: clearDoorSaleIntentFromUrl,
   }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug
