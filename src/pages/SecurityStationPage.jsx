@@ -131,10 +131,12 @@ const CONFIRM_TIMEOUT_MS = 45_000
 // Cuánto espera un escaneo con señal a que salga la cola de un corte anterior.
 const PRE_SCAN_DRAIN_MS = 3_000
 // Tutorial del puesto: videos que graba scripts/record-station-tutorial.mjs.
-// Primero el turno entero, después lo básico (escanear y confirmar), uno por tipo
-// de QR y uno por situación ("Cada pantalla" recorre los rechazos del servidor).
+// Primero el resumen de todo el puesto (escanear, aprobar, vender y dar de alta;
+// lo graba scripts/record-security-reel.mjs), después el turno entero, lo básico
+// (escanear y confirmar), uno por tipo de QR y uno por situación ("Cada
+// pantalla" recorre los rechazos del servidor).
 const STATION_TUTORIAL = Object.freeze({
-  chapters: Object.freeze(['shift', 'scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'states', 'offline']),
+  chapters: Object.freeze(['overview', 'shift', 'scan', 'athlete', 'coach', 'spectator', 'manual', 'reject', 'states', 'offline']),
   videoBase: '/tutorials/seguridad',
   guidePath: 'securityGate.station.guide',
   watchedKey: 'plu:station-tutorial:watched',
