@@ -148,6 +148,9 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/reject',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',
+  // Reenviar el QR desde «Vendidas» (12/12, pedido del usuario). Corregir el
+  // mail y dar de baja desde el panel siguen siendo de Finanzas.
+  'POST /api/tickets/orders/:orderId/resend',
   'POST /api/tickets/registrations/:registrationId/checkin',
   // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
   'GET /api/tickets/allowlist/:eventSlug',

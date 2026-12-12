@@ -958,8 +958,9 @@ export function createTicketRoutes({
     { eventScoped: true },
   )
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
-  // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
-  // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
+  // Corregir el mail o dar de baja desde el panel sigue siendo de Finanzas.
+  // Antes de actuar se verifica que la orden sea de un evento asignado
+  // (`assertTicketOrderInScope`).
   const scopedFinanceWriteGuard = requirePermission(
     'admin.payments.approve',
     { prisma },
@@ -2166,9 +2167,11 @@ export function createTicketRoutes({
     },
   )
 
+  // Reenviar el QR (12/12, pedido del usuario): también Seguridad, que habilita
+  // entradas de su evento (`admin.tickets.enable`), desde «Vendidas» del panel.
   router.post(
     '/orders/:orderId/resend',
-    ...scopedFinanceWriteGuard,
+    ...ticketDoorFinanceGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
