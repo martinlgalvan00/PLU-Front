@@ -42,6 +42,11 @@ describe('mismo DNI: público + Entrenador de 2 días', () => {
     expect(check([row('coach-1'), row('pub-1')]).success).toBe(true)
     // Distinto DNI: nada que ver.
     expect(check([row('pub-2'), row('coach-2', '30111222')]).success).toBe(true)
+    // Público los dos días y entrenador uno: no es doble, se acepta (11/12).
+    expect(check([row('pub-2'), row('coach-1')]).success).toBe(true)
+    expect(check([row('coach-1'), row('pub-2')]).success).toBe(true)
+    // Entrenador 2 Días + Entrenador 1 Día sí es doble.
+    expect(check([row('coach-2'), row('coach-1')]).errors['attendee-1-dni']).toMatch(/2 días/)
     // Dos de público de 2 días: el aviso de siempre.
     expect(check([row('pub-2'), row('pub-2')]).errors['attendee-1-dni']).toMatch(/alcanza con una sola entrada de 2 días/)
   })

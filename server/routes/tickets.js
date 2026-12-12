@@ -412,23 +412,36 @@ function offlineFingerprint(offlineScannedAt) {
 }
 
 /**
- * Entradas por DNI en una misma compra: una por día del torneo. Las de
- * "1 día" valen el primer día en que se usan, así que quien va los dos días
- * (un entrenador, por ejemplo) carga dos con su DNI y cada QR entra un día.
- * Igual que MAX_TICKETS_PER_DNI en src/lib/validation.js, que además frena
- * sumarle otra a una entrada de todos los días (acá no se leen los tipos).
+ * Entradas con el mismo DNI en una compra (11/12). Tipos distintos valen
+ * (Público 2 Días + Entrenador 1 Día es tribuna los dos días y calor uno). Del
+ * mismo tipo, hasta una por día del torneo: las de "1 día" valen el primer
+ * día en que se usan. Y no más de 4 (2 roles × 2 días). Igual que en
+ * src/lib/validation.js, que además frena lo que se pagaría dos veces
+ * (Entrenador 2 Días ya trae el público): acá no se leen los tipos.
  */
-const MAX_TICKETS_PER_DNI = 2
+const MAX_SAME_TYPE_PER_DNI = 2
+const MAX_TICKETS_PER_DNI = 4
 
-function assertNoDuplicateDni(data, ctx) {
+function assertDniLimits(data, ctx) {
   const dniRows = new Map()
   data.attendees.forEach((attendee, index) => {
     const rows = dniRows.get(attendee.dni) ?? []
+    const sameType = rows.filter(
+      (row) => data.attendees[row].ticketTypeId === attendee.ticketTypeId,
+    )
+    if (sameType.length >= MAX_SAME_TYPE_PER_DNI) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['attendees', index, 'dni'],
+        message: `El DNI ${attendee.dni} ya tiene esta entrada para cada día (entradas ${sameType.map((row) => row + 1).join(' y ')}). Sacá la entrada ${index + 1}.`,
+      })
+      return
+    }
     if (rows.length >= MAX_TICKETS_PER_DNI) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['attendees', index, 'dni'],
-        message: `El DNI ${attendee.dni} ya tiene una entrada para cada día (entradas ${rows.map((row) => row + 1).join(' y ')}). Sacá la entrada ${index + 1}.`,
+        message: `El DNI ${attendee.dni} ya tiene ${MAX_TICKETS_PER_DNI} entradas en esta compra. Sacá la entrada ${index + 1}.`,
       })
       return
     }
@@ -455,7 +468,7 @@ export const createOrderSchema = z
       .default(() => randomUUID()),
     accessToken: z.string().trim().min(32).optional(),
   })
-  .superRefine(assertNoDuplicateDni)
+  .superRefine(assertDniLimits)
 const accessSchema = z.object({ accessToken: z.string().trim().min(32) })
 const rejectOrderSchema = z.object({ reason: z.string().trim().min(3).max(500) })
 // Mismo piso que la RPC: reabrir una cancelación del cron no es un clic
@@ -656,7 +669,7 @@ export const createManualOrderSchema = z
       .uuid()
       .default(() => randomUUID()),
   })
-  .superRefine(assertNoDuplicateDni)
+  .superRefine(assertDniLimits)
 
 // Outcomes que puede resolver el navegador para un escaneo (checkinScanService.js
 // / useCheckInWorkspace.js). Cerrado a propósito: un dispositivo de puerta no
