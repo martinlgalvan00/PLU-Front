@@ -275,8 +275,8 @@
 }
 
 .door-sale__pass {
+  /* Sin demora: en la fila el QR tiene que estar a la vista ya. */
   animation: door-sale-pass-in var(--motion-slow) var(--ease-out) both;
-  animation-delay: var(--motion-base);
   display: grid;
   gap: var(--space-md);
   justify-items: center;
