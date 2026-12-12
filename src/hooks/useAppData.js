@@ -2098,10 +2098,19 @@ export function useAppData() {
           idempotencyKey: ticketAttemptRef.current.idempotencyKey,
           accessToken: ticketAttemptRef.current.accessToken,
         })
-        const checkout =
-          provider === 'mercado_pago'
-            ? await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
-            : null
+        // La orden ya existe y ocupa cupo: si falla la preferencia, no es un
+        // error de compra. El checkout embebido la vuelve a pedir (con
+        // reintento) y, sin ella, igual cobra con tarjeta. Antes este error
+        // caía en el catch general: el comprador veía "No se pudo…", cambiaba
+        // de medio y quedaba una segunda orden con la primera colgada.
+        let checkout = null
+        if (provider === 'mercado_pago') {
+          try {
+            checkout = await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
+          } catch {
+            checkout = null
+          }
+        }
         // La clave sirve para que un reintento del MISMO intento no cree dos
         // órdenes. Con la orden ya creada, una compra nueva (otra entrada para
         // la misma persona, o volver a comprar después de un rechazo) tiene que
