@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client'
+import { withPrismaRetry } from './prismaTransient.js'
 
 /**
  * Cliente único por proceso.
@@ -17,10 +18,21 @@ const PRISMA_SINGLETON = Symbol.for('plu.prisma.client')
 
 export function getPrisma() {
   if (!globalThis[PRISMA_SINGLETON]) {
-    globalThis[PRISMA_SINGLETON] = new PrismaClient({
+    const base = new PrismaClient({
       // `warn` y `error` van al log de la función; `query` quedaría enorme y
       // además imprime valores de parámetros (emails, hashes) en producción.
       log: ['warn', 'error'],
+    })
+    // Cada consulta de modelo se repite ante una falla de conexión en la que
+    // no llegó a correr (prismaTransient.js): sin esto, un pico en la base
+    // Nano tiraba "Error interno" en el login y la sesión del puesto.
+    globalThis[PRISMA_SINGLETON] = base.$extends({
+      name: 'plu-transient-retry',
+      query: {
+        $allModels: {
+          $allOperations: ({ args, query }) => withPrismaRetry(() => query(args)),
+        },
+      },
     })
   }
 
