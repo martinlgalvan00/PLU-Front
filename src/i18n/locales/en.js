@@ -5047,7 +5047,7 @@ export default {
       paymentMpHint: 'Automatic confirmation',
       paymentMpAssurance: 'Your QR opens the door once confirmed',
       paymentTransferHint: 'Validation by Administration · up to 48 hours',
-      paymentTransferAssurance: 'QR once approved, not when you pay',
+      paymentTransferAssurance: 'Attach the receipt at the end. Your QR activates once approved.',
       paymentSavings: 'Save {{amount}}',
       paymentNarrowedByType:
         'The ticket type you picked limits the payment methods for this purchase.',
@@ -5072,8 +5072,6 @@ export default {
       paymentMpCheckout: 'You pay, Mercado Pago credits it, and your QR opens the door.',
       paymentMpPending:
         'Pay with Mercado Pago for instant confirmation. Your QR ticket is enabled automatically.',
-      transferCheckoutNote:
-        'With bank transfer, attach proof after checkout and Administration validates payment within up to 48 hours. Your QR unlocks once approved.',
       proofLabel: 'Transfer receipt',
       proofHelp: 'Attach a screenshot or PDF of the receipt to speed up validation.',
       proofSelected: 'Selected file: {{name}}',

@@ -307,9 +307,10 @@ function TicketBuyerFields({ buyer, errors, onChange, t, editorial = false }) {
 }
 
 /**
- * Una fila de medio de pago: misma lengua que TicketTypeOptions (nombre |
- * precio, hint, certeza de QR sólo en la seleccionada). El radio real sigue
- * en el DOM para teclado y para los e2e que apuntan a `ticket-payment`.
+ * Una opción de medio de pago: marca de selección, nombre | precio, hint y la
+ * certeza de QR sólo en la seleccionada. El radio real sigue en el DOM (oculto)
+ * para teclado y para los e2e que apuntan a `ticket-payment`; la marca visible
+ * repite su estado para que se vea qué se eligió y qué se puede tocar.
  */
 function TicketPaymentOption({
   assurance = '',
@@ -343,6 +344,7 @@ function TicketPaymentOption({
         aria-disabled={disabled || undefined}
         onChange={(event) => onChange(event.target.value)}
       />
+      <span className="ticket-purchase__payment-mark" aria-hidden />
       <span className="ticket-purchase__payment-head">
         <span className="ticket-purchase__payment-name">{title}</span>
         {priceLabel || savingsLabel ? (
@@ -378,6 +380,19 @@ export function TicketPaymentOptions({
   onChange,
   t,
 }) {
+  // El total de la orden ya está en el resumen. El precio por medio solo
+  // ayuda a elegir cuando difiere entre los medios que se ofrecen: con Mercado
+  // Pago cerrado (transferencia y efectivo cobran lo mismo) era el mismo monto
+  // repetido en cada opción, más grande que el nombre.
+  const offeredPrices = [
+    mercadoPagoEnabled ? priceLabels?.mercado_pago?.priceLabel : null,
+    manualEnabled ? priceLabels?.transferencia?.priceLabel : null,
+    cashEnabled ? priceLabels?.cash_pitbull?.priceLabel : null,
+  ].filter(Boolean)
+  const pricesDiffer = new Set(offeredPrices).size > 1
+  const priceFor = (method) => (pricesDiffer ? priceLabels?.[method]?.priceLabel : '')
+  const savingsFor = (method) => (pricesDiffer ? priceLabels?.[method]?.savingsLabel : '')
+
   return (
     <fieldset className="ticket-purchase__payment-options">
       <legend>{t('pages.tickets.paymentMethod')}</legend>
@@ -389,7 +404,7 @@ export function TicketPaymentOptions({
           checked={paymentMethod === 'mercado_pago'}
           title={t('formOptions.payment.mercadoPago')}
           hint={t('pages.tickets.paymentMpHint')}
-          priceLabel={priceLabels?.mercado_pago?.priceLabel}
+          priceLabel={priceFor('mercado_pago')}
           assurance={t('pages.tickets.paymentMpAssurance')}
           onChange={onChange}
         />
@@ -402,8 +417,8 @@ export function TicketPaymentOptions({
           checked={paymentMethod === 'transferencia'}
           title={t('pages.tickets.paymentTransfer')}
           hint={t('pages.tickets.paymentTransferHint')}
-          priceLabel={priceLabels?.transferencia?.priceLabel}
-          savingsLabel={priceLabels?.transferencia?.savingsLabel}
+          priceLabel={priceFor('transferencia')}
+          savingsLabel={savingsFor('transferencia')}
           assurance={t('pages.tickets.paymentTransferAssurance')}
           onChange={onChange}
         />
@@ -416,8 +431,8 @@ export function TicketPaymentOptions({
           checked={paymentMethod === 'cash_pitbull'}
           title={t('pages.tickets.paymentCash')}
           hint={t('pages.tickets.paymentCashHint')}
-          priceLabel={priceLabels?.cash_pitbull?.priceLabel}
-          savingsLabel={priceLabels?.cash_pitbull?.savingsLabel}
+          priceLabel={priceFor('cash_pitbull')}
+          savingsLabel={savingsFor('cash_pitbull')}
           assurance={t('pages.tickets.paymentCashAssurance')}
           onChange={onChange}
         />
@@ -1598,11 +1613,6 @@ export default function TicketPurchaseSection({
         {paymentNarrowedByType ? (
           <p className="ticket-purchase__payment-note ticket-purchase__payment-note--narrowed">
             {t('pages.tickets.paymentNarrowedByType')}
-          </p>
-        ) : null}
-        {paymentMethod === 'transferencia' ? (
-          <p className="ticket-purchase__payment-note ticket-purchase__payment-note--transfer">
-            {t('pages.tickets.transferCheckoutNote')}
           </p>
         ) : null}
         {submitError ? (

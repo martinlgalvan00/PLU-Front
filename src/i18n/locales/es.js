@@ -5100,7 +5100,7 @@ export default {
       paymentMpHint: 'Acreditación automática',
       paymentMpAssurance: 'Tu QR abre la puerta al confirmarse',
       paymentTransferHint: 'Validación por Administración · hasta 48 horas',
-      paymentTransferAssurance: 'QR al aprobarse, no al pagar',
+      paymentTransferAssurance: 'Adjuntás el comprobante al finalizar. El QR se habilita al aprobarse.',
       paymentSavings: 'Ahorrás {{amount}}',
       paymentNarrowedByType:
         'El tipo de entrada elegido limita los medios de pago disponibles para esta compra.',
@@ -5126,8 +5126,6 @@ export default {
       paymentMpCheckout: 'Pagás, Mercado Pago acredita solo y tu QR abre la puerta.',
       paymentMpPending:
         'Pagá con Mercado Pago para confirmar al instante. Tu entrada con QR se habilita automáticamente.',
-      transferCheckoutNote:
-        'Con transferencia, adjuntás el comprobante al finalizar y Administración valida el pago en hasta 48 horas. El QR se habilita al aprobarse.',
       proofLabel: 'Comprobante de transferencia',
       proofHelp: 'Adjuntá captura o PDF del comprobante para acelerar la validación.',
       proofSelected: 'Archivo seleccionado: {{name}}',
