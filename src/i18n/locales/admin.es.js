@@ -4809,6 +4809,7 @@ export default {
       dni: 'DNI',
       email: 'Email',
       emailHint: 'Ahí le llega la entrada con el QR.',
+      emailDomains: 'Completar el mail',
       channel: 'Cómo pagó',
       transfer: 'Transferencia',
       transferHint: 'Con foto del comprobante',

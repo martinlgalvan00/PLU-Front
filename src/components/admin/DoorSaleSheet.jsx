@@ -9,6 +9,7 @@ import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validati
 import AdminSheet, { AdminSheetSection } from './AdminSheet.jsx'
 import { manualUnitPrice } from '../../lib/ticketTypePrices.js'
 import { SoldTicketQr } from './ManualTicketSaleDialog.jsx'
+import { prepareDoorSaleProof } from '../../services/ticketProofService.js'
 import '../../styles/components/door-sale.css'
 
 const TRANSFER = 'bank_transfer'
@@ -33,6 +34,25 @@ function personFromDraft(payload) {
     dni: attendee.dni ?? '',
     email: payload?.buyer?.email ?? '',
   }
+}
+
+// Los dominios más comunes en la puerta: un toque en vez de tipearlos en el
+// teléfono, que es donde más se equivoca un mail.
+const EMAIL_DOMAINS = ['gmail.com', 'hotmail.com', 'yahoo.com.ar', 'outlook.com']
+
+/**
+ * Atajos para completar el mail: con algo escrito y sin dominio terminado
+ * (sin punto después de la @), los dominios que siguen a lo tipeado.
+ */
+function emailDomainSuggestions(value) {
+  const trimmed = value.trim()
+  if (!trimmed) return []
+  const at = trimmed.indexOf('@')
+  if (at === 0) return []
+  if (at === -1) return EMAIL_DOMAINS
+  const typed = trimmed.slice(at + 1).toLowerCase()
+  if (typed.includes('.')) return []
+  return EMAIL_DOMAINS.filter((domain) => domain.startsWith(typed))
 }
 
 /** Vista previa del comprobante: la foto, o el nombre si es un PDF. */
@@ -116,6 +136,8 @@ export default function DoorSaleSheet({
   onSell,
   onDiscard,
   getDraft,
+  // Comprime la foto apenas se elige: al tocar "Habilitar" ya está lista.
+  onPrepareProof = prepareDoorSaleProof,
   onClose,
 }) {
   const { locale, t } = useI18n()
@@ -123,7 +145,10 @@ export default function DoorSaleSheet({
   const proofHintId = useId()
   const proofErrorId = useId()
   const firstFieldRef = useRef(null)
+  const dniRef = useRef(null)
+  const emailRef = useRef(null)
   const formRef = useRef(null)
+  const proofFileRef = useRef(null)
 
   const activeTypes = useMemo(() => ticketTypes.filter((type) => type?.active), [ticketTypes])
   const onlyTypeId = activeTypes.length === 1 ? activeTypes[0].id : ''
@@ -172,7 +197,35 @@ export default function DoorSaleSheet({
     event.target.value = ''
     if (!file) return
     setProofFile(file)
+    proofFileRef.current = file
     setFieldErrors(({ proof: _omit, ...rest }) => rest)
+    // En segundo plano mientras se cargan los datos. Si el archivo no sirve,
+    // se avisa ya (y no al tocar "Habilitar" con la persona esperando).
+    Promise.resolve()
+      .then(() => onPrepareProof?.(file))
+      .catch((error) => {
+        if (proofFileRef.current !== file) return
+        setFieldErrors((current) => ({
+          ...current,
+          proof: error?.message || t('admin.ticketOrders.doorSale.proofRequired'),
+        }))
+      })
+  }
+
+  // Enter (o "Siguiente" en el teclado del teléfono) pasa al campo que sigue
+  // en vez de mandar el formulario a medio cargar.
+  function focusNextOnEnter(nextRef) {
+    return (event) => {
+      if (event.key !== 'Enter' || event.nativeEvent?.isComposing) return
+      event.preventDefault()
+      nextRef.current?.focus()
+    }
+  }
+
+  function completeEmail(domain) {
+    const local = person.email.trim().split('@')[0]
+    patchPerson('email', `${local}@${domain}`)
+    emailRef.current?.focus()
   }
 
   // Con errores, el foco va al primero (en el teléfono suele quedar fuera de
@@ -483,14 +536,19 @@ export default function DoorSaleSheet({
                 inputRef={firstFieldRef}
                 label={t('admin.ticketOrders.doorSale.fullName')}
                 error={fieldErrors.fullName}
+                enterKeyHint="next"
+                onKeyDown={focusNextOnEnter(dniRef)}
                 autoCapitalize="words"
                 disabled={working}
                 value={person.fullName}
                 onChange={(event) => patchPerson('fullName', event.target.value)}
               />
               <PersonField
+                inputRef={dniRef}
                 label={t('admin.ticketOrders.doorSale.dni')}
                 error={fieldErrors.dni}
+                enterKeyHint="next"
+                onKeyDown={focusNextOnEnter(emailRef)}
                 inputMode="numeric"
                 pattern="[0-9]*"
                 disabled={working}
@@ -500,17 +558,38 @@ export default function DoorSaleSheet({
                 }
               />
               <PersonField
+                inputRef={emailRef}
                 label={t('admin.ticketOrders.doorSale.email')}
                 hint={t('admin.ticketOrders.doorSale.emailHint')}
                 error={fieldErrors.email}
                 type="email"
                 inputMode="email"
+                enterKeyHint="done"
                 autoCapitalize="none"
                 spellCheck={false}
                 disabled={working}
                 value={person.email}
                 onChange={(event) => patchPerson('email', event.target.value)}
               />
+              {emailDomainSuggestions(person.email).length > 0 ? (
+                <div
+                  className="door-sale__domains"
+                  role="group"
+                  aria-label={t('admin.ticketOrders.doorSale.emailDomains')}
+                >
+                  {emailDomainSuggestions(person.email).map((domain) => (
+                    <button
+                      key={domain}
+                      type="button"
+                      className="door-sale__domain"
+                      disabled={working}
+                      onClick={() => completeEmail(domain)}
+                    >
+                      @{domain}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           </AdminSheetSection>
 
