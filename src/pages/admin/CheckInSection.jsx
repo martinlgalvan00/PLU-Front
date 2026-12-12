@@ -6,6 +6,7 @@ import AdminListSection from '../../components/admin/AdminListSection.jsx'
 import AdminOfflineSyncStatus from '../../components/admin/AdminOfflineSyncStatus.jsx'
 import AdminQrScanner from '../../components/admin/AdminQrScanner.jsx'
 import CheckInScanResult from '../../components/admin/CheckInScanResult.jsx'
+import DoorSaleButton from '../../components/admin/DoorSaleButton.jsx'
 import PaymentValidationAction from '../../components/admin/PaymentValidationAction.jsx'
 import SecurityPdfButton from '../../components/admin/SecurityPdfButton.jsx'
 import { AdminIdentityCell, AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
@@ -51,6 +52,10 @@ export default function CheckInSection({
   registrations,
   ticketTypes = [],
   tickets,
+  /** Venta en puerta (ver DoorSaleButton): sin `onSellAtDoor`, no se ofrece. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
 }) {
   const { locale, t } = useI18n()
   const { startTour } = useAdminTour()
@@ -89,19 +94,29 @@ export default function CheckInSection({
       // página fluye entera, como Eventos.
       pinned={false}
       actions={canCheckIn && eventSlug ? (
-        <SecurityPdfButton
-          kind="entry"
-          disabled={!workspace.allRows.length}
-          options={{
-            rows: workspace.allRows,
-            eventDays,
-            eventSlug,
-            eventTitle,
-            snapshot: workspace.offlineSync.isOnline ? null : workspace.offlineSync.lastDownloadedAt,
-            offline: !workspace.offlineSync.isOnline,
-            pendingCount: workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
-          }}
-        />
+        <>
+          <DoorSaleButton
+            eventSlug={eventSlug}
+            eventTitle={eventTitle ?? ''}
+            ticketTypes={ticketTypes}
+            onSell={onSellAtDoor}
+            onDiscard={onDiscardDoorSale}
+            getDraft={getDoorSaleDraft}
+          />
+          <SecurityPdfButton
+            kind="entry"
+            disabled={!workspace.allRows.length}
+            options={{
+              rows: workspace.allRows,
+              eventDays,
+              eventSlug,
+              eventTitle,
+              snapshot: workspace.offlineSync.isOnline ? null : workspace.offlineSync.lastDownloadedAt,
+              offline: !workspace.offlineSync.isOnline,
+              pendingCount: workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+            }}
+          />
+        </>
       ) : null}
       beforeFilters={
         <>

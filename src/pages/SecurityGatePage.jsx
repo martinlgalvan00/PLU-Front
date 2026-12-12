@@ -63,6 +63,18 @@ function resolveGateEvent(adminEvents, eventSlug) {
 }
 
 /**
+ * Tipos de entrada para vender en la puerta. Solo de datos reales: el panel
+ * (si la cuenta lo lee) o el catálogo público, que el puesto sí recibe y trae
+ * el precio de puerta. Nunca del contenido estático: sus ids no existen en la
+ * base y la venta fallaría.
+ */
+function resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug) {
+  const withTypes = (events) =>
+    events?.find((item) => item.slug === eventSlug && (item.ticketTypes?.length ?? 0) > 0)
+  return (withTypes(adminEvents) ?? withTypes(catalogEvents))?.ticketTypes ?? []
+}
+
+/**
  * Lee la credencial de la URL y la limpia de la barra, para que no quede en
  * el historial. El código corto llega en el fragmento (#c=, nunca sale del
  * navegador); ?c= y ?acceso= (HMAC viejo) siguen valiendo para mails viejos.
@@ -105,6 +117,8 @@ function stripGateCredentialFromUrl() {
  */
 export default function SecurityGatePage({
   adminEvents,
+  /** Catálogo público: de ahí salen las entradas a vender en el puesto. */
+  catalogEvents = [],
   athletes,
   canEnableTickets = false,
   canForceCheckIn = false,
@@ -124,9 +138,19 @@ export default function SecurityGatePage({
   session,
   sessionPending = false,
   tickets,
+  /** Venta en puerta: sin `onSellAtDoor` la cuenta no vende. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
 }) {
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
+  const doorSaleTicketTypes = resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug)
+  const doorSaleProps = {
+    onSellAtDoor,
+    onDiscardDoorSale,
+    getDoorSaleDraft,
+  }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug
   // únicamente con la casilla probada y para la puerta de ese evento. Sin eso
@@ -219,6 +243,9 @@ export default function SecurityGatePage({
           kiosk={kiosk}
           onExit={onExit}
           onReauthenticate={onReauthenticate}
+          eventTitle={event?.title ?? ''}
+          ticketTypes={doorSaleTicketTypes}
+          {...doorSaleProps}
         />
       )
     }
@@ -249,6 +276,7 @@ export default function SecurityGatePage({
         securityZone={session?.securityZone ?? null}
         ticketTypes={event?.ticketTypes ?? []}
         tickets={tickets}
+        {...doorSaleProps}
       />
     )
   }

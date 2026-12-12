@@ -1,0 +1,150 @@
+import { expect, userEvent, within } from 'storybook/test'
+import '../../styles/pages/admin.css'
+import DoorSaleSheet from './DoorSaleSheet.jsx'
+
+// Los cuatro tipos reales del Pitbull, con su precio de puerta (manual).
+const TICKET_TYPES = [
+  {
+    id: 'tt-pg-2d',
+    name: 'PÚBLICO GENERAL 2 DÍAS (Incluye el ingreso los dos días del evento)',
+    price: 24000,
+    manualPrice: 20000,
+    active: true,
+  },
+  {
+    id: 'tt-coach-2d',
+    name: 'ENTRENADOR 2 DÍAS (Incluye el ingreso los dos días del evento)',
+    price: 37000,
+    manualPrice: 35000,
+    active: true,
+  },
+  {
+    id: 'tt-pg-1d',
+    name: 'PÚBLICO GENERAL 1 DÍA (Incluye el ingreso solamente para un día del evento, sea día 1 o día 2)',
+    price: 17000,
+    manualPrice: 15000,
+    active: true,
+  },
+  {
+    id: 'tt-coach-1d',
+    name: 'ENTRENADOR 1 DÍA (Incluye el ingreso solamente para un día del evento, sea día 1 o día 2)',
+    price: 27000,
+    manualPrice: 25000,
+    active: true,
+  },
+]
+
+const SOLD = {
+  approved: true,
+  order: { id: 'order-demo', amount: 20000, currency: 'ARS' },
+  tickets: [
+    {
+      id: 'ticket-demo',
+      attendeeName: 'Juana Pérez',
+      ticketTypeId: 'tt-pg-2d',
+      ticketCode: 'PLU-7KQ2',
+      gateCode: 'K7Q-2MX',
+      qrToken: 'demo-qr-token',
+    },
+  ],
+}
+
+const never = () => new Promise(() => {})
+
+const base = {
+  eventSlug: 'pitbull-classic-2026',
+  eventTitle: 'Pitbull Classic 2026',
+  ticketTypes: TICKET_TYPES,
+  onClose: () => {},
+  onDiscard: async () => ({ ok: true }),
+  getDraft: () => null,
+  onSell: async () => SOLD,
+}
+
+// La hoja va en un portal sobre `document.body`, fuera del canvas.
+const page = (canvasElement) => within(canvasElement.ownerDocument.body)
+
+async function fillPerson(screen) {
+  await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Juana Pérez')
+  await userEvent.type(screen.getByLabelText('DNI'), '30111222')
+  await userEvent.type(screen.getByLabelText('Email'), 'juana@example.com')
+}
+
+export default {
+  title: 'Admin/DoorSaleSheet',
+  component: DoorSaleSheet,
+  parameters: { layout: 'fullscreen' },
+}
+
+export const Vacia = { args: base }
+
+export const UnSoloTipo = { args: { ...base, ticketTypes: [TICKET_TYPES[0]] } }
+
+export const ConErrores = {
+  args: base,
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(screen.getByLabelText('DNI'), '12')
+    await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
+    await expect(await screen.findByText('Falta la foto del comprobante.')).toBeVisible()
+    await expect(screen.getByText('Elegí la entrada.')).toBeVisible()
+  },
+}
+
+export const Enviando = {
+  args: { ...base, ticketTypes: [TICKET_TYPES[0]], onSell: never },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await fillPerson(screen)
+    await userEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
+    await expect(await screen.findByText('Habilitando entrada…')).toBeVisible()
+  },
+}
+
+export const ErrorConOrdenCreada = {
+  args: {
+    ...base,
+    ticketTypes: [TICKET_TYPES[0]],
+    onSell: async () => ({
+      error: 'No se pudo subir el comprobante. Revisá la señal y volvé a intentar.',
+      stage: 'upload',
+      canDiscard: true,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await fillPerson(screen)
+    await userEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
+    const alert = await screen.findByRole('alert')
+    await expect(within(alert).getByRole('button', { name: 'Descartar venta' })).toBeVisible()
+  },
+}
+
+export const VentaSinTerminar = {
+  args: {
+    ...base,
+    getDraft: () => ({
+      payload: {
+        eventSlug: 'pitbull-classic-2026',
+        attendees: [{ fullName: 'Juana Pérez', dni: '30111222', ticketTypeId: 'tt-coach-1d' }],
+        buyer: { name: 'Juana Pérez', email: 'juana@example.com' },
+        manualPaymentChannel: 'bank_transfer',
+      },
+      created: true,
+      proofUploaded: true,
+    }),
+  },
+}
+
+export const Lista = {
+  args: { ...base, ticketTypes: [TICKET_TYPES[0]] },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await fillPerson(screen)
+    await userEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
+    await expect(await screen.findByText('K7Q-2MX')).toBeVisible()
+  },
+}
