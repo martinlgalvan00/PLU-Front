@@ -1,5 +1,6 @@
 import '../../styles/components/buyer-tickets-wallet.css'
 import BuyerTicketsWallet from './BuyerTicketsWallet.jsx'
+import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
 
 export default function AccountTicketWallets({
   wallets = [],
@@ -34,6 +35,9 @@ export default function AccountTicketWallets({
             onExportStateChange ? (state) => onExportStateChange(wallet.key, state) : null
           }
           orderStatus={wallet.order?.status}
+          // Varias compras sin pagar del mismo evento van juntas: sin saber
+          // cuál es, no se muestra un código que podría ser el de otra.
+          doorCode={wallet.references?.length === 1 ? ticketDoorCode(wallet.order) : null}
           tickets={wallet.tickets}
         />
       ))}

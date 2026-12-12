@@ -188,6 +188,8 @@ function isInvalidUuid(error) {
 const BUYER_ORDER_SELECTS = [
   // El importe lo muestra la confirmación ("$ 17.000 acreditados"): sin él la
   // compra recuperada decía "$ NaN".
+  // Medio de pago y foto: la compra sin pagar muestra el código para la puerta.
+  'id, status, reference, buyer_email, amount, currency, manual_payment_channel, payment_proof_uploaded_at, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
   'id, status, reference, buyer_email, amount, currency, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
   'id, status, reference, buyer_email, event:events(title, slug, starts_at, venue)',
   'id, status, reference, buyer_email, event:events(title, slug)',

@@ -6,6 +6,7 @@ import CredentialQr from './CredentialQr.jsx'
 import TicketBundleSummary from './TicketBundleSummary.jsx'
 import TicketDayChange from './TicketDayChange.jsx'
 import TicketSealedCard from './TicketSealedCard.jsx'
+import TicketDoorCode from './TicketDoorCode.jsx'
 import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
@@ -77,6 +78,9 @@ export default function BuyerTicketsWallet({
   actionsRef = null,
   anchorId,
   catalogTypes = [],
+  // Compra sin pagar que se resuelve en la puerta: el código para seguridad
+  // (ticketDoorCode). Con la compra aprobada no se muestra.
+  doorCode = null,
   event = null,
   heroImageUrl = null,
   // Con una búsqueda escrita, la lista de resultados reemplaza a "Repartir
@@ -545,6 +549,7 @@ export default function BuyerTicketsWallet({
             <Clock size={14} aria-hidden />
             {t('pages.tickets.qrHeldTicket')}
           </p>
+          <TicketDoorCode door={doorCode} />
           {bundles.map((bundle) => {
             const multi = bundle.credentials.length > 1
             const holder = bundle.credentials[0]?.attendeeName ?? ''

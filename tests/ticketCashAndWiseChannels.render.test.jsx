@@ -278,6 +278,24 @@ describe('instrucciones posteriores a la compra en efectivo', () => {
     expect(screen.queryByText('Dónde pagar en efectivo')).toBeNull()
     expect(document.querySelector('.ticket-purchase__proof-upload')).not.toBeNull()
   })
+
+  it('efectivo: muestra el código que le muestra a seguridad en la puerta', () => {
+    renderSection({
+      cashEnabled: true,
+      createdOrder: { ...cashOrder, reference: 'TORD-2d32bc7e3c09e1ee' },
+    })
+    expect(screen.getByRole('region', { name: 'Mostrale este código a seguridad' })).toBeTruthy()
+    expect(screen.getByText('09E1EE')).toBeTruthy()
+  })
+
+  it('transferencia con la foto subida: también; sin la foto, primero la foto', () => {
+    const transfer = { ...cashOrder, manualPaymentChannel: 'bank_transfer', reference: 'TORD-2d32bc7e3c09e1ee' }
+    renderSection({ createdOrder: { ...transfer, paymentProofUploadedAt: '2026-12-12T13:00:00Z' } })
+    expect(screen.getByText('09E1EE')).toBeTruthy()
+    cleanup()
+    renderSection({ createdOrder: transfer })
+    expect(screen.queryByText('09E1EE')).toBeNull()
+  })
 })
 
 describe('medios de pago acotados por tipo de entrada', () => {

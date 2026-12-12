@@ -5141,6 +5141,18 @@ export default {
       proofTooLarge: 'El archivo supera el máximo de 2 MB.',
       proofSubmit: 'Enviar comprobante',
       proofSubmitting: 'Enviando…',
+      // Compra sin pagar todavía: el código corto que la persona muestra en la puerta.
+      doorCode: {
+        eyebrow: 'En la puerta',
+        title: 'Mostrale este código a seguridad',
+        codeAria: 'Código {{code}}',
+        hint: {
+          cash: 'Pagás {{amount}} en efectivo ahí y te habilitan el QR al momento.',
+          proof:
+            'Ya tenemos tu comprobante. Si llegás antes de que te llegue el QR, en la puerta lo revisan y te lo habilitan al momento.',
+        },
+        meta: 'Compra {{reference}} · También te encuentran por tu DNI',
+      },
       door: {
         noteTitle: 'Estás en la puerta',
         noteLead:

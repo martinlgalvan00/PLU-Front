@@ -37,6 +37,7 @@ import { recoverTicketOrdersByEmail, resendTicketOrderByBuyer } from '../service
 import { ticketOrderAwaitingPayment } from '../services/ticketPassWatch.js'
 import { useAccountTickets } from '../hooks/useAccountTickets.js'
 import AccountTicketWallets from '../components/ui/AccountTicketWallets.jsx'
+import { ticketDoorCode } from '../lib/ticketDoorCode.js'
 import { env } from '../config/env.js'
 import { isPaidCheckoutOpen } from '../lib/registrationSchedule.js'
 import { compactEventDate, money } from '../lib/format.js'
@@ -333,6 +334,7 @@ export default function TicketsPage({
                 catalogTypes={pageCatalog}
                 event={selectedEvent}
                 orderStatus={pageOrder.status}
+                doorCode={ticketDoorCode(pageOrder)}
                 tickets={pageTickets}
               />
             ) : (

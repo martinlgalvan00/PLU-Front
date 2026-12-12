@@ -1,4 +1,5 @@
 import BuyerTicketsWallet from './BuyerTicketsWallet.jsx'
+import { ticketDoorCode } from '../../lib/ticketDoorCode.js'
 
 const ticket = {
   id: 'tk-story-1',
@@ -30,6 +31,20 @@ export const Pendiente = {
     orderStatus: 'pendiente',
     event: { title: 'Pitbull Classic', slug: 'pitbull-classic' },
     tickets: [ticket],
+  },
+}
+
+/** Sin pagar, en efectivo en el lugar: arriba, el código para seguridad. */
+export const PendienteEfectivoEnLaPuerta = {
+  args: {
+    ...Pendiente.args,
+    doorCode: ticketDoorCode({
+      status: 'pendiente',
+      reference: 'TORD-2d32bc7e3c09e1ee',
+      manualPaymentChannel: 'cash_pitbull',
+      amount: 25000,
+      currency: 'ARS',
+    }),
   },
 }
 
