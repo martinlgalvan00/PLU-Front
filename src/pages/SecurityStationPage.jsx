@@ -711,6 +711,7 @@ export default function SecurityStationPage({
         // Llegó por la pestaña DNI: la ficha pide el documento y el ingreso
         // vuelve a mandar la marca de tipeado.
         typedDni: Boolean(result.typedDni),
+        shownCredential: result.shownCredential ?? null,
       }
       candidateRef.current = next
       setCandidate(next)
@@ -1108,7 +1109,15 @@ export default function SecurityStationPage({
             : CircleAlert
   const listTime = offline.listAt ? formatStampTime(offline.listAt, locale, doorDate()) : ''
   // Lo validado sin señal dice contra qué lista y que falta confirmarlo.
-  const localNote = candidate
+  // Mostró el QR de la otra credencial de su juego (ENTRENADOR en la puerta
+  // principal): el servidor tomó la de esta zona y el guardia lo lee.
+  const shownCredential = candidate ? candidate.shownCredential : showPerson ? scan.shownCredential : null
+  const localNote = shownCredential
+    ? t('securityGate.station.shownCredential', {
+        shown: shownCredential,
+        credential: resultPerson?.credential || t('securityGate.station.otherCredential'),
+      })
+    : candidate
     ? candidate.local && candidate.listAt
       ? t('securityGate.station.offlineNote.local', {
           time: formatStampTime(candidate.listAt, locale, doorDate()),

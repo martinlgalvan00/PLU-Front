@@ -1447,6 +1447,8 @@ export default {
       },
       offline_no_list: 'Sin lista guardada en este teléfono. Derivá a la mesa o usá la planilla en papel.',
       offline_credential_invalid: 'Credencial no válida o reemplazada. No pasa: derivá a la mesa.',
+      shownCredential: 'Mostró el QR de {{shown}}: entra con su credencial {{credential}}.',
+      otherCredential: 'de esta puerta',
       offlineNote: {
         queued: 'Validado con la lista de las {{time}}. Se confirma cuando vuelva internet.',
         local: 'Según la lista de las {{time}}. Sin confirmar con el servidor.',

@@ -337,7 +337,10 @@ describe('uso único con ventanas reales', { retry: 0 }, () => {
 })
 
 describe('juego de credenciales: una persona en la puerta general', { retry: 0 }, () => {
-  it('las dos credenciales de 12 juegos a la vez en puestos de la puerta general: entra sólo el Espectador', async () => {
+  // 12/12: el ENTRENADOR mostrado en la puerta general se escanea como el
+  // Espectador de su juego (preferZoneSibling). Las cuatro lecturas apuntan a
+  // la misma credencial: entra una sola vez, en el Espectador.
+  it('las dos credenciales de 12 juegos a la vez en puestos de la puerta general: entra una vez, con el Espectador', async () => {
     const people = await issue(types.coach, 12)
 
     const results = await Promise.all(
@@ -352,8 +355,7 @@ describe('juego de credenciales: una persona en la puerta general', { retry: 0 }
     expect(results.every((result) => result.status === 200), JSON.stringify(results.filter((r) => r.status !== 200))).toBe(true)
     for (const [index, [spectator, coach]] of people.entries()) {
       const mine = results.slice(index * 4, index * 4 + 4).map((result) => result.body.outcome)
-      expect([mine[0], mine[2]].sort()).toEqual(['already_used', 'checked_in'])
-      expect([mine[1], mine[3]]).toEqual(['wrong_zone', 'wrong_zone'])
+      expect([...mine].sort()).toEqual(['already_used', 'already_used', 'already_used', 'checked_in'])
       const rows = await checkIns([spectator.id, coach.id])
       expect(rows.map((row) => row.ticket_id)).toEqual([spectator.id])
     }

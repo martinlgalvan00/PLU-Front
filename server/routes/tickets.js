@@ -18,7 +18,7 @@ import {
   signCheckinManifest,
 } from '../modules/ticketCredentials/ticketCredentialService.js'
 import { getTicketSigningKeys } from '../modules/ticketCredentials/ticketSigningKeys.js'
-import { canZoneScanCredential } from '../../src/services/securityZoneService.js'
+import { canZoneScanCredential, credentialOpensZone } from '../../src/services/securityZoneService.js'
 import { requireOpenSecurityEvent } from '../services/securityEventService.js'
 import {
   attachStaffBuyerOpenKeys,
@@ -273,6 +273,7 @@ import {
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
 import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
+import { findBundleSiblingForZone } from '../modules/checkin/stationBundleSibling.js'
 import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
 import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
 import { loadDoorSheet } from '../modules/events/doorSheet.js'
@@ -4432,6 +4433,27 @@ export function createTicketRoutes({
       : null
   }
 
+  /**
+   * El QR mostrado no abre la zona del puesto, pero otra credencial de su
+   * juego sí (el entrenador muestra ENTRENADOR en la puerta principal, o
+   * Espectador en la entrada en calor): se escanea esa. Lo demás (pago, ya
+   * ingresó) se decide sobre la elegida, igual que siempre. Sin hermana
+   * vigente que sirva, queda el QR mostrado y sale "otra zona" como antes.
+   */
+  async function preferZoneSibling(req, event, eventSlug, zoneScope, target) {
+    if (!target?.ticketId || !zoneScope) return target
+    if (credentialOpensZone(target.holder?.credential_scopes ?? null, zoneScope)) return target
+    const sibling = await findBundleSiblingForZone(getSupabaseAdmin?.(), target.ticketId, zoneScope)
+    if (!sibling) return target
+    const found = await lookupStationCredential(req, eventSlug, sibling.qrToken).catch(() => null)
+    const chosen = found ? await matchStationCredential(req, event, found).catch(() => null) : null
+    if (!chosen?.ticketId) return target
+    // Fuera de su ventana (un juego que ya venció) no se cambia: la ficha
+    // abriría "Cotejá y confirmá" para un rechazo seguro al confirmar.
+    if (chosen.ticketWindow && ticketOutsideWindow(chosen.ticketWindow)) return target
+    return { ...chosen, shownCredential: target.holder?.credential_label ?? null }
+  }
+
   const shortText = (value, max = 120) => {
     const text = String(value ?? '').replace(/\p{Cc}/gu, '').trim()
     return text ? text.slice(0, max) : null
@@ -4941,7 +4963,13 @@ export function createTicketRoutes({
               fingerprint: lookup.dniLookup.fingerprint,
             })
           } else {
-            target = await matchStationCredential(req, event, lookup)
+            target = await preferZoneSibling(
+              req,
+              event,
+              eventSlug,
+              zoneScope,
+              await matchStationCredential(req, event, lookup),
+            )
           }
           timing.mark('locate')
           if (closesAt && closesAt.getTime() <= Date.now()) {
@@ -4963,6 +4991,7 @@ export function createTicketRoutes({
               holder: _holder,
               ticketStatus: _ticketStatus,
               ticketWindow: _ticketWindow,
+              shownCredential: _shownCredential,
               signedGeneration,
               ...located
             } = target
@@ -5095,7 +5124,10 @@ export function createTicketRoutes({
           // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
           // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
           // token ni el documento.
-          ...(outcome === 'checked_in' && scan.metadata?.lookup && target
+          // Se tomó la otra credencial de su juego (ver preferZoneSibling): el
+          // puesto avisa cuál mostró, y su lista sin señal marca la que entró.
+          ...(target && 'shownCredential' in target ? { shownCredential: target.shownCredential } : {}),
+          ...(outcome === 'checked_in' && (scan.metadata?.lookup || (target && 'shownCredential' in target)) && target
             ? {
                 admitted: target.ticketId
                   ? { ticketId: target.ticketId }
