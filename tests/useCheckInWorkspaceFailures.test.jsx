@@ -458,3 +458,35 @@ describe('puerta: tope de espera, cola local y teléfono sin espacio', () => {
     expect(playCheckinFeedback).toHaveBeenCalledWith('storage_failed', expect.anything())
   })
 })
+
+describe('12/12: desde la lista el ENTRENADOR entra por la general con su Espectador', () => {
+  const base = {
+    eventSlug: 'pitbull-classic-2026',
+    status: 'pagada',
+    bundleId: 'b-1',
+    ticketTypeId: 'tt',
+    attendeeName: 'Ana Torres',
+    attendeeDni: '30111222',
+    validFrom: '2020-01-01T03:00:00Z',
+    validUntil: '2099-01-01T03:00:00Z',
+  }
+  const tickets = [
+    { ...base, id: 'coach', qrToken: 'qr-coach', credentialLabel: 'ENTRENADOR', credentialScopes: ['athletes_coaches'] },
+    { ...base, id: 'spec', qrToken: 'qr-spec', credentialLabel: 'Espectador', credentialScopes: ['gate_tickets'] },
+  ]
+
+  it('el botón queda habilitado y el ingreso se registra con el QR del Espectador', async () => {
+    const onCheckInTicket = vi.fn().mockResolvedValue({ outcome: 'ok' })
+    const { result } = setup({ tickets, onCheckInTicket })
+    const coachRow = result.current.allRows.find((row) => row.credentialLabel === 'ENTRENADOR')
+    expect(coachRow).toBeTruthy()
+    expect(result.current.admitBlockReason(coachRow)).toBeNull()
+
+    await act(async () => {
+      await result.current.handleCheckIn(coachRow)
+    })
+
+    expect(onCheckInTicket).toHaveBeenCalledWith('qr-spec', expect.anything())
+    expect(onCheckInTicket).not.toHaveBeenCalledWith('qr-coach', expect.anything())
+  })
+})

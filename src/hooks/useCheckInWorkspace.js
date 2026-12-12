@@ -36,6 +36,7 @@ import {
   buildTicketRow,
   admitBlockReason,
   canAdmitCheckinRow,
+  findBundleGateSibling,
   checkinRejectionOutcome,
   kioskAdmissionKey,
   resolveCredentialScan,
@@ -1431,6 +1432,14 @@ export function useCheckInWorkspace({
     }
 
     if (row.type !== 'atleta' && !credentialOpensZone(row.credentialScopes, zoneScope)) {
+      // 12/12 (20280130): en la puerta general el ENTRENADOR entra con el
+      // Espectador de su juego. Se registra esa fila: así el teléfono y la
+      // lista la marcan usada, con o sin señal.
+      const gateSibling = zoneScope === 'gate_tickets' ? findBundleGateSibling(allRows, row) : null
+      if (gateSibling) {
+        await admitFromList(gateSibling)
+        return
+      }
       playCheckinFeedback('wrong_zone', feedbackPrefs)
       setScanResult({
         kind: 'ticket',
@@ -1984,8 +1993,10 @@ export function useCheckInWorkspace({
     addonReport,
     allRows,
     downloadWorkspaceAllowlist,
-    canAdmitRow: (row) => canAdmitCheckinRow(row, { canCheckIn, zoneScope }),
-    admitBlockReason: (row) => admitBlockReason(row, { canCheckIn, zoneScope }),
+    canAdmitRow: (row) =>
+      canAdmitCheckinRow(row, { canCheckIn, zoneScope, gateSibling: findBundleGateSibling(allRows, row) }),
+    admitBlockReason: (row) =>
+      admitBlockReason(row, { canCheckIn, zoneScope, gateSibling: findBundleGateSibling(allRows, row) }),
     canCheckIn,
     checkinStatus,
     credential,

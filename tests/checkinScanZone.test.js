@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { applyTicketZoneOutcome, canAdmitCheckinRow } from '../src/services/checkinScanService.js'
+import {
+  admitBlockReason,
+  applyTicketZoneOutcome,
+  buildTicketRow,
+  canAdmitCheckinRow,
+  findBundleGateSibling,
+} from '../src/services/checkinScanService.js'
 
 function ticketResult(scopes, outcome = 'ready') {
   return {
@@ -84,5 +90,55 @@ describe('la lista no deja marcar ingreso fuera de zona', () => {
         { canCheckIn: true, zoneScope: 'gate_tickets' },
       ),
     ).toBe(false)
+  })
+})
+
+describe('12/12: el ENTRENADOR entra por la general con su Espectador', () => {
+  const coach = {
+    id: 'tkt-coach',
+    type: 'espectador',
+    status: 'pagada',
+    bundleId: 'b-1',
+    ticketTypeId: 'tt',
+    credentialLabel: 'ENTRENADOR',
+    credentialScopes: ['athletes_coaches'],
+  }
+  const spec = { ...coach, id: 'tkt-spec', credentialLabel: 'Espectador', credentialScopes: ['gate_tickets'] }
+  const otherBundle = { ...spec, id: 'tkt-other', bundleId: 'b-2' }
+  const otherType = { ...spec, id: 'tkt-type', ticketTypeId: 'tt-2' }
+  const rows = [coach, spec, otherBundle, otherType]
+
+  it('la fila de entrada lleva el juego y el tipo', () => {
+    const row = buildTicketRow({ id: 'x', bundleId: 'b-1', ticketTypeId: 'tt', status: 'pagada' })
+    expect(row.bundleId).toBe('b-1')
+    expect(row.ticketTypeId).toBe('tt')
+  })
+
+  it('encuentra al Espectador del mismo juego y tipo', () => {
+    expect(findBundleGateSibling(rows, coach)).toBe(spec)
+    expect(findBundleGateSibling([coach, otherBundle, otherType], coach)).toBeNull()
+    expect(findBundleGateSibling(rows, { ...coach, bundleId: null })).toBeNull()
+  })
+
+  it('la lista deja registrar al ENTRENADOR en la general si su Espectador está libre', () => {
+    expect(admitBlockReason(coach, { canCheckIn: true, zoneScope: 'gate_tickets', gateSibling: spec })).toBeNull()
+  })
+
+  it('con el Espectador ya usado dice que ya ingresó', () => {
+    const used = { ...spec, status: 'usada', checkedInAt: '2026-12-12T10:00:00Z' }
+    expect(admitBlockReason(coach, { canCheckIn: true, zoneScope: 'gate_tickets', gateSibling: used })).toBe('used')
+  })
+
+  it('sin hermana o en otra zona, igual que siempre', () => {
+    expect(admitBlockReason(coach, { canCheckIn: true, zoneScope: 'gate_tickets' })).toBe('zone')
+    expect(admitBlockReason(spec, { canCheckIn: true, zoneScope: 'athletes_coaches', gateSibling: spec })).toBe('zone')
+  })
+
+  it('el escaneo con hermana sigue habilitado y avisa con qué credencial entra', () => {
+    const resolved = { kind: 'ticket', outcome: 'ready', canCheckIn: true, row: coach, ticket: {} }
+    const result = applyTicketZoneOutcome(resolved, 'gate_tickets', { gateSibling: spec })
+    expect(result.outcome).toBe('ready')
+    expect(result.canCheckIn).toBe(true)
+    expect(result.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
   })
 })
