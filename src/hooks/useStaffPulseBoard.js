@@ -60,7 +60,10 @@ export function useStaffPulseBoard(eventSlug, onLoad = getStaffPulseBoard) {
     eventSlug ? `event-checkin:${eventSlug}` : null,
     ['pulse-changed'],
     load,
-    { debounceMs: 600, maxWaitMs: 2500 },
+    // Una respuesta suelta (un «No») aparece en 2,5 s. En tanda —después de
+    // «Pedir chequeo ahora» contestan ~30 en un minuto— relee como mucho cada
+    // 8 s por cada persona con Métricas abierta, no con cada respuesta.
+    { debounceMs: 2_500, maxWaitMs: 8_000 },
   )
 
   useEffect(() => {
