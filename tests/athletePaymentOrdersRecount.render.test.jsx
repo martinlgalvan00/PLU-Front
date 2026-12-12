@@ -18,11 +18,11 @@ vi.mock('../src/services/eventAdminService.js', () => ({
 }))
 vi.mock('../src/services/exportService.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  createSpreadsheet: vi.fn(),
+  createXlsx: vi.fn(async () => true),
 }))
 
 const { listAthletePaymentOrders } = await import('../src/services/athleteApi.js')
-const { createSpreadsheet } = await import('../src/services/exportService.js')
+const { createXlsx } = await import('../src/services/exportService.js')
 const { default: AthletePaymentOrdersSection } = await import(
   '../src/pages/admin/AthletePaymentOrdersSection.jsx'
 )
@@ -117,12 +117,12 @@ describe('Cobros: recuento', () => {
     await screen.findByLabelText('Totales del filtro')
     fireEvent.click(screen.getByRole('button', { name: 'Exportar Excel' }))
 
-    await waitFor(() => expect(createSpreadsheet).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(createXlsx).toHaveBeenCalledTimes(1))
     const exportCall = listAthletePaymentOrders.mock.calls.at(-1)[0]
     expect(exportCall).toMatchObject({ all: true })
     expect(exportCall).not.toHaveProperty('limit')
-    const [filename, rows, sheet] = createSpreadsheet.mock.calls[0]
-    expect(filename).toBe('cobros-todo.xls')
+    const [filename, rows, sheet] = createXlsx.mock.calls[0]
+    expect(filename).toBe('cobros-todo.xlsx')
     expect(sheet).toBe('Cobros')
     expect(rows[0]).toMatchObject({
       Atleta: 'Ana Torres',

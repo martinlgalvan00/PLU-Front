@@ -35,7 +35,7 @@ import {
 } from '../../lib/ledgerGridNav.js'
 import { isLedgerGridPaste, parseLedgerDate, parseLedgerPaste } from '../../lib/ledgerPaste.js'
 import { fetchAdminEvents } from '../../services/eventAdminService.js'
-import { createCsv, createSpreadsheet } from '../../services/exportService.js'
+import { createCsv, createXlsx } from '../../services/exportService.js'
 import {
   createEntries,
   createEntry,
@@ -841,7 +841,16 @@ export default function FinanceSection({ canEdit = false }) {
       [t('admin.ledger.colReference')]: '',
     })
     if (format === 'xlsx') {
-      createSpreadsheet(`libro-caja-${from}_${to}.xls`, body, t('admin.ledger.sheetName'))
+      // En la planilla los montos van como número, para que se puedan sumar.
+      const moneyColumns = [t('admin.ledger.colIncome'), t('admin.ledger.colExpense'), t('admin.ledger.colBalance')]
+      const sheetRows = body.map((row) => {
+        const next = { ...row }
+        for (const column of moneyColumns) if (next[column] !== '') next[column] = Number(next[column])
+        return next
+      })
+      createXlsx(`libro-caja-${from}_${to}.xlsx`, sheetRows, t('admin.ledger.sheetName')).catch(() =>
+        notifyError(t('admin.ledger.exportError')),
+      )
     } else {
       createCsv(`libro-caja-${from}_${to}.csv`, body)
     }

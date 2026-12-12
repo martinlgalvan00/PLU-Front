@@ -5338,6 +5338,7 @@ export default {
       'Cobros según los pagos acreditados. {{count}} inscripciones se cobraron en combo con la afiliación: el monto incluye las dos. Los gastos son los asientos del libro imputados a este evento.',
   },
   ledger: {
+    exportError: 'No se pudo generar la planilla. Probá de nuevo.',
     colCurrency: 'Moneda',
     colEvent: 'Evento',
     sheetName: 'Libro de caja',
@@ -8716,6 +8717,19 @@ export default {
     },
   },
   checkinApp: {
+    exportFailed: 'No se pudo armar el Excel. Probá de nuevo.',
+    exportTicketCode: 'N.º de entrada',
+    exportSummary: {
+      sheet: 'Resumen',
+      labelColumn: 'Dato',
+      valueColumn: 'Valor',
+      event: 'Evento',
+      downloadedAt: 'Descargada',
+      people: 'Personas en la lista',
+      admitted: 'Ya ingresaron',
+      note: 'Aviso',
+      noteText: 'Uso interno: tiene DNI completos. No lo reenvíes ni lo publiques.',
+    },
     searchPlaceholder: 'Nombre, mail o DNI',
     moreFilters: 'Más filtros',
     resendQr: 'Reenviar QR',
