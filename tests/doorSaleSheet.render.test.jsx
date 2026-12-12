@@ -130,6 +130,32 @@ describe('DoorSaleSheet', () => {
     expect(onSell).not.toHaveBeenCalled()
   })
 
+  it('los tipos se leen sin gritar: "Público general" y "2 días" aparte (12/12)', () => {
+    renderSheet()
+    expect(screen.getByText('Público general')).toBeTruthy()
+    expect(screen.getByText('2 días')).toBeTruthy()
+    // El nombre completo sigue siendo el nombre accesible de la opción.
+    expect(screen.getByRole('radio', { name: /PÚBLICO GENERAL 2 DÍAS/ })).toBeTruthy()
+    pickCoach()
+    expect(screen.getByText('1 día')).toBeTruthy()
+    expect(screen.queryByText('ENTRENADOR 1 DÍA')).toBeNull()
+  })
+
+  it('antes de habilitar, el pie confirma nombre, DNI con puntos y el mail (12/12)', () => {
+    const { baseElement } = renderSheet({ ticketTypes: [PUBLIC_2D] })
+    fillPerson()
+    const confirm = baseElement.querySelector('.door-sale__confirm')
+    expect(confirm.textContent).toContain('Juana Pérez')
+    expect(confirm.textContent).toContain('DNI 30.111.222')
+    expect(confirm.textContent).toContain('Se envía a juana@example.com')
+  })
+
+  it('sin entrada elegida, el total dice qué falta en vez de una raya (12/12)', () => {
+    renderSheet({ ticketTypes: [PUBLIC_2D, PUBLIC_1D] })
+    expect(screen.getByText('Elegí la entrada')).toBeTruthy()
+    expect(screen.queryByText('—')).toBeNull()
+  })
+
   it('muestra el precio de puerta (manual), no el de lista', () => {
     renderSheet({ ticketTypes: [PUBLIC_2D] })
     expect(screen.getAllByText(/20\.000/).length).toBeGreaterThan(0)
