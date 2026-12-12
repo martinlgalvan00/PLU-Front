@@ -125,9 +125,11 @@ export function createPaymentNotificationService({
     // el Mercado Pago de un familiar, y el aviso tiene que llegarle a quien es
     // dueño de la afiliación. `payer_email` en la orden lo pisa el último
     // intento aplicado, así que tomarlo primero desviaba los avisos a la
-    // dirección de un intento fallido.
+    // dirección de un intento fallido. En una entrada, el dueño es quien
+    // compró (`buyer_email`): es la casilla a la que va el QR.
     const payerEmail =
       (order.kind === 'athlete' ? order.athlete?.email : null) ??
+      (order.kind === 'ticket' ? order.buyerEmail : null) ??
       order.payerEmail ??
       payment.payerEmail
     if (!payerEmail) return []

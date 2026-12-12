@@ -157,6 +157,34 @@ describe('mail de confirmación de entradas', () => {
     expect(sameDay).not.toBe(first)
   })
 
+  it('el reenvío del mismo día a otro mail (corregido desde el panel) no comparte clave', () => {
+    const now = new Date('2026-11-02T15:00:00.000Z')
+    const before = ticketConfirmationIdempotencyKey(ORDER, { resend: true, now })
+    const corrected = ticketConfirmationIdempotencyKey(
+      { ...ORDER, buyer_email: 'otra@example.com' },
+      { resend: true, now },
+    )
+    expect(corrected).not.toBe(before)
+    expect(before).not.toContain('camila@example.com')
+  })
+
+  it('el reenvío del staff no comparte clave con el del comprador, pero sí dentro del mismo minuto', () => {
+    const now = new Date('2026-11-02T15:00:10.000Z')
+    const buyer = ticketConfirmationIdempotencyKey(ORDER, { resend: true, now })
+    const staff = ticketConfirmationIdempotencyKey(ORDER, { resend: 'staff', now })
+    const doubleClick = ticketConfirmationIdempotencyKey(ORDER, {
+      resend: 'staff',
+      now: new Date('2026-11-02T15:00:50.000Z'),
+    })
+    const later = ticketConfirmationIdempotencyKey(ORDER, {
+      resend: 'staff',
+      now: new Date('2026-11-02T15:01:05.000Z'),
+    })
+    expect(staff).not.toBe(buyer)
+    expect(doubleClick).toBe(staff)
+    expect(later).not.toBe(staff)
+  })
+
   it('una entrada de 1 día a elección avisa que el primer ingreso fija el día', async () => {
     const oneDay = TICKETS.map((ticket) => ({ ...ticket, qr_validity_mode: 'first_entry_day' }))
     const [withNote, without] = await Promise.all(
