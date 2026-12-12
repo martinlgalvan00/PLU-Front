@@ -39,6 +39,51 @@ export function resolveTicketRevealLeadMinutes(event) {
   return clampLeadMinutes(raw) ?? DEFAULT_TICKET_REVEAL_LEAD_MINUTES
 }
 
+/**
+ * 00:00 en Argentina del día en que arranca el evento, en ms. Es el ancla de
+ * la anticipación: todas las entradas del evento se habilitan juntas, la
+ * anticipación antes del PRIMER día. Con un evento de sábado y domingo y 24 h,
+ * las del domingo se ven desde el viernes, como las del sábado; la puerta
+ * sigue aceptando cada una sólo en su día (`validFrom` no cambia).
+ */
+export function ticketRevealEventDayStartMs(event) {
+  const startsMs = timestamp(event?.starts_at ?? event?.startsAt ?? event?.eventStartsAt)
+  if (startsMs == null) return null
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: ARGENTINA_TZ,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(new Date(startsMs))
+      .map((part) => [part.type, part.value]),
+  )
+  // Argentina es UTC-3 todo el año (sin horario de verano desde 2009).
+  return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day), 3)
+}
+
+/**
+ * Lo que hace falta para decidir si un pase ya se ve: la anticipación y el
+ * día de arranque del evento. Se arma una vez por orden.
+ */
+export function resolveTicketRevealPolicy(event) {
+  return {
+    leadMinutes: resolveTicketRevealLeadMinutes(event),
+    eventDayStartMs: ticketRevealEventDayStartMs(event),
+  }
+}
+
+function normalizeRevealPolicy(policyOrLead) {
+  if (policyOrLead && typeof policyOrLead === 'object') {
+    return {
+      lead: clampLeadMinutes(policyOrLead.leadMinutes) ?? DEFAULT_TICKET_REVEAL_LEAD_MINUTES,
+      eventDayStartMs: Number.isFinite(policyOrLead.eventDayStartMs) ? policyOrLead.eventDayStartMs : null,
+    }
+  }
+  return { lead: clampLeadMinutes(policyOrLead) ?? DEFAULT_TICKET_REVEAL_LEAD_MINUTES, eventDayStartMs: null }
+}
+
 export function ticketRevealLeadHoursFromMinutes(minutes) {
   const clamped = clampLeadMinutes(minutes)
   if (clamped == null) return DEFAULT_TICKET_REVEAL_LEAD_MINUTES / 60
@@ -53,7 +98,10 @@ export function ticketRevealLeadMinutesFromHours(hours) {
 
 /**
  * @param {object} ticket
- * @param {number} [leadMinutes]
+ * @param {number | { leadMinutes: number, eventDayStartMs: number | null }} [leadMinutes]
+ *   La anticipación sola (se cuenta desde `validFrom` del pase) o la política
+ *   del evento (`resolveTicketRevealPolicy`), que la cuenta desde el primer
+ *   día del evento si es anterior.
  * @param {Date} [now]
  * @returns {{ sealed: boolean, revealAt: string | null, validFrom: string | null }}
  *
@@ -62,7 +110,7 @@ export function ticketRevealLeadMinutesFromHours(hours) {
  */
 export function ticketRevealState(ticket, leadMinutes = DEFAULT_TICKET_REVEAL_LEAD_MINUTES, now = new Date()) {
   const validFromMs = timestamp(ticket?.validFrom ?? ticket?.valid_from)
-  const lead = clampLeadMinutes(leadMinutes) ?? DEFAULT_TICKET_REVEAL_LEAD_MINUTES
+  const { lead, eventDayStartMs } = normalizeRevealPolicy(leadMinutes)
   if (validFromMs == null) {
     return { sealed: false, revealAt: null, validFrom: null }
   }
@@ -73,7 +121,8 @@ export function ticketRevealState(ticket, leadMinutes = DEFAULT_TICKET_REVEAL_LE
     return { sealed: false, revealAt: null, validFrom }
   }
   const current = now instanceof Date ? now.getTime() : timestamp(now)
-  const revealMs = validFromMs - lead * 60 * 1000
+  const anchorMs = eventDayStartMs != null ? Math.min(validFromMs, eventDayStartMs) : validFromMs
+  const revealMs = anchorMs - lead * 60 * 1000
   return {
     sealed: current != null && current < revealMs,
     revealAt: new Date(revealMs).toISOString(),
@@ -86,11 +135,12 @@ export function ticketRevealState(ticket, leadMinutes = DEFAULT_TICKET_REVEAL_LE
  * `revealAt` es el primero que se habilita entre los que faltan.
  */
 export function partitionTicketsByReveal(tickets = [], event = null, now = new Date()) {
-  const leadMinutes = resolveTicketRevealLeadMinutes(event)
+  const policy = resolveTicketRevealPolicy(event)
+  const { leadMinutes } = policy
   const visible = []
   const sealed = []
   for (const ticket of Array.isArray(tickets) ? tickets : []) {
-    const state = ticketRevealState(ticket, leadMinutes, now)
+    const state = ticketRevealState(ticket, policy, now)
     const entry = { ticket, ...state }
     if (state.sealed) sealed.push(entry)
     else visible.push(entry)
