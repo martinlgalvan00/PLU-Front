@@ -5186,6 +5186,7 @@ export default {
       'Collections are based on credited payments. {{count}} registrations were paid as a combo with the membership: the amount includes both. Expenses are cash book entries assigned to this event.',
   },
   ledger: {
+    exportError: 'Could not build the spreadsheet. Try again.',
     colCurrency: 'Currency',
     colEvent: 'Event',
     sheetName: 'Cash book',
@@ -8504,6 +8505,19 @@ export default {
     },
   },
   checkinApp: {
+    exportFailed: 'Could not build the Excel file. Try again.',
+    exportTicketCode: 'Ticket no.',
+    exportSummary: {
+      sheet: 'Summary',
+      labelColumn: 'Item',
+      valueColumn: 'Value',
+      event: 'Event',
+      downloadedAt: 'Downloaded',
+      people: 'People on the list',
+      admitted: 'Already admitted',
+      note: 'Notice',
+      noteText: 'Internal use: it has full ID numbers. Do not forward or publish it.',
+    },
     searchPlaceholder: 'Name, email or ID',
     moreFilters: 'More filters',
     resendQr: 'Resend QR',

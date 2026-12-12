@@ -260,6 +260,7 @@ export default function CheckInAppPage({
   const [approveQuery, setApproveQuery] = useState(null)
   // Teléfono: credencial y orden plegados bajo «Más filtros».
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
+  const [excelFailed, setExcelFailed] = useState(false)
   // Un escaneo anterior abierto desde la pestaña Escaneos. Es consulta: al
   // volver a escanear no tiene que quedar arriba de la cámara.
   const [historyReview, setHistoryReview] = useState(false)
@@ -799,13 +800,26 @@ export default function CheckInAppPage({
                         type="button"
                         className="btn btn--ghost btn--small"
                         disabled={!workspace.allRows.length}
-                        onClick={() =>
-                          downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
-                        }
+                        onClick={() => {
+                          setExcelFailed(false)
+                          void downloadCheckinListExcel({
+                            rows: workspace.allRows,
+                            eventDays,
+                            eventSlug,
+                            eventTitle,
+                            t,
+                            locale,
+                          }).catch(() => setExcelFailed(true))
+                        }}
                       >
                         <Download size={16} aria-hidden />
                         {t('admin.securityPdf.excel')}
                       </button>
+                      {excelFailed ? (
+                        <small role="alert" className="checkin-app__block-reason">
+                          {t('admin.checkinApp.exportFailed')}
+                        </small>
+                      ) : null}
                     </div>
                 </details>
               ) : null}
