@@ -759,6 +759,14 @@ export function createSupabaseTicketRepository(client) {
     const gateCode = normalizeGateCode(query)
     const conditions = [`ticket_code.ilike.${like}`, `attendee_name.ilike.${like}`]
     if (gateCode) conditions.push(`gate_code.eq.${gateCode}`)
+    // La caja busca por el DNI que la persona dice en voz alta: igualdad
+    // contra las formas en que pudo quedar guardado (con puntos, guiones…).
+    if (/^[\d.\s-]+$/.test(query)) {
+      const variants = dniStorageVariants(query)
+      if (variants.length > 0) {
+        conditions.push(`attendee_dni.in.(${variants.map((value) => `"${value}"`).join(',')})`)
+      }
+    }
     let builder = client.from('tickets').select('order_id').or(conditions.join(','))
     if (filters.eventId) builder = builder.eq('event_id', filters.eventId)
     const result = await builder.limit(200)

@@ -1,7 +1,9 @@
 import manualEntry from './admin.manualEntry.en.js'
+import cashDesk from './admin.cashDesk.en.js'
 
 export default {
   manualEntry,
+  cashDesk,
   readonlyTag: 'Read only',
   shell: {
     brandTag: 'Operations',
