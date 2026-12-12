@@ -59,6 +59,8 @@ function doorOrder(overrides = {}) {
     manual_payment_channel: 'bank_transfer',
     payment_proof_path: null,
     event_slug: PITBULL,
+    // Creada por staff (token derivado de la clave): no es una compra pública.
+    staff_sale: true,
     ...overrides,
   }
 }
@@ -173,6 +175,31 @@ describe('POST /orders/manual desde el puesto de Seguridad', () => {
     })
   })
 
+  it('el puesto no deja una transferencia sin comprobante: 400 sin crear la orden', async () => {
+    await withDoorApp(async ({ post, repo }) => {
+      const response = await post(
+        '/orders/manual',
+        manualBody({ manualPaymentChannel: 'bank_transfer' }),
+      )
+      expect(response.status).toBe(400)
+      expect((await response.json()).error).toMatch(/comprobante/i)
+      expect(repo.createOrder).not.toHaveBeenCalled()
+    })
+  })
+
+  it('Finanzas sigue pudiendo cargar una transferencia sin comprobante (flujo de dos pasos)', async () => {
+    await withDoorApp(
+      async ({ post }) => {
+        const response = await post(
+          '/orders/manual',
+          manualBody({ manualPaymentChannel: 'bank_transfer' }),
+        )
+        expect(response.status).toBe(201)
+      },
+      { session: adminSession() },
+    )
+  })
+
   it('seguridad_plu_arg sin evento asignado: 403 aunque tenga sesión', async () => {
     await withDoorApp(
       async ({ post, repo }) => {
@@ -224,6 +251,18 @@ describe('POST /orders/:orderId/door-approve', () => {
           findOrderForDoorApproval: vi.fn(async () => doorOrder({ provider: 'mercadopago' })),
         },
       },
+    )
+  })
+
+  it('una compra pública pendiente (no creada por staff) no se habilita: 409 sin approve', async () => {
+    await withDoorApp(
+      async ({ post, repo }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-approve`, { proofPath: PROOF_PATH })
+        expect(response.status).toBe(409)
+        expect(repo.registerStaffProof).not.toHaveBeenCalled()
+        expect(repo.approve).not.toHaveBeenCalled()
+      },
+      { repo: { findOrderForDoorApproval: vi.fn(async () => doorOrder({ staff_sale: false })) } },
     )
   })
 
@@ -334,6 +373,17 @@ describe('POST /orders/:orderId/door-approve', () => {
 })
 
 describe('POST /orders/:orderId/door-discard', () => {
+  it('una compra pública pendiente (no creada por staff) no se descarta: 409 sin cancel', async () => {
+    await withDoorApp(
+      async ({ post, repo }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-discard`, {})
+        expect(response.status).toBe(409)
+        expect(repo.cancel).not.toHaveBeenCalled()
+      },
+      { repo: { findOrderForDoorApproval: vi.fn(async () => doorOrder({ staff_sale: false })) } },
+    )
+  })
+
   it('cancela una venta en puerta pendiente sin mandar mail', async () => {
     await withDoorApp(async ({ post, repo, send }) => {
       const response = await post(`/orders/${ORDER_ID}/door-discard`, {})

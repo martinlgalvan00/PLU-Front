@@ -2078,19 +2078,32 @@ export function createSupabaseTicketRepository(client) {
       )
       return { path, token: signed.token }
     },
-    /** Lo justo para decidir si la puerta puede habilitar o descartar la orden. */
+    /**
+     * Lo justo para decidir si la puerta puede habilitar o descartar la orden.
+     * `staff_sale`: la cargó el staff. Su token es el HMAC de la clave
+     * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así
+     * se distinguen sin columna nueva.
+     */
     async findOrderForDoorApproval(orderId) {
       const row = assertSupabaseResult(
         await client
           .from('ticket_orders')
-          .select('id, status, provider, manual_payment_channel, payment_proof_path, event:events(slug)')
+          .select(
+            'id, status, provider, manual_payment_channel, payment_proof_path, idempotency_key, access_token_hash, event:events(slug)',
+          )
           .eq('id', orderId)
           .maybeSingle(),
         'No se pudo leer la orden.',
       )
       if (!row) return null
-      const { event, ...order } = row
-      return { ...order, event_slug: event?.slug ?? null }
+      const { event, idempotency_key: key, access_token_hash: tokenHash, ...order } = row
+      let staffSale = false
+      try {
+        staffSale = Boolean(key && tokenHash) && hash(staffTicketAccessToken(key)) === tokenHash
+      } catch {
+        staffSale = false
+      }
+      return { ...order, event_slug: event?.slug ?? null, staff_sale: staffSale }
     },
     /** Si la foto subida a la URL firmada llegó de verdad a Storage. */
     async proofObjectExists(path) {
