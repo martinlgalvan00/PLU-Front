@@ -87,9 +87,9 @@ export const ConErrores = {
     await userEvent.type(screen.getByLabelText('DNI'), '12')
     await userEvent.click(screen.getByRole('button', { name: /Habilitar entrada/ }))
     // La hoja entra con una animación: se espera a que los errores se vean.
-    const proofError = await screen.findByText('Falta la foto del comprobante.')
-    await waitFor(() => expect(proofError).toBeVisible())
+    // La foto de la transferencia es opcional (12/12): no da error.
     await waitFor(() => expect(screen.getByText('Elegí la entrada.')).toBeVisible())
+    await expect(screen.queryByText('Falta la foto del comprobante.')).toBeNull()
   },
 }
 
