@@ -28,7 +28,7 @@ import {
   wantsDoorSale,
 } from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
-import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { classifyCheckinFailure, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
 import { securityStationAccessError } from '../services/securityStation.js'
 import { sessionStationZone } from '../lib/stationZone.js'
@@ -59,6 +59,22 @@ function gateLoginMessage(error, fallback) {
   if (error?.status === 429) return 'securityGate.tooManyAttempts'
   if (isRetryableCheckinFailure(error)) return 'securityGate.connectionError'
   return fallback
+}
+
+/**
+ * Un corte de red o un 5xx en el login se reintenta una vez sola antes de
+ * mostrar el error (12/12: un pico en la base dejaba a la puerta afuera). Un
+ * 429 no: reintentar sólo agrava el límite.
+ */
+async function loginWithOneRetry(login, values, delayMs = 900) {
+  try {
+    return await login(values)
+  } catch (error) {
+    const kind = classifyCheckinFailure(error)
+    if (kind !== 'network' && kind !== 'server') throw error
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
+    return login(values)
+  }
 }
 
 function resolveGateEvent(adminEvents, eventSlug) {
@@ -378,7 +394,7 @@ export default function SecurityGatePage({
       hadSession={Boolean(session) && !athleteBridge}
       athleteEmail={athleteBridge ? session.email : ''}
       onLogin={async (values) => {
-        await onLogin(values)
+        await loginWithOneRetry(onLogin, values)
         setTokenPhase('idle')
       }}
       onLoginWithToken={onLoginWithToken && (async (values) => {

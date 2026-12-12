@@ -1,6 +1,7 @@
 import { getRequestId, logger } from './logger.js'
 import { diagnosePaymentFailure } from '../modules/payments/paymentFailureCatalog.js'
 import { loggablePath } from '../middleware/requestContext.js'
+import { isTransientPrismaError } from './prismaTransient.js'
 
 export class HttpError extends Error {
   constructor(status, message, details, options = {}) {
@@ -29,11 +30,18 @@ const DOOR_PATH =
 
 const QUIET_NOT_FOUND_PATHS = new Set(['/json/version', '/favicon.ico'])
 
+// La base no respondió a tiempo ni con los reintentos: no es un error del
+// pedido. Un 503 con un mensaje que se entiende ("probá de nuevo") en vez de
+// un 500 "Error interno", que en la puerta se leía como el sistema roto.
+const DB_BUSY_MESSAGE = 'La base de datos tardó en responder. Probá de nuevo en unos segundos.'
+
 export function errorHandler(err, req, res, _next) {
-  const status = Number.isInteger(err.status) ? err.status : 500
-  const message = status >= 500 ? 'Error interno' : err.message
+  const dbBusy = isTransientPrismaError(err)
+  const status = dbBusy ? 503 : Number.isInteger(err.status) ? err.status : 500
+  const message = dbBusy ? DB_BUSY_MESSAGE : status >= 500 ? 'Error interno' : err.message
   const requestId = req?.requestId ?? getRequestId()
   const body = { error: message }
+  if (dbBusy) body.code = 'db_busy'
   if (err.details?.code) body.code = err.details.code
   if (Array.isArray(err.details?.errors)) body.errors = err.details.errors
   if (err.details?.code === 'PLU06') body.alreadyUsed = true
