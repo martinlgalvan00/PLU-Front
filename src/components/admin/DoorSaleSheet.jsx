@@ -257,9 +257,6 @@ export default function DoorSaleSheet({
       errors.dni = attendeeResult.errors['attendee-0-dni']
     if (buyerResult.errors['buyer-email']) errors.email = buyerResult.errors['buyer-email']
     if (!ticketTypeId) errors.ticketType = t('admin.ticketOrders.doorSale.typeRequired')
-    if (channel === TRANSFER && !proofFile && !proofAlreadyUploaded) {
-      errors.proof = t('admin.ticketOrders.doorSale.proofRequired')
-    }
     return errors
   }
 

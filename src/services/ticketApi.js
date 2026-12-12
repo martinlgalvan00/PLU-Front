@@ -197,6 +197,9 @@ export async function createManualTicketOrder({
   // Venta en puerta por transferencia: datos de la foto; la respuesta trae
   // `proofUpload` ({ path, token }) para subirla.
   proof,
+  // Transferencia sin foto: el servidor la habilita en el acto (ver
+  // doorSaleService.js).
+  withoutProof = false,
 }) {
   const result = await apiPost('/api/tickets/orders/manual', {
     eventSlug,
@@ -205,6 +208,7 @@ export async function createManualTicketOrder({
     manualPaymentChannel,
     idempotencyKey,
     ...(proof ? { proof } : {}),
+    ...(withoutProof ? { withoutProof: true } : {}),
   })
   return {
     order: toCamelOrder(result.order),

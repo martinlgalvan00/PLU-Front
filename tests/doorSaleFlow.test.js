@@ -101,12 +101,35 @@ describe('runDoorSale', () => {
     expect(d.approve).toHaveBeenCalledWith(ORDER_ID, `${ORDER_ID}/1-foto.jpg`)
   })
 
-  it('transferencia sin archivo: error de validación antes de crear', async () => {
-    const d = deps()
-    const result = await runDoorSale(d, payload(), null, { storage: memoryStorage() })
-    expect(result).toMatchObject({ stage: 'validate', canDiscard: false })
-    expect(result.error).toMatch(/comprobante/i)
-    expect(d.create).not.toHaveBeenCalled()
+  it('transferencia sin foto (12/12): crea «sin comprobante» y vuelve habilitada, sin subir nada', async () => {
+    const d = deps({
+      create: vi.fn(async () => ({ ...approved, approved: true })),
+    })
+    const storage = memoryStorage()
+    const result = await runDoorSale(d, payload(), null, { storage })
+    expect(result.approved).toBe(true)
+    expect(d.create).toHaveBeenCalledTimes(1)
+    expect(d.create.mock.calls[0][0]).toMatchObject({ withoutProof: true })
+    expect(d.create.mock.calls[0][0].proof).toBeUndefined()
+    expect(d.prepare).not.toHaveBeenCalled()
+    expect(d.upload).not.toHaveBeenCalled()
+    expect(d.approve).not.toHaveBeenCalled()
+    expect(storage.data.has(DOOR_SALE_STORAGE_KEY)).toBe(false)
+  })
+
+  it('una venta que había empezado con foto se puede terminar sin foto, con la misma clave', async () => {
+    const d = deps({
+      upload: vi.fn(async () => {
+        throw new Error('sin señal')
+      }),
+    })
+    const storage = memoryStorage()
+    const first = await runDoorSale(d, payload(), photo, { storage })
+    expect(first.stage).toBe('upload')
+    d.create = vi.fn(async () => ({ ...approved, approved: true }))
+    const second = await runDoorSale(d, payload(), null, { storage })
+    expect(second.approved).toBe(true)
+    expect(d.create.mock.calls[0][0]).toMatchObject({ withoutProof: true, idempotencyKey: 'key-1' })
   })
 
   it('archivo inválido: error de validación con el mensaje del servicio, sin crear', async () => {
