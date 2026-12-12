@@ -54,6 +54,7 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/:orderId/reinstate',
   'POST /api/tickets/orders/:orderId/reject',
   'POST /api/tickets/orders/:orderId/resend',
+  'POST /api/tickets/orders/:orderId/buyer-email',
   'GET /api/tickets/orders/:orderId/proof-url',
   'GET /api/tickets/orders/:orderId/proof',
   'POST /api/athletes/admin/payment-orders/:orderId/approve',

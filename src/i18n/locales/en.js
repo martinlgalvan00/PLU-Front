@@ -4982,10 +4982,10 @@ export default {
         subtractNamed: 'Remove {{name}}',
       },
       account: {
-        linkedAll:
-          "You're buying with your account: this whole order will show up in your profile, under My tickets, once payment clears.",
-        linkedDni:
-          'Tickets under your ID number will show up in your profile, under My tickets. Use your verified account email to keep the whole order.',
+        linkedAll: 'You are buying with your account: this whole purchase stays in your profile, under My tickets.',
+        emailDiffers:
+          'The purchase stays in your account, but the tickets and payment notice will go to {{typed}}, not {{account}}.',
+        useAccountEmail: 'Use {{email}}',
         savedMine: 'This order is already in your profile: your QR is waiting in My tickets.',
         pendingMine: "Once payment clears, you'll also find it in your profile, under My tickets.",
         viewMine: 'View in My tickets',

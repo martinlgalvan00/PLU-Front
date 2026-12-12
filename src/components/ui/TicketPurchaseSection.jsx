@@ -9,6 +9,7 @@ import {
   Share2,
   Ticket as TicketIcon,
   UserRound,
+  AtSign,
   Upload,
   X,
 } from 'lucide-react'
@@ -848,10 +849,16 @@ export default function TicketPurchaseSection({
   }, [showWallet, visibleOrder?.orderId, visibleOrder?.status])
   const total = priceForOrder(attendees, pricing, ticketAddons, paymentMethod)
   const ticketCount = editorial ? attendees.length : quantity
-  const accountLinksWholeOrder = Boolean(
-    account?.emailVerified &&
-    account.email &&
-    buyer.email.trim().toLowerCase() === account.email.trim().toLowerCase(),
+  // Con la sesión abierta, el servidor asocia la orden a la cuenta al crearla
+  // (rememberBuyerAccount), escriba el mail que escriba. Lo que cambia con el
+  // mail es a dónde llegan las entradas y el aviso del pago: si no es el de la
+  // cuenta, se avisa antes de pagar (11/12: gmail en vez de hotmail).
+  const accountEmail = String(account?.email ?? '').trim().toLowerCase()
+  const typedBuyerEmail = buyer.email.trim().toLowerCase()
+  const buyerEmailDiffers = Boolean(
+    accountEmail &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(typedBuyerEmail) &&
+      typedBuyerEmail !== accountEmail,
   )
 
   // Cuántas de cada tipo hay en el pedido: el contador de cada fila del
@@ -1556,17 +1563,32 @@ export default function TicketPurchaseSection({
       <>
         <TicketBuyerFields editorial buyer={buyer} errors={errors} onChange={changeBuyer} t={t} />
         {account ? (
-          // El backend asocia una entrada a la cuenta por el DNI del
-          // asistente o por el mail de compra, si es el verificado de la
-          // cuenta. El aviso dice cuál de los dos aplica a esta compra.
-          <p className="ticket-purchase__account-note" aria-live="polite">
-            <UserRound size={15} aria-hidden />
-            <span>
-              {accountLinksWholeOrder
-                ? t('pages.tickets.account.linkedAll')
-                : t('pages.tickets.account.linkedDni')}
-            </span>
-          </p>
+          <div className="ticket-purchase__account-note" aria-live="polite">
+            {buyerEmailDiffers ? (
+              <AtSign size={15} aria-hidden className="ticket-purchase__account-note-icon--warn" />
+            ) : (
+              <UserRound size={15} aria-hidden />
+            )}
+            <div>
+              <p>
+                {buyerEmailDiffers
+                  ? t('pages.tickets.account.emailDiffers', {
+                      typed: typedBuyerEmail,
+                      account: accountEmail,
+                    })
+                  : t('pages.tickets.account.linkedAll')}
+              </p>
+              {buyerEmailDiffers ? (
+                <button
+                  type="button"
+                  className="ticket-purchase__account-use"
+                  onClick={() => changeBuyer('email', account.email)}
+                >
+                  {t('pages.tickets.account.useAccountEmail', { email: accountEmail })}
+                </button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
         <section className="ticket-purchase__attendees" aria-labelledby="ticket-attendees-title">
           <header className="ticket-purchase__attendees-head">

@@ -81,6 +81,22 @@ export const Editorial = {
   },
 }
 
+/**
+ * Con la sesión abierta. Pasá al paso de datos y cambiá el mail: si no es el
+ * de la cuenta, avisa a dónde van las entradas y ofrece volver al de la cuenta.
+ */
+export const EditorialWithAccount = {
+  args: {
+    ...Editorial.args,
+    account: {
+      name: 'Martín Lucas',
+      email: 'martin.lucas@hotmail.com',
+      dni: '30111222',
+      emailVerified: true,
+    },
+  },
+}
+
 export const Confirmation = {
   args: {
     createdOrder: {
