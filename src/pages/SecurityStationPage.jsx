@@ -1241,6 +1241,7 @@ export default function SecurityStationPage({
                 eventSlug={eventSlug}
                 eventTitle={eventTitle}
                 enabled={Boolean(onSellAtDoor)}
+                quiet={Boolean(candidate)}
               />
             </div>
           ) : null}

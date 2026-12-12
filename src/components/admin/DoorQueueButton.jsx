@@ -4,11 +4,34 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { listDoorQueue } from '../../services/ticketApi.js'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
 import { staleProofMinutes, waitLabel } from '../../lib/doorQueueWait.js'
+import { playCheckinFeedback } from '../../lib/checkinFeedback.js'
 
 const COUNT_REFRESH_MS = 30_000
 // Cuánto queda marcado el botón después de llegar una foto nueva. Sin
 // animación (ver door-sale.css): el guardia la ve al levantar la vista.
 const FRESH_MS = 60_000
+
+// Una foto que espera esto suena y vibra; se repite cada tanto mientras siga.
+// Abrir la fila también cuenta como "ya lo vi" para el próximo timbre.
+const REMINDER_AFTER_MINUTES = 15
+const REMINDER_EVERY_MS = 15 * 60_000
+
+// Misma preferencia que el botón de sonido y vibración del escáner
+// (AdminQrScanner): si el guardia lo silenció, el timbre de la fila también calla.
+const FEEDBACK_STORAGE_KEY = 'plu-checkin-feedback'
+
+function playReminder() {
+  let prefs = null
+  try {
+    prefs = JSON.parse(window.sessionStorage.getItem(FEEDBACK_STORAGE_KEY) ?? 'null')
+  } catch {
+    prefs = null
+  }
+  playCheckinFeedback('door_queue_reminder', {
+    soundEnabled: prefs?.soundEnabled !== false,
+    vibrateEnabled: prefs?.vibrateEnabled !== false,
+  })
+}
 
 function proofIds(orders) {
   return orders.filter((order) => order.kind === 'proof').map((order) => order.id)
@@ -29,6 +52,9 @@ export default function DoorQueueButton({
   enabled = false,
   variant = 'toolbar',
   loadQueue = listDoorQueue,
+  /** El puesto está mostrando un escaneo: el timbre no pisa ese sonido. */
+  quiet = false,
+  remind = playReminder,
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -38,6 +64,11 @@ export default function DoorQueueButton({
   // lectura: lo que esperaba al abrir el puesto no es "nuevo".
   const seenRef = useRef(null)
   const [fresh, setFresh] = useState(false)
+  const lastRemindedRef = useRef(0)
+  const quietRef = useRef(quiet)
+  useEffect(() => {
+    quietRef.current = quiet
+  }, [quiet])
 
   useEffect(() => {
     if (!fresh) return undefined
@@ -54,7 +85,17 @@ export default function DoorQueueButton({
         .then(({ orders }) => {
           if (cancelled) return
           setCount(orders.length)
-          setStaleMinutes(staleProofMinutes(orders))
+          const waitedMinutes = staleProofMinutes(orders)
+          setStaleMinutes(waitedMinutes)
+          if (
+            waitedMinutes !== null &&
+            waitedMinutes >= REMINDER_AFTER_MINUTES &&
+            !quietRef.current &&
+            Date.now() - lastRemindedRef.current >= REMINDER_EVERY_MS
+          ) {
+            lastRemindedRef.current = Date.now()
+            remind()
+          }
           const ids = proofIds(orders)
           const seen = seenRef.current
           if (seen && ids.some((id) => !seen.has(id))) setFresh(true)
@@ -72,7 +113,7 @@ export default function DoorQueueButton({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [enabled, eventSlug, loadQueue, open])
+  }, [enabled, eventSlug, loadQueue, open, remind])
 
   if (!enabled || !eventSlug) return null
 
@@ -97,6 +138,7 @@ export default function DoorQueueButton({
         title={staleText || undefined}
         onClick={() => {
           setFresh(false)
+          lastRemindedRef.current = Date.now()
           setOpen(true)
         }}
       >
