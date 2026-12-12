@@ -1,5 +1,6 @@
 import { downloadBlob } from './exportService.js'
 import { inlineImageAsDataUrl } from './eventCardService.js'
+import { withPdfSafeText } from '../lib/pdfSafeText.js'
 
 /**
  * ticketPdfService.js — PLU ARG
@@ -169,7 +170,7 @@ export async function buildTicketsPdf(entries, { title = 'Entradas' } = {}) {
   const html2canvas = html2canvasModule.default
   const QRCode = qrModule.default ?? qrModule
 
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
+  const pdf = withPdfSafeText(new jsPDF({ unit: 'mm', format: 'a4', compress: true }))
   pdf.setProperties({ title, author: 'Powerlifting United Argentina', creator: 'PLU ARG' })
   const scale = captureScale()
 

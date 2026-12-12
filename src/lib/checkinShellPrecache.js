@@ -30,3 +30,24 @@ export function isCheckinShellAsset(url) {
   if (/\.woff2$/i.test(path)) return true
   return SHELL_ASSET.test(path)
 }
+
+/**
+ * Navegaciones que el service worker NO contesta con index.html (Workbox
+ * compara contra `pathname + search`). Los PDF públicos —el reglamento, la
+ * hoja de QR de práctica— se abren en pestaña nueva o se descargan: con el
+ * fallback, un teléfono que ya tenía el worker recibía la app en vez del
+ * archivo (una pantalla sin el PDF, o un "reglamento.pdf" que era HTML).
+ * Ninguna ruta de la app empieza con /docs ni /tutorials.
+ */
+export const NAVIGATE_FALLBACK_DENYLIST = Object.freeze([
+  /^\/assets\//,
+  /^\/api\//,
+  /^\/docs\//,
+  /^\/tutorials\//,
+  /\.pdf(?:\?|$)/i,
+])
+
+/** ¿Esta navegación la contesta el worker con la app? */
+export function navigationServesAppShell(pathAndSearch) {
+  return !NAVIGATE_FALLBACK_DENYLIST.some((pattern) => pattern.test(String(pathAndSearch ?? '')))
+}
