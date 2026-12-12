@@ -154,3 +154,39 @@ describe('12/12: el escaneo del panel con el Espectador ya usado', () => {
     expect(result.usedBy).toBe('bundle_sibling')
   })
 })
+
+describe('12/12: el ENTRENADOR que ya pasó por la entrada en calor (revisión I2)', () => {
+  const coachUsed = {
+    id: 'tkt-coach',
+    type: 'espectador',
+    status: 'usada',
+    checkedInAt: '2026-12-12T09:00:00Z',
+    bundleId: 'b-1',
+    ticketTypeId: 'tt',
+    credentialLabel: 'ENTRENADOR',
+    credentialScopes: ['athletes_coaches'],
+  }
+  const spec = { ...coachUsed, id: 'tkt-spec', status: 'pagada', checkedInAt: null, credentialLabel: 'Espectador', credentialScopes: ['gate_tickets'] }
+
+  it('la lista igual lo deja registrar en la general: decide su Espectador', () => {
+    expect(admitBlockReason(coachUsed, { canCheckIn: true, zoneScope: 'gate_tickets', gateSibling: spec })).toBeNull()
+  })
+
+  it('la vigencia que cuenta es la del Espectador', () => {
+    const notYet = { ...spec, validFrom: '2099-01-01T03:00:00.000Z', validUntil: '2099-01-02T03:00:00.000Z' }
+    expect(admitBlockReason(coachUsed, { canCheckIn: true, zoneScope: 'gate_tickets', gateSibling: notYet })).toBe('not_yet')
+  })
+
+  it('el escaneo del panel lo habilita con su Espectador', () => {
+    const resolved = { kind: 'ticket', outcome: 'already_used', canCheckIn: false, status: 'usada', row: coachUsed, ticket: {} }
+    const result = applyTicketZoneOutcome(resolved, 'gate_tickets', { gateSibling: spec })
+    expect(result.outcome).toBe('ready')
+    expect(result.canCheckIn).toBe(true)
+    expect(result.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
+  })
+
+  it('en la entrada en calor su ingreso de hoy sigue siendo "ya usado"', () => {
+    const resolved = { kind: 'ticket', outcome: 'already_used', canCheckIn: false, status: 'usada', row: coachUsed, ticket: {} }
+    expect(applyTicketZoneOutcome(resolved, 'athletes_coaches', { gateSibling: spec }).outcome).toBe('already_used')
+  })
+})

@@ -489,4 +489,19 @@ describe('12/12: desde la lista el ENTRENADOR entra por la general con su Espect
     expect(onCheckInTicket).toHaveBeenCalledWith('qr-spec', expect.anything())
     expect(onCheckInTicket).not.toHaveBeenCalledWith('qr-coach', expect.anything())
   })
+
+  it('el ENTRENADOR que ya pasó por el calor igual entra por la general con su Espectador', async () => {
+    const onCheckInTicket = vi.fn().mockResolvedValue({ outcome: 'ok' })
+    const warmed = [{ ...tickets[0], checkedInAt: '2026-12-12T09:00:00Z' }, tickets[1]]
+    const { result } = setup({ tickets: warmed, onCheckInTicket })
+    const coachRow = result.current.allRows.find((row) => row.credentialLabel === 'ENTRENADOR')
+    expect(coachRow.status).toBe('usada')
+    expect(result.current.admitBlockReason(coachRow)).toBeNull()
+
+    await act(async () => {
+      await result.current.handleCheckIn(coachRow)
+    })
+
+    expect(onCheckInTicket).toHaveBeenCalledWith('qr-spec', expect.anything())
+  })
 })
