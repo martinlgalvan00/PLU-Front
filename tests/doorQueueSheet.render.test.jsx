@@ -56,7 +56,7 @@ describe('DoorQueueSheet', () => {
     const { loadQueue } = renderSheet()
     await screen.findByRole('button', { name: /Camila Rearte/ })
     loadQueue.mockClear()
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: '3011' },
     })
     expect(await screen.findByText('Escribí el DNI completo (6 a 8 números).')).toBeTruthy()
@@ -67,7 +67,7 @@ describe('DoorQueueSheet', () => {
   it('busca por DNI completo', async () => {
     const { loadQueue } = renderSheet()
     await screen.findByRole('button', { name: /Camila Rearte/ })
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: '30111222' },
     })
     await waitFor(() =>
@@ -96,7 +96,7 @@ describe('DoorQueueSheet', () => {
   it('un DNI de 6 cifras también se busca', async () => {
     const { loadQueue } = renderSheet()
     await screen.findByRole('button', { name: /Camila Rearte/ })
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: '611222' },
     })
     await waitFor(() =>
@@ -111,7 +111,7 @@ describe('DoorQueueSheet', () => {
   it('habilitada: vacía el buscador y un refresco viejo no la trae de vuelta', async () => {
     const { loadQueue } = renderSheet()
     await screen.findByRole('button', { name: /Camila Rearte/ })
-    const search = screen.getByLabelText('DNI, nombre o código')
+    const search = screen.getByLabelText('DNI, nombre, mail o código')
     fireEvent.change(search, { target: { value: '30111222' } })
     await waitFor(() =>
       expect(loadQueue).toHaveBeenLastCalledWith(
@@ -182,7 +182,7 @@ describe('DoorQueueSheet', () => {
     const loadQueue = vi.fn(async (_slug, query) => (query ? queue([], dniStatus) : queue([ORDER])))
     renderSheet({ loadQueue })
     await screen.findByRole('button', { name: /Camila Rearte/ })
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value },
     })
     return screen.findByRole('group', { name: /DNI/ })
@@ -241,7 +241,7 @@ describe('DoorQueueSheet', () => {
       loadQueue: vi.fn(async (_slug, query) => (query ? queue([]) : queue([ORDER]))),
     })
     await screen.findByRole('button', { name: /Camila Rearte/ })
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: 'Pérez' },
     })
     expect(await screen.findByText('No hay una compra con «Pérez».')).toBeTruthy()
@@ -347,7 +347,7 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
     renderSheet({ loadQueue, resendOrder })
     await screen.findByText('No hay compras esperando aprobación.')
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: 'sofia' },
     })
     expect(await screen.findByRole('region', { name: 'Ya aprobadas' })).toBeTruthy()
@@ -360,12 +360,50 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     ).toBeTruthy()
   })
 
+  it('buscando, una transferencia vencida se explica sin botón de aprobar ni conteo', async () => {
+    const EXPIRED = {
+      ...ORDER,
+      id: 'o-vencida',
+      kind: 'expired',
+      channel: 'bank_transfer',
+      attendees: [{ name: 'Martina Sosa', dniTail: '•••517', ticketType: 'PG 2 DÍAS' }],
+    }
+    const loadQueue = vi.fn(async (_slug, query) => queue(query ? [EXPIRED] : []))
+    renderSheet({ loadQueue })
+    await screen.findByText('No hay compras esperando aprobación.')
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'martina@example.com' },
+    })
+    expect(await screen.findByRole('region', { name: 'Vencidas' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Todas 0' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Martina Sosa/ }))
+    expect(screen.getByText(/cargala desde «Entrada» como transferencia con la foto/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Aprobar/ })).toBeNull()
+  })
+
+  it('una vencida de efectivo dice que no pagó', async () => {
+    const EXPIRED_CASH = {
+      ...ORDER,
+      id: 'o-vencida-efectivo',
+      kind: 'expired',
+      channel: 'cash_pitbull',
+      attendees: [{ name: 'Martina Sosa', dniTail: '•••517', ticketType: 'PG 2 DÍAS' }],
+    }
+    renderSheet({ loadQueue: vi.fn(async (_slug, query) => queue(query ? [EXPIRED_CASH] : [])) })
+    await screen.findByText('No hay compras esperando aprobación.')
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'martina' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Martina Sosa/ }))
+    expect(screen.getByText(/Venció sin pagar/)).toBeTruthy()
+  })
+
   it('corrige el mail de una aprobada y muestra a dónde sale', async () => {
     const changeEmail = vi.fn(async () => ({ emailHint: 'so•••@gmail.com', mail: 'sent' }))
     const loadQueue = vi.fn(async (_slug, query) => queue(query ? [DONE] : []))
     renderSheet({ loadQueue, changeEmail })
     await screen.findByText('No hay compras esperando aprobación.')
-    fireEvent.change(screen.getByLabelText('DNI, nombre o código'), {
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
       target: { value: 'sofia' },
     })
     fireEvent.click(await screen.findByRole('button', { name: /Sofía Ramírez/ }))
@@ -453,7 +491,7 @@ describe('DoorQueueSheet abierta para una persona', () => {
     })
     expect(await screen.findByRole('button', { name: /cobré/i })).toBeTruthy()
     expect(loadQueue).toHaveBeenCalledWith('pitbull-classic-2026', '30111222', expect.anything())
-    expect(screen.getByLabelText('DNI, nombre o código').value).toBe('30111222')
+    expect(screen.getByLabelText('DNI, nombre, mail o código').value).toBe('30111222')
   })
 
   it('con dos compras no elige por el guardia', async () => {

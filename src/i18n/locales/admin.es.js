@@ -4831,8 +4831,8 @@ export default {
       waiting: '{{count}} esperando',
       staleProof: 'hay una foto de transferencia esperando hace {{time}}',
       title: 'Aprobar QRs',
-      lead: 'Buscá a la persona por DNI, nombre o código. Aprobá y el QR le llega por mail.',
-      searchLabel: 'DNI, nombre o código',
+      lead: 'Buscá a la persona por DNI, nombre, mail o código. Aprobá y el QR le llega por mail.',
+      searchLabel: 'DNI, nombre, mail o código',
       searchPlaceholder: 'Ej.: 30111222 o TCK-00001441',
       partialDni: 'Escribí el DNI completo (6 a 8 números).',
       filtersLabel: 'Qué mostrar',
@@ -4847,6 +4847,7 @@ export default {
         cash: 'Efectivo',
         no_proof: 'Sin comprobante',
         approved: 'Aprobada',
+        expired: 'Vencida',
       },
       loading: 'Buscando compras…',
       loadError: 'No pudimos traer la lista. Revisá la conexión.',
@@ -4854,7 +4855,7 @@ export default {
       empty: 'No hay compras esperando aprobación.',
       emptyHint: 'Las compras en efectivo y por transferencia del evento aparecen acá. Buscá un DNI para ver también las ya aprobadas.',
       noMatch: 'No hay una compra con «{{query}}».',
-      noMatchHint: 'Pedile el DNI o el código con el que compró. Si no compró, vendele desde «Entrada».',
+      noMatchHint: 'Pedile el DNI, el mail o el código con el que compró. Si no compró, vendele desde «Entrada».',
       dni: {
         label: 'Qué pasa con el DNI {{query}}',
         someone: 'Esta persona',
@@ -4879,6 +4880,11 @@ export default {
         unpaid: {
           title: '{{name}} empezó una compra y no la pagó',
           hint: 'Esa compra no vale para entrar. Vendele desde «Entrada» y cobrale ahí.',
+        },
+        expired_transfer: {
+          title: 'La compra de {{name}} venció sin comprobante',
+          titleAmount: 'La compra de {{name}} ({{amount}}) venció sin comprobante',
+          hint: 'Si te muestra la transferencia, cargala desde «Entrada» como transferencia con la foto: no le cobres de nuevo. Si no pagó, vendele ahí.',
         },
         closed: {
           title: 'La compra de {{name}} ya no está vigente',
@@ -4911,6 +4917,10 @@ export default {
       doneLabel: 'Aprobadas recién',
       enabled: '{{name}}: aprobada. El QR le llega por mail; ya puede pasar.',
       approvedLabel: 'Ya aprobadas',
+      expiredLabel: 'Vencidas',
+      expiredTransfer:
+        'Venció porque no subió el comprobante. Si te muestra la transferencia, cargala desde «Entrada» como transferencia con la foto: no le cobres de nuevo. Si no pagó, vendele ahí.',
+      expiredCash: 'Venció sin pagar. No vale para entrar: vendele desde «Entrada» y cobrale ahí.',
       approvedTo: 'Ya está aprobada. El QR se mandó a {{email}}.',
       approvedNoEmail: 'Ya está aprobada.',
       resend: 'Reenviar QR',

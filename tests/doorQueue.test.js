@@ -266,3 +266,97 @@ describe('describeDoorDni', () => {
     expect(raw).not.toContain('TORD-1')
   })
 })
+
+/**
+ * 12/12: seguridad no encontraba a quien ya compró. Las transferencias sin
+ * foto vencen solas a las ~24 h y quedaban fuera de la búsqueda; y no se
+ * podía buscar por mail.
+ */
+describe('compras que la puerta no encontraba', () => {
+  const expiredRow = (overrides = {}) =>
+    row({
+      id: 'o-vencida',
+      status: 'cancelado',
+      payment_proof_path: null,
+      payment_proof_uploaded_at: null,
+      ...overrides,
+    })
+
+  it('busca por el mail completo, sin mayúsculas, y no por pedazos', () => {
+    expect(buildDoorQueue([row()], ' Camila@Example.com ')).toHaveLength(1)
+    expect(buildDoorQueue([row()], 'camila@')).toHaveLength(0)
+    expect(buildDoorQueue([row()], 'otra@example.com')).toHaveLength(0)
+  })
+
+  it('una transferencia vencida aparece buscando, marcada como vencida y con su canal', () => {
+    const [entry] = buildDoorQueue([expiredRow()], 'Camila')
+    expect(doorQueueKind(expiredRow())).toBe('expired')
+    expect(entry).toMatchObject({ kind: 'expired', channel: 'bank_transfer', emailHint: null })
+  })
+
+  it('si la persona tiene otra compra viva, la vencida no aparece', () => {
+    const entries = buildDoorQueue([expiredRow(), row({ id: 'o-viva' })], '30111222')
+    expect(entries.map((entry) => entry.id)).toEqual(['o-viva'])
+  })
+
+  it('el canal sólo viaja en las vencidas', () => {
+    expect(buildDoorQueue([row()], 'Camila')[0]).not.toHaveProperty('channel')
+  })
+
+  it('DNI con una transferencia que venció sola: puede estar pagada, se carga con la foto', () => {
+    const rows = [
+      {
+        status: 'cancelada',
+        attendee_name: 'Lucía Paz',
+        ticket_orders: {
+          status: 'cancelado',
+          provider: 'manual',
+          manual_payment_channel: 'bank_transfer',
+          payment_proof_path: null,
+          cancelled_at: null,
+          amount: 25000,
+          currency: 'ARS',
+        },
+      },
+    ]
+    expect(describeDoorDni(rows)).toEqual({
+      status: 'expired_transfer',
+      name: 'Lucía Paz',
+      amount: 25000,
+      currency: 'ARS',
+    })
+  })
+
+  it('DNI con una transferencia que canceló el staff: sigue cerrada', () => {
+    const rows = [
+      {
+        status: 'cancelada',
+        attendee_name: 'Lucía Paz',
+        ticket_orders: {
+          status: 'cancelado',
+          provider: 'manual',
+          manual_payment_channel: 'bank_transfer',
+          payment_proof_path: 'o/foto.jpg',
+          cancelled_at: '2026-12-09T13:47:00.000Z',
+        },
+      },
+    ]
+    expect(describeDoorDni(rows).status).toBe('closed')
+  })
+
+  it('DNI con efectivo vencido: no pagó nada, sigue cerrada', () => {
+    const rows = [
+      {
+        status: 'cancelada',
+        attendee_name: 'Lucía Paz',
+        ticket_orders: {
+          status: 'cancelado',
+          provider: 'manual',
+          manual_payment_channel: 'cash_pitbull',
+          cancelled_at: null,
+        },
+      },
+    ]
+    expect(describeDoorDni(rows).status).toBe('closed')
+  })
+})

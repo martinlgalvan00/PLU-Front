@@ -153,7 +153,7 @@ export const AprobadaReenviar = {
   },
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
-    await userEvent.type(await screen.findByLabelText('DNI, nombre o código'), 'pablo')
+    await userEvent.type(await screen.findByLabelText('DNI, nombre, mail o código'), 'pablo')
     await userEvent.click(await screen.findByRole('button', { name: /Pablo Insaurralde/ }))
     await userEvent.click(await screen.findByRole('button', { name: 'Reenviar QR' }))
     const sent = await screen.findByText(
@@ -175,7 +175,7 @@ const dniCase = (dniStatus) => ({
   },
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
-    await userEvent.type(await screen.findByLabelText('DNI, nombre o código'), '40999888')
+    await userEvent.type(await screen.findByLabelText('DNI, nombre, mail o código'), '40999888')
     await expect(await screen.findByRole('group', { name: /DNI 40999888/ })).toBeVisible()
   },
 })
@@ -201,3 +201,47 @@ export const DniCompetidor = dniCase({ status: 'athlete', name: 'Tomás Gil' })
 export const DniCompraNoVigente = dniCase({ status: 'closed', name: 'Lucía Paz' })
 
 export const DniSinCompras = dniCase({ status: 'none' })
+
+export const DniTransferenciaVencida = dniCase({
+  status: 'expired_transfer',
+  name: 'Lucía Paz',
+  amount: 40000,
+  currency: 'ARS',
+})
+
+const EXPIRED = {
+  id: 'o-6',
+  kind: 'expired',
+  channel: 'bank_transfer',
+  reference: 'TORD-VX81QP',
+  buyerName: 'Martina Sosa',
+  amount: 40000,
+  currency: 'ARS',
+  proofUploadedAt: null,
+  createdAt: minutesAgo(60 * 26),
+  emailHint: null,
+  attendees: [
+    { name: 'Martina Sosa', dniTail: '•••517', ticketType: 'PÚBLICO GENERAL 2 DÍAS' },
+  ],
+}
+
+/**
+ * La transferencia venció porque no subió el comprobante: buscándola por mail,
+ * la puerta la ve y sabe que se carga desde «Entrada» con la foto.
+ */
+export const TransferenciaVencidaPorMail = {
+  args: {
+    ...base,
+    loadQueue: async (_slug, query) => ({ orders: query ? [EXPIRED] : ORDERS, dniStatus: null }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(
+      await screen.findByLabelText('DNI, nombre, mail o código'),
+      'martina@example.com',
+    )
+    await userEvent.click(await screen.findByRole('button', { name: /Martina Sosa/ }))
+    await expect(await screen.findByText(/no le cobres de nuevo/)).toBeVisible()
+    await expect(screen.queryByRole('button', { name: /Aprobar/ })).toBeNull()
+  },
+}

@@ -573,6 +573,11 @@
   color: var(--color-warning-text);
 }
 
+.door-queue__kind--expired {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
 .door-queue__kind--approved {
   background: var(--admin-surface-raised, var(--color-bg-surface));
   color: var(--admin-text-secondary, var(--color-text-secondary));
