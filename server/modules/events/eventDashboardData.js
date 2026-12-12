@@ -13,15 +13,25 @@ const PAGE = 1000
 export const DASHBOARD_ROW_CAP = 20000
 const ATHLETE_CHUNK = 150
 
-async function selectAll(client, table, columns, filter, orderBy = 'id') {
+/**
+ * Pagina por clave (`id > último`), no por desplazamiento: durante el evento
+ * entran escaneos y entradas nuevas con ids al azar, y con `range()` una fila
+ * insertada antes del corte corre todo una posición (se repite o se pierde una).
+ * Sin `key` (tablas chicas sin id, como `ticket_type_days`) se ordena por
+ * `order` completo y se pagina por desplazamiento.
+ */
+async function selectAll(client, table, columns, filter, { key = 'id', order = [key] } = {}) {
   const rows = []
+  let last = null
   for (let from = 0; from < DASHBOARD_ROW_CAP; from += PAGE) {
-    const query = filter(client.from(table).select(columns))
-      .order(orderBy, { ascending: true })
-      .range(from, from + PAGE - 1)
+    let query = filter(client.from(table).select(columns))
+    if (key && last !== null) query = query.gt(key, last)
+    for (const column of order) query = query.order(column, { ascending: true })
+    query = key ? query.limit(PAGE) : query.range(from, from + PAGE - 1)
     const data = assertSupabaseResult(await query, 'No se pudo leer el tablero del evento.') ?? []
     rows.push(...data)
     if (data.length < PAGE) return { rows, truncated: false }
+    if (key) last = data[data.length - 1][key]
   }
   return { rows, truncated: true }
 }
@@ -57,7 +67,7 @@ export async function loadEventDashboardData(client, slug) {
     selectAll(
       client,
       'check_ins',
-      'id, ticket_id, registration_id, attendee_kind, gate, scanned_at, scanned_by_label',
+      'id, ticket_id, registration_id, attendee_kind, gate, scanned_at, scanned_by_label, access_window_key',
       byEvent,
     ),
     selectAll(
@@ -76,7 +86,7 @@ export async function loadEventDashboardData(client, slug) {
         'ticket_type_days',
         'ticket_type_id, event_day_id',
         (query) => query.in('ticket_type_id', typeIds),
-        'ticket_type_id',
+        { key: null, order: ['ticket_type_id', 'event_day_id'] },
       )
     : { rows: [], truncated: false }
 

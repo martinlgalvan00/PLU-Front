@@ -29,7 +29,7 @@ const TABLES = {
 }
 
 /** PostgREST de mentira: select/eq/in/order/range/maybeSingle sobre TABLES. */
-function supabaseDouble({ auditError = null, tables = TABLES } = {}) {
+function supabaseDouble({ auditError = null, tables = TABLES, onRead = null } = {}) {
   const audits = []
   const reads = []
   function query(table) {
@@ -37,6 +37,7 @@ function supabaseDouble({ auditError = null, tables = TABLES } = {}) {
     let columns = '*'
     let single = false
     let slice = null
+    const orders = []
     const builder = {
       select(cols) {
         columns = cols
@@ -50,7 +51,16 @@ function supabaseDouble({ auditError = null, tables = TABLES } = {}) {
         rows = rows.filter((row) => values.includes(row[col]))
         return builder
       },
-      order() {
+      gt(col, value) {
+        rows = rows.filter((row) => String(row[col]) > String(value))
+        return builder
+      },
+      order(col) {
+        orders.push(col)
+        return builder
+      },
+      limit(n) {
+        slice = [0, n]
         return builder
       },
       range(from, to) {
@@ -63,12 +73,22 @@ function supabaseDouble({ auditError = null, tables = TABLES } = {}) {
       },
       then(resolve, reject) {
         reads.push({ table, columns })
+        onRead?.(table, tables)
+        const sorted = orders.length
+          ? [...rows].sort((a, b) => {
+              for (const col of orders) {
+                const cmp = String(a[col]).localeCompare(String(b[col]))
+                if (cmp) return cmp
+              }
+              return 0
+            })
+          : rows
         const picked = columns
           .split(',')
           .map((c) => c.trim())
           .filter(Boolean)
         const project = (row) => Object.fromEntries(picked.map((c) => [c, row[c] ?? null]))
-        const data = (slice ? rows.slice(...slice) : rows).map(project)
+        const data = (slice ? sorted.slice(...slice) : sorted).map(project)
         return Promise.resolve({ data: single ? (data[0] ?? null) : data, error: null }).then(resolve, reject)
       },
     }
@@ -186,5 +206,32 @@ describe('GET /api/exports/events/:slug/dashboard', () => {
     )
     const body = JSON.parse(response.text)
     expect(body.tickets).toHaveLength(2500)
+  })
+
+  it('un escaneo que entra entre dos páginas no repite ni pierde filas', async () => {
+    readSessionFromRequest.mockResolvedValue(session(['admin.exports.admin']))
+    const id = (i) => `c${String(i).padStart(5, '0')}`
+    const scans = Array.from({ length: 1500 }, (_, i) => ({
+      id: id(i + 10),
+      event_id: 'ev1',
+      registration_id: 'r1',
+      attendee_kind: 'athlete',
+      gate: 'Atletas',
+      scanned_at: '2026-12-12T12:00:00Z',
+    }))
+    let reads = 0
+    const tables = { ...TABLES, check_ins: scans }
+    const response = await get(
+      supabaseDouble({
+        tables,
+        // Después de leer la primera página entra un escaneo con id menor.
+        onRead: (table, current) => {
+          if (table !== 'check_ins' || ++reads !== 1) return
+          current.check_ins.push({ ...scans[0], id: id(1) })
+        },
+      }),
+      '/api/exports/events/pitbull-classic-2026/dashboard',
+    )
+    expect(JSON.parse(response.text).scans).toHaveLength(1500)
   })
 })
