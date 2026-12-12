@@ -50,11 +50,12 @@ async function admitOffline(page, ticket, name, pendingAfter) {
   await identify(page, day, ticket, name)
   await confirmButton(page).click()
   await expect(page.locator(STATION_RESULT)).toContainText(/guardado sin señal/i)
-  // «por enviar» o, en la última hora antes de que cierre el puesto (el CI que
-  // corre entre las 23 y las 00 de Argentina), «sin enviar y el puesto cierra»:
-  // lo que se prueba es cuántos quedan, no qué variante del aviso sale.
+  // Cerca del cierre del puesto el aviso cambia a «Queda 1 ingreso sin enviar
+  // y el puesto cierra a las …» (a propósito): el CI nocturno lo veía y fallaba.
   const pending =
-    pendingAfter === 1 ? /1 ingreso (por|sin) enviar/i : new RegExp(`${pendingAfter} ingresos (por|sin) enviar`, 'i')
+    pendingAfter === 1
+      ? /1 ingreso (por|sin) enviar/i
+      : new RegExp(`${pendingAfter} ingresos (por|sin) enviar`, 'i')
   await expect(page.locator(STATION_SYNC)).toContainText(pending)
 }
 

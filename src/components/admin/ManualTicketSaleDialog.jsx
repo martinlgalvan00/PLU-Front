@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { generateCredentialQr } from '../../lib/credentialQr.js'
 import { money } from '../../lib/format.js'
 import { buildTicketQrUrl } from '../../lib/ticketAdmission.js'
-import { optionalTicketChannelPrice } from '../../lib/ticketTypePrices.js'
+import { manualUnitPrice } from '../../lib/ticketTypePrices.js'
 import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validation.js'
 import AdminSheet from './AdminSheet.jsx'
 
@@ -18,22 +18,8 @@ function emptyAttendee(ticketTypeId = '') {
   return { fullName: '', dni: '', ticketTypeId }
 }
 
-/**
- * Lo que cobra la RPC en efectivo o transferencia: `manual_price` si el tipo lo
- * tiene, si no el de lista (`plu_private.resolve_ticket_channel_price`). Se
- * muestra para que quien cobra en la puerta sepa el monto antes de confirmar;
- * el que vale es el que devuelve el servidor, que se ve al terminar.
- */
-function manualUnitPrice(type) {
-  if (!type) return null
-  const manual = optionalTicketChannelPrice(type.manualPrice)
-  if (manual != null) return manual
-  const list = Number(type.price)
-  return Number.isFinite(list) && list >= 0 ? list : null
-}
-
 /** QR de una entrada recién emitida, generado en el navegador. */
-function SoldTicketQr({ ticket, eventSlug, alt }) {
+export function SoldTicketQr({ ticket, eventSlug, alt, size = 'sm' }) {
   const [src, setSrc] = useState(null)
   const [failed, setFailed] = useState(false)
 
@@ -53,7 +39,7 @@ function SoldTicketQr({ ticket, eventSlug, alt }) {
   }, [eventSlug, ticket])
 
   if (!ticket?.qrToken) return null
-  return <CredentialQr size="sm" src={src} failed={failed} alt={alt} />
+  return <CredentialQr size={size} src={src} failed={failed} alt={alt} />
 }
 
 /**
