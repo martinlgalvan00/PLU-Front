@@ -817,3 +817,134 @@ describe('DoorQueueSheet abierta para una persona', () => {
     expect(screen.queryByRole('button', { name: /cobré/i })).toBeNull()
   })
 })
+
+describe('DoorQueueSheet · Todas las entradas', () => {
+  const SOLD = {
+    id: 'o-9',
+    kind: 'approved',
+    status: 'aprobado',
+    reference: 'TORD-4c39dc76ce3ed136',
+    buyerName: 'Magali Villalba',
+    amount: 15000,
+    currency: 'ARS',
+    createdAt: new Date().toISOString(),
+    emailHint: 'magali@example.com',
+    mailIssue: { status: 'bounced', at: new Date().toISOString() },
+    reinstatable: false,
+    attendees: [
+      {
+        name: 'Magali Villalba',
+        dniTail: '•••763',
+        ticketType: 'PÚBLICO GENERAL',
+        gateCode: '8X3-JW2',
+        entered: false,
+      },
+    ],
+  }
+  const CANCELLED = {
+    id: 'o-10',
+    kind: 'closed',
+    status: 'cancelado',
+    reference: 'TORD-aa',
+    buyerName: 'Lucas Maique',
+    createdAt: new Date(Date.now() - 60_000).toISOString(),
+    reinstatable: true,
+    attendees: [{ name: 'Lucas Maique', dniTail: '•••111', ticketType: 'ENTRENADOR', entered: true }],
+  }
+  const SUMMARY = { approved: 1, tickets: 1, entered: 1, pending: 0, closed: 1, mailIssues: 1 }
+
+  function loadAll() {
+    return vi.fn(async (_slug, _query, { view } = {}) =>
+      view === 'all'
+        ? { orders: [SOLD, CANCELLED], dniStatus: null, summary: SUMMARY }
+        : queue([ORDER]),
+    )
+  }
+
+  it('pide la vista completa y muestra el resumen del evento', async () => {
+    const loadQueue = loadAll()
+    renderSheet({ loadQueue })
+    await screen.findByRole('button', { name: /Camila Rearte/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Todas las entradas' }))
+    await screen.findByRole('button', { name: /Magali Villalba/ })
+    expect(loadQueue).toHaveBeenLastCalledWith(
+      'pitbull-classic-2026',
+      '',
+      expect.objectContaining({ view: 'all' }),
+    )
+    const summary = screen.getByLabelText('Resumen del evento')
+    expect(within(summary).getByText('Ya entraron').nextSibling.textContent).toBe('1')
+    expect(screen.queryByRole('button', { name: /Camila Rearte/ })).toBeNull()
+  })
+
+  it('avisa que el mail rebotó y deja ver el código de puerta para dictarlo', async () => {
+    const resendOrder = vi.fn(async () => ({ mail: 'sent', emailHint: 'magali@example.com' }))
+    renderSheet({ loadQueue: loadAll(), resendOrder, initialView: 'all' })
+    fireEvent.click(await screen.findByRole('button', { name: /Magali Villalba/ }))
+    expect(screen.getByRole('note').textContent).toContain('rebotó')
+    expect(screen.getByText('Código de puerta: 8X3-JW2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar igual' }))
+    await waitFor(() => expect(resendOrder).toHaveBeenCalledWith('o-9'))
+  })
+
+  it('filtra por mail rebotado y vuelve a activar una baja', async () => {
+    const reinstateOrder = vi.fn(async () => ({ status: 'aprobado' }))
+    renderSheet({ loadQueue: loadAll(), reinstateOrder, initialView: 'all' })
+    await screen.findByRole('button', { name: /Magali Villalba/ })
+    fireEvent.click(screen.getByRole('button', { name: /Mail rebotado/ }))
+    expect(screen.queryByRole('button', { name: /Lucas Maique/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Bajas y vencidas/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Lucas Maique/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Volver a activar' }))
+    await waitFor(() => expect(reinstateOrder).toHaveBeenCalledWith('o-10'))
+    expect(await screen.findByText(/Lucas Maique: activa de nuevo/)).toBeTruthy()
+  })
+})
+
+describe('DoorQueueSheet · mail mal tipeado', () => {
+  it('rebotó por un dominio mal escrito: corrige y reenvía con un toque', async () => {
+    const order = {
+      id: 'o-typo',
+      kind: 'approved',
+      status: 'aprobado',
+      reference: 'TORD-typo',
+      buyerName: 'Noelia Lopez',
+      createdAt: new Date().toISOString(),
+      emailHint: 'erazokarend@gamil.com',
+      mailIssue: { status: 'suppressed', at: new Date().toISOString() },
+      attendees: [{ name: 'Noelia Lopez', dniTail: '•••001', gateCode: 'XYN-VPS', entered: false }],
+    }
+    const changeEmail = vi.fn(async (_id, email) => ({ emailHint: email, mail: 'sent' }))
+    renderSheet({
+      initialView: 'all',
+      changeEmail,
+      loadQueue: vi.fn(async () => ({ orders: [order], dniStatus: null, summary: null })),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Noelia Lopez/ }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Corregir a erazokarend@gmail.com y reenviar' }),
+    )
+    await waitFor(() => expect(changeEmail).toHaveBeenCalledWith('o-typo', 'erazokarend@gmail.com'))
+    await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
+  })
+
+  it('el puesto, con el mail enmascarado, no ofrece la corrección automática', async () => {
+    const order = {
+      id: 'o-masked',
+      kind: 'approved',
+      status: 'aprobado',
+      reference: 'TORD-m',
+      buyerName: 'Noelia Lopez',
+      createdAt: new Date().toISOString(),
+      emailHint: 'er•••@gamil.com',
+      mailIssue: { status: 'bounced', at: new Date().toISOString() },
+      attendees: [{ name: 'Noelia Lopez', dniTail: '•••001', entered: false }],
+    }
+    renderSheet({
+      initialView: 'all',
+      loadQueue: vi.fn(async () => ({ orders: [order], dniStatus: null, summary: null })),
+    })
+    fireEvent.click(await screen.findByRole('button', { name: /Noelia Lopez/ }))
+    expect(screen.queryByRole('button', { name: /Corregir a/ })).toBeNull()
+  })
+})

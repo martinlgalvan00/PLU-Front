@@ -743,7 +743,7 @@ export default function AdminEventWorkspace({
           <AdminEventTicketsSoldSection
             canEnableTickets={canEnableTickets}
             canOverride={canSetTicketWindow}
-            canResendCredentials={false}
+            canResendCredentials={canEnableTickets}
             event={event}
             onApproveTicketOrder={onApproveTicketOrder}
             onRejectTicketOrder={onRejectTicketOrder}

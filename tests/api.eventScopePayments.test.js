@@ -76,7 +76,14 @@ function createSupabase() {
 
 async function setup({ role = 'organizer' } = {}) {
   const user =
-    role === 'organizer'
+    role === 'security_admin'
+      ? await buildStaffUser({
+          email: 'seg-admin-cobros@plu.test',
+          eventAccess: [{ eventId: A.id, eventSlug: A.slug }],
+          accessRoleKey: 'coordinador_seguridad',
+          accessRoleName: 'Administrador de Seguridad',
+        })
+      : role === 'organizer'
       ? await buildStaffUser({
           email: 'org-cobros@plu.test',
           eventAccess: [{ eventId: A.id, eventSlug: A.slug }],
@@ -369,5 +376,24 @@ describe('summarizeEventPayments', () => {
     const summary = summarizeEventPayments()
     expect(summary.tickets.approved).toEqual({ count: 0, amounts: {} })
     expect(summary.registrations.pending.count).toBe(0)
+  })
+})
+
+describe('Administrador de Seguridad: reenviar el QR desde «Vendidas»', () => {
+  it('reenvía en SU evento y no en otro', async () => {
+    const ctx = await setup({ role: 'security_admin' })
+    try {
+      const own = await call(ctx, 'POST', `/api/tickets/orders/${T_A}/resend`)
+      expect(own.status, JSON.stringify(own.body)).not.toBe(403)
+      const other = await call(ctx, 'POST', `/api/tickets/orders/${T_B}/resend`)
+      expect(blockedByScope(other)).toBe(true)
+      // Corregir el mail sigue siendo de Finanzas.
+      const email = await call(ctx, 'POST', `/api/tickets/orders/${T_A}/buyer-email`, {
+        email: 'nuevo@plu.test',
+      })
+      expect(email.status).toBe(403)
+    } finally {
+      await ctx.target.close()
+    }
   })
 })

@@ -2405,6 +2405,30 @@ export function createSupabaseTicketRepository(client) {
       return [...(rows ?? []), ...(approvedRows ?? []), ...expiredRows]
     },
     /**
+     * "Entradas → Todas" (12/12): todas las compras de un evento, de cualquier
+     * canal y estado, para que Seguridad vea lo vendido, quién ya entró y a
+     * quién no le llegó el mail. `buildDoorOrders` decide qué sale de acá
+     * según la cuenta (el puesto compartido no ve mails ni códigos).
+     */
+    async listDoorOrders(eventId, { limit = 2000 } = {}) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, approved_at, payment_proof_uploaded_at, cancelled_at, rejected_at, cancelled_from_status, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,gate_code,access_activated_at,status,ticket_types(name))',
+          )
+          .eq('event_id', eventId)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+        'No se pudieron listar las entradas del evento.',
+      )
+      const withMail = await attachTicketMailIssues(
+        client,
+        (rows ?? []).map((order) => ({ order })),
+      )
+      return withMail.map((row) => ({ ...row.order, mailIssue: row.mailIssue ?? null }))
+    },
+    /**
      * Las entradas de un DNI en el evento, con el estado de su compra, y si no
      * tiene ninguna, el atleta inscripto con ese documento. Lo usa la fila de
      * la puerta para explicar un DNI que no está esperando (`describeDoorDni`).
