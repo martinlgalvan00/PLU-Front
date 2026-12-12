@@ -248,8 +248,16 @@
 
 .door-sale__send-to {
   color: var(--admin-text-secondary, var(--color-text-secondary));
-  font-size: 12.5px;
+  flex-basis: 100%;
+  font-size: 13px;
+  margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Etiqueta arriba y control al ras: sin esto, el campo sin ayuda se estiraba
+   para igualar la altura del vecino que sí la tiene. */
+.door-sale .admin-sheet__field {
+  align-content: start;
 }
 
 .door-sale__submit {
@@ -313,16 +321,36 @@
 }
 
 @media (max-width: 640px) {
-  /* En el teléfono el cobro manda: el botón ocupa todo el ancho, abajo. */
+  /* En el teléfono el pie es una fila: el total y el cobro, que ocupa el
+     resto. Se cierra con la X de la cabecera. */
+  .door-sale .admin-sheet__footer > .door-sale__summary {
+    flex-basis: auto;
+  }
+
+  .door-sale .admin-sheet__footer > .door-sale__cancel {
+    display: none;
+  }
+
   .door-sale .admin-sheet__footer > .door-sale__submit {
-    flex-basis: 100%;
-    order: 3;
+    flex: 1 1 0;
   }
 }
 
 @media (max-width: 380px) {
   .door-sale__proof-actions {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* En los teléfonos más angostos la cabecera del puesto no tiene lugar para
+     el texto: queda el ícono, con "Venta en puerta" como nombre accesible. */
+  .door-sale-trigger--top {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .door-sale-trigger--top span {
+    display: none;
   }
 }
 
