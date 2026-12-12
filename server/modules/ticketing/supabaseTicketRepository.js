@@ -2162,16 +2162,10 @@ export function createSupabaseTicketRepository(client) {
       return { path, token: signed.token }
     },
     /**
-     * Lo justo para decidir si la puerta puede habilitar o descartar la orden.
-     * `staff_sale`: la cargó el staff. Su token es el HMAC de la clave
-     * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así
-     * se distinguen sin columna nueva.
-     */
-    /**
      * Transferencias con comprobante que esperan en la puerta de un evento
      * ("Cargadas desde el celular"). `buildDoorQueue` las filtra y enmascara.
      */
-    async listDoorQueue(eventId) {
+    async listDoorQueue(eventId, { limit = 200 } = {}) {
       const rows = assertSupabaseResult(
         await client
           .from('ticket_orders')
@@ -2184,11 +2178,17 @@ export function createSupabaseTicketRepository(client) {
           .eq('status', 'pendiente')
           .not('payment_proof_path', 'is', null)
           .order('payment_proof_uploaded_at', { ascending: false, nullsFirst: false })
-          .limit(200),
+          .limit(limit),
         'No se pudieron listar las compras que esperan en la puerta.',
       )
       return rows ?? []
     },
+    /**
+     * Lo justo para decidir si la puerta puede habilitar o descartar la orden.
+     * `staff_sale`: la cargó el staff. Su token es el HMAC de la clave
+     * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así
+     * se distinguen sin columna nueva.
+     */
     async findOrderForDoorApproval(orderId) {
       const row = assertSupabaseResult(
         await client

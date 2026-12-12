@@ -2356,6 +2356,40 @@ export function createTicketRoutes({
    * acotado a transferencias pendientes CON comprobante de su evento. Lo que no
    * coincide no se rechaza desde la puerta: queda pendiente para Finanzas.
    */
+  /**
+   * La fila habilita compras públicas (plata ajena a la puerta): una cuenta con
+   * evento asignado sólo en el suyo (`assertDoorSaleEvent`); una global sin
+   * evento, sólo si ya podía habilitar entradas o aprobar cobros. Un rol global
+   * con sólo `admin.checkin.execute` vende en mostrador, pero no aprueba
+   * transferencias de cualquier evento.
+   */
+  function assertDoorQueueAccess(req, targetEventSlug) {
+    assertDoorSaleEvent(req, targetEventSlug)
+    const user = req.auth.user
+    if (req.eventScope || user.eventId || user.eventSlug) return
+    if (
+      hasPermission(user, 'admin.tickets.enable') ||
+      hasPermission(user, 'admin.payments.approve')
+    ) {
+      return
+    }
+    throw new HttpError(403, 'Esta cuenta no tiene un evento asignado.', { code: 'event_scope' })
+  }
+
+  // Sin búsqueda alcanza con lo último; buscando por DNI tiene que aparecer
+  // aunque haya muchas pendientes más nuevas (preventa que Finanzas no aprobó).
+  const DOOR_QUEUE_LIMIT = 200
+  const DOOR_QUEUE_SEARCH_LIMIT = 2000
+
+  // El puesto es compartido: la respuesta no lleva mail, DNI ni QR de la
+  // compra (la RPC devuelve la orden y las entradas enteras). El QR va por mail.
+  const doorEnableResponse = (orderId, duplicate) => ({
+    order: { id: orderId, status: 'aprobado' },
+    tickets: [],
+    approved: true,
+    duplicate,
+  })
+
   const doorQueueEligible = (order) =>
     order.provider === 'manual' &&
     order.manual_payment_channel === 'bank_transfer' &&
@@ -2364,12 +2398,13 @@ export function createTicketRoutes({
 
   router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
     try {
-      assertDoorSaleEvent(req, req.params.eventSlug)
+      assertDoorQueueAccess(req, req.params.eventSlug)
       const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
       if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
-      const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 80) : ''
+      const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 80).trim() : ''
+      const limit = query ? DOOR_QUEUE_SEARCH_LIMIT : DOOR_QUEUE_LIMIT
       res.set('Cache-Control', 'private, no-store')
-      res.json({ orders: buildDoorQueue(await repo().listDoorQueue(eventId), query) })
+      res.json({ orders: buildDoorQueue(await repo().listDoorQueue(eventId, { limit }), query) })
     } catch (error) {
       next(error)
     }
@@ -2384,7 +2419,7 @@ export function createTicketRoutes({
         const orderId = parseOrderId(req)
         const order = await repo().findOrderForDoorApproval(orderId)
         if (!order) throw new HttpError(404, 'Orden no encontrada.')
-        assertDoorSaleEvent(req, order.event_slug)
+        assertDoorQueueAccess(req, order.event_slug)
         if (!doorQueueEligible(order)) {
           throw new HttpError(409, 'Esta compra ya no espera en la puerta.')
         }
@@ -2422,7 +2457,7 @@ export function createTicketRoutes({
           )
         const order = await repo().findOrderForDoorApproval(orderId)
         if (!order) throw new HttpError(404, 'Orden no encontrada.')
-        assertDoorSaleEvent(req, order.event_slug)
+        assertDoorQueueAccess(req, order.event_slug)
         if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
           throw new HttpError(409, 'Esta compra no es por transferencia.')
         }
@@ -2430,12 +2465,7 @@ export function createTicketRoutes({
         // mail ya salió. Sin entradas en la respuesta: el puesto no necesita
         // los QR de una compra que no habilitó.
         if (order.status === 'aprobado') {
-          res.json({
-            order: { id: order.id, status: order.status },
-            tickets: [],
-            approved: true,
-            duplicate: true,
-          })
+          res.json(doorEnableResponse(order.id, true))
           return
         }
         if (!doorQueueEligible(order)) {
@@ -2456,7 +2486,7 @@ export function createTicketRoutes({
             ),
           { logger, label: 'email.ticket_confirmation' },
         )
-        res.json({ ...result, approved: true })
+        res.json(doorEnableResponse(orderId, Boolean(result?.duplicate)))
       } catch (error) {
         next(error)
       }

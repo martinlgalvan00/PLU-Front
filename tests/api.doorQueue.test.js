@@ -126,7 +126,7 @@ describe('GET /door-queue/:eventSlug', () => {
       expect(response.status).toBe(200)
       expect(response.headers.get('cache-control')).toContain('no-store')
       const body = await response.json()
-      expect(repo.listDoorQueue).toHaveBeenCalledWith(EVENT_ID)
+      expect(repo.listDoorQueue).toHaveBeenCalledWith(EVENT_ID, { limit: 200 })
       expect(body.orders).toHaveLength(1)
       expect(body.orders[0].attendees[0].dniTail).toBe('•••222')
       const raw = JSON.stringify(body)
@@ -178,6 +178,78 @@ describe('POST /orders/:orderId/door-enable', () => {
       expect((await response.json()).approved).toBe(true)
       expect(repo.approve).toHaveBeenCalledWith(ORDER_ID, expect.anything())
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    })
+  })
+
+  it('la respuesta no le pasa al puesto mail, DNI ni QR de la compra', async () => {
+    await withQueueApp(async ({ post }) => {
+      const response = await post(`/orders/${ORDER_ID}/door-enable`)
+      expect(response.status).toBe(200)
+      const body = await response.json()
+      expect(body).toEqual({
+        order: { id: ORDER_ID, status: 'aprobado' },
+        tickets: [],
+        approved: true,
+        duplicate: false,
+      })
+    })
+  })
+
+  it('carrera: la RPC dice duplicate y el puesto tampoco recibe las entradas', async () => {
+    await withQueueApp(
+      async ({ post }) => {
+        const body = await (await post(`/orders/${ORDER_ID}/door-enable`)).json()
+        expect(body).toMatchObject({ duplicate: true, tickets: [] })
+        expect(JSON.stringify(body)).not.toContain('camila@example.com')
+      },
+      { repo: { approve: vi.fn(async () => approvedResult({ duplicate: true })) } },
+    )
+  })
+
+  it('cuenta global con solo check-in: no habilita compras públicas', async () => {
+    await withQueueApp(
+      async ({ post, get, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(403)
+        expect((await get(`/door-queue/${PITBULL}`)).status).toBe(403)
+        expect(repo.approve).not.toHaveBeenCalled()
+      },
+      {
+        session: {
+          user: {
+            id: 'operador-1',
+            email: 'operador@plu.test',
+            role: 'operador_puerta',
+            permissions: ['admin.checkin.execute'],
+          },
+        },
+      },
+    )
+  })
+
+  it('cuenta global de Finanzas: habilita en cualquier evento', async () => {
+    await withQueueApp(
+      async ({ post }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+      },
+      {
+        session: {
+          user: {
+            id: 'fin-1',
+            email: 'fin@plu.test',
+            role: 'finanzas',
+            permissions: ['admin.payments.approve'],
+          },
+        },
+      },
+    )
+  })
+
+  it('al buscar, la base trae más que la lista corta', async () => {
+    await withQueueApp(async ({ get, repo }) => {
+      await get(`/door-queue/${PITBULL}`)
+      await get(`/door-queue/${PITBULL}?q=30111222`)
+      expect(repo.listDoorQueue.mock.calls[0][1]).toEqual({ limit: 200 })
+      expect(repo.listDoorQueue.mock.calls[1][1].limit).toBeGreaterThan(200)
     })
   })
 
