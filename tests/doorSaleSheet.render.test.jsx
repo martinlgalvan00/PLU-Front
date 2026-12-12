@@ -71,6 +71,7 @@ function renderSheet(props = {}) {
     onDiscard: vi.fn().mockResolvedValue({ ok: true }),
     onClose: vi.fn(),
     getDraft: vi.fn(() => null),
+    onPrepareProof: vi.fn(async (file) => file),
   }
   const utils = render(
     <I18nProvider>
@@ -285,5 +286,64 @@ describe('DoorSaleSheet', () => {
     renderSheet({ ticketTypes: [INACTIVE] })
     expect(screen.getByText('No hay entradas a la venta para este evento.')).toBeTruthy()
     expect(submitButton().disabled).toBe(true)
+  })
+
+  describe('eficiencia en la fila', () => {
+    it('al elegir la foto ya se comprime en segundo plano', async () => {
+      const { onPrepareProof, baseElement } = renderSheet({ ticketTypes: [PUBLIC_2D] })
+      const file = attachProof(baseElement)
+      await waitFor(() => expect(onPrepareProof).toHaveBeenCalledWith(file))
+    })
+
+    it('una foto que no sirve se avisa al elegirla, sin esperar a Habilitar', async () => {
+      const onPrepareProof = vi
+        .fn()
+        .mockRejectedValue(new Error('El archivo supera el límite de 2 MB.'))
+      const { onSell, baseElement } = renderSheet({ ticketTypes: [PUBLIC_2D], onPrepareProof })
+      attachProof(baseElement)
+      expect(await screen.findByText('El archivo supera el límite de 2 MB.')).toBeTruthy()
+      expect(onSell).not.toHaveBeenCalled()
+    })
+
+    it('Enter en nombre pasa al DNI y en DNI pasa al mail, sin enviar', () => {
+      const { onSell } = renderSheet({ ticketTypes: [PUBLIC_2D] })
+      const name = screen.getByLabelText('Nombre y apellido')
+      const dni = screen.getByLabelText('DNI')
+      expect(name.getAttribute('enterkeyhint')).toBe('next')
+      fireEvent.keyDown(name, { key: 'Enter' })
+      expect(document.activeElement).toBe(dni)
+      fireEvent.keyDown(dni, { key: 'Enter' })
+      expect(document.activeElement).toBe(screen.getByLabelText('Email'))
+      expect(onSell).not.toHaveBeenCalled()
+    })
+
+    it('el atajo de dominio completa el mail', () => {
+      renderSheet({ ticketTypes: [PUBLIC_2D] })
+      const email = screen.getByLabelText('Email')
+      fireEvent.change(email, { target: { value: 'juana' } })
+      fireEvent.click(screen.getByRole('button', { name: '@gmail.com' }))
+      expect(email.value).toBe('juana@gmail.com')
+      // Con el dominio completo, los atajos se van.
+      expect(screen.queryByRole('button', { name: '@gmail.com' })).toBeNull()
+    })
+
+    it('el atajo reemplaza un dominio a medio escribir', () => {
+      renderSheet({ ticketTypes: [PUBLIC_2D] })
+      const email = screen.getByLabelText('Email')
+      fireEvent.change(email, { target: { value: 'juana@hot' } })
+      fireEvent.click(screen.getByRole('button', { name: '@hotmail.com' }))
+      expect(email.value).toBe('juana@hotmail.com')
+    })
+
+    it('Otra venta deja el foco en el nombre para la próxima persona', async () => {
+      renderSheet({ ticketTypes: [PUBLIC_2D] })
+      fillPerson()
+      fireEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
+      fireEvent.click(submitButton())
+      fireEvent.click(await screen.findByRole('button', { name: 'Otra venta' }))
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByLabelText('Nombre y apellido')),
+      )
+    })
   })
 })

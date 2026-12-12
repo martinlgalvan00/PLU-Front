@@ -227,6 +227,41 @@ describe('POST /orders/:orderId/door-approve', () => {
     })
   })
 
+  it('consulta el archivo y la configuración en paralelo con la orden', async () => {
+    let releaseOrder
+    const order = new Promise((resolve) => {
+      releaseOrder = () => resolve(doorOrder())
+    })
+    const proofObjectExists = vi.fn(async () => true)
+    await withDoorApp(
+      async ({ post }) => {
+        const pending = post(`/orders/${ORDER_ID}/door-approve`, { proofPath: PROOF_PATH })
+        // La orden todavía no volvió y el archivo ya se está verificando.
+        await vi.waitFor(() => expect(proofObjectExists).toHaveBeenCalledTimes(1))
+        releaseOrder()
+        expect((await pending).status).toBe(200)
+      },
+      { repo: { findOrderForDoorApproval: vi.fn(() => order), proofObjectExists } },
+    )
+  })
+
+  it('si falla la verificación del archivo, una orden ajena igual responde 409 (no 503)', async () => {
+    await withDoorApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-approve`, { proofPath: PROOF_PATH })
+        expect(response.status).toBe(409)
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => doorOrder({ staff_sale: false })),
+          proofObjectExists: vi.fn(async () => {
+            throw Object.assign(new Error('Storage caído'), { status: 503 })
+          }),
+        },
+      },
+    )
+  })
+
   it('rechaza si el archivo no existe en Storage (400, sin aprobar)', async () => {
     await withDoorApp(
       async ({ post, repo }) => {

@@ -23,6 +23,67 @@
   width: 1px;
 }
 
+/* Atajos de dominio del mail: una fila que se desliza con el pulgar. */
+.door-sale__domains {
+  display: flex;
+  gap: var(--space-xs);
+  /* Bajo el mail: la última columna (en el teléfono, la única). */
+  grid-column: -2 / -1;
+  margin-top: calc(var(--space-xs) * -1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.door-sale__domains::-webkit-scrollbar {
+  display: none;
+}
+
+/* Con mouse no se desliza: los atajos bajan de línea en vez de cortarse. */
+@media (hover: hover) and (pointer: fine) {
+  .door-sale__domains {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .door-sale__domain {
+    min-height: 34px;
+  }
+}
+
+.door-sale__domain {
+  background: transparent;
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: 999px;
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 14px;
+  transition:
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.door-sale__domain:hover:not(:disabled),
+.door-sale__domain:focus-visible {
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+  color: var(--admin-accent, var(--color-brand-celeste));
+}
+
+.door-sale__domain:focus-visible {
+  outline: 2px solid var(--admin-accent, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-sale__domain:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
 /* Medio de pago: dos opciones lado a lado, se eligen con el pulgar. */
 .door-sale__channels {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -360,6 +421,7 @@
   }
 
   .door-sale__proof-pick,
+  .door-sale__domain,
   .door-sale-trigger {
     transition: none;
   }

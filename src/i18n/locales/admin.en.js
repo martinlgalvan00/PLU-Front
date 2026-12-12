@@ -4755,6 +4755,7 @@ export default {
       dni: 'ID number',
       email: 'Email',
       emailHint: 'The ticket with the QR is sent there.',
+      emailDomains: 'Complete the email',
       channel: 'How they paid',
       transfer: 'Bank transfer',
       transferHint: 'With a photo of the receipt',

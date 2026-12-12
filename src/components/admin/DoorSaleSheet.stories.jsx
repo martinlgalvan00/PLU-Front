@@ -91,6 +91,22 @@ export const ConErrores = {
   },
 }
 
+// Fila de la puerta: Enter pasa de campo en campo y el mail se completa con
+// un toque en el dominio.
+export const MailConAtajos = {
+  args: { ...base, ticketTypes: [TICKET_TYPES[0]] },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(screen.getByLabelText('Nombre y apellido'), 'Juana Pérez{Enter}')
+    await expect(screen.getByLabelText('DNI')).toHaveFocus()
+    await userEvent.type(screen.getByLabelText('DNI'), '30111222{Enter}')
+    await expect(screen.getByLabelText('Email')).toHaveFocus()
+    await userEvent.type(screen.getByLabelText('Email'), 'juana')
+    await userEvent.click(screen.getByRole('button', { name: '@gmail.com' }))
+    await expect(screen.getByLabelText('Email')).toHaveValue('juana@gmail.com')
+  },
+}
+
 export const Enviando = {
   args: { ...base, ticketTypes: [TICKET_TYPES[0]], onSell: never },
   play: async ({ canvasElement }) => {

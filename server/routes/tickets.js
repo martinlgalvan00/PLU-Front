@@ -2159,6 +2159,15 @@ export function createTicketRoutes({
         ) {
           throw new HttpError(400, 'Falta el comprobante de la transferencia.')
         }
+        // Configuración y perfil de cobro del evento se leen a la vez: son
+        // independientes y en la puerta cada ida y vuelta se nota. El perfil
+        // se usa recién después de los controles de la configuración.
+        const pricingP = Promise.resolve()
+          .then(() => loadEventPaymentProfile(req.validatedBody.eventSlug))
+          .then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
@@ -2167,7 +2176,9 @@ export function createTicketRoutes({
         // se corta ANTES de crear la orden. Si no, quedaba una orden pendiente
         // con la plata ya cobrada en mano y el reintento volvía a fallar igual.
         if (manualPaymentChannel === 'cash_pitbull') assertValidationEnabled(toggles, 'ticket')
-        const eventPricing = await loadEventPaymentProfile(req.validatedBody.eventSlug)
+        const pricing = await pricingP
+        if (pricing.error) throw pricing.error
+        const eventPricing = pricing.value
         if (getSupabaseAdmin?.() && !eventPricing) {
           throw new HttpError(404, 'Evento no encontrado.')
         }
@@ -2234,7 +2245,23 @@ export function createTicketRoutes({
     validateBody(doorApproveSchema),
     async (req, res, next) => {
       try {
+        const startedAt = Date.now()
         const orderId = parseOrderId(req)
+        const { proofPath } = req.validatedBody
+        if (proofPath.split('/')[0] !== orderId) {
+          throw new HttpError(400, 'Ruta de comprobante inválida.')
+        }
+        // La persona espera en la mesa: el archivo y la configuración se leen
+        // a la vez que la orden. Los resultados se usan recién después de los
+        // controles de alcance y de orden, así una falla de Storage no tapa un
+        // 403/409.
+        const settled = (promise) =>
+          promise.then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
+        const proofExistsP = settled(Promise.resolve().then(() => repo().proofObjectExists(proofPath)))
+        const settingsP = settled(Promise.resolve().then(() => platformSettingsRepo().get()))
         const order = await repo().findOrderForDoorApproval(orderId)
         if (!order) throw new HttpError(404, 'Orden no encontrada.')
         assertDoorSaleEvent(req, order.event_slug)
@@ -2243,10 +2270,6 @@ export function createTicketRoutes({
         }
         if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
           throw new HttpError(409, 'Esta orden no es una venta en puerta por transferencia.')
-        }
-        const { proofPath } = req.validatedBody
-        if (proofPath.split('/')[0] !== orderId) {
-          throw new HttpError(400, 'Ruta de comprobante inválida.')
         }
         if (order.status === 'aprobado') {
           const result = await repo().approve(orderId, actor(req))
@@ -2259,12 +2282,21 @@ export function createTicketRoutes({
         if (order.payment_proof_path && order.payment_proof_path !== proofPath) {
           throw new HttpError(409, 'Esta orden ya tiene otro comprobante: revisala en Cobros.')
         }
-        if (!(await repo().proofObjectExists(proofPath))) {
+        const proofExists = await proofExistsP
+        if (proofExists.error) throw proofExists.error
+        if (!proofExists.value) {
           throw new HttpError(400, 'No encontramos el comprobante. Volvé a subirlo.')
         }
-        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const settings = await settingsP
+        if (settings.error) throw settings.error
+        assertValidationEnabled(settings.value, 'ticket')
         await repo().registerStaffProof(orderId, proofPath)
         const result = await repo().approve(orderId, actor(req))
+        logger.info('tickets.door_sale_approved', {
+          orderId,
+          actor: actor(req),
+          ms: Date.now() - startedAt,
+        })
         await runAfterResponse(
           () =>
             sendTicketConfirmation(result).catch((error) =>
