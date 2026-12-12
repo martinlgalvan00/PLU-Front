@@ -164,7 +164,8 @@ export default function AdminEventScanReportSection({
     .filter(
       (row) =>
         !needle ||
-        [row.ticketCode, row.credentialLabel, row.ticketTypeName, row.gate]
+        // También por quién escaneó: "¿qué hizo Pedro en la puerta 2?".
+        [row.ticketCode, row.credentialLabel, row.ticketTypeName, row.gate, row.actorLabel]
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(needle)),
     )
@@ -341,7 +342,15 @@ export default function AdminEventScanReportSection({
                         key={entry.hour}
                         style={{ '--bar': entry.count / hourMax }}
                         data-peak={entry === hourPeak || undefined}
-                        title={`${hourFormatter.format(new Date(entry.hour))} · ${entry.count}`}
+                        title={
+                          // `admitted`/`rejected` llegan con 20280128150000.
+                          Number.isFinite(entry.admitted)
+                            ? `${hourFormatter.format(new Date(entry.hour))} · ${t(
+                                'admin.eventEditor.security.scanReport.hourSplit',
+                                { admitted: entry.admitted, rejected: entry.rejected },
+                              )}`
+                            : `${hourFormatter.format(new Date(entry.hour))} · ${entry.count}`
+                        }
                       />
                     ))}
                   </div>

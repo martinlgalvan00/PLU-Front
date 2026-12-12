@@ -16,7 +16,7 @@ import { acceptStationManifest, judgeSignedTicketOffline } from './stationSigned
 
 export function loadSecurityStation(eventSlug) {
   return apiRequest(`/api/tickets/checkin/station/${encodeURIComponent(eventSlug)}`, {
-    timeoutMs: CHECKIN_SYNC.doorRequestTimeoutMs,
+    timeoutMs: CHECKIN_SYNC.stationLoadTimeoutMs,
   })
 }
 
@@ -83,6 +83,7 @@ export function securityStationAccessError(error) {
 const WARMUP_REASONS = new Set([
   'competes',
   'coach',
+  'pass',
   'no_schedule',
   'not_today',
   'credential',

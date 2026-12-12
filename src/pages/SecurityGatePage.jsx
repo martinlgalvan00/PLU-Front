@@ -19,7 +19,7 @@ import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
-import { canCheckIn, getRoleLabel } from '../lib/roles.js'
+import { canCheckIn, canViewScanReport, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
 import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
@@ -218,10 +218,12 @@ export default function SecurityGatePage({
       <CheckInAppPage
         key={eventSlug}
         kiosk={kiosk}
+        accountId={session?.id ?? null}
         athletes={athletes}
         canCheckIn={canCheckIn(session)}
         canEnableTickets={canEnableTickets}
         canForceCheckIn={canForceCheckIn}
+        canViewMetrics={canViewScanReport(session)}
         eventDays={event?.eventDays ?? []}
         eventSlug={eventSlug}
         eventTitle={event?.title}
@@ -235,7 +237,7 @@ export default function SecurityGatePage({
         onRefreshTickets={onRefreshTickets}
         onRejectTicketOrder={onRejectTicketOrder}
         registrations={registrations}
-        roleLabel={getRoleLabel(session)}
+        roleLabel={session?.securityTitles?.[eventSlug] ?? getRoleLabel(session)}
         securityZone={session?.securityZone ?? null}
         ticketTypes={event?.ticketTypes ?? []}
         tickets={tickets}

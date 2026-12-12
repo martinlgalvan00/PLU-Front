@@ -54,6 +54,11 @@ vi.mock('../src/hooks/useOfflineCheckinSync.js', () => ({
 }))
 
 const { useCheckInWorkspace } = await import('../src/hooks/useCheckInWorkspace.js')
+const { __resetRealtimeTopics } = await import('../src/lib/realtimeTopics.js')
+
+// La puerta escucha el tópico con un comodín (lib/realtimeTopics.js): el aviso
+// llega con su nombre en `event`, como lo manda Supabase.
+const fire = (event, message) => handlers.get('*')({ event, ...message })
 
 const wrapper = ({ children }) => <I18nProvider>{children}</I18nProvider>
 const SLUG = 'torneo-a'
@@ -85,6 +90,7 @@ async function settle(ms = 0) {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  __resetRealtimeTopics()
   handlers.clear()
   onStatus = null
 })
@@ -102,7 +108,7 @@ describe('aviso de inscripciones en la puerta', () => {
     expect(fakeClient.channel).toHaveBeenCalledWith(`event-checkin:${SLUG}`, expect.anything())
     const before = props.onRefreshTickets.mock.calls.length
 
-    handlers.get('registrations-changed')({ payload: { eventSlug: SLUG } })
+    fire('registrations-changed', { payload: { eventSlug: SLUG } })
     await settle(1_100)
 
     expect(props.onRefreshTickets.mock.calls.length).toBeGreaterThan(before)
@@ -117,7 +123,7 @@ describe('aviso de inscripciones en la puerta', () => {
     })
     await settle()
 
-    handlers.get('registrations-changed')({ payload: { eventSlug: SLUG } })
+    fire('registrations-changed', { payload: { eventSlug: SLUG } })
     await settle(1_100)
 
     expect(props.onRefreshRegistrations).toHaveBeenCalledWith({ silent: true })
@@ -128,8 +134,8 @@ describe('aviso de inscripciones en la puerta', () => {
     await settle()
     const before = props.onRefreshTickets.mock.calls.length
 
-    handlers.get('registrations-changed')({ payload: { eventSlug: 'otro' } })
-    handlers.get('registrations-changed')({ payload: { eventSlug: SLUG, dni: '30111222' } })
+    fire('registrations-changed', { payload: { eventSlug: 'otro' } })
+    fire('registrations-changed', { payload: { eventSlug: SLUG, dni: '30111222' } })
     await settle(6_000)
 
     expect(props.onRefreshTickets.mock.calls.length).toBe(before)

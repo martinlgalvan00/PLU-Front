@@ -46,6 +46,7 @@ import {
   buildCheckinRows,
   filterCheckinRows,
   mapAllowlistToCheckinSources,
+  sortCheckinRows,
   summarizeCheckinRows,
 } from '../services/checkinWorkspaceService.js'
 import { resolveDoorScan } from '../services/checkinScanBudget.js'
@@ -54,7 +55,8 @@ import { downloadAllowlist as refreshCheckinAllowlist } from '../services/offlin
 import { reportScanAttempt } from '../services/checkinTelemetry.js'
 import { classifyCheckinFailure, existingCheckIn, isPendingOperation, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
-import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { isSupabaseConfigured } from '../lib/supabaseClient.js'
+import { subscribeTopic } from '../lib/realtimeTopics.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
 
 const MAX_SCAN_HISTORY = SCAN_HISTORY_LIMIT
@@ -84,6 +86,8 @@ export const STATUS_FILTERS = [
   ['all', 'admin.checkin.filterAllStatuses'],
   ['ready', 'admin.checkin.filterReady'],
   ['done', 'admin.checkin.filterDone'],
+  // Pagas que valen otro día: sólo aparece si hay (ver `statusOptions`).
+  ['upcoming', 'admin.checkin.filterUpcoming'],
   ['unpaid', 'admin.checkin.filterUnpaid'],
   ['pending', 'admin.checkin.filterPending'],
   // Sólo aparece cuando hay algo que cobrar: ver `statusOptions`.
@@ -95,6 +99,7 @@ const STATUS_FILTER_COUNT_KEYS = Object.freeze({
   all: 'total',
   ready: 'ready',
   done: 'done',
+  upcoming: 'upcoming',
   unpaid: 'unpaid',
   pending: 'pending',
   to_validate: 'toValidate',
@@ -387,6 +392,8 @@ export function useCheckInWorkspace({
   const [day, setDay] = useState('all')
   const [checkinStatus, setCheckinStatus] = useState('all')
   const [credential, setCredential] = useState('all')
+  // A–Z o "Últimas vendidas" (ver sortCheckinRows).
+  const [order, setOrder] = useState('name')
   const [scanResult, setScanResult] = useState(null)
   const [scanBusy, setScanBusy] = useState(false)
   const checkInLockRef = useRef(false)
@@ -644,59 +651,51 @@ export function useCheckInWorkspace({
   useEffect(() => {
     if (!eventSlug || !isSupabaseConfigured) return undefined
     let disposed = false
-    let client = null
-    let channel = null
     let lostConnection = false
 
-    void getSupabaseClient()
-      .then((supabase) => {
-        if (disposed || !supabase) return
-        client = supabase
-        channel = supabase
-          .channel(`event-checkin:${eventSlug}`, { config: { broadcast: { self: false } } })
-          .on('broadcast', { event: 'checkin-changed' }, (message) => {
-            if (readCheckinBroadcastSlug(message) !== eventSlug) return
-            void refreshLiveCheckins()
-          })
-          // Una entrada cancelada, aprobada o una invitación nueva (20271124110000):
-          // mismo tópico y mismo contrato sin datos. La relectura refresca la
-          // lista viva y la offline, así una cancelación llega a la puerta que
-          // después se quede sin señal.
-          .on('broadcast', { event: 'tickets-changed' }, (message) => {
-            if (readCheckinBroadcastSlug(message) !== eventSlug) return
-            allowlistNoticeRef.current = true
-            void refreshLiveCheckins()
-          })
+    // Canal compartido por tópico (lib/realtimeTopics.js): Métricas escucha el
+    // mismo `event-checkin:` y, al cerrarse, ya no le apaga el vivo a la puerta.
+    const leave = subscribeTopic(`event-checkin:${eventSlug}`, {
+      onEvent: (event, message) => {
+        if (disposed || readCheckinBroadcastSlug(message) !== eventSlug) return
+        if (event === 'checkin-changed') {
+          void refreshLiveCheckins()
+        } else if (event === 'tickets-changed') {
+          // Una entrada cancelada, aprobada o una invitación nueva
+          // (20271124110000): mismo tópico y mismo contrato sin datos. La
+          // relectura refresca la lista viva y la offline, así una
+          // cancelación llega a la puerta que después se quede sin señal.
+          allowlistNoticeRef.current = true
+          void refreshLiveCheckins()
+        } else if (event === 'registrations-changed') {
           // Una inscripción aprobada o dada de baja, una tanda que se movió o
           // un QR regenerado (20271209100000): la lista offline suelta el QR
           // viejo y la entrada en calor usa la tanda nueva.
-          .on('broadcast', { event: 'registrations-changed' }, (message) => {
-            if (readCheckinBroadcastSlug(message) !== eventSlug) return
+          registrationNoticeRef.current = true
+          allowlistNoticeRef.current = true
+          void refreshLiveCheckins()
+        }
+      },
+      // Lo que pasó con el socket caído no se vuelve a anunciar: al reconectar
+      // se relee una vez, sin esperar el sondeo de 30 s.
+      onStatus: (status) => {
+        if (disposed) return
+        if (status === 'SUBSCRIBED') {
+          if (lostConnection) {
             registrationNoticeRef.current = true
             allowlistNoticeRef.current = true
             void refreshLiveCheckins()
-          })
-          // Lo que pasó con el socket caído no se vuelve a anunciar: al
-          // reconectar se relee una vez, sin esperar el sondeo de 30 s.
-          .subscribe((status) => {
-            if (disposed) return
-            if (status === 'SUBSCRIBED') {
-              if (lostConnection) {
-                registrationNoticeRef.current = true
-                allowlistNoticeRef.current = true
-                void refreshLiveCheckins()
-              }
-              lostConnection = false
-            } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-              lostConnection = true
-            }
-          })
-      })
-      .catch(() => {})
+          }
+          lostConnection = false
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          lostConnection = true
+        }
+      },
+    })
 
     return () => {
       disposed = true
-      if (client && channel) void client.removeChannel(channel)
+      leave()
     }
   }, [eventSlug, refreshLiveCheckins])
 
@@ -797,6 +796,7 @@ export function useCheckInWorkspace({
         .filter(([value]) => {
           if (value === 'to_validate') return filteredScopeCounts.toValidate > 0
           if (value === 'unpaid') return filteredScopeCounts.unpaid > 0
+          if (value === 'upcoming') return filteredScopeCounts.upcoming > 0
           return true
         })
         .map(([value, key]) => [
@@ -808,9 +808,15 @@ export function useCheckInWorkspace({
   )
 
   const rows = useMemo(
-    () => filterCheckinRows(allRows, { query, type, day, status: checkinStatus, credential }),
-    [allRows, checkinStatus, credential, day, query, type],
+    () =>
+      sortCheckinRows(
+        filterCheckinRows(allRows, { query, type, day, status: checkinStatus, credential }),
+        order,
+      ),
+    [allRows, checkinStatus, credential, day, order, query, type],
   )
+  // Sin fechas de compra (lista vieja del teléfono) no se ofrece el orden.
+  const hasPurchaseTimes = useMemo(() => allRows.some((row) => row.purchasedAt), [allRows])
 
   // El carril del escaneo: la búsqueda por DNI elige una credencial y la manda
   // por acá como si hubiera sido el QR. Ref para no depender del orden de las
@@ -1984,6 +1990,8 @@ export function useCheckInWorkspace({
     checkinStatus,
     credential,
     credentialOptions,
+    hasPurchaseTimes,
+    order,
     day,
     dayOptions,
     feedbackPrefs,
@@ -2013,6 +2021,7 @@ export function useCheckInWorkspace({
     scanVerdict,
     setCheckinStatus,
     setCredential,
+    setOrder,
     setDay,
     setQuery,
     setScanHistory,

@@ -964,9 +964,10 @@ export function mapAdminEventRow(row, index = 0) {
   }
 }
 
-// El servidor entrega el catalogo con los campos autorizados.
-export async function fetchPublishedEvents() {
-  const { events } = await apiGet('/api/events/catalog')
+// El servidor entrega el catalogo con los campos autorizados. El CDN lo guarda
+// 10 s; `fresh` (aviso en vivo de un cambio del staff) lo pide sin esa copia.
+export async function fetchPublishedEvents({ fresh = false } = {}) {
+  const { events } = await apiGet(fresh ? `/api/events/catalog?v=${Date.now()}` : '/api/events/catalog')
   return Array.isArray(events) ? events.map((row) => mapPublishedEventRow(row)) : []
 }
 

@@ -143,6 +143,22 @@ describe('la lista trae el juego de cada entrada', () => {
     expect(list.tickets).toEqual([{ ticketId: 't1', bundleId: 'b1' }, { ticketId: 't2' }])
   })
 
+  it('suma cuándo se compró cada entrada (Seguridad ordena por últimas vendidas)', async () => {
+    const repo = createSupabaseTicketRepository(
+      fakeClient({
+        bundles: [
+          { id: 't1', bundle_id: 'b1', created_at: '2026-12-11T20:00:00Z' },
+          { id: 't2', bundle_id: null, created_at: '2026-12-10T15:30:00Z' },
+        ],
+      }),
+    )
+    const list = await repo.allowlist(EVENT)
+    expect(list.tickets).toEqual([
+      { ticketId: 't1', bundleId: 'b1', createdAt: '2026-12-11T20:00:00Z' },
+      { ticketId: 't2', createdAt: '2026-12-10T15:30:00Z' },
+    ])
+  })
+
   it('si no puede leer los juegos, la lista sale igual', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const repo = createSupabaseTicketRepository(fakeClient({ bundlesError: { message: 'caída' } }))

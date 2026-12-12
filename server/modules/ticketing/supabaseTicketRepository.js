@@ -608,27 +608,34 @@ export function createSupabaseTicketRepository(client) {
    * Si la lectura falla la lista sale igual, sin el dato (la puerta no se traba
    * por esto y sin señal se decide como antes).
    */
-  async function ticketBundles(eventSlug) {
-    const bundles = new Map()
+  /**
+   * Lo que la lista de la puerta no trae del RPC: el juego de credenciales de
+   * cada entrada y cuándo se compró (Seguridad ordena por "últimas vendidas").
+   * Una sola lectura liviana; si falla, la lista sale igual sin estos datos.
+   */
+  async function ticketListExtras(eventSlug) {
+    const extras = new Map()
     const PAGE = 1000
     try {
       for (let from = 0; ; from += PAGE) {
         const { data, error } = await client
           .from('tickets')
-          .select('id, bundle_id, event:events!inner(slug)')
+          .select('id, bundle_id, created_at, event:events!inner(slug)')
           .eq('event.slug', eventSlug)
-          .not('bundle_id', 'is', null)
           .order('id')
           .range(from, from + PAGE - 1)
         if (error) throw error
-        for (const row of data ?? []) if (row?.id && row.bundle_id) bundles.set(row.id, row.bundle_id)
+        for (const row of data ?? []) {
+          if (!row?.id) continue
+          extras.set(row.id, { bundleId: row.bundle_id ?? null, createdAt: row.created_at ?? null })
+        }
         if (!data || data.length < PAGE) break
       }
     } catch (error) {
-      console.warn('No se pudieron leer los juegos de credenciales de la lista:', error?.message)
+      console.warn('No se pudieron leer los juegos y fechas de compra de la lista:', error?.message)
       return null
     }
-    return bundles
+    return extras
   }
 
   /**
@@ -977,20 +984,26 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo actualizar la excepción de acceso de la entrada.',
       ),
     async allowlist(eventSlug) {
-      const [list, bundles] = await Promise.all([
+      const [list, extras] = await Promise.all([
         rpc(
           'staff_get_event_checkin_allowlist',
           { p_event_slug: eventSlug },
           'No se pudo descargar la lista de ingreso.',
         ),
-        ticketBundles(eventSlug),
+        ticketListExtras(eventSlug),
       ])
-      if (!bundles?.size || !Array.isArray(list?.tickets)) return list
+      if (!extras?.size || !Array.isArray(list?.tickets)) return list
       return {
         ...list,
-        tickets: list.tickets.map((ticket) =>
-          bundles.has(ticket?.ticketId) ? { ...ticket, bundleId: bundles.get(ticket.ticketId) } : ticket,
-        ),
+        tickets: list.tickets.map((ticket) => {
+          const extra = extras.get(ticket?.ticketId)
+          if (!extra) return ticket
+          return {
+            ...ticket,
+            ...(extra.bundleId ? { bundleId: extra.bundleId } : {}),
+            ...(extra.createdAt ? { createdAt: extra.createdAt } : {}),
+          }
+        }),
       }
     },
     /**

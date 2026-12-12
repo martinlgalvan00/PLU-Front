@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/pages/admin.css'
 import '../styles/pages/checkin-app.css'
 import {
+  Activity,
   CalendarDays,
   CheckCircle2,
   CirclePlay,
@@ -24,6 +25,7 @@ import CheckInScanResult from '../components/admin/CheckInScanResult.jsx'
 import DoorSyncLine from '../components/admin/DoorSyncLine.jsx'
 import DoorTutorial from '../components/admin/DoorTutorial.jsx'
 import SecurityPdfButton from '../components/admin/SecurityPdfButton.jsx'
+import StaffPulsePrompt from '../components/security/StaffPulsePrompt.jsx'
 import { AdminIdentityCell } from '../components/admin/AdminTableCells.jsx'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
 import Pill from '../components/ui/Pill.jsx'
@@ -38,6 +40,7 @@ import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinEx
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
 import {
   checkinRowDoorState,
+  checkinRowStartsOn,
   formatCheckinRowDay,
   summarizeTicketControl,
 } from '../services/checkinWorkspaceService.js'
@@ -53,14 +56,29 @@ import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge
  * adentro.
  */
 function DoorProgress({ counts, t }) {
-  const { total = 0, ready = 0, done = 0, pending = 0, athletes = 0, spectators = 0 } = counts
+  const {
+    total = 0,
+    ready = 0,
+    done = 0,
+    pending = 0,
+    upcoming = 0,
+    athletes = 0,
+    spectators = 0,
+  } = counts
   const share = (value) => (total > 0 ? `${(value / total) * 100}%` : '0%')
   const percent = total > 0 ? Math.round((done / total) * 100) : 0
   const enabled = done + ready
   const metrics = [
     ['done', done, 'admin.checkinApp.metric.done', t('admin.checkinApp.metric.doneHint', { total, percent })],
     ['ready', ready, 'admin.checkinApp.metric.ready', t('admin.checkinApp.metric.readyHint', { enabled })],
-    ['pending', pending, 'admin.checkinApp.metric.pending', t('admin.checkinApp.metric.pendingHint')],
+    [
+      'pending',
+      pending,
+      'admin.checkinApp.metric.pending',
+      upcoming > 0
+        ? t('admin.checkinApp.metric.pendingHintUpcoming', { upcoming })
+        : t('admin.checkinApp.metric.pendingHint'),
+    ],
     ['total', total, 'admin.checkinApp.metric.total', t('admin.checkinApp.metric.totalHint', { athletes, spectators })],
   ]
   return (
@@ -83,7 +101,14 @@ function DoorProgress({ counts, t }) {
           ))}
         </dl>
         <div className="door-progress__bar" aria-hidden>
-          {metrics.slice(0, 3).map(([tone, value]) => (
+          {/* Las que valen otro día van entre "por entrar" y "no pueden":
+              sin su tramo la barra quedaba con un hueco antes del torneo. */}
+          {[
+            ['done', done],
+            ['ready', ready],
+            ['upcoming', upcoming],
+            ['pending', pending],
+          ].map(([tone, value]) => (
             <span
               key={tone}
               className={`door-progress__seg door-progress__seg--${tone}`}
@@ -102,15 +127,19 @@ const DAY_TAB_PREFIX = 'day-'
 const DOOR_STATE_TONES = Object.freeze({
   done: 'info',
   ready: 'success',
+  // Paga y para otro día: celeste, no gris ni rojo. No es un problema.
+  upcoming: 'info',
   unpaid: 'warning',
+  expired: 'neutral',
   blocked: 'neutral',
 })
 
 /** Hora del ingreso, en la del evento. `offline` o una fecha rota: nada. */
-function formatAdmissionTime(value, locale) {
+function formatAdmissionTime(value, locale, { withDate = false } = {}) {
   const date = value ? new Date(value) : null
   if (!date || Number.isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    ...(withDate ? { day: '2-digit', month: '2-digit' } : {}),
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -162,11 +191,19 @@ function DoorClip({ children }) {
   )
 }
 
+// Métricas (pulso del equipo + tablero del operativo) solo para quien puede
+// verlas: el chunk no se baja en el teléfono de la puerta.
+const SecurityMetricsPanel = lazy(() => import('../components/admin/SecurityMetricsPanel.jsx'))
+
 export default function CheckInAppPage({
+  /** Cuenta que opera: el pulso "¿Está todo OK?" se guarda por cuenta. */
+  accountId = null,
   athletes,
   canCheckIn,
   canEnableTickets = false,
   canForceCheckIn = false,
+  /** Administrador o Administrador de Seguridad: pestaña Métricas. */
+  canViewMetrics = false,
   eventDays = [],
   eventSlug = 'pitbull-classic-2026',
   eventTitle,
@@ -227,7 +264,7 @@ export default function CheckInAppPage({
     ticketTypes,
     tickets,
   })
-  const { setDay, setType, setCheckinStatus, setCredential } = workspace
+  const { setDay, setType, setCheckinStatus, setCredential, setOrder } = workspace
   handleScanCheckInRef.current = workspace.handleScanCheckIn
   const kioskGate = useKioskGate({
     enabled: kiosk,
@@ -298,8 +335,14 @@ export default function CheckInAppPage({
         consult: true,
       },
       { id: 'guide', Icon: CirclePlay, label: t('admin.checkinApp.guideTab'), consult: true },
+      // Seguimiento del operativo: quién contestó el pulso, problemas
+      // abiertos, ingresos, ritmo y puestos. No es operación de puerta.
+      ...(canViewMetrics
+        ? [{ id: 'metrics', Icon: Activity, label: t('admin.checkinApp.metricsTab'), consult: true }]
+        : []),
     ],
     [
+      canViewMetrics,
       eventDays,
       t,
       workspace.scanHistory.length,
@@ -310,6 +353,8 @@ export default function CheckInAppPage({
 
   useEffect(() => {
     setCredential('all')
+    // "Últimas vendidas" es de la pestaña Entradas: los días vuelven al A–Z.
+    setOrder('name')
     if (tab.startsWith(DAY_TAB_PREFIX)) {
       setType('all')
       setDay(Number(tab.slice(DAY_TAB_PREFIX.length)))
@@ -319,7 +364,7 @@ export default function CheckInAppPage({
       setDay('all')
       setCheckinStatus('all')
     }
-  }, [setCheckinStatus, setCredential, setDay, setType, tab])
+  }, [setCheckinStatus, setCredential, setDay, setOrder, setType, tab])
 
   // Cerrada la ficha (o reemplazada por un escaneo nuevo), ya no se revisa.
   useEffect(() => {
@@ -341,6 +386,8 @@ export default function CheckInAppPage({
       })),
     [historyReview, workspace.activeHistoryId, workspace.scanHistory],
   )
+
+  const showPurchaseTime = tab === 'tickets' && workspace.order === 'recent'
 
   const ticketControl = useMemo(
     () => summarizeTicketControl(workspace.allRows),
@@ -625,6 +672,21 @@ export default function CheckInAppPage({
           </section>
         ) : tab === 'guide' ? (
           <DoorTutorial />
+        ) : tab === 'metrics' && canViewMetrics ? (
+          <section className="checkin-app__metrics-tab" aria-labelledby="checkin-metrics-title">
+            <h1 id="checkin-metrics-title" className="visually-hidden">
+              {t('admin.checkinApp.metricsTab')}
+            </h1>
+            <Suspense
+              fallback={
+                <p className="admin-event-security__empty" role="status">
+                  {t('admin.pulseBoard.loading')}
+                </p>
+              }
+            >
+              <SecurityMetricsPanel eventSlug={eventSlug} />
+            </Suspense>
+          </section>
         ) : (
           <section className="checkin-app__list" aria-labelledby="checkin-list-title">
             {/* Una sola cabecera: dónde estoy y cuántos veo a la izquierda, las
@@ -674,7 +736,7 @@ export default function CheckInAppPage({
                     className="btn btn--ghost btn--small"
                     disabled={!workspace.allRows.length}
                     onClick={() =>
-                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t })
+                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
                     }
                   >
                     <Download size={16} aria-hidden />
@@ -729,6 +791,7 @@ export default function CheckInAppPage({
                         ['all', t('admin.checkin.filterAllStatuses'), ticketControl.total],
                         ['ready', t('admin.checkinApp.ticketReady'), ticketControl.ready],
                         ['done', t('admin.checkinApp.ticketInside'), ticketControl.inside],
+                        ['upcoming', t('admin.checkinApp.ticketUpcoming'), ticketControl.upcoming],
                         ['unpaid', t('admin.checkinApp.ticketUnpaid'), ticketControl.unpaid],
                         ['blocked', t('admin.checkinApp.ticketBlocked'), ticketControl.blocked],
                       ]}
@@ -749,6 +812,20 @@ export default function CheckInAppPage({
                         allLabel={t('admin.checkin.filterAllCredentials')}
                         clearable
                         hideEmpty
+                      />
+                    ) : null}
+                    {workspace.hasPurchaseTimes ? (
+                      <AdminFilterChipGroup
+                        compact
+                        id="checkin-ticket-order"
+                        label={t('admin.checkinApp.orderLabel')}
+                        value={workspace.order}
+                        onChange={workspace.setOrder}
+                        defaultValue="name"
+                        options={[
+                          ['name', t('admin.checkinApp.orderName')],
+                          ['recent', t('admin.checkinApp.orderRecent')],
+                        ]}
                       />
                     ) : null}
                   </>
@@ -826,7 +903,16 @@ export default function CheckInAppPage({
                   render: (row) => (
                     <AdminIdentityCell
                       name={row.name}
-                      sub={[formatDocumentWithKind(row.document), row.ticketCode]
+                      sub={[
+                        formatDocumentWithKind(row.document),
+                        row.ticketCode,
+                        // Ordenada por "Últimas vendidas", la fila dice cuándo.
+                        showPurchaseTime && row.purchasedAt
+                          ? t('admin.checkinApp.purchasedAt', {
+                              time: formatAdmissionTime(row.purchasedAt, locale, { withDate: true }),
+                            })
+                          : null,
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                       subMono
@@ -897,6 +983,8 @@ export default function CheckInAppPage({
                   render: (row) => {
                     const state = checkinRowDoorState(row)
                     return (
+                      // "Habilitado" a secas: desde qué día vale va debajo del
+                      // botón (la columna es angosta y la pastilla se cortaba).
                       <Pill tone={DOOR_STATE_TONES[state]} className="checkin-app__state">
                         {t(`admin.checkinApp.rowState.${state}`)}
                       </Pill>
@@ -929,8 +1017,10 @@ export default function CheckInAppPage({
                     // motivo va debajo del botón. Sin pagar, la pastilla de
                     // estado ya lo dice y no se repite.
                     const reason = workspace.admitBlockReason(row)
-                    const reasonText =
-                      reason && reason !== 'status' && reason !== 'permission'
+                    const startsOn = reason === 'not_yet' ? checkinRowStartsOn(row, { locale }) : null
+                    const reasonText = startsOn
+                      ? t('admin.checkinApp.blockReason.notYetFrom', { date: startsOn })
+                      : reason && reason !== 'status' && reason !== 'permission'
                         ? t(`admin.checkinApp.blockReason.${reason}`)
                         : null
                     const reasonId = reasonText ? `checkin-block-${row.id}` : undefined
@@ -962,6 +1052,17 @@ export default function CheckInAppPage({
           </section>
         )}
       </main>
+
+      {/* "¿Está todo OK?" cada 40 min. El molinete no tiene a quién preguntarle. */}
+      {!kiosk && accountId ? (
+        <StaffPulsePrompt
+          eventSlug={eventSlug}
+          accountId={accountId}
+          pendingOffline={unsentCount}
+          online={workspace.offlineSync.isOnline}
+          gate={securityZone?.name ?? null}
+        />
+      ) : null}
 
       {exitOpen && unsentCount > 0 ? (
         <CheckInExitDialog

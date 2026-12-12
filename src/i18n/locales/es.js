@@ -1281,6 +1281,33 @@ export default {
     errorEmailTaken: 'Ese email ya está en uso.',
     errorGeneric: 'No pudimos completar la operación. Probá de nuevo.',
   },
+  staffPulse: {
+    title: '¿Todo OK en tu puesto?',
+    titleAt: '¿Todo OK en {{gate}}?',
+    requested: 'Lo pide la organización',
+    pill: '¿Todo OK?',
+    issueTitle: '¿Qué pasa?',
+    yes: 'Todo OK',
+    no: 'Problema',
+    topicsLabel: 'Qué pasa (podés elegir más de uno)',
+    topics: {
+      camera: 'Cámara o lectura',
+      signal: 'Sin señal',
+      list: 'Lista o QR',
+      crowd: 'Fila larga',
+      people: 'Personas',
+      other: 'Otro',
+    },
+    noteLabel: 'Detalle (opcional)',
+    notePlaceholder: 'Detalle (opcional)',
+    noteRequired: 'Elegí qué pasa o escribilo.',
+    send: 'Avisar',
+    back: 'Volver',
+    thanksOk: 'Gracias. La próxima, en 40 min.',
+    thanksIssue: 'Avisado. La organización ya lo ve.',
+    queued: 'Sin señal: sale solo cuando vuelva.',
+  },
+
   securityGate: {
     switchAccountTitle: 'Ya tenés una sesión abierta',
     switchAccountLead: 'Si usás esta invitación, el navegador va a pasar a la cuenta del puesto.',
@@ -1673,6 +1700,7 @@ export default {
         no: 'No',
         competes: 'compite hoy',
         coach: 'entrena a alguien que compite hoy',
+        pass: 'habilitado/a por la organización',
         no_schedule: 'sin día asignado en la grilla',
         not_today: 'hoy no compite ni entrena',
         credential: 'credencial de entrenador',
@@ -3045,6 +3073,7 @@ export default {
       explainer: {
         methodCard: 'Mercado Pago',
         methodTransfer: 'Transferencia',
+        methodCash: 'Efectivo',
         paid: 'Pago acreditado',
       },
       processTitle: 'Cómo funciona',
@@ -4466,7 +4495,7 @@ export default {
       journeyAria: 'Recorrido del atleta en cuatro etapas',
       journeyStep1Title: 'Afiliate',
       journeyStep1Text:
-        'Creás tu cuenta con tus datos y documento, y pagás online con Mercado Pago o por transferencia con comprobante. Cuando el pago se acredita, la afiliación queda activa y tu credencial QR aparece en el perfil.',
+        'Creás tu cuenta con tus datos y documento, y pagás por transferencia con comprobante o en efectivo. Cuando el pago se acredita, la afiliación queda activa y tu credencial QR aparece en el perfil.',
       journeyStep1Cta: 'Cómo funciona la afiliación',
       journeyStep2Title: 'Inscribite',
       journeyStep2Text:
@@ -5036,7 +5065,7 @@ export default {
       paymentCash: 'Efectivo en el lugar',
       paymentCashHint: 'Pagás en la sede del evento · sin comprobante para subir',
       paymentCashAssurance: 'QR habilitado cuando acreditamos el pago en caja',
-      paymentWiseSoon: 'Próximamente',
+      paymentWiseSoon: 'No disponible para esta compra',
       paymentWiseHint: 'Transferencia internacional · QR al acreditarse',
       paymentWiseAssurance: 'QR de ingreso al acreditarse la transferencia',
       cashNote:
@@ -5953,6 +5982,9 @@ export default {
     buyerPhone: 'Revisá el teléfono o dejalo vacío.',
     attendeeDni: '7 u 8 dígitos',
     attendeeDniDuplicate: 'Repetido con la entrada {{index}}',
+    attendeeDniAllDays:
+      'Mismo DNI que la entrada {{index}}. Si va los dos días, alcanza con una sola entrada de 2 días.',
+    attendeeDniEveryDay: 'Este DNI ya tiene una entrada para cada día (entradas {{index}} y {{second}}).',
     attendeeDay: 'Seleccioná un día válido.',
   },
   documents: {

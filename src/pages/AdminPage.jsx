@@ -174,6 +174,7 @@ export default function AdminPage({
   onBulkUpdateUserRole,
   onUpdateUserStatus,
   onSetUserEventAccess,
+  onSetUserEventSecurityTitle,
   onUpdateRolePermissions,
   onUpdateRoleStatus,
   permissionCatalog,
@@ -638,6 +639,7 @@ export default function AdminPage({
           users={users}
           onCreateUser={onCreateUser}
           onSetEventAccess={onSetUserEventAccess}
+          onSetSecurityTitle={onSetUserEventSecurityTitle}
           onApprovePayment={onApprovePayment}
           onApproveTicketOrder={onApproveTicketPurchase}
           onCreateManualTicketOrder={onCreateManualTicketOrder}

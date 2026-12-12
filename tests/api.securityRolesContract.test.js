@@ -37,6 +37,9 @@ const DOOR_ALLOWED = [
   'GET /api/tickets/checkin/station/portrait',
   'POST /api/tickets/checkin/station',
   'POST /api/tickets/checkin/station/sync',
+  // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
+  'POST /api/tickets/checkin/pulse',
+  'GET /api/tickets/checkin/pulse/:eventSlug/request',
 ]
 
 // Administrador de Seguridad del evento. Todo filtra por el evento asignado
@@ -73,6 +76,12 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/checkin/by-ticket/:ticketId',
   'POST /api/tickets/checkin/incidents',
   'POST /api/tickets/checkin/lookup',
+  // Pulso del equipo: contesta, mira el tablero de Métricas y cierra problemas.
+  'POST /api/tickets/checkin/pulse',
+  'GET /api/tickets/checkin/pulse/:eventSlug',
+  'GET /api/tickets/checkin/pulse/:eventSlug/request',
+  'POST /api/tickets/checkin/pulse/:eventSlug/request',
+  'POST /api/tickets/checkin/pulse/:eventSlug/:pulseId/resolve',
   'POST /api/tickets/checkin/paper',
   'POST /api/tickets/checkin/preview',
   'POST /api/tickets/checkin/scan-events',
@@ -84,6 +93,12 @@ const COORDINATOR_ALLOWED = [
   'GET /api/tickets/checkin/command-center/:eventSlug',
   'GET /api/tickets/checkin/scan-report/:eventSlug',
   'GET /api/events/:eventSlug/door-sheet',
+  // Habilitados de la entrada en calor de SU evento (admin.event_team.write,
+  // assertEventAccess del slug: tests/api.warmupPasses.test.js).
+  'GET /api/events/:eventSlug/warmup-passes',
+  'GET /api/events/:eventSlug/warmup-passes/candidates',
+  'PUT /api/events/:eventSlug/warmup-passes/:athleteId',
+  'DELETE /api/events/:eventSlug/warmup-passes/:athleteId',
   // Vigencia de una entrada puntual (admin.checkin.override).
   'PUT /api/tickets/:ticketId/access-override',
   // Sin plata (10/12, decisión del usuario): comprobantes y aprobar, rechazar,

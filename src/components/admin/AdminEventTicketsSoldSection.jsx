@@ -18,12 +18,31 @@ import { ticketTypeNameParts } from '../../lib/eventPricing.js'
 import { summarizeSoldTickets } from '../../lib/ticketAdmission.js'
 import { createCsv } from '../../services/exportService.js'
 import { runDoorAttempts } from '../../services/doorRetry.js'
+import { isCoachCheckinCredential } from '../../services/checkinScanService.js'
 import { listTicketsForEvent, resendTicketOrder } from '../../services/ticketApi.js'
 import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
 // El bloque `admin-orders-block` (cabecera, buscador, filtros) vive en la hoja de
 // Cobros, que solo carga esa ruta: sin este import, "Vendidas" salía sin estilos.
 import '../../styles/pages/admin-payments.css'
 import '../../styles/pages/admin-event-tickets.css'
+
+/** Quién usa la credencial: el entrenador recibe dos (ENTRENADOR + Espectador). */
+const HOLDER_FILTERS = [
+  ['all', 'admin.eventTicketsSold.holderAll'],
+  ['coach', 'admin.eventTicketsSold.holderCoach'],
+  ['spectator', 'admin.eventTicketsSold.holderSpectator'],
+]
+
+const RECENT_WINDOW_MS = 24 * 60 * 60 * 1000
+
+function holderOf(ticket) {
+  return isCoachCheckinCredential(ticket.credentialLabel) ? 'coach' : 'spectator'
+}
+
+function purchasedTime(ticket) {
+  const time = Date.parse(ticket.createdAt ?? '')
+  return Number.isNaN(time) ? 0 : time
+}
 
 const STATUS_FILTERS = [
   ['all', 'admin.eventTicketsSold.statusAll'],
@@ -81,11 +100,15 @@ export default function AdminEventTicketsSoldSection({
 }) {
   const { locale, t } = useI18n()
   const [tickets, setTickets] = useState([])
+  // Cuándo se leyó la lista: "Últimas 24 h" se mide desde ahí, no a cada render.
+  const [loadedAt, setLoadedAt] = useState(() => Date.now())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [status, setStatus] = useState('all')
   const [ticketType, setTicketType] = useState('all')
+  const [holder, setHolder] = useState('all')
+  const [recent, setRecent] = useState('all')
   const [query, setQuery] = useState('')
   const [qrTicketId, setQrTicketId] = useState(null)
   const [overrideOpen, setOverrideOpen] = useState(false)
@@ -113,6 +136,7 @@ export default function AdminEventTicketsSoldSection({
       .then(({ tickets: rows }) => {
         if (!active) return
         setTickets(rows ?? [])
+        setLoadedAt(Date.now())
         setError(null)
         loadedSlugRef.current = event.slug
       })
@@ -164,14 +188,33 @@ export default function AdminEventTicketsSoldSection({
     return counts
   }, [tickets])
 
+  const holderCounts = useMemo(() => {
+    const counts = { all: tickets.length, coach: 0, spectator: 0 }
+    tickets.forEach((ticket) => {
+      counts[holderOf(ticket)] += 1
+    })
+    return counts
+  }, [tickets])
+
+  const recentSince = loadedAt - RECENT_WINDOW_MS
+  const recentCount = useMemo(
+    () => tickets.filter((ticket) => purchasedTime(ticket) >= recentSince).length,
+    [recentSince, tickets],
+  )
+
+  // Las últimas compradas primero: es lo que se mira para saber qué entró.
   const facetedTickets = useMemo(
     () =>
-      tickets.filter((ticket) => {
-        if (status !== 'all' && ticket.status !== status) return false
-        if (ticketType !== 'all' && ticket.ticketTypeId !== ticketType) return false
-        return true
-      }),
-    [tickets, status, ticketType],
+      tickets
+        .filter((ticket) => {
+          if (status !== 'all' && ticket.status !== status) return false
+          if (ticketType !== 'all' && ticket.ticketTypeId !== ticketType) return false
+          if (holder !== 'all' && holderOf(ticket) !== holder) return false
+          if (recent === '24h' && purchasedTime(ticket) < recentSince) return false
+          return true
+        })
+        .sort((left, right) => purchasedTime(right) - purchasedTime(left)),
+    [tickets, status, ticketType, holder, recent, recentSince],
   )
 
   const allRows = useMemo(
@@ -201,6 +244,8 @@ export default function AdminEventTicketsSoldSection({
           ticket.status === 'pagada' &&
           Boolean(ticket.order?.id || ticket.orderId),
         reference: ticket.order?.reference ?? '—',
+        purchasedAt: formatDate(ticket.createdAt, locale),
+        purchasedTime: purchasedTime(ticket),
         checkInAt: ticket.checkIn?.scannedAt ? formatDate(ticket.checkIn.scannedAt, locale) : null,
       })),
     [canResendCredentials, facetedTickets, locale, t],
@@ -216,7 +261,12 @@ export default function AdminEventTicketsSoldSection({
     )
   }, [allRows, query])
 
-  const narrowingFilters = status !== 'all' || ticketType !== 'all' || Boolean(query.trim())
+  const narrowingFilters =
+    status !== 'all' ||
+    ticketType !== 'all' ||
+    holder !== 'all' ||
+    recent !== 'all' ||
+    Boolean(query.trim())
   const summary = useMemo(() => summarizeSoldTickets(tickets), [tickets])
   const qrTicket = qrTicketId ? tickets.find((ticket) => ticket.id === qrTicketId) : null
   const canOfferOverride = canOverride && Boolean(onSetTicketAccessOverride)
@@ -224,6 +274,7 @@ export default function AdminEventTicketsSoldSection({
   function exportCsv() {
     if (!rows.length) return
     const body = rows.map((row) => ({
+      [t('admin.eventTicketsSold.colPurchased')]: row.purchasedAt,
       [t('admin.eventTicketsSold.colAttendee')]: row.attendee,
       [t('admin.eventTicketsSold.colDni')]: row.dni,
       [t('admin.eventTicketsSold.colCode')]: row.ticketCode,
@@ -303,9 +354,7 @@ export default function AdminEventTicketsSoldSection({
           : onApproveTicketOrder?.(row.orderId, { overrideReason: reason }),
       )
       if (result?.error) throw new Error(result.error)
-      notifySuccess(
-        t(action === 'reject' ? 'admin.checkin.rejectedOk' : 'admin.checkin.enabledOk'),
-      )
+      notifySuccess(t(action === 'reject' ? 'admin.checkin.rejectedOk' : 'admin.checkin.enabledOk'))
       setDecisionRow(null)
       setReloadKey((current) => current + 1)
     } catch (err) {
@@ -364,9 +413,7 @@ export default function AdminEventTicketsSoldSection({
           }}
           onConfirm={(reason) => decidePending(decisionRow, 'enable', reason)}
           onReject={
-            onRejectTicketOrder
-              ? (reason) => decidePending(decisionRow, 'reject', reason)
-              : null
+            onRejectTicketOrder ? (reason) => decidePending(decisionRow, 'reject', reason) : null
           }
         />
       ) : null}
@@ -406,6 +453,38 @@ export default function AdminEventTicketsSoldSection({
             hideEmpty
             options={typeOptions}
           />
+          <AdminFilterChipGroup
+            id="event-tickets-sold-holder"
+            ariaLabel={t('admin.eventTicketsSold.holderLabel')}
+            value={holder}
+            onChange={setHolder}
+            compact
+            defaultValue="all"
+            clearable
+            hideEmpty
+            options={HOLDER_FILTERS.map(([value, key]) => [
+              value,
+              t(key),
+              holderCounts[value] ?? 0,
+            ])}
+          />
+          {/* Sin compras en el último día, el grupo sería un chip suelto. */}
+          {recentCount > 0 || recent !== 'all' ? (
+            <AdminFilterChipGroup
+              id="event-tickets-sold-recent"
+              ariaLabel={t('admin.eventTicketsSold.recentLabel')}
+              value={recent}
+              onChange={setRecent}
+              compact
+              defaultValue="all"
+              clearable
+              hideEmpty
+              options={[
+                ['all', t('admin.eventTicketsSold.recentAll'), tickets.length],
+                ['24h', t('admin.eventTicketsSold.recent24h'), recentCount],
+              ]}
+            />
+          ) : null}
         </div>
       </div>
 
@@ -426,6 +505,8 @@ export default function AdminEventTicketsSoldSection({
           onAction={() => {
             setStatus('all')
             setTicketType('all')
+            setHolder('all')
+            setRecent('all')
             setQuery('')
           }}
         />
@@ -440,6 +521,15 @@ export default function AdminEventTicketsSoldSection({
           density="compact"
           onRowClick={(row) => setQrTicketId(row.id)}
           columns={[
+            {
+              key: 'purchasedAt',
+              label: t('admin.eventTicketsSold.colPurchased'),
+              mobile: 'default',
+              width: 118,
+              sortable: true,
+              sortAccessor: (row) => row.purchasedTime,
+              defaultSort: 'desc',
+            },
             {
               key: 'attendee',
               label: t('admin.columns.attendee'),

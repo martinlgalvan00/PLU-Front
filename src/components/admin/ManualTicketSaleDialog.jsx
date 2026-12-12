@@ -179,7 +179,9 @@ export default function ManualTicketSaleDialog({
     // En la puerta casi siempre compra quien entra: sin nombre de comprador,
     // va el del asistente 1 (mismas reglas que si se hubiera escrito).
     const buyerName = buyer.name.trim() || attendees[0]?.fullName.trim() || ''
-    const attendeesResult = validateTicketAttendees(attendees, t, validTicketTypeIds)
+    const attendeesResult = validateTicketAttendees(attendees, t, validTicketTypeIds, {
+      ticketTypes: selectedEvent?.ticketTypes ?? [],
+    })
     const buyerResult = validateTicketBuyer({ ...buyer, name: buyerName }, t)
     const errors = { ...attendeesResult.errors, ...buyerResult.errors }
     if (!eventSlug) {

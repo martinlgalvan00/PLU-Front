@@ -122,12 +122,14 @@ export function promotionBenefitPresentation(result) {
  * `financed` se cruza contra los canales manuales a propósito: delegar existe
  * sobre transferencia o efectivo, nunca sobre la pasarela, que acredita sola.
  */
-export function promotionPaymentPresentation(result) {
+export function promotionPaymentPresentation(result, { mercadoPagoOpen = true } = {}) {
   if (!result?.accepted) return null
   const benefit = result.benefit ?? {}
   const manual = Array.isArray(benefit.manualChannels) ? benefit.manualChannels : []
+  // `mercadoPagoOpen`: la pasarela también se apaga en la plataforma. Apagada,
+  // el código no la nombra aunque la habilite: el atleta no la va a ver.
   const channels = [
-    ...(benefit.mercadoPagoEnabled !== false ? ['mercado_pago'] : []),
+    ...(benefit.mercadoPagoEnabled !== false && mercadoPagoOpen ? ['mercado_pago'] : []),
     ...manual,
   ]
   if (!channels.length) return null
@@ -143,7 +145,7 @@ export function promotionPaymentPresentation(result) {
     financingTermDays: financed ? (Number.isFinite(termDays) && termDays > 0 ? termDays : 7) : null,
     // Un código que cerró la pasarela cambia la operación: no es "además
     // podés", es "sólo así".
-    gatewayClosed: benefit.mercadoPagoEnabled === false,
+    gatewayClosed: benefit.mercadoPagoEnabled === false && mercadoPagoOpen,
   }
 }
 

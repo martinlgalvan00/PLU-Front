@@ -615,6 +615,31 @@ describe('sección de afiliación de la cuenta', () => {
     expect(screen.queryByRole('heading', { name: 'Subí el DNI para pagar' })).toBeNull()
   })
 
+  it('con Mercado Pago apagado el botón no lo nombra: cae en transferencia', async () => {
+    const view = renderPurchaseSection(null, {
+      athlete: {
+        ...ATHLETE,
+        documents: [{ kind: 'dni_front' }, { kind: 'dni_back' }],
+      },
+      checkoutAvailability: {
+        membershipEnabled: true,
+        paymentChannels: {
+          membership: {
+            mercado_pago: false,
+            bank_transfer: true,
+            cash_pitbull: true,
+            wise_transfer: false,
+          },
+        },
+      },
+    })
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /continuar con transferencia/i })).toBeTruthy()
+    })
+    expect(view.container.textContent).not.toMatch(/mercado pago/i)
+  })
+
   it('muestra el precio del catálogo, no un fallback local', async () => {
     listMembershipPlans.mockResolvedValueOnce({
       plans: [

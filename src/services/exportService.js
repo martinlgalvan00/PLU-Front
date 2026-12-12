@@ -14,16 +14,46 @@ export {
   serializeSpreadsheet,
 }
 
+// Safari (iPhone y Mac) lee el archivo DESPUÉS del clic: revocar la URL en el
+// mismo tick cancela la descarga ("WebKitBlobResource error 1") y el botón
+// parece no hacer nada. Un minuto alcanza para un PDF grande en un teléfono.
+export const REVOKE_DELAY_MS = 60_000
+const MAX_NAME_LENGTH = 180
+
+/**
+ * Nombre de archivo que ningún sistema rechaza: sin barras (Safari las vuelve
+ * carpetas o guiones bajos según la versión), sin caracteres reservados de
+ * Windows ni de control, sin puntos ni espacios en los extremos. Conserva
+ * tildes y ñ. Vacío → `fallback`.
+ */
+export function safeDownloadName(filename, fallback = 'descarga') {
+  const clean = String(filename ?? '')
+    .normalize('NFC')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s.-]+|[\s.]+$/g, '')
+  if (clean.length <= MAX_NAME_LENGTH) return clean || fallback
+  // Largo de más: se recorta el nombre, nunca la extensión.
+  const extension = /\.[a-z0-9]{1,5}$/i.exec(clean)?.[0] ?? ''
+  return clean.slice(0, MAX_NAME_LENGTH - extension.length) + extension
+}
+
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = filename
-  link.click()
-  // No en el mismo tick: Safari de iPhone lee el archivo después (pregunta
-  // "¿Descargar?" o abre la vista previa) y con el enlace ya liberado la
-  // descarga fallaba sin aviso. Mismo margen que FileSaver.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  link.download = safeDownloadName(filename)
+  link.rel = 'noopener'
+  link.style.display = 'none'
+  // Firefox no descarga desde un enlace que no está en el documento.
+  document.body.appendChild(link)
+  try {
+    link.click()
+  } finally {
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
+  }
 }
 
 export function createCsv(filename, rows) {

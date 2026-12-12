@@ -60,10 +60,20 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
 
   async function openProof() {
     setError('')
+    // La pestaña se abre en el mismo toque y recién después recibe el link:
+    // un window.open hecho tras esperar la respuesta lo bloquean Safari y los
+    // navegadores del teléfono, sin avisar (el botón parecía no hacer nada).
+    const tab = window.open('', '_blank')
     try {
       const url = await fetchShopOrderProofUrl(order.id)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      if (tab && !tab.closed) {
+        tab.opener = null
+        tab.location.replace(url)
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer')
+      }
     } catch (proofError) {
+      tab?.close()
       setError(proofError?.message || t(`${k}.proofError`))
     }
   }

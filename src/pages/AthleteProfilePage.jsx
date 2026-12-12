@@ -441,6 +441,7 @@ export default function AthleteProfilePage({
         onStartOfferPayment={startBundlePayment}
         onNavigate={onNavigate}
         onSelectEvent={onSelectEvent}
+        checkoutAvailability={checkoutAvailability}
       />
     ),
     'account-events': (

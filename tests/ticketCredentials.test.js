@@ -273,7 +273,8 @@ describe('lo que la venta necesita saber de las credenciales', () => {
     // El navegador ya no lee el catálogo de Supabase (20271219100000 le quita
     // el select): la única lectura es la de Express, así que no hay dos
     // caminos que puedan diferir.
-    expect(publishedEventsSelect).toContain("apiGet('/api/events/catalog')")
+    // Con `?v=` para el aviso en vivo: sigue siendo la misma lectura de Express.
+    expect(publishedEventsSelect).toMatch(/apiGet\(fresh \? `\/api\/events\/catalog\?v=\$\{Date\.now\(\)\}` : '\/api\/events\/catalog'\)/)
     expect(publishedEventsSelect).not.toContain('credentials:ticket_type_credentials(')
   })
 })

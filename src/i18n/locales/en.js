@@ -1269,6 +1269,33 @@ export default {
     errorEmailTaken: 'That email is already in use.',
     errorGeneric: 'We could not complete the operation. Try again.',
   },
+  staffPulse: {
+    title: 'All OK at your post?',
+    titleAt: 'All OK at {{gate}}?',
+    requested: 'Requested by the organizers',
+    pill: 'All OK?',
+    issueTitle: 'What is wrong?',
+    yes: 'All OK',
+    no: 'Problem',
+    topicsLabel: 'What is wrong (you can pick more than one)',
+    topics: {
+      camera: 'Camera or reading',
+      signal: 'No signal',
+      list: 'List or QR',
+      crowd: 'Long line',
+      people: 'People',
+      other: 'Other',
+    },
+    noteLabel: 'Details (optional)',
+    notePlaceholder: 'Details (optional)',
+    noteRequired: 'Pick what is wrong or type it.',
+    send: 'Notify',
+    back: 'Back',
+    thanksOk: 'Thanks. Next one in 40 min.',
+    thanksIssue: 'Sent. The organizers can see it now.',
+    queued: 'No signal: it goes out when it comes back.',
+  },
+
   securityGate: {
     switchAccountTitle: 'You’re already signed in',
     switchAccountLead: 'Using this invitation will switch this browser to the station account.',
@@ -1655,6 +1682,7 @@ export default {
         no: 'No',
         competes: 'competes today',
         coach: 'coaches someone competing today',
+        pass: 'cleared by the organizers',
         no_schedule: 'no day assigned in the schedule',
         not_today: 'not competing or coaching today',
         credential: 'coach credential',
@@ -3007,6 +3035,7 @@ export default {
       explainer: {
         methodCard: 'Mercado Pago',
         methodTransfer: 'Bank transfer',
+        methodCash: 'Cash',
         paid: 'Payment confirmed',
       },
       processTitle: 'How it works',
@@ -4417,7 +4446,7 @@ export default {
       journeyAria: 'Athlete journey in four stages',
       journeyStep1Title: 'Join',
       journeyStep1Text:
-        'You create your account with your details and ID, and pay online with Mercado Pago or by bank transfer with proof of payment. Once the payment clears, your membership is active and your QR credential appears in your profile.',
+        'You create your account with your details and ID, and pay by bank transfer with proof of payment or in cash. Once the payment clears, your membership is active and your QR credential appears in your profile.',
       journeyStep1Cta: 'How membership works',
       journeyStep2Title: 'Register',
       journeyStep2Text:
@@ -4982,7 +5011,7 @@ export default {
       paymentCash: 'Cash on site',
       paymentCashHint: 'Pay at the event venue · no receipt to upload',
       paymentCashAssurance: 'QR enabled when we credit the cash payment',
-      paymentWiseSoon: 'Coming soon',
+      paymentWiseSoon: 'Not available for this purchase',
       paymentWiseHint: 'International transfer · QR once credited',
       paymentWiseAssurance: 'Entry QR once the transfer is credited',
       cashNote:
@@ -5879,6 +5908,9 @@ export default {
     buyerPhone: 'Check the phone number or leave it empty.',
     attendeeDni: '7 or 8 digits',
     attendeeDniDuplicate: 'Same as ticket {{index}}',
+    attendeeDniAllDays:
+      'Same ID as ticket {{index}}. For both days, a single 2-day ticket is enough.',
+    attendeeDniEveryDay: 'This ID already has a ticket for each day (tickets {{index}} and {{second}}).',
     attendeeDay: 'Select a valid day.',
   },
   documents: {
