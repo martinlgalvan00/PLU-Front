@@ -1499,8 +1499,20 @@ export default {
       },
       guide: {
         title: 'Cómo funciona el puesto',
-        lead: 'Nueve videos cortos sobre la pantalla real, con los sonidos del puesto. Empezá por el primero: en un minuto, todo tu turno. Los demás explican cada tipo de QR, qué significa cada pantalla y qué hacer cuando algo no sale. Abajo: cada color con cuándo aparece y qué hacés, qué hacer si pasa algo raro y cómo se ve cada credencial.',
+        lead: 'Diez videos cortos sobre la pantalla real. Empezá por el primero: en dos minutos, todo lo que hacés desde el puesto. El segundo es tu turno entero, con los sonidos del puesto. Los demás explican cada tipo de QR, qué significa cada pantalla y qué hacer cuando algo no sale. Abajo: cada color con cuándo aparece y qué hacés, qué hacer si pasa algo raro y cómo se ve cada credencial.',
         chapters: {
+          overview: {
+            title: 'Todo lo que hacés desde el puesto',
+            summary: 'Escanear, aprobar a quien ya compró, vender en puerta y dar de alta a entrenadores y atletas.',
+            steps: [
+              'Escanear: azul, cotejá. Si coincide, Confirmar ingreso. Verde: entró.',
+              'Ya compró por la página: Aprobar QRs. Buscalo por DNI, nombre, mail o código, mirá el comprobante y aprobá. El QR le llega por mail.',
+              'Reservó en efectivo: en Aprobar QRs, filtro Efectivo. Cobrás el monto exacto y tocás Cobré · aprobar.',
+              'No tiene entrada: Entrada. Elegís 1 o 2 días, cargás DNI, nombre y mail, cobrás y tocás Habilitar entrada.',
+              'Entrenador sin cargo: Entrada, Entrenador y Sin cargo. Recibe dos QR: Espectador y ENTRENADOR.',
+              'Atleta: Entrada, Atleta. Buscalo por DNI o nombre; si está observado, lo habilitás con un motivo.',
+            ],
+          },
           shift: {
             title: 'Tu turno, de principio a fin',
             summary: 'Todo lo que hacés en el puesto, en orden: entrar, revisar, escanear y confirmar, y cerrar.',
