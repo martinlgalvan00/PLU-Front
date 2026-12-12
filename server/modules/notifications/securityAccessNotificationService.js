@@ -33,6 +33,11 @@ export function createSecurityAccessNotificationService({
     event,
     accessUrl = null,
     idempotencyKey,
+    // Entra con la contraseña de su cuenta de PLU (atleta con casilla probada):
+    // el mail lo dice en vez de mostrar una clave temporal.
+    accountPassword = false,
+    roleName = '',
+    roleSummary = '',
   }) {
     const loginUrl = appUrl && event?.slug
       ? `${appUrl}${buildSecurityGatePath(event.slug)}`
@@ -63,6 +68,9 @@ export function createSecurityAccessNotificationService({
         expiresAt: expiresAt ?? '',
         gateUrl,
         loginUrl,
+        accountPassword: Boolean(accountPassword) && !tempPassword,
+        roleName: roleName ?? '',
+        roleSummary: roleSummary ?? '',
       },
     })
   }
