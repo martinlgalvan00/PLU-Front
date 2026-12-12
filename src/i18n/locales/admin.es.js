@@ -8596,6 +8596,8 @@ export default {
     excel: 'Descargar Excel',
     downloading: 'Generando PDF…',
     error: 'No se pudo generar el PDF. Volvé a intentar.',
+    staleVersion: 'Hay una versión nueva de la app. Tocá «Actualizar» y volvé a bajar el PDF.',
+    reload: 'Actualizar',
     entryTitle: 'Lista de ingreso',
     teamTitle: 'Equipo de seguridad',
     summary: '{{count}} registros · {{date}} (hora argentina)',

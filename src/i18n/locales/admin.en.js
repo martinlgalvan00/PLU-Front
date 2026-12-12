@@ -8467,6 +8467,8 @@ export default {
     excel: 'Download Excel',
     downloading: 'Generating PDF…',
     error: 'Could not generate the PDF. Try again.',
+    staleVersion: 'A new version of the app is available. Tap «Update» and download the PDF again.',
+    reload: 'Update',
     entryTitle: 'Admission list',
     teamTitle: 'Security team',
     summary: '{{count}} records · {{date}} (Argentina time)',
