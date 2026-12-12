@@ -229,6 +229,10 @@ export default function DoorSaleSheet({
         ? []
         : activeTypes
   const onlyTypeId = visibleTypes.length === 1 ? visibleTypes[0].id : ''
+  const sameTypeName =
+    visibleTypes.length > 1 &&
+    new Set(visibleTypes.map((type) => readableTypeName(splitTypeName(type.name).title).name))
+      .size === 1
   const [ticketTypeId, setTicketTypeId] = useState(
     () => draft?.payload?.attendees?.[0]?.ticketTypeId ?? onlyTypeId,
   )
@@ -712,6 +716,9 @@ export default function DoorSaleSheet({
                     {visibleTypes.map((type) => {
                       const { title, hint } = splitTypeName(type.name)
                       const { name: typeName, days } = readableTypeName(title)
+                      // Todas con el mismo nombre ("Público general"): lo que
+                      // las distingue son los días, que pasan a ser el título.
+                      const daysAsTitle = sameTypeName && Boolean(days)
                       const price = manualUnitPrice(type)
                       const selected = type.id === ticketTypeId
                       return (
@@ -731,9 +738,11 @@ export default function DoorSaleSheet({
                               setFieldErrors(({ ticketType: _omit, ...rest }) => rest)
                             }}
                           />
-                          <span className="admin-sheet__choice-title">{typeName}</span>
+                          <span className="admin-sheet__choice-title">
+                            {daysAsTitle ? days : typeName}
+                          </span>
                           <span className="door-sale__type-detail">
-                            {days ? <span>{days}</span> : null}
+                            {days && !daysAsTitle ? <span>{days}</span> : null}
                             {price != null && !courtesy ? (
                               <strong>{money(price, locale, currency)}</strong>
                             ) : null}

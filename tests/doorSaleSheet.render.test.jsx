@@ -141,6 +141,14 @@ describe('DoorSaleSheet', () => {
     expect(screen.queryByText('ENTRENADOR 1 DÍA')).toBeNull()
   })
 
+  it('si las entradas visibles se llaman igual, el título es los días (12/12)', () => {
+    renderSheet({ ticketTypes: [PUBLIC_2D, PUBLIC_1D] })
+    expect(screen.getByText('2 días')).toBeTruthy()
+    expect(screen.getByText('1 día')).toBeTruthy()
+    expect(screen.queryByText('Público general')).toBeNull()
+    expect(screen.getByRole('radio', { name: /PÚBLICO GENERAL 1 DÍA/ })).toBeTruthy()
+  })
+
   it('antes de habilitar, el pie confirma nombre, DNI con puntos y el mail (12/12)', () => {
     const { baseElement } = renderSheet({ ticketTypes: [PUBLIC_2D] })
     fillPerson()
