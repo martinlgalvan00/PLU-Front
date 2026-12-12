@@ -15,6 +15,13 @@ import { acceptCookies, mockApi, openEvent } from './mock-api.js'
 
 const SLUG = 'checkout-layout-e2e'
 
+// Fechas relativas a hoy: con fechas fijas, el día del evento la venta ya no
+// se ofrece y el test pasaba a mostrar otro evento.
+const DAY_MS = 24 * 60 * 60 * 1000
+const isoDay = (offset) => new Date(Date.now() + offset * DAY_MS).toISOString().slice(0, 10)
+const DAY_1 = isoDay(7)
+const DAY_2 = isoDay(8)
+
 function ticketEvent() {
   return {
     id: 'evt-pitbull',
@@ -22,8 +29,8 @@ function ticketEvent() {
     title: 'Pitbull Classic',
     venue: 'La Troupé multieventos - Banfield',
     location: 'Banfield',
-    starts_at: '2026-12-11T15:00:00Z',
-    ends_at: '2026-12-12T23:00:00Z',
+    starts_at: `${DAY_1}T15:00:00Z`,
+    ends_at: `${DAY_2}T23:00:00Z`,
     status: 'inscripcion_abierta',
     published: true,
     price: 17000,
@@ -34,8 +41,8 @@ function ticketEvent() {
       landing: { templateId: 'meet', themeId: 'plu-default', publicVisible: true },
     },
     eventDays: [
-      { id: 'day-1', day_index: 0, label: 'Día 1', date: '2026-12-11' },
-      { id: 'day-2', day_index: 1, label: 'Día 2', date: '2026-12-12' },
+      { id: 'day-1', day_index: 0, label: 'Día 1', date: DAY_1 },
+      { id: 'day-2', day_index: 1, label: 'Día 2', date: DAY_2 },
     ],
     ticketTypes: [
       {
