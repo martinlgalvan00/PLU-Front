@@ -4,6 +4,7 @@ import { HttpError } from '../lib/errors.js'
 import { requirePermission } from '../middleware/auth.js'
 import { staffLimiter } from '../middleware/rateLimit.js'
 import { createSupabaseAuditRepository } from '../modules/audit/supabaseAuditRepository.js'
+import { createRpcResultCache } from '../lib/rpcResultCache.js'
 import { AUDIT_CATEGORY_KEYS } from '../modules/audit/auditActionCategories.js'
 import { sealAuditLedger, verifyAuditLedger } from '../modules/audit/auditLedger.js'
 import { getDocumentSigner } from '../lib/documentSigning.js'
@@ -81,12 +82,14 @@ export function createAuditRoutes({ getPrisma, getSupabaseAdmin, repository, get
   const router = Router()
   const prisma = getPrisma()
   const auditGuard = requirePermission('admin.audit.read', { prisma })
+  // Una por router, no por request: el repositorio se arma en cada pedido.
+  const rpcCache = createRpcResultCache()
 
   function repo() {
     if (repository) return repository
     const client = getSupabaseAdmin?.()
     if (!client) throw new HttpError(503, 'Supabase Admin no está configurado.')
-    return createSupabaseAuditRepository(client)
+    return createSupabaseAuditRepository(client, { cache: rpcCache })
   }
 
   router.get('/', ...auditGuard, staffLimiter, async (req, res, next) => {
