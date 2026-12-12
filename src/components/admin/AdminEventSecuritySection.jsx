@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Mail, Plus, QrCode, Shield, ShieldOff, UserPlus } from 'lucide-react'
+import { Mail, Pencil, Plus, QrCode, Search, Shield, ShieldOff, UserPlus } from 'lucide-react'
 import Pill from '../ui/Pill.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
 import { AdminIdentityCell } from './AdminTableCells.jsx'
@@ -8,12 +8,14 @@ import SecurityCredentialModal from './SecurityCredentialModal.jsx'
 import SecurityPdfButton from './SecurityPdfButton.jsx'
 import SecurityTeamBuilder from './SecurityTeamBuilder.jsx'
 import SecurityTeamDelivery from './SecurityTeamDelivery.jsx'
+import StaffProfileSheet from './StaffProfileSheet.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { securityEventClosesAt } from '../../lib/securityEventWindow.js'
 import {
   SECURITY_TEAM_MAX,
   countUnassignedActive,
   createSecurityTeamMember,
+  matchesSecurityMember,
   orderSecurityRoster,
   parseSecurityTeamImport,
   securityAccessEmailStatus,
@@ -46,6 +48,7 @@ export default function AdminEventSecuritySection({
   // como pendiente de asignar hasta recargar la sección.
   onTeamChange,
   onUpdateSecurityUserStatus,
+  onUpdateSecurityUserProfile,
   reloadToken = 0,
   directory = null,
 }) {
@@ -81,6 +84,8 @@ export default function AdminEventSecuritySection({
   const [confirmingDeactivateAll, setConfirmingDeactivateAll] = useState(false)
   const [deactivatingAll, setDeactivatingAll] = useState(false)
   const [credentialUser, setCredentialUser] = useState(null)
+  const [editingUser, setEditingUser] = useState(null)
+  const [rosterQuery, setRosterQuery] = useState('')
   const [checkedAt, setCheckedAt] = useState(Date.now)
   const credentialUserId = credentialUser?.id
   const generateCredential = useCallback(
@@ -91,6 +96,9 @@ export default function AdminEventSecuritySection({
   const activeCount = users.filter((user) => user.status === 'active').length
   const unassignedActive = countUnassignedActive(users)
   const roster = orderSecurityRoster(users)
+  const visibleRoster = rosterQuery.trim()
+    ? roster.filter((user) => matchesSecurityMember(user, rosterQuery))
+    : roster
   const closesAt = securityEventClosesAt({ endsAt: eventEndsAt, startsAt: eventStartsAt, eventDays })?.getTime()
   const eventEnded = closesAt != null && closesAt <= Math.max(checkedAt, Date.now())
 
@@ -266,6 +274,25 @@ export default function AdminEventSecuritySection({
     } finally {
       setPendingStatusId(null)
     }
+  }
+
+  // Corregir nombre o mail. Entra con su enlace, no con el mail: si el mail
+  // cambió y la cuenta puede entrar, se le reenvía el acceso al corregido.
+  async function handleSaveProfile(changes) {
+    const user = editingUser
+    const { user: updated, emailChanged } = await onUpdateSecurityUserProfile(user.id, changes)
+    setUsers((current) =>
+      current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)),
+    )
+    setEditingUser(null)
+    setOperationError('')
+    onTeamChange?.()
+    const resend = emailChanged && updated.status === 'active' && !eventEnded && onCreateSecurityAccessLink
+    if (!resend) {
+      setOperationNotice(t('admin.users.edit.saved', { name: updated.name }))
+      return
+    }
+    await handleResendEmail(updated)
   }
 
   async function handleAssignZone(user, zoneId) {
@@ -542,8 +569,27 @@ export default function AdminEventSecuritySection({
             </div>
           </div>
 
+          {roster.length > 5 ? (
+            <label className="admin-event-security__search">
+              <Search size={15} aria-hidden />
+              <input
+                type="search"
+                name="security-roster-search"
+                value={rosterQuery}
+                placeholder={t('admin.eventEditor.security.searchPlaceholder')}
+                aria-label={t('admin.eventEditor.security.searchPlaceholder')}
+                autoComplete="off"
+                onChange={(event) => setRosterQuery(event.target.value)}
+              />
+            </label>
+          ) : null}
+          {visibleRoster.length === 0 ? (
+            <p className="admin-event-security__empty" role="status">
+              {t('admin.eventEditor.security.searchEmpty', { query: rosterQuery.trim() })}
+            </p>
+          ) : null}
           <ul className="admin-event-security__list">
-            {roster.map((user) => {
+            {visibleRoster.map((user) => {
               const active = user.status === 'active'
               const canAssign = canManageUsers && onAssignMember && zones.length > 0
               return (
@@ -582,6 +628,17 @@ export default function AdminEventSecuritySection({
                   </Pill>
                   {canManageUsers && (
                     <div className="admin-event-security__item-actions">
+                      {onUpdateSecurityUserProfile ? (
+                        <AdminIconButton
+                          icon={Pencil}
+                          label={t('admin.eventEditor.security.editFor', { name: user.name })}
+                          disabled={Boolean(pendingStatusId) || deactivatingAll}
+                          onClick={() => {
+                            setOperationNotice('')
+                            setEditingUser(user)
+                          }}
+                        />
+                      ) : null}
                       {active && !eventEnded && onCreateSecurityAccessLink && (
                         <>
                           <AdminIconButton
@@ -615,6 +672,17 @@ export default function AdminEventSecuritySection({
             })}
           </ul>
         </div>
+      ) : null}
+
+      {editingUser ? (
+        <StaffProfileSheet
+          key={editingUser.id}
+          user={editingUser}
+          eyebrow={eventTitle || null}
+          emailNote={t('admin.eventEditor.security.editEmailNote')}
+          onSubmit={handleSaveProfile}
+          onClose={() => setEditingUser(null)}
+        />
       ) : null}
 
       {credentialUser && !eventEnded && (

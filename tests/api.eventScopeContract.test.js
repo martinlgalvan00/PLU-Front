@@ -152,6 +152,8 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/auth/security-users/bulk',
   'POST /api/auth/security-users/deactivate-all',
   'PATCH /api/auth/security-users/:userId/status',
+  // Corregir nombre o mail: mismo guard y assertEventAccess que el estado.
+  'PATCH /api/auth/security-users/:userId/profile',
   'GET /api/auth/security-users/:userId/access-link',
   'POST /api/auth/security-users/:userId/access-link',
 ])

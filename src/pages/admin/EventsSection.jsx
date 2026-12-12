@@ -513,6 +513,7 @@ export default function EventsSection({
   onClearEventPriceSchedule,
   onSetEventState,
   onUpdateSecurityUserStatus,
+  onUpdateSecurityUserProfile,
   onUpdateSecurityZone,
   payments = [],
   pendingTicketOrders = [],
@@ -2207,6 +2208,7 @@ export default function EventsSection({
                                       onListZones={onListSecurityZones}
                                       onTeamChange={() => setZonesReloadToken((current) => current + 1)}
                                       onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
+                                      onUpdateSecurityUserProfile={onUpdateSecurityUserProfile}
                                       reloadToken={zonesReloadToken}
                                     />
                                   </>

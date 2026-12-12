@@ -147,6 +147,7 @@ export default function AdminPage({
   onGetEventScanReport,
   onSetTicketAccessOverride,
   onUpdateSecurityUserStatus,
+  onUpdateSecurityUserProfile,
   onListSecurityZones,
   onCreateSecurityZone,
   onUpdateSecurityZone,
@@ -206,6 +207,7 @@ export default function AdminPage({
   isCheckinOnly = false,
   onRequestEmailChange,
   onResetStaffPassword,
+  onUpdateStaffProfile,
   onExit,
   onOpenProfile,
   onReauthenticate,
@@ -687,6 +689,7 @@ export default function AdminPage({
           onSetEventState={isEventScopedSession(authorization) ? undefined : onSetEventState}
           onSetEventLogo={onSetEventLogo}
           onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
+          onUpdateSecurityUserProfile={onUpdateSecurityUserProfile}
           gatePendingIds={gatePendingIds}
           payments={payments}
           pendingTicketOrders={pendingTicketOrders}
@@ -715,6 +718,7 @@ export default function AdminPage({
           }
           onOpenAthlete={allowedSections.includes('athletes') ? handleSelectAthlete : undefined}
           onResetPassword={onResetStaffPassword}
+          onUpdateProfile={onUpdateStaffProfile}
           onUpdateRole={onUpdateUserRole}
           onUpdateStatus={onUpdateUserStatus}
           onSetEventAccess={onSetUserEventAccess}
