@@ -1588,7 +1588,12 @@ export function createSupabaseTicketRepository(client) {
       )
       return (rows ?? []).map((row) => row.id)
     },
-    async findOrderForConfirmation({ orderId = null, reference = null, email = null } = {}) {
+    async findOrderForConfirmation({
+      orderId = null,
+      reference = null,
+      email = null,
+      ticketsOnlyIfApproved = false,
+    } = {}) {
       let orderQuery = client
         .from('ticket_orders')
         .select(
@@ -1604,6 +1609,12 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo leer la orden.',
       )
       if (!order) return null
+      // La pestaña del comprador pregunta cada pocos segundos mientras espera la
+      // acreditación, y sin acreditar la respuesta no lleva entradas: leerlas
+      // era un viaje a la base (dos, si falta la columna) que se descartaba.
+      if (ticketsOnlyIfApproved && order.status !== 'aprobado') {
+        return { order, tickets: [], event: order.event ?? null }
+      }
       const ticketColumns =
         'id, order_id, ticket_code, qr_token, attendee_name, status, credential_label, is_primary_credential, qr_validity_mode, ticket_types(name)'
       const withGate = await client
@@ -1630,7 +1641,7 @@ export function createSupabaseTicketRepository(client) {
      */
     async findOrderForBuyer(orderId, accessToken) {
       await requireOrderAccess(orderId, accessToken)
-      return this.findOrderForConfirmation({ orderId })
+      return this.findOrderForConfirmation({ orderId, ticketsOnlyIfApproved: true })
     },
     async listPending() {
       const rows = assertSupabaseResult(
