@@ -18,6 +18,7 @@ const t = (key) =>
     'admin.checkinApp.rowState.ready': 'Habilitado',
     'admin.checkinApp.admittedOffline': 'Sin señal, por sincronizar',
     'admin.checkinApp.title': 'Control de ingreso',
+    'admin.checkinApp.exportTicketCode': 'N.º de entrada',
     'admin.checkin.athlete': 'Atleta',
     'admin.checkin.spectator': 'Espectador',
     'admin.checkin.bothDays': 'Ambos',
@@ -41,6 +42,7 @@ describe('checkinExport', () => {
         {
           name: 'Martina Rivas',
           document: '40111222',
+          ticketCode: 'TCK-00000412',
           type: 'atleta',
           meta: 'Raw · Open',
           dayIndexes: [0],
@@ -55,6 +57,7 @@ describe('checkinExport', () => {
       {
         Asistente: 'Martina Rivas',
         Documento: '40111222',
+        'N.º de entrada': 'TCK-00000412',
         Tipo: 'Atleta',
         Categoría: 'Raw · Open',
         Día: 'Ambos',
@@ -63,6 +66,18 @@ describe('checkinExport', () => {
         Ingresó: '',
       },
     ])
+  })
+
+  it('sale ordenada por nombre, para encontrar a alguien sin señal (12/12)', () => {
+    const rows = buildCheckinListExportRows(
+      [
+        { name: 'Zoe Ruiz', type: 'espectador', dayIndexes: 'all', status: 'pagada' },
+        { name: 'Ángela Paz', type: 'espectador', dayIndexes: 'all', status: 'usada' },
+        { name: 'Bruno Díaz', type: 'espectador', dayIndexes: 'all', status: 'pendiente_pago' },
+      ],
+      { eventDays, t },
+    )
+    expect(rows.map((row) => row.Asistente)).toEqual(['Ángela Paz', 'Bruno Díaz', 'Zoe Ruiz'])
   })
 
   it('la columna Puerta dice desde qué día vale una entrada paga de otro día', () => {
@@ -99,20 +114,22 @@ describe('checkinExport', () => {
     expect(row['Ingresó']).toBe('13/12/2026, 18:59')
   })
 
-  it('descarga un .xls y no dispara archivo vacío', () => {
-    const click = vi.fn()
+  it('descarga un .xlsx de verdad y no dispara archivo vacío', async () => {
+    const downloads = []
     vi.stubGlobal('URL', {
       createObjectURL: vi.fn(() => 'blob:checkin'),
       revokeObjectURL: vi.fn(),
     })
     const originalClick = HTMLAnchorElement.prototype.click
-    HTMLAnchorElement.prototype.click = click
+    HTMLAnchorElement.prototype.click = function click() {
+      downloads.push(this.download)
+    }
 
     try {
-      expect(downloadCheckinListExcel({ rows: [], eventDays, eventSlug: 'pitbull', t })).toBe(false)
-      expect(click).not.toHaveBeenCalled()
+      await expect(downloadCheckinListExcel({ rows: [], eventDays, eventSlug: 'pitbull', t })).resolves.toBe(false)
+      expect(downloads).toEqual([])
 
-      expect(
+      await expect(
         downloadCheckinListExcel({
           rows: [
             {
@@ -125,10 +142,11 @@ describe('checkinExport', () => {
           ],
           eventDays,
           eventSlug: 'Pitbull Classic 2026',
+          eventTitle: 'Pitbull Classic 2026',
           t,
         }),
-      ).toBe(true)
-      expect(click).toHaveBeenCalledTimes(1)
+      ).resolves.toBe(true)
+      expect(downloads).toEqual(['lista-ingreso-pitbull-classic-2026.xlsx'])
     } finally {
       HTMLAnchorElement.prototype.click = originalClick
     }

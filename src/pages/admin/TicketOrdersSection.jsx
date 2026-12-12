@@ -31,7 +31,7 @@ import { formatRelativeTime, money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
 import { isFilterActive } from '../../lib/adminFilterValue.js'
-import { createSpreadsheet } from '../../services/exportService.js'
+import { createXlsx } from '../../services/exportService.js'
 import { AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import PaymentValidationDialog from '../../components/admin/PaymentValidationDialog.jsx'
@@ -370,7 +370,7 @@ export default function TicketOrdersSection({
         [col('colReference')]: order.reference ?? '',
       }))
       const stamp = [period.from, period.to].filter(Boolean).join('_') || 'todo'
-      createSpreadsheet(`entradas-${stamp}.xls`, body, col('sheetName'))
+      await createXlsx(`entradas-${stamp}.xlsx`, body, col('sheetName'))
     } catch {
       notifyError(t('admin.ticketOrders.recount.exportError'))
     } finally {
