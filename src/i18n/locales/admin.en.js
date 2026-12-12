@@ -2352,6 +2352,16 @@ export default {
       team: 'Team',
     },
   },
+  // Event dashboard workbook (Summary): AdminEventDashboardExport.
+  eventDashboardExport: {
+    title: 'Excel dashboard',
+    action: 'Download Excel dashboard',
+    busy: 'Building the workbook…',
+    hint: 'Key figures, 8 charts and filters by day, ticket, channel, sex and division. Opens in Excel or Google Drive.',
+    done: 'Downloaded with data as of {{cutoff}}: {{tickets}} tickets, {{competitors}} competitors and {{scans}} check-ins.',
+    truncated: 'The event exceeded the download row cap: the workbook is incomplete. Let support know.',
+    error: 'Could not build the workbook. Try again in a few minutes.',
+  },
   eventConsole: {
     close: 'Close',
     dashboard: 'Overview',

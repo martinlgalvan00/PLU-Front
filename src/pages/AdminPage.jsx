@@ -624,6 +624,7 @@ export default function AdminPage({
           canEdit={hasPermission(authorization, 'admin.events.write')}
           canReadResults={hasPermission(authorization, 'admin.results.read')}
           canViewEventClosing={hasPermission(authorization, 'admin.payments.read')}
+          canExportDashboard={hasPermission(authorization, 'admin.exports.admin')}
           canSeeRevenue={hasPermission(authorization, 'admin.payments.read')}
           canWriteResults={hasPermission(authorization, 'admin.results.write')}
           canManageUsers={canManageUsers}

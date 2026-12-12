@@ -2380,6 +2380,16 @@ export default {
       team: 'Equipo',
     },
   },
+  // Tablero en Excel del evento (Resumen): AdminEventDashboardExport.
+  eventDashboardExport: {
+    title: 'Tablero en Excel',
+    action: 'Descargar Excel con tablero',
+    busy: 'Armando el Excel…',
+    hint: 'Indicadores, 8 gráficos y filtros por día, entrada, canal, sexo y división. Se abre en Excel o en Google Drive.',
+    done: 'Descargado con datos al {{cutoff}}: {{tickets}} entradas, {{competitors}} competidores y {{scans}} ingresos.',
+    truncated: 'El evento superó el tope de filas de la descarga: el Excel no trae todo. Avisá a soporte.',
+    error: 'No se pudo armar el Excel. Probá de nuevo en unos minutos.',
+  },
   eventConsole: {
     close: 'Cerrar',
     dashboard: 'Resumen',
