@@ -205,6 +205,11 @@ export const EscaneoCompetidor = {
   },
 }
 
+// Hoy a las 10:20 en Argentina: un ingreso de OTRO día ya no dice «a las
+// 10:20» sino «el sáb 15 ago 10:20» (12/12, pase de 1 día).
+const TODAY_AR = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+const ENTERED_TODAY_AT = `${TODAY_AR}T13:20:00.000Z`
+
 /** Ingreso repetido: a qué hora y por qué puerta entró la primera vez. */
 export const EscaneoYaIngreso = {
   beforeEach: mockStation({
@@ -216,7 +221,7 @@ export const EscaneoYaIngreso = {
       detail: 'Entrenadores',
       warmup: { allowed: true, reason: 'credential' },
     },
-    previous: { at: '2026-08-15T13:20:00.000Z', gate: 'Puerta principal' },
+    previous: { at: ENTERED_TODAY_AT, gate: 'Puerta principal' },
   }),
   play: async ({ canvasElement }) => {
     const canvas = await confirmEntry(await scanByCode(canvasElement))

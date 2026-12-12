@@ -42,6 +42,7 @@ import {
   assertOfflineScanSameDay,
   reviewExpiredOfflineScan,
   describeExistingCheckIn,
+  describeTicketEntry,
   limitCredentialIdentity,
   protectCheckinAllowlist,
   stationCheckinAllowlist,
@@ -179,7 +180,7 @@ import { requirePermission } from '../middleware/auth.js'
 import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
-import { checkinZoneScope, enteredToday, isGateControl } from '../../shared/securityZoneScope.js'
+import { checkinZoneScope, enteredToday, verifiesTodaysEntry } from '../../shared/securityZoneScope.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -5336,9 +5337,9 @@ export function createTicketRoutes({
         const { event, closesAt } = await eventRead
         timing.mark('event')
         const gate = resolveGateLabel(req)
-        // Segunda puerta (control de ingreso): valida y registra como la
-        // general; sólo cambia el "ya ingresó" de hoy (más abajo).
-        const gateControl = isGateControl(req.auth.user.securityZone?.scope)
+        // Segunda puerta (control de ingreso) o pesaje: valida y registra
+        // como siempre; sólo cambia el "ya ingresó" de hoy (más abajo).
+        const verifiesEntry = verifiesTodaysEntry(req.auth.user.securityZone?.scope)
         const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
         const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
         const scan = {
@@ -5492,7 +5493,10 @@ export function createTicketRoutes({
                 userId: req.auth.user.id,
                 deviceId: stationDevice,
               })
-            : null,
+            : // Pase de 1 día usado otro día: el puesto dice cuándo y por dónde.
+              outcome === 'expired' && target?.ticketId
+              ? describeTicketEntry(getSupabaseAdmin?.(), { ticketId: target.ticketId })
+              : null,
           // El registro de escaneos no tiene "otro evento": queda como inválido
           // con su código, en vez de descartarse sin rastro. Un replay del
           // motor ya quedó registrado con el primer intento.
@@ -5508,10 +5512,10 @@ export function createTicketRoutes({
         ])
         timing.mark('finish')
         res.set('Server-Timing', timing.header())
-        // En el control de ingreso, quien ya entró hoy (por cualquier puerta)
-        // pasa en verde y no se escribe nada. El rastro queda como "ya usada":
-        // es lo que pasó. Un ingreso de otro día sigue sin pasar.
-        const verifiedEntry = gateControl && outcome === 'already_used' && enteredToday(previous?.at)
+        // En el control de ingreso y en el pesaje, quien ya entró hoy (por
+        // cualquier puerta) pasa en verde y no se escribe nada. El rastro queda
+        // como "ya usada": es lo que pasó. Un ingreso de otro día no pasa.
+        const verifiedEntry = verifiesEntry && outcome === 'already_used' && enteredToday(previous?.at)
         const buyerPending = await buyerPendingRead
         res.json({
           ...(buyerPending ? { buyerPending } : {}),
