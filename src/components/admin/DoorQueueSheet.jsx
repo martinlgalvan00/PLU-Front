@@ -7,8 +7,10 @@ import {
   Copy,
   Dumbbell,
   ExternalLink,
+  DoorOpen,
   LoaderCircle,
   Mail,
+  MailWarning,
   Paperclip,
   QrCode,
   RefreshCw,
@@ -60,6 +62,21 @@ const DNI_STATUS_VIEW = {
 /** Los filtros de la fila, en el orden en que la puerta los usa. */
 const FILTERS = ['all', 'proof', 'cash', 'no_proof']
 
+/** «Todas las entradas»: filtros, tamaño de página y refresco (más liviano). */
+const ALL_FILTERS = ['all', 'approved', 'pending', 'closed', 'mail']
+const ALL_PAGE = 40
+const ALL_REFRESH_MS = 60_000
+const PENDING_KINDS = new Set(['proof', 'cash', 'no_proof'])
+const SUMMARY_KEYS = ['approved', 'tickets', 'entered', 'pending', 'mailIssues']
+
+function matchesAllFilter(order, key) {
+  if (key === 'approved') return order.kind === 'approved'
+  if (key === 'pending') return PENDING_KINDS.has(order.kind) || order.kind === 'online'
+  if (key === 'closed') return order.kind === 'closed' || order.kind === 'expired'
+  if (key === 'mail') return Boolean(order.mailIssue)
+  return true
+}
+
 function uploadQueueProof(orderId, file) {
   return uploadDoorQueueProof(orderId, file, { requestUpload: requestDoorQueueProofUpload })
 }
@@ -100,12 +117,18 @@ export default function DoorQueueSheet({
   // aviso de fotos sin revisar la abre en «Con comprobante».
   initialQuery = '',
   initialFilter = 'all',
+  initialView = 'pending',
 }) {
   const { t, locale } = useI18n()
   const searchId = useId()
   const searchRef = useRef(null)
   const [query, setQuery] = useState(initialQuery)
   const [filter, setFilter] = useState(initialFilter)
+  // «Para aprobar» (la fila de siempre) o «Todas las entradas» del evento.
+  const [view, setView] = useState(initialView)
+  const [allFilter, setAllFilter] = useState('all')
+  const [summary, setSummary] = useState(null)
+  const [shown, setShown] = useState(ALL_PAGE)
   const [orders, setOrders] = useState([])
   const [dniStatus, setDniStatus] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -146,13 +169,18 @@ export default function DoorQueueSheet({
       requestRef.current = request
       if (!quiet) setStatus('loading')
       try {
-        const next = await loadQueue(eventSlug, query, { signal: controller.signal })
+        const next = await loadQueue(eventSlug, query, { signal: controller.signal, view })
         if (controller.signal.aborted) return
+        // En «Todas» lo resuelto vuelve con su estado nuevo; sólo se esconde
+        // una pendiente que ya se aprobó o se rechazó acá.
         setOrders(
-          next.orders.filter(
-            (order) => order.kind === 'approved' || !enabledIdsRef.current.has(order.id),
+          next.orders.filter((order) =>
+            view === 'all'
+              ? !(PENDING_KINDS.has(order.kind) && enabledIdsRef.current.has(order.id))
+              : order.kind === 'approved' || !enabledIdsRef.current.has(order.id),
           ),
         )
+        setSummary(next.summary ?? null)
         setDniStatus(next.dniStatus ?? null)
         setStatus('ready')
         if (autoOpenRef.current) {
@@ -169,7 +197,7 @@ export default function DoorQueueSheet({
         if (requestRef.current === request) requestRef.current = null
       }
     },
-    [eventSlug, loadQueue, query],
+    [eventSlug, loadQueue, query, view],
   )
 
   useEffect(() => {
@@ -180,11 +208,26 @@ export default function DoorQueueSheet({
   // La fila se mueve sola: alguien termina de subir la foto mientras el
   // guardia atiende a otro. Sin recargar a mano ni perder lo que está abierto.
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') refresh({ quiet: true })
-    }, REFRESH_MS)
+    const timer = window.setInterval(
+      () => {
+        if (document.visibilityState === 'visible') refresh({ quiet: true })
+      },
+      view === 'all' ? ALL_REFRESH_MS : REFRESH_MS,
+    )
     return () => window.clearInterval(timer)
-  }, [refresh])
+  }, [refresh, view])
+
+  function changeView(next) {
+    if (next === view || workingId) return
+    requestRef.current?.controller.abort()
+    requestRef.current = null
+    setView(next)
+    setOrders([])
+    setSummary(null)
+    setOpenId(null)
+    setShown(ALL_PAGE)
+    setStatus('loading')
+  }
 
   useEffect(() => () => requestRef.current?.controller.abort(), [])
 
@@ -225,7 +268,14 @@ export default function DoorQueueSheet({
           { id: order.id, name: displayName(order), names: attendeeNames(order) },
           ...current,
         ])
-        setOrders((current) => current.filter((item) => item.id !== order.id))
+        // En «Todas» queda en la lista con su estado nuevo.
+        setOrders((current) =>
+          view === 'all'
+            ? current.map((item) =>
+                item.id === order.id ? { ...item, kind: 'approved', status: 'aprobado' } : item,
+              )
+            : current.filter((item) => item.id !== order.id),
+        )
         setOpenId(null)
         // Listo el que estaba: el buscador queda vacío para el próximo DNI.
         setQuery('')
@@ -278,6 +328,29 @@ export default function DoorQueueSheet({
     })
   }
 
+  function reinstate(order) {
+    return runFor(order, async () => {
+      try {
+        await reinstateOrder(order.id)
+        enabledIdsRef.current.delete(order.id)
+        setOrders((current) =>
+          current.map((item) =>
+            item.id === order.id
+              ? { ...item, kind: 'approved', status: 'aprobado', reinstatable: false }
+              : item,
+          ),
+        )
+        // Sale del filtro «Bajas»: el aviso va arriba, con los demás hechos.
+        setRemoved((current) => [
+          { id: order.id, name: displayName(order), action: 'cancel', state: 'undone' },
+          ...current.filter((item) => item.id !== order.id),
+        ])
+      } catch (error) {
+        setFailure(order.id, error?.message || t('admin.ticketOrders.doorQueue.reinstateError'))
+      }
+    })
+  }
+
   function openReason(orderId, action) {
     setReasonDrafts((current) => ({ ...current, [orderId]: { action, reason: '' } }))
   }
@@ -301,7 +374,15 @@ export default function DoorQueueSheet({
           { id: order.id, name: displayName(order), action, state: 'done' },
           ...current.filter((item) => item.id !== order.id),
         ])
-        setOrders((current) => current.filter((item) => item.id !== order.id))
+        setOrders((current) =>
+          view === 'all'
+            ? current.map((item) =>
+                item.id === order.id
+                  ? { ...item, kind: 'closed', reinstatable: action === 'cancel' }
+                  : item,
+              )
+            : current.filter((item) => item.id !== order.id),
+        )
         closeReason(order.id)
         setOpenId(null)
       } catch (error) {
@@ -325,8 +406,17 @@ export default function DoorQueueSheet({
     try {
       await reinstateOrder(item.id)
       enabledIdsRef.current.delete(item.id)
+      setOrders((current) =>
+        current.map((order) =>
+          order.id === item.id
+            ? { ...order, kind: 'approved', status: 'aprobado', reinstatable: false }
+            : order,
+        ),
+      )
       setRemoved((current) =>
-        current.map((entry) => (entry.id === item.id ? { ...entry, state: 'undone', error: null } : entry)),
+        current.map((entry) =>
+          entry.id === item.id ? { ...entry, state: 'undone', error: null } : entry,
+        ),
       )
     } catch (error) {
       setRemoved((current) =>
@@ -433,6 +523,11 @@ export default function DoorQueueSheet({
   const visible =
     searching || filter === 'all' ? pending : pending.filter((order) => order.kind === filter)
   const busy = Boolean(workingId)
+  const allView = view === 'all'
+  const allCounts = Object.fromEntries(
+    ALL_FILTERS.map((key) => [key, orders.filter((order) => matchesAllFilter(order, key)).length]),
+  )
+  const allVisible = allView ? orders.filter((order) => matchesAllFilter(order, allFilter)) : []
 
   const footer = (
     <>
@@ -608,12 +703,31 @@ export default function DoorQueueSheet({
     const emailFieldId = `door-queue-email-${order.id}`
     return (
       <>
-        <p className="door-queue__instruction">
-          <Mail size={18} aria-hidden />
-          {order.emailHint
-            ? t('admin.ticketOrders.doorQueue.approvedTo', { email: order.emailHint })
-            : t('admin.ticketOrders.doorQueue.approvedNoEmail')}
-        </p>
+        {order.mailIssue ? (
+          <div className="admin-sheet__alert door-queue__mail-issue" role="note">
+            <MailWarning size={18} aria-hidden />
+            <p>
+              {t(
+                order.emailHint
+                  ? 'admin.ticketOrders.doorQueue.mailIssue'
+                  : 'admin.ticketOrders.doorQueue.mailIssueNoEmail',
+                {
+                  email: order.emailHint,
+                  reason: t(
+                    `admin.ticketOrders.doorQueue.mailReason.${order.mailIssue.status in MAIL_REASONS ? order.mailIssue.status : 'failed'}`,
+                  ),
+                },
+              )}
+            </p>
+          </div>
+        ) : (
+          <p className="door-queue__instruction">
+            <Mail size={18} aria-hidden />
+            {order.emailHint
+              ? t('admin.ticketOrders.doorQueue.approvedTo', { email: order.emailHint })
+              : t('admin.ticketOrders.doorQueue.approvedNoEmail')}
+          </p>
+        )}
         {notices[order.id] ? (
           <p className="door-queue__notice" role="status">
             <CheckCircle2 size={16} aria-hidden />
@@ -633,7 +747,11 @@ export default function DoorQueueSheet({
               )}
               {working
                 ? t('admin.ticketOrders.doorQueue.resending')
-                : t('admin.ticketOrders.doorQueue.resend')}
+                : t(
+                    order.mailIssue
+                      ? 'admin.ticketOrders.doorQueue.resendAnyway'
+                      : 'admin.ticketOrders.doorQueue.resend',
+                  )}
             </Button>
             <button
               type="button"
@@ -708,6 +826,47 @@ export default function DoorQueueSheet({
     )
   }
 
+  function renderClosedDetail(order) {
+    const working = workingId === order.id
+    return (
+      <>
+        <p className="door-queue__instruction">
+          <Ban size={18} aria-hidden />
+          {t('admin.ticketOrders.doorQueue.closedDetail')}
+        </p>
+        {renderFailure(order.id)}
+        {order.reinstatable ? (
+          <div className="door-queue__actions">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => reinstate(order)}
+              disabled={busy}
+            >
+              {working ? (
+                <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+              ) : (
+                <CheckCircle2 size={16} aria-hidden />
+              )}
+              {working
+                ? t('admin.ticketOrders.doorQueue.reinstating')
+                : t('admin.ticketOrders.doorQueue.reinstate')}
+            </Button>
+          </div>
+        ) : null}
+      </>
+    )
+  }
+
+  function renderOnlineDetail() {
+    return (
+      <p className="door-queue__instruction">
+        <Banknote size={18} aria-hidden />
+        {t('admin.ticketOrders.doorQueue.onlineDetail')}
+      </p>
+    )
+  }
+
   function renderItem(order) {
     const open = openId === order.id
     const panelId = `door-queue-${order.id}`
@@ -715,6 +874,10 @@ export default function DoorQueueSheet({
       ? money(Number(order.amount), locale, order.currency || 'ARS')
       : null
     const when = order.proofUploadedAt || order.createdAt
+    const enteredCount = (order.attendees ?? []).filter((attendee) => attendee.entered).length
+    const showAttendees =
+      order.attendees.length > 1 ||
+      order.attendees.some((attendee) => attendee.gateCode || attendee.entered)
     return (
       <li key={order.id} className={`door-queue__item${open ? ' is-open' : ''}`}>
         <button
@@ -740,18 +903,42 @@ export default function DoorQueueSheet({
             <span className={`door-queue__kind door-queue__kind--${order.kind}`}>
               {t(`admin.ticketOrders.doorQueue.kind.${order.kind}`)}
             </span>
+            {order.mailIssue ? (
+              <span className="door-queue__kind door-queue__kind--mail">
+                {t('admin.ticketOrders.doorQueue.mailIssueBadge')}
+              </span>
+            ) : null}
+            {enteredCount > 0 ? (
+              <span className="door-queue__kind door-queue__kind--entered">
+                {t('admin.ticketOrders.doorQueue.entered')}
+                {order.attendees.length > 1 ? ` ${enteredCount}/${order.attendees.length}` : ''}
+              </span>
+            ) : null}
             {amount ? <strong>{amount}</strong> : null}
             {when ? <small>{formatRelativeTime(when, locale)}</small> : null}
           </span>
         </button>
         {open ? (
           <div id={panelId} className="door-queue__detail">
-            {order.attendees.length > 1 ? (
+            {showAttendees ? (
               <ul className="door-queue__attendees">
                 {order.attendees.map((attendee, index) => (
                   <li key={`${attendee.name}-${index}`}>
-                    {attendee.name}
-                    {attendee.dniTail ? ` · DNI ${attendee.dniTail}` : ''}
+                    <span>
+                      {attendee.name}
+                      {attendee.dniTail ? ` · DNI ${attendee.dniTail}` : ''}
+                    </span>
+                    {attendee.gateCode ? (
+                      <span className="door-queue__gate-code">
+                        {t('admin.ticketOrders.doorQueue.gateCode', { code: attendee.gateCode })}
+                      </span>
+                    ) : null}
+                    {attendee.entered ? (
+                      <span className="door-queue__entered">
+                        <DoorOpen size={14} aria-hidden />
+                        {t('admin.ticketOrders.doorQueue.entered')}
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -760,7 +947,11 @@ export default function DoorQueueSheet({
               ? renderApprovedDetail(order)
               : order.kind === 'expired'
                 ? renderExpiredDetail(order)
-                : renderPendingDetail(order, amount)}
+                : order.kind === 'closed'
+                  ? renderClosedDetail(order)
+                  : order.kind === 'online'
+                    ? renderOnlineDetail()
+                    : renderPendingDetail(order, amount)}
           </div>
         ) : null}
       </li>
@@ -779,6 +970,25 @@ export default function DoorQueueSheet({
       initialFocusRef={searchRef}
       footer={footer}
     >
+      <div
+        className="door-queue__views"
+        role="group"
+        aria-label={t('admin.ticketOrders.doorQueue.views.label')}
+      >
+        {['pending', 'all'].map((key) => (
+          <button
+            key={key}
+            type="button"
+            className={`door-queue__view${view === key ? ' is-active' : ''}`}
+            aria-pressed={view === key}
+            disabled={busy}
+            onClick={() => changeView(key)}
+          >
+            {t(`admin.ticketOrders.doorQueue.views.${key}`)}
+          </button>
+        ))}
+      </div>
+
       <div className="admin-sheet__field door-queue__search">
         <label className="admin-sheet__label" htmlFor={searchId}>
           {t('admin.ticketOrders.doorQueue.searchLabel')}
@@ -798,24 +1008,65 @@ export default function DoorQueueSheet({
         ) : null}
       </div>
 
-      <div
-        className="door-queue__filters"
-        role="group"
-        aria-label={t('admin.ticketOrders.doorQueue.filtersLabel')}
-      >
-        {FILTERS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            className={`door-queue__filter${filter === key ? ' is-active' : ''}`}
-            aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
-          >
-            <span>{t(`admin.ticketOrders.doorQueue.filter.${key}`)}</span>
-            <span className="door-queue__filter-count">{counts[key]}</span>
-          </button>
-        ))}
-      </div>
+      {allView && summary ? (
+        <dl
+          className="door-queue__summary"
+          aria-label={t('admin.ticketOrders.doorQueue.summary.label')}
+        >
+          {SUMMARY_KEYS.map((key) => (
+            <div
+              key={key}
+              className={`door-queue__stat${key === 'mailIssues' && summary[key] > 0 ? ' is-warning' : ''}`}
+            >
+              <dt>{t(`admin.ticketOrders.doorQueue.summary.${key}`)}</dt>
+              <dd>{summary[key] ?? 0}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      {allView ? (
+        <div
+          className="door-queue__filters"
+          role="group"
+          aria-label={t('admin.ticketOrders.doorQueue.filtersLabel')}
+        >
+          {ALL_FILTERS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={`door-queue__filter${allFilter === key ? ' is-active' : ''}`}
+              aria-pressed={allFilter === key}
+              onClick={() => {
+                setAllFilter(key)
+                setShown(ALL_PAGE)
+              }}
+            >
+              <span>{t(`admin.ticketOrders.doorQueue.allFilter.${key}`)}</span>
+              <span className="door-queue__filter-count">{allCounts[key]}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div
+          className="door-queue__filters"
+          role="group"
+          aria-label={t('admin.ticketOrders.doorQueue.filtersLabel')}
+        >
+          {FILTERS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={`door-queue__filter${filter === key ? ' is-active' : ''}`}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+            >
+              <span>{t(`admin.ticketOrders.doorQueue.filter.${key}`)}</span>
+              <span className="door-queue__filter-count">{counts[key]}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {removed.length > 0 ? (
         <ul className="door-queue__done" aria-label={t('admin.ticketOrders.doorQueue.doneLabel')}>
@@ -825,7 +1076,11 @@ export default function DoorQueueSheet({
               role="status"
               className={item.state === 'undone' ? undefined : 'door-queue__removed'}
             >
-              {item.state === 'undone' ? <CheckCircle2 size={18} aria-hidden /> : <Ban size={18} aria-hidden />}
+              {item.state === 'undone' ? (
+                <CheckCircle2 size={18} aria-hidden />
+              ) : (
+                <Ban size={18} aria-hidden />
+              )}
               <span>
                 {item.state === 'undone'
                   ? t('admin.ticketOrders.doorQueue.undone', { name: item.name })
@@ -889,6 +1144,38 @@ export default function DoorQueueSheet({
               {t('admin.ticketOrders.doorQueue.retry')}
             </button>
           </div>
+        ) : allView ? (
+          allVisible.length === 0 && query.trim() && dniStatus && status === 'ready' ? (
+            <DniStatusCard dniStatus={dniStatus} query={query.trim()} />
+          ) : allVisible.length === 0 ? (
+            <div className="door-queue__state">
+              <p>
+                <strong>
+                  {query.trim()
+                    ? t('admin.ticketOrders.doorQueue.noMatch', { query: query.trim() })
+                    : orders.length === 0
+                      ? t('admin.ticketOrders.doorQueue.allEmpty')
+                      : t('admin.ticketOrders.doorQueue.allFilterEmpty')}
+                </strong>
+              </p>
+              {query.trim() ? <p>{t('admin.ticketOrders.doorQueue.noMatchHint')}</p> : null}
+            </div>
+          ) : (
+            <>
+              <ul className="door-queue__list">{allVisible.slice(0, shown).map(renderItem)}</ul>
+              {allVisible.length > shown ? (
+                <button
+                  type="button"
+                  className="door-sale__link door-queue__more"
+                  onClick={() => setShown((current) => current + ALL_PAGE)}
+                >
+                  {t('admin.ticketOrders.doorQueue.showMore', {
+                    count: Math.min(ALL_PAGE, allVisible.length - shown),
+                  })}
+                </button>
+              ) : null}
+            </>
+          )
         ) : visible.length === 0 &&
           approved.length === 0 &&
           expired.length === 0 &&
@@ -988,6 +1275,8 @@ function DniStatusCard({ dniStatus, query }) {
   )
 }
 
+const MAIL_REASONS = { bounced: true, suppressed: true, failed: true, rejected: true }
+
 function displayName(order) {
   return order.attendees?.[0]?.name || order.buyerName || order.reference || ''
 }
@@ -1002,7 +1291,9 @@ function attendeeSummary(order) {
   if (attendees.length <= 2) {
     return attendees
       .map((attendee) =>
-        [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`].filter(Boolean).join(' · '),
+        [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`]
+          .filter(Boolean)
+          .join(' · '),
       )
       .join(' / ')
   }

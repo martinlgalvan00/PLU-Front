@@ -320,3 +320,121 @@ export const TransferenciaVencidaPorMail = {
     await expect(screen.queryByRole('button', { name: /Aprobar/ })).toBeNull()
   },
 }
+
+const person = (name, dniTail, extra = {}) => ({
+  name,
+  dniTail,
+  ticketType: 'PÚBLICO GENERAL 2 DÍAS',
+  entered: false,
+  ...extra,
+})
+
+/** Lo que devuelve `view=all` para el Administrador de Seguridad. */
+const ALL_ORDERS = [
+  {
+    id: 'all-a',
+    kind: 'approved',
+    status: 'aprobado',
+    reference: 'TORD-4c39dc76ce3ed136',
+    buyerName: 'Magali Villalba',
+    amount: 15000,
+    currency: 'ARS',
+    createdAt: minutesAgo(30),
+    emailHint: 'magali.villalba@gmail.com',
+    mailIssue: { status: 'bounced', at: minutesAgo(29) },
+    reinstatable: false,
+    attendees: [person('Magali Villalba', '•••763', { gateCode: '8X3-JW2' })],
+  },
+  {
+    id: 'all-b',
+    kind: 'approved',
+    status: 'aprobado',
+    reference: 'TORD-b',
+    buyerName: 'Familia Rearte',
+    amount: 45000,
+    currency: 'ARS',
+    createdAt: minutesAgo(90),
+    emailHint: 'camila.rearte@example.com',
+    mailIssue: null,
+    reinstatable: false,
+    attendees: [
+      person('Camila Rearte', '•••222', { gateCode: 'K4M-7QP', entered: true }),
+      person('Juan Rearte', '•••223', { gateCode: 'P2Q-8RS', entered: true }),
+      person('Perla Rearte', '•••224', { gateCode: 'T5V-1WX' }),
+    ],
+  },
+  {
+    id: 'all-c',
+    kind: 'proof',
+    status: 'pendiente',
+    reference: 'TORD-c',
+    buyerName: 'Lucas Maique',
+    amount: 15000,
+    currency: 'ARS',
+    createdAt: minutesAgo(12),
+    proofUploadedAt: minutesAgo(10),
+    emailHint: 'maiquelucas@gmail.com',
+    reinstatable: false,
+    attendees: [person('Lucas Maique', '•••111', { ticketType: 'ENTRENADOR 1 DÍA' })],
+  },
+  {
+    id: 'all-d',
+    kind: 'online',
+    status: 'creado',
+    reference: 'TORD-d',
+    buyerName: 'Rocío Basualdo',
+    amount: 15000,
+    currency: 'ARS',
+    createdAt: minutesAgo(200),
+    reinstatable: false,
+    attendees: [person('Rocío Basualdo', '•••666')],
+  },
+  {
+    id: 'all-e',
+    kind: 'closed',
+    status: 'cancelado',
+    reference: 'TORD-e',
+    buyerName: 'Sofía Ramírez',
+    amount: 15000,
+    currency: 'ARS',
+    createdAt: minutesAgo(400),
+    reinstatable: true,
+    attendees: [person('Sofía Ramírez', '•••441')],
+  },
+]
+
+const SUMMARY = { approved: 412, tickets: 538, entered: 301, pending: 25, closed: 37, mailIssues: 3 }
+
+const allArgs = {
+  ...base,
+  initialView: 'all',
+  loadQueue: async (_slug, query, { view } = {}) => ({
+    orders: view === 'all' ? ALL_ORDERS : ORDERS,
+    dniStatus: null,
+    summary: view === 'all' ? SUMMARY : null,
+  }),
+}
+
+/** «Todas las entradas»: resumen del evento, filtros y todo lo vendido. */
+export const TodasLasEntradas = { args: allArgs }
+
+/** El mail rebotó: aviso, código de puerta para dictar y «Reenviar igual». */
+export const TodasMailRebotado = {
+  args: allArgs,
+  play: async ({ canvasElement }) => {
+    const canvas = page(canvasElement)
+    ;(await canvas.findByRole('button', { name: /Magali Villalba/ })).click()
+    await expect(await canvas.findByText('Código de puerta: 8X3-JW2')).toBeTruthy()
+    await expect(canvas.getByRole('button', { name: 'Reenviar igual' })).toBeTruthy()
+  },
+}
+
+/** Un grupo: quién ya entró y el código de cada uno. */
+export const TodasGrupoConIngresos = {
+  args: allArgs,
+  play: async ({ canvasElement }) => {
+    const canvas = page(canvasElement)
+    ;(await canvas.findByRole('button', { name: /Camila Rearte/ })).click()
+    await expect(await canvas.findByText('Código de puerta: T5V-1WX')).toBeTruthy()
+  },
+}

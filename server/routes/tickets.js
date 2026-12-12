@@ -206,6 +206,7 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import {
+  buildDoorOrders,
   buildDoorQueue,
   describeDoorDni,
   maskEmail,
@@ -2700,15 +2701,25 @@ export function createTicketRoutes({
               return []
             })
         : Promise.resolve([])
+      // «Todas» (12/12): todo lo vendido del evento, con quién ya entró y a
+      // quién le rebotó el mail. El puesto compartido (`seguridad_plu_arg`)
+      // lo ve enmascarado; el Administrador de Seguridad, con mail y código.
+      const all = req.query.view === 'all'
       const [rows, buyerAthleteIds] = await Promise.all([
-        repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
+        all
+          ? repo().listDoorOrders(eventId)
+          : repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
         buyerRead,
       ])
-      const orders = buildDoorQueue(rows, query, { buyerAthleteIds })
-      const found = dniRead && orders.length === 0 ? await dniRead : null
+      const full = req.auth.user.role !== 'seguridad_plu_arg'
+      const built = all
+        ? buildDoorOrders(rows, query, { buyerAthleteIds, full })
+        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds }) }
+      const found = dniRead && built.orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({
-        orders,
+        orders: built.orders,
+        ...(built.summary ? { summary: built.summary } : {}),
         ...(found ? { dniStatus: describeDoorDni(found.tickets, { athlete: found.athlete }) } : {}),
       })
     } catch (error) {
