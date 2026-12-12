@@ -96,6 +96,24 @@ describe('resolveNextMeet', () => {
     expect(meet?.days).toBe(2)
   })
 
+  it('con cronograma cuenta hasta SU día, no el primer día del evento', () => {
+    // Pitbull: arranca el sábado 12 y termina el domingo 13; compite el domingo.
+    const sunday = {
+      ...base,
+      eventStartsAt: '2026-12-12T12:00:00Z',
+      eventEndsAt: '2026-12-13T23:00:00Z',
+      status: 'confirmada',
+      schedule: { dayDate: '2026-12-13', startsAt: '2026-12-13T16:00:00Z' },
+    }
+    const meet = resolveNextMeet([sunday], { now: new Date('2026-12-11T23:00:00-03:00') })
+    expect(meet).toMatchObject({ startsAt: '2026-12-13T16:00:00Z', days: 2 })
+    // El sábado (primer día del evento) todavía le falta uno, no es «hoy».
+    expect(resolveNextMeet([sunday], { now: new Date('2026-12-12T10:00:00-03:00') })?.days).toBe(1)
+    // Sólo el día, sin hora de la tanda: también.
+    const dayOnly = { ...sunday, schedule: { dayDate: '2026-12-13', startsAt: null } }
+    expect(resolveNextMeet([dayOnly], { now: new Date('2026-12-12T10:00:00-03:00') })?.days).toBe(1)
+  })
+
   it('sin fecha confirmada no inventa una cuenta regresiva', () => {
     expect(resolveNextMeet([{ ...base, eventStartsAt: null, status: 'confirmada' }], { now: NOW })).toBeNull()
   })
