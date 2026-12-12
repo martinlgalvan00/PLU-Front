@@ -12,6 +12,7 @@ import {
   LockKeyhole,
   LogOut,
   History,
+  QrCode,
   ScanLine,
   ShieldCheck,
   UserCheck,
@@ -74,11 +75,14 @@ import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
 import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
+import DoorQueueSheet from '../components/admin/DoorQueueSheet.jsx'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
 // para el siguiente de la fila: vuelve a "Listo" si nadie escanea.
 const RESULT_CLEAR_MS = 8_000
+// Con «Aprobar su compra» en pantalla el guardia tiene que llegar a tocarlo.
+const ACTION_CLEAR_MS = 30_000
 const NO_SCAN = { outcome: null, person: null, previous: null }
 
 /** Veredictos que llevan debajo qué hacer (admin.checkin.scanner.next.*). */
@@ -224,6 +228,9 @@ export default function SecurityStationPage({
   const [degraded, setDegraded] = useState(false)
   const [online, setOnline] = useState(() => navigator.onLine)
   const [scan, setScan] = useState(NO_SCAN)
+  // «Sin pagar» con «Aprobar su compra»: la hoja de Aprobar QRs ya buscando
+  // a esa persona (por el DNI tipeado o por el nombre de la entrada).
+  const [approveQuery, setApproveQuery] = useState(null)
   const [scanId, setScanId] = useState(0)
   const [busy, setBusy] = useState(false)
   const [gate, setGate] = useState('idle')
@@ -604,7 +611,11 @@ export default function SecurityStationPage({
         if (!activeRef.current || lockedRef.current) return
         updateDeadline(result.closesAt)
         if (lockedRef.current) return
-        showScan({ ...normalizeStationScan(result), viaDni })
+        showScan({
+          ...normalizeStationScan(result),
+          viaDni,
+          dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+        })
         playCheckinFeedback(
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
           feedback,
@@ -852,7 +863,13 @@ export default function SecurityStationPage({
             const response = await scanSecurityStation(eventSlug, code, { preview: true, typedDni })
             if (degradedUntilRef.current) markDegraded(false)
             updateDeadline(response.closesAt)
-            result = { ...normalizeStationScan(response), local: false, viaDni, typedDni }
+            result = {
+              ...normalizeStationScan(response),
+              local: false,
+              viaDni,
+              typedDni,
+              dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+            }
             // El servidor dice "habilitado", pero todavía no recibió lo que
             // quedó en la cola de este teléfono (ver commitScan).
             if (result.outcome === 'identified' && pendingRef.current > 0) {
@@ -1023,6 +1040,30 @@ export default function SecurityStationPage({
           : access
   const showPerson = Boolean(scan.outcome) && status === scan.outcome
   const resultPerson = candidate ? candidate.person : showPerson ? scan.person : null
+  // Una entrada sin pagar se resuelve acá mismo si la cuenta vende en la
+  // puerta: efectivo cobrado o transferencia vista, y el QR sale por mail.
+  // Sin conexión no: aprobar necesita al servidor.
+  // Buscado por DNI y "no figura": puede ser una compra con el DNI de la
+  // entrada cargado distinto. La hoja lo busca y, si no hay nada, explica qué
+  // pasa con ese DNI.
+  const unpaidAction =
+    candidate || !showPerson || !online || !onSellAtDoor
+      ? null
+      : status === 'not_ready' && resultPerson?.kind === 'ticket'
+        ? 'approve'
+        : status === 'not_found' && scan.viaDni && scan.dni
+          ? 'search'
+          : null
+  const unpaidQuery = unpaidAction
+    ? String(scan.dni ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '').trim()
+    : ''
+  // El resultado con acción no se borra a los 8 s: queda 30 s o hasta el
+  // próximo escaneo, para que el guardia llegue a tocar el botón.
+  useEffect(() => {
+    if (!unpaidQuery) return
+    clearTimeout(clearTimerRef.current)
+    clearTimerRef.current = setTimeout(() => setScan(NO_SCAN), ACTION_CLEAR_MS)
+  }, [scanId, unpaidQuery])
   const customStatus = [
     'closed',
     'identified',
@@ -1235,10 +1276,20 @@ export default function SecurityStationPage({
           person={resultPerson}
           previous={!candidate && showPerson ? scan.previous : null}
           scanId={candidate || showPerson ? scanId : 0}
-          clearMs={candidate ? CONFIRM_TIMEOUT_MS : showPerson ? RESULT_CLEAR_MS : 0}
+          clearMs={
+            candidate
+              ? CONFIRM_TIMEOUT_MS
+              : unpaidQuery
+                ? ACTION_CLEAR_MS
+                : showPerson
+                  ? RESULT_CLEAR_MS
+                  : 0
+          }
           note={localNote}
           next={
-            !candidate && STATION_BRIEF.has(status)
+            unpaidAction
+              ? t(`securityGate.station.unpaidNext.${unpaidAction}`)
+              : !candidate && STATION_BRIEF.has(status)
               ? t(`securityGate.station.briefNext.${status}`)
               : !candidate && STATION_NEXT_STEPS.has(status)
               ? t(
@@ -1249,6 +1300,35 @@ export default function SecurityStationPage({
               : ''
           }
         />
+        )}
+        {unpaidQuery && (
+          <button
+            type="button"
+            className="btn btn--primary station-unpaid__approve"
+            onClick={() => {
+              // El resultado no se borra debajo de la hoja: queda para cuando vuelve.
+              clearTimeout(clearTimerRef.current)
+              setApproveQuery(unpaidQuery)
+            }}
+          >
+            <QrCode size={20} aria-hidden />
+            {t(
+              unpaidAction === 'search'
+                ? 'securityGate.station.unpaidSearch'
+                : 'securityGate.station.unpaidApprove',
+            )}
+          </button>
+        )}
+        {approveQuery !== null && (
+          <DoorQueueSheet
+            eventSlug={eventSlug}
+            eventTitle={eventTitle}
+            initialQuery={approveQuery}
+            onClose={() => {
+              setApproveQuery(null)
+              setScan(NO_SCAN)
+            }}
+          />
         )}
         {candidate && (
           <div

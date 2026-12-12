@@ -4821,6 +4821,7 @@ export default {
       open: 'Aprobar QRs',
       openShort: 'Aprobar QRs',
       waiting: '{{count}} esperando',
+      staleProof: 'hay una foto de transferencia esperando hace {{time}}',
       title: 'Aprobar QRs',
       lead: 'Buscá a la persona por DNI, nombre o código. Aprobá y el QR le llega por mail.',
       searchLabel: 'DNI, nombre o código',
@@ -4860,16 +4861,16 @@ export default {
         cash_pending: {
           title: '{{name}} compró para pagar en efectivo',
           titleAmount: '{{name}} compró para pagar en efectivo: {{amount}}',
-          hint: 'El efectivo se cobra en la caja del evento: mandalo ahí. Cuando lo acreditan, le llega el QR por mail.',
+          hint: 'Se cobra acá: buscalo por su nombre o por el código de su compra, tocá «Cobré» y el QR le llega por mail.',
         },
         transfer_no_proof: {
           title: '{{name}} compró por transferencia y no subió el comprobante',
           titleAmount: '{{name}} compró por transferencia ({{amount}}) y no subió el comprobante',
-          hint: 'Pedile que entre a Mis entradas con el mail de la compra y suba la foto. En cuanto la sube, aparece acá para habilitar.',
+          hint: 'Si te muestra la transferencia en el celular, buscalo por su nombre o por el código de su compra y aprobalo acá: la foto es opcional.',
         },
         unpaid: {
           title: '{{name}} empezó una compra y no la pagó',
-          hint: 'Esa compra no vale para entrar. Si dice que pagó, mandalo a la caja; si no, vendele desde «Entrada».',
+          hint: 'Esa compra no vale para entrar. Vendele desde «Entrada» y cobrale ahí.',
         },
         closed: {
           title: 'La compra de {{name}} ya no está vigente',

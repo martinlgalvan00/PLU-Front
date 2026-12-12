@@ -177,7 +177,7 @@ describe('describeDoorDni', () => {
     }
   }
 
-  it('compra para pagar en efectivo en el lugar: va a la caja, con el monto', () => {
+  it('compra para pagar en efectivo en el lugar: se cobra en la puerta, con el monto', () => {
     expect(describeDoorDni([ticket()])).toEqual({
       status: 'cash_pending',
       name: 'Lucía Paz',

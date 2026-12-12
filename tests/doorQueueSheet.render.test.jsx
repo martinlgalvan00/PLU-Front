@@ -188,7 +188,7 @@ describe('DoorQueueSheet', () => {
     return screen.findByRole('group', { name: /DNI/ })
   }
 
-  it('DNI con compra para pagar en efectivo: lo manda a la caja con el monto', async () => {
+  it('DNI con compra para pagar en efectivo: se cobra acá, con el monto', async () => {
     const card = await searchDni('40999888', {
       status: 'cash_pending',
       name: 'Lucía Paz',
@@ -197,11 +197,11 @@ describe('DoorQueueSheet', () => {
     })
     expect(card.textContent).toContain('Lucía Paz compró para pagar en efectivo')
     expect(card.textContent).toMatch(/25\.000/)
-    expect(card.textContent).toContain('caja')
+    expect(card.textContent).toContain('tocá «Cobré»')
     expect(screen.queryByText(/No hay una compra/)).toBeNull()
   })
 
-  it('DNI con transferencia sin foto: que la suba desde Mis entradas', async () => {
+  it('DNI con transferencia sin foto: se aprueba acá, la foto es opcional', async () => {
     const card = await searchDni('40999888', {
       status: 'transfer_no_proof',
       name: 'Lucía Paz',
@@ -209,7 +209,7 @@ describe('DoorQueueSheet', () => {
       currency: 'ARS',
     })
     expect(card.textContent).toContain('no subió el comprobante')
-    expect(card.textContent).toContain('Mis entradas')
+    expect(card.textContent).toContain('la foto es opcional')
   })
 
   it('DNI que ya tiene entrada: no hay nada que habilitar', async () => {
@@ -409,5 +409,62 @@ describe('DoorQueueButton', () => {
       fireEvent.click(trigger)
     })
     expect(await screen.findByRole('dialog')).toBeTruthy()
+  })
+
+  it('una foto de más de 10 min sin revisar: ámbar, dice hace cuánto y abre en «Con comprobante»', async () => {
+    const old = { ...ORDER, proofUploadedAt: new Date(Date.now() - 75 * 60_000).toISOString() }
+    const cash = {
+      ...ORDER,
+      id: 'o-cash',
+      kind: 'cash',
+      buyerName: 'Efectivo Pérez',
+      proofUploadedAt: null,
+    }
+    const loadQueue = vi.fn(async () => queue([old, cash]))
+    renderButton({ enabled: true, loadQueue })
+    const trigger = await screen.findByRole('button', {
+      name: 'Aprobar QRs: 2 esperando · hay una foto de transferencia esperando hace 1 h 15 min',
+    })
+    expect(trigger.className).toContain('door-queue-trigger--stale')
+    expect(trigger.textContent).toContain('1 h 15 min')
+    await act(async () => {
+      fireEvent.click(trigger)
+    })
+    await screen.findByRole('dialog')
+    // Abre filtrada: la foto a revisar, no el efectivo.
+    expect(await screen.findByRole('button', { name: /Camila Rearte/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Efectivo Pérez/ })).toBeNull()
+  })
+
+  it('una foto reciente no alarma', async () => {
+    const loadQueue = vi.fn(async () => queue([ORDER]))
+    renderButton({ enabled: true, loadQueue })
+    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    expect(trigger.className).not.toContain('door-queue-trigger--stale')
+  })
+})
+
+describe('DoorQueueSheet abierta para una persona', () => {
+  it('busca lo que le pasan y despliega la única compra a resolver', async () => {
+    const cash = { ...ORDER, kind: 'cash', proofUploadedAt: null }
+    const { loadQueue } = renderSheet({
+      initialQuery: '30111222',
+      loadQueue: vi.fn(async () => queue([cash])),
+    })
+    expect(await screen.findByRole('button', { name: /cobré/i })).toBeTruthy()
+    expect(loadQueue).toHaveBeenCalledWith('pitbull-classic-2026', '30111222', expect.anything())
+    expect(screen.getByLabelText('DNI, nombre o código').value).toBe('30111222')
+  })
+
+  it('con dos compras no elige por el guardia', async () => {
+    const cash = { ...ORDER, kind: 'cash', proofUploadedAt: null }
+    renderSheet({
+      initialQuery: 'Camila',
+      loadQueue: vi.fn(async () => queue([cash, { ...cash, id: 'o-2' }])),
+    })
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /Camila Rearte/ })).toHaveLength(2),
+    )
+    expect(screen.queryByRole('button', { name: /cobré/i })).toBeNull()
   })
 })
