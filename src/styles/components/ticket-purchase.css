@@ -141,6 +141,35 @@
   outline-offset: 2px;
 }
 
+/* Código para soporte: se lee en voz alta o se copia, así que va en mono y
+   sin cortarse. Las acciones van en fila y bajan de renglón en el teléfono. */
+.ticket-purchase__submit-error-code {
+  color: var(--color-text-primary);
+}
+
+.ticket-purchase__submit-error-code code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ticket-purchase__submit-error-actions {
+  align-items: center;
+  column-gap: 20px;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+a.ticket-purchase__submit-error-help {
+  align-items: center;
+  display: inline-flex;
+}
+
+.ticket-purchase__submit-error-hint {
+  color: var(--color-text-secondary);
+}
+
 /* ─── Confirmación ───────────────────────────────────────────────── */
 .ticket-purchase--confirmation {
   display: flex;
