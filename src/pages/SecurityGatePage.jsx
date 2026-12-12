@@ -128,6 +128,8 @@ export default function SecurityGatePage({
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
+  const athleteBridge =
+    session?.role === 'athlete_plu' && Boolean(session.staffAvailable) && Boolean(session.email)
 
   // Credencial de acceso: si la URL trae ?acceso=<token>, intentamos entrar
   // sin contraseña. 'idle' | 'loading' | 'error'.
@@ -278,7 +280,11 @@ export default function SecurityGatePage({
     <SecurityGateLogin
       event={event}
       eventSlug={eventSlug}
-      hadSession={Boolean(session)}
+      // La persona de puerta que llega desde «Panel» de su cuenta de atleta no
+      // es «otra cuenta sin acceso»: es ella, que todavía no entró a la puerta.
+      // Va directo a la cuenta, con su mail puesto.
+      hadSession={Boolean(session) && !athleteBridge}
+      athleteEmail={athleteBridge ? session.email : ''}
       onLogin={async (values) => {
         await onLogin(values)
         setTokenPhase('idle')
@@ -299,6 +305,7 @@ function SecurityGateLogin({
   event,
   eventSlug,
   hadSession,
+  athleteEmail = '',
   onLogin,
   onLoginWithToken,
   onKeepSession,
@@ -307,10 +314,10 @@ function SecurityGateLogin({
   t,
 }) {
   // El personal de puerta recibe un código: es lo primero que se ofrece.
-  const [entryMode, setEntryMode] = useState('code') // 'code' | 'account'
+  const [entryMode, setEntryMode] = useState(athleteEmail ? 'account' : 'code') // 'code' | 'account'
   const [swapDirection, setSwapDirection] = useState(1)
   const [hasSwapped, setHasSwapped] = useState(false)
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(athleteEmail)
   const [password, setPassword] = useState('')
   const [doorCode, setDoorCode] = useState(initialDoorCode)
   const [showPassword, setShowPassword] = useState(false)
@@ -537,7 +544,7 @@ function SecurityGateLogin({
                             autoCapitalize="none"
                             autoCorrect="off"
                             spellCheck={false}
-                            autoFocus
+                            autoFocus={!athleteEmail}
                             required
                           />
                         </span>
@@ -554,6 +561,8 @@ function SecurityGateLogin({
                             onChange={(formEvent) => setPassword(formEvent.target.value)}
                             placeholder="••••••••"
                             autoComplete="current-password"
+                            // Con el mail ya puesto, lo único que falta es la clave.
+                            autoFocus={Boolean(athleteEmail)}
                             required
                           />
                           <button
@@ -614,6 +623,11 @@ function SecurityGateLogin({
                   {hadSession && !submitError && !tokenError && (
                     <p className="login-form__hint security-gate__session-note">
                       {t('securityGate.errorEventMismatch')}
+                    </p>
+                  )}
+                  {athleteEmail && entryMode === 'account' && !submitError && !tokenError && (
+                    <p className="login-form__hint security-gate__session-note">
+                      {t('securityGate.athleteAccountHint')}
                     </p>
                   )}
                   {(submitError || tokenError) && (

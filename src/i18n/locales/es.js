@@ -1730,6 +1730,7 @@ export default {
     errorExpired: 'Tu acceso temporal venció. Pedile al organizador que te lo reenvíe.',
     errorOtherDoor: 'Esta cuenta es de la puerta de otro evento.',
     errorEventMismatch: 'Esta cuenta no tiene acceso a este evento.',
+    athleteAccountHint: 'Entrá con la contraseña de tu cuenta de PLU.',
     tokenLoadingTitle: 'Validando tu credencial',
     tokenLoadingLead: 'Estamos verificando tu acceso a la puerta…',
     tokenLoadingLeadWithEvent: 'Verificando tu acceso a la puerta de {{event}}…',

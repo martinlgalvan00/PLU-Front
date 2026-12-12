@@ -153,3 +153,42 @@ describe('ingreso con código de puerta', () => {
     expect(filled()).toBe(5)
   })
 })
+
+describe('llega desde «Panel» de su cuenta de atleta', () => {
+  it('abre la cuenta con su mail puesto y le dice qué clave usar, sin «no tiene acceso»', () => {
+    const onLogin = vi.fn(async () => {})
+    render(
+      <ThemeProvider>
+        <I18nProvider>
+          <SecurityGatePage
+            adminEvents={[EVENT]}
+            eventSlug={EVENT.slug}
+            session={{ role: 'athlete_plu', staffAvailable: true, email: 'ema@plu.test' }}
+            onLogin={onLogin}
+            onExit={vi.fn()}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+    expect(screen.getByDisplayValue('ema@plu.test')).toBeTruthy()
+    expect(screen.getByText('Entrá con la contraseña de tu cuenta de PLU.')).toBeTruthy()
+    expect(screen.queryByText('Esta cuenta no tiene acceso a este evento.')).toBeNull()
+  })
+
+  it('otra cuenta de staff sin acceso sigue viendo el aviso', () => {
+    render(
+      <ThemeProvider>
+        <I18nProvider>
+          <SecurityGatePage
+            adminEvents={[EVENT]}
+            eventSlug={EVENT.slug}
+            session={{ role: 'operador_plu_arg', email: 'otro@plu.test', permissions: [] }}
+            onLogin={vi.fn()}
+            onExit={vi.fn()}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+    expect(screen.getByText('Esta cuenta no tiene acceso a este evento.')).toBeTruthy()
+  })
+})

@@ -701,7 +701,18 @@ export default function App() {
           currentRole = currentSession?.role
         } catch (error) {
           staffReturnPendingRef.current = false
-          console.warn('No se pudo volver al panel staff.', error)
+          // Sin sesión de staff, la persona de puerta va a SU link de
+          // Seguridad, que acepta su clave de atleta. /acceder no la acepta y
+          // la devolvía a su cuenta de atleta: nunca llegaba a la puerta.
+          const doorSlug = currentSession?.staffDoorEventSlug
+          if (typeof doorSlug === 'string' && doorSlug) {
+            window.history.pushState({}, '', buildSecurityGatePath(doorSlug))
+            setTransitionDirection(getTransitionDirection(view, 'admin'))
+            navKindRef.current = 'push'
+            setView('admin')
+            return
+          }
+          if (error?.status !== 401) console.warn('No se pudo volver al panel staff.', error)
         }
       }
 
