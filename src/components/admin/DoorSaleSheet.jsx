@@ -10,6 +10,7 @@ import AdminSheet, { AdminSheetSection } from './AdminSheet.jsx'
 import { manualUnitPrice } from '../../lib/ticketTypePrices.js'
 import { SoldTicketQr } from './ManualTicketSaleDialog.jsx'
 import { prepareDoorSaleProof } from '../../services/ticketProofService.js'
+import { formatDni } from '../../../shared/stationDniCode.js'
 import {
   DOOR_AUDIENCES,
   ticketAudience,
@@ -33,6 +34,28 @@ const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
 function splitTypeName(name = '') {
   const match = /^(.+?)\s*\((.+)\)\s*$/.exec(String(name))
   return match ? { title: match[1], hint: match[2] } : { title: name, hint: null }
+}
+
+/**
+ * El nombre del tipo para leer en la puerta: la base lo trae en mayúsculas
+ * ("PÚBLICO GENERAL 2 DÍAS"); acá sale "Público general" y "2 días" aparte.
+ * Un nombre que ya viene con minúsculas se respeta tal cual.
+ */
+function readableTypeName(title = '') {
+  const text = String(title).trim()
+  const match = /^(.*?)\s+(\d+\s+D[IÍ]AS?)$/iu.exec(text)
+  const [base, days] = match ? [match[1], match[2]] : [text, null]
+  const shouting = base === base.toLocaleUpperCase('es') && /\p{L}/u.test(base)
+  const name = shouting
+    ? base.toLocaleLowerCase('es').replace(/^\p{L}/u, (letter) => letter.toLocaleUpperCase('es'))
+    : base
+  return { name, days: days ? days.toLocaleLowerCase('es') : null }
+}
+
+/** "Público general · 2 días", para el pase final. */
+function soldTypeName(rawName) {
+  const { name, days } = readableTypeName(splitTypeName(rawName).title)
+  return days ? `${name} · ${days}` : name
 }
 
 function personFromDraft(payload) {
@@ -206,6 +229,10 @@ export default function DoorSaleSheet({
         ? []
         : activeTypes
   const onlyTypeId = visibleTypes.length === 1 ? visibleTypes[0].id : ''
+  const sameTypeName =
+    visibleTypes.length > 1 &&
+    new Set(visibleTypes.map((type) => readableTypeName(splitTypeName(type.name).title).name))
+      .size === 1
   const [ticketTypeId, setTicketTypeId] = useState(
     () => draft?.payload?.attendees?.[0]?.ticketTypeId ?? onlyTypeId,
   )
@@ -371,7 +398,7 @@ export default function DoorSaleSheet({
         return
       }
       setDraft(null)
-      setSold({ ...result, email, typeName: splitTypeName(selectedType?.name).title })
+      setSold({ ...result, email, typeName: soldTypeName(selectedType?.name) })
     } finally {
       setBusy(false)
       setStage(null)
@@ -390,7 +417,7 @@ export default function DoorSaleSheet({
         setFailure({ message: result?.error ?? '', canDiscard: false })
         return
       }
-      setSold({ ...result, email, typeName: splitTypeName(selectedType?.name).title })
+      setSold({ ...result, email, typeName: soldTypeName(selectedType?.name) })
     } finally {
       setBusy(false)
     }
@@ -461,18 +488,38 @@ export default function DoorSaleSheet({
         {/* A la vista antes de cobrar: un mail mal tipeado deja a la persona sin
           la entrada en el teléfono. Fuera de la región viva: no se anuncia
           tecla por tecla. */}
-        {email ? (
-          <p className="door-sale__send-to">{t('admin.ticketOrders.doorSale.sendTo', { email })}</p>
+        {email || person.fullName.trim() ? (
+          <div className="door-sale__confirm">
+            {person.fullName.trim() ? (
+              <p className="door-sale__confirm-who">
+                <strong>{person.fullName.trim()}</strong>
+                {person.dni.trim() ? (
+                  <span>
+                    {t('admin.ticketOrders.doorSale.confirmDni', { dni: formatDni(person.dni) })}
+                  </span>
+                ) : null}
+              </p>
+            ) : null}
+            {email ? (
+              <p className="door-sale__send-to">
+                {t('admin.ticketOrders.doorSale.sendTo', { email })}
+              </p>
+            ) : null}
+          </div>
         ) : null}
         <div className="admin-sheet__summary door-sale__summary" aria-live="polite">
           <span>{t('admin.ticketOrders.doorSale.total')}</span>
-          <strong>
-            {courtesy
-              ? t('admin.ticketOrders.doorSale.courtesy')
-              : unitPrice != null
-                ? money(unitPrice, locale, currency)
-                : '—'}
-          </strong>
+          {courtesy || unitPrice != null ? (
+            <strong>
+              {courtesy
+                ? t('admin.ticketOrders.doorSale.courtesy')
+                : money(unitPrice, locale, currency)}
+            </strong>
+          ) : (
+            <strong className="door-sale__summary-empty">
+              {t('admin.ticketOrders.doorSale.totalPending')}
+            </strong>
+          )}
         </div>
         {/* En el teléfono se cierra con la X de la cabecera: el pie queda en una
           sola fila, total y cobro. */}
@@ -668,6 +715,10 @@ export default function DoorSaleSheet({
                     </legend>
                     {visibleTypes.map((type) => {
                       const { title, hint } = splitTypeName(type.name)
+                      const { name: typeName, days } = readableTypeName(title)
+                      // Todas con el mismo nombre ("Público general"): lo que
+                      // las distingue son los días, que pasan a ser el título.
+                      const daysAsTitle = sameTypeName && Boolean(days)
                       const price = manualUnitPrice(type)
                       const selected = type.id === ticketTypeId
                       return (
@@ -687,13 +738,18 @@ export default function DoorSaleSheet({
                               setFieldErrors(({ ticketType: _omit, ...rest }) => rest)
                             }}
                           />
-                          <span className="admin-sheet__choice-title">{title}</span>
-                          {price != null && !courtesy ? (
-                            <span className="admin-sheet__choice-meta">
-                              {money(price, locale, currency)}
-                            </span>
-                          ) : null}
-                          {hint ? <span className="admin-sheet__choice-hint">{hint}</span> : null}
+                          <span className="admin-sheet__choice-title">
+                            {daysAsTitle ? days : typeName}
+                          </span>
+                          <span className="door-sale__type-detail">
+                            {days && !daysAsTitle ? <span>{days}</span> : null}
+                            {price != null && !courtesy ? (
+                              <strong>{money(price, locale, currency)}</strong>
+                            ) : null}
+                          </span>
+                          {/* La aclaración larga ("incluye el ingreso…") va para el
+                              lector de pantalla: en la grilla repetía los días. */}
+                          {hint ? <span className="door-sale__sr-only">{hint}</span> : null}
                         </label>
                       )
                     })}
@@ -825,6 +881,10 @@ export default function DoorSaleSheet({
                     aria-label={t('admin.ticketOrders.doorSale.proof')}
                     aria-describedby={fieldErrors.proof ? proofErrorId : proofHintId}
                   >
+                    <p className="door-sale__proof-title" aria-hidden="true">
+                      {t('admin.ticketOrders.doorSale.proofTitle')}
+                      <span>{t('admin.ticketOrders.doorSale.proofOptional')}</span>
+                    </p>
                     {proofFile ? (
                       <div className="door-sale__proof-chosen">
                         <ProofPreview

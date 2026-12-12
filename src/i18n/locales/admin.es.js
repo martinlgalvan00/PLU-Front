@@ -5023,8 +5023,9 @@ export default {
       courtesy: 'Sin cargo',
       courtesyHint: 'Alta de entrenador o espectador',
       proof: 'Foto de la transferencia (opcional)',
-      proofHint:
-        'Opcional. Si no sacás foto, queda registrado que viste la transferencia en su celular.',
+      proofTitle: 'Foto de la transferencia',
+      proofOptional: 'Opcional',
+      proofHint: 'Sin foto, queda registrado que la viste en su celular.',
       takePhoto: 'Sacar foto',
       chooseFile: 'Elegir archivo',
       removeProof: 'Quitar',
@@ -5032,7 +5033,9 @@ export default {
       proofKept: 'El comprobante ya se subió: no hace falta otra foto.',
       proofAlt: 'Comprobante cargado',
       total: 'Total',
+      totalPending: 'Elegí la entrada',
       sendTo: 'Se envía a {{email}}',
+      confirmDni: 'DNI {{dni}}',
       submit: 'Habilitar entrada',
       stage: {
         create: 'Creando la venta…',
