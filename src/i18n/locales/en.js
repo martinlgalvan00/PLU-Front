@@ -1435,6 +1435,8 @@ export default {
       },
       offline_no_list: 'No list saved on this phone. Send them to the help desk or use the paper list.',
       offline_credential_invalid: 'Invalid or replaced credential. Do not let in: send them to the help desk.',
+      shownCredential: 'They showed the {{shown}} QR: they get in with their {{credential}} credential.',
+      otherCredential: 'for this door',
       offlineNote: {
         queued: 'Checked against the {{time}} list. Confirmed when the connection is back.',
         local: 'According to the {{time}} list. Not confirmed with the server.',

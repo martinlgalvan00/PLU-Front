@@ -270,11 +270,17 @@ test.describe('Venta en puerta desde el puesto', () => {
     await expect(dialog.getByRole('alert')).toContainText(/ya tiene una entrada/i)
     await dialog.getByRole('button', { name: 'Cancelar' }).click()
 
-    // El QR de espectador entra por la puerta general.
+    // En la puerta general muestra el QR de ENTRENADOR (12/12 salía "otra
+    // zona"): el puesto toma su Espectador, lo avisa y registra ese.
     const spectator = tickets.find((ticket) => ticket.is_primary_credential)
-    await identify(page, day, spectator, 'Sofi Cortesía')
+    const coachQr = tickets.find((ticket) => !ticket.is_primary_credential)
+    await identify(page, day, coachQr, 'Sofi Cortesía')
+    await expect(page.locator(STATION_RESULT)).toContainText('Mostró el QR de ENTRENADOR')
     await confirmButton(page).click()
     await expect(page.locator(STATION_RESULT)).toContainText(/ingreso registrado|adelante|pasa/i)
+    const atGate = await checkInCounts(admin, [spectator.id, coachQr.id])
+    expect(atGate[spectator.id]).toBe(1)
+    expect(atGate[coachQr.id] ?? 0).toBe(0)
 
     // Y el de ENTRENADOR abre la entrada en calor, en el teléfono de esa zona.
     const warmupContext = await browser.newContext()
