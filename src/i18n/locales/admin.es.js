@@ -2939,7 +2939,8 @@ export default {
       next: {
         checked_in: 'Pasa. Ya podés escanear al siguiente.',
         already_used: 'No pasa: este QR ya se usó. Si dice que no entró, derivá a la mesa.',
-        wrong_zone: 'Es válida, pero para otra puerta. Indicale a cuál ir o pedile el otro QR si tiene dos.',
+        wrong_zone:
+          'Es válida, pero para otra puerta. Si es entrenador, pedile el QR «Espectador» de su entrada: ese abre la puerta principal.',
         not_found: 'No es de este evento o no existe. No pasa: derivá a la mesa.',
         not_found_search:
           'Probá con el DNI o el número de compra en Código. Si no aparece, no pasa: derivá a la mesa.',
