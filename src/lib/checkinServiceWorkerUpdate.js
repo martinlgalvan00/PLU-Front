@@ -5,6 +5,11 @@ import { whenDoorIdle } from './doorActivity.js'
 // sw.js por su cuenta y un arreglo desplegado nunca llegaría a los teléfonos
 // que ya están operando. Se pregunta cada hora, solo con señal y a la vista.
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60_000
+// Al volver a la pestaña (del banco, de WhatsApp, del mail) se pregunta de
+// nuevo: una compra empezada antes de un deploy seguía con las reglas viejas
+// hasta una hora (11/12: «DNI repetido» ya resuelto en main). Pedir sw.js es
+// liviano; el mínimo evita repetirlo al ir y venir rápido.
+const RETURN_CHECK_MIN_MS = 60_000
 // Reintento de aplicar la versión nueva cuando no se pudo por falta de señal.
 const APPLY_RETRY_MS = 60_000
 const REACHABILITY_TIMEOUT_MS = 4_000
@@ -69,12 +74,18 @@ export function setupCheckinServiceWorker(registerSW) {
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return
-      setInterval(() => {
+      let lastCheck = Date.now()
+      const check = () => {
         if (document.visibilityState !== 'visible' || navigator.onLine === false) return
+        lastCheck = Date.now()
         registration.update().catch(() => {
           // Sin señal o con el servidor caído: se vuelve a preguntar en la próxima vuelta.
         })
-      }, UPDATE_CHECK_INTERVAL_MS)
+      }
+      setInterval(check, UPDATE_CHECK_INTERVAL_MS)
+      document.addEventListener('visibilitychange', () => {
+        if (Date.now() - lastCheck >= RETURN_CHECK_MIN_MS) check()
+      })
     },
   })
   return updateSW
