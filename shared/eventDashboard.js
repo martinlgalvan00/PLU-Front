@@ -130,9 +130,12 @@ function sexLabel(value) {
   return text(value, 'Sin dato')
 }
 
+// El rótulo siempre termina en «· Día N» (o es «Día N»): Google Sheets en
+// español toma «Domingo 13/12» o «13/12» como FECHA al elegirlo en el filtro, y
+// entonces deja de ser igual al texto de las filas y el filtro da cero.
 function dayLabel(day, index) {
   const name = text(day?.label, `Día ${index + 1}`)
-  if (!day?.date) return name
+  if (!day?.date) return /^d[ií]a\b/i.test(name) ? name : `${name} · Día ${index + 1}`
   const [y, m, d] = String(day.date).slice(0, 10).split('-').map(Number)
   const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
   return `${weekday} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')} · ${name}`
@@ -173,7 +176,11 @@ export function buildEventDashboardRows(raw, { now = new Date() } = {}) {
   // Escaneos de prueba: todo lo anterior al primer día (00:00, hora argentina).
   const firstDay = days.find((day) => day.date)?.date
   const cutoffDate = firstDay ? String(firstDay).slice(0, 10) : localDate(event.starts_at)
+  // El acceso a la zona de calor (`warmup:`) no es un ingreso al evento: la
+  // planilla de puerta tampoco lo cuenta (server/modules/events/doorSheet.js).
+  const isWarmup = (scan) => String(scan.access_window_key ?? '').startsWith('warmup:')
   const counts = (scan) => {
+    if (isWarmup(scan)) return false
     const date = localDate(scan.scanned_at)
     return Boolean(date) && (!cutoffDate || date >= cutoffDate)
   }
@@ -202,9 +209,17 @@ export function buildEventDashboardRows(raw, { now = new Date() } = {}) {
   const orderById = new Map((raw?.orders ?? []).map((order) => [order.id, order]))
   const ticketById = new Map((raw?.tickets ?? []).map((ticket) => [ticket.id, ticket]))
 
+  // Día del evento de un escaneo; fuera de las jornadas, «Otro día dd/mm» (con
+  // texto adelante para que Sheets no lo lea como fecha).
+  const scanDay = (scan) => {
+    const date = localDate(scan.scanned_at)
+    return dayByDate.get(date) ?? `Otro día ${date.slice(8, 10)}/${date.slice(5, 7)}`
+  }
+
   // Ingresos válidos, agrupados por persona (juego de QR = una persona).
   const scans = (raw?.checkIns ?? []).filter(counts)
-  const discardedScans = (raw?.checkIns ?? []).length - scans.length
+  const warmupScans = (raw?.checkIns ?? []).filter(isWarmup).length
+  const discardedScans = (raw?.checkIns ?? []).length - scans.length - warmupScans
   const sortedScans = [...scans].sort((a, b) => byDate(a.scanned_at, b.scanned_at))
   const entryByTicketKey = new Map()
   const entryByRegistration = new Map()
@@ -213,8 +228,13 @@ export function buildEventDashboardRows(raw, { now = new Date() } = {}) {
       const ticket = ticketById.get(scan.ticket_id)
       const key = ticket?.bundle_id ? `b:${ticket.bundle_id}` : `t:${scan.ticket_id}`
       const entry = entryByTicketKey.get(key)
-      if (entry) entry.count += 1
-      else entryByTicketKey.set(key, { first: scan.scanned_at, gate: text(scan.gate), count: 1 })
+      const day = scanDay(scan)
+      if (entry) {
+        entry.count += 1
+        if (!entry.days.includes(day)) entry.days.push(day)
+      } else {
+        entryByTicketKey.set(key, { first: scan.scanned_at, gate: text(scan.gate), count: 1, days: [day] })
+      }
     }
     if (scan.registration_id) {
       const entry = entryByRegistration.get(scan.registration_id)
@@ -244,6 +264,7 @@ export function buildEventDashboardRows(raw, { now = new Date() } = {}) {
         firstEntryAt: entry ? localStamp(entry.first) : '',
         gate: entry?.gate || '',
         scans: entry?.count ?? 0,
+        enteredDays: entry?.days ?? [],
         _sort: order.created_at ?? ticket.created_at ?? '',
       }
     })
@@ -312,7 +333,7 @@ export function buildEventDashboardRows(raw, { now = new Date() } = {}) {
     const kind = scan.registration_id && !scan.ticket_id ? 'Competidor' : null
     return {
       date: parts.date,
-      day: dayByDate.get(parts.date) ?? `${parts.date.slice(8, 10)}/${parts.date.slice(5, 7)}`,
+      day: scanDay(scan),
       time: parts.time,
       hour: parts.hour,
       kind: kind ?? ATTENDEE_KIND[scan.attendee_kind] ?? text(scan.attendee_kind, 'Sin dato'),
@@ -342,5 +363,6 @@ export function buildEventDashboardRows(raw, { now = new Date() } = {}) {
     competitors,
     scans: scanRows,
     discardedScans,
+    warmupScans,
   }
 }

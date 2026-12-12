@@ -77,6 +77,8 @@ export const RAW = {
     { id: 'c1', ticket_id: 't1b', attendee_kind: 'spectator', gate: 'Principal', scanned_at: '2026-12-12T13:05:00Z', scanned_by_label: `${UUID}:sofi@example.com` },
     { id: 'c2', ticket_id: 't1', attendee_kind: 'spectator', gate: 'Principal', scanned_at: '2026-12-13T12:00:00Z', scanned_by_label: 'Nico' },
     { id: 'c3', registration_id: 'r1', attendee_kind: 'athlete', gate: 'Atletas', scanned_at: '2026-12-12T10:15:00Z', scanned_by_label: '' },
+    // Zona de calor: no es un ingreso al evento ni acredita.
+    { id: 'c4', registration_id: 'r2', attendee_kind: 'athlete', gate: 'Calor', scanned_at: '2026-12-13T11:00:00Z', access_window_key: 'warmup:event_day:d2' },
   ],
   registrations: [
     { id: 'r2', athlete_id: 'a2', division: 'Masters', category: 'Raw', official_weight_class: '', declared_weight_class: '-74', status: 'confirmada', event_day_id: 'd2', event_session_id: 's10', is_first_meet: null, weigh_in_bodyweight_kg: null },

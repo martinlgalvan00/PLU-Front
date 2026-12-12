@@ -379,10 +379,16 @@ function axesXml(chart) {
     800,
     STEEL,
   )}<c:crossAx val="100"/><c:crosses val="autoZero"/>${
+    // El esquema de <c:dateAx> no admite tickLblSkip ni noMultiLvlLbl (Excel
+    // pide reparar el archivo): ahí el salto de rótulos va por majorUnit.
     chart.catNumeric
-      ? '<c:auto val="1"/><c:lblOffset val="100"/><c:baseTimeUnit val="days"/>'
-      : '<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>'
-  }${chart.tickSkip ? `<c:tickLblSkip val="${chart.tickSkip}"/>` : ''}<c:noMultiLvlLbl val="0"/></c:${
+      ? `<c:auto val="1"/><c:lblOffset val="100"/><c:baseTimeUnit val="days"/>${
+          chart.tickSkip ? `<c:majorUnit val="${chart.tickSkip}"/><c:majorTimeUnit val="days"/>` : ''
+        }`
+      : `<c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>${
+          chart.tickSkip ? `<c:tickLblSkip val="${chart.tickSkip}"/>` : ''
+        }<c:noMultiLvlLbl val="0"/>`
+  }</c:${
     chart.catNumeric ? 'dateAx' : 'catAx'
   }>`
   const valAx = `<c:valAx><c:axId val="100"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="${
@@ -525,7 +531,8 @@ export function buildEventDashboardWorkbook(data) {
   const yesNo = (value) => (value ? 'Sí' : 'No')
 
   // Entradas: A Código B Asistente C Comprador D Tipo E Día F Canal G Estado H Precio
-  //           I Compra J Pago K Ingresó L Primer ingreso M Puerta N Escaneos O En filtro
+  //           I Compra J Pago K Ingresó L Primer ingreso M Puerta N Escaneos
+  //           O Días que ingresó P En filtro
   const nT = dataSheet(
     tickets,
     data.tickets,
@@ -544,6 +551,7 @@ export function buildEventDashboardWorkbook(data) {
       { header: 'Primer ingreso', width: 13, value: (r) => r.firstEntryAt, date: true, numFmt: 'dd/mm hh:mm' },
       { header: 'Puerta', width: 16, value: (r) => r.gate },
       { header: 'Escaneos', width: 9, value: (r) => r.scans, numFmt: '0' },
+      { header: 'Días que ingresó', width: 30, value: (r) => (r.enteredDays ?? []).join(' / ') },
     ],
     (r) =>
       `(OR(${F.day}="${ALL}",E${r}=${fq(ALL_DAYS)},E${r}=${fq(BOTH_DAYS)},ISNUMBER(SEARCH(${F.day},E${r}))))` +
@@ -729,7 +737,7 @@ export function buildEventDashboardWorkbook(data) {
     [
       {
         header: 'Del día',
-        formula: (r) => `COUNTIFS(${T('I')},A${r},${T('G')},"Válida",${T('O')},1)`,
+        formula: (r) => `COUNTIFS(${T('I')},A${r},${T('G')},"Válida",${T('P')},1)`,
         value: (d) => perDate.get(d) ?? 0,
       },
       {
@@ -752,7 +760,7 @@ export function buildEventDashboardWorkbook(data) {
     lists.type,
     ticketStates.map((status) => ({
       header: status,
-      formula: (r) => `COUNTIFS(${T('D')},A${r},${T('G')},${fq(status)},${T('O')},1)`,
+      formula: (r) => `COUNTIFS(${T('D')},A${r},${T('G')},${fq(status)},${T('P')},1)`,
       value: (type) => countIf(data.tickets, (t) => t.type === type && t.status === status),
     })),
   )
@@ -761,13 +769,13 @@ export function buildEventDashboardWorkbook(data) {
   const byChannel = block('Canal de pago (entradas válidas)', 'Canal', lists.channel, [
     {
       header: 'Entradas',
-      formula: (r) => `COUNTIFS(${T('F')},A${r},${T('G')},"Válida",${T('O')},1)`,
+      formula: (r) => `COUNTIFS(${T('F')},A${r},${T('G')},"Válida",${T('P')},1)`,
       value: (channel) => countIf(data.tickets, (t) => t.channel === channel && valid(t)),
     },
     {
       header: 'Recaudado (ARS)',
       style: calcMoney,
-      formula: (r) => `SUMIFS(${T('H')},${T('F')},A${r},${T('G')},"Válida",${T('O')},1)`,
+      formula: (r) => `SUMIFS(${T('H')},${T('F')},A${r},${T('G')},"Válida",${T('P')},1)`,
       value: (channel) => sumIf(data.tickets, (t) => t.channel === channel && valid(t), (t) => t.price),
     },
   ])
@@ -930,32 +938,34 @@ export function buildEventDashboardWorkbook(data) {
   const kpis = [
     {
       label: 'Entradas válidas',
-      f: `COUNTIFS(${T('G')},"Válida",${T('O')},1)`,
+      f: `COUNTIFS(${T('G')},"Válida",${T('P')},1)`,
       v: validCount,
       fmt: '#,##0',
-      sub: [`"de "&TEXT(COUNTIFS(${T('O')},1),"#,##0")&" emitidas"`, `de ${thousands.format(data.tickets.length)} emitidas`],
+      sub: [`"de "&TEXT(COUNTIFS(${T('P')},1),"#,##0")&" emitidas"`, `de ${thousands.format(data.tickets.length)} emitidas`],
     },
     {
       label: 'Recaudado',
-      f: `SUMIFS(${T('H')},${T('G')},"Válida",${T('O')},1)`,
+      f: `SUMIFS(${T('H')},${T('G')},"Válida",${T('P')},1)`,
       v: sumIf(data.tickets, valid, (t) => t.price),
       fmt: '"$" #,##0',
       sub: [null, 'suma de entradas válidas (ARS)'],
     },
     {
       label: 'Pendientes de pago',
-      f: `COUNTIFS(${T('G')},"Pendiente de pago",${T('O')},1)`,
+      f: `COUNTIFS(${T('G')},"Pendiente de pago",${T('P')},1)`,
       v: countIf(data.tickets, (t) => t.status === 'Pendiente de pago'),
       fmt: '#,##0',
       accent: RED,
       sub: [
-        `"+ "&COUNTIFS(${T('G')},"Cancelada",${T('O')},1)&" canceladas"`,
+        `"+ "&COUNTIFS(${T('G')},"Cancelada",${T('P')},1)&" canceladas"`,
         `+ ${countIf(data.tickets, (t) => t.status === 'Cancelada')} canceladas`,
       ],
     },
     {
       label: 'Público que ingresó',
-      f: `COUNTIFS(${T('G')},"Válida",${T('K')},"Sí",${T('O')},1)`,
+      // Con un día elegido, cuenta a quien ingresó ESE día (un abono de 2 días
+      // que vino solo el sábado no suma al domingo).
+      f: `IF(${F.day}="${ALL}",COUNTIFS(${T('G')},"Válida",${T('K')},"Sí",${T('P')},1),COUNTIFS(${T('G')},"Válida",${T('O')},"*"&${F.day}&"*",${T('P')},1))`,
       v: enteredCount,
       fmt: '#,##0',
       sub: [`IFERROR(TEXT(H10/B10,"0%"),"0%")&" de las válidas"`, `${pct(enteredCount, validCount)} de las válidas`],
@@ -1136,8 +1146,8 @@ export function buildEventDashboardWorkbook(data) {
     ['', 'Entradas: una fila por persona. Un juego de 2 QR cuenta una vez. «Válida» = pagada; «Pendiente de pago» = todavía no se acreditó el pago; «Cancelada» = anulada.'],
     ['', 'Recaudado: suma del precio de las entradas válidas (las cortesías van en $0). Lo cobrado orden por orden está en la hoja Órdenes, columna Monto, en la moneda de la columna Moneda.'],
     ['', 'Día de las entradas: «Ambos días» o «Todos los días» = el tipo de entrada vale para todo el evento. Una entrada de 1 día que todavía no eligió día también aparece así. Al filtrar un día se ven las de ese día y las que valen todo el evento.'],
-    ['', 'Ingresó / Primer ingreso: primer escaneo aceptado en la puerta. Escaneos: cuántas veces pasó.'],
-    ['', 'Ingresos: un escaneo aceptado por fila, en hora argentina. Si un puesto escaneó sin señal, cuenta la hora en que sincronizó. Los escaneos anteriores al primer día del torneo son pruebas de la puerta y no se cuentan.'],
+    ['', 'Ingresó / Primer ingreso: primer escaneo aceptado en la puerta. Escaneos: cuántas veces pasó. Días que ingresó: en qué jornadas pasó. Con un día elegido, «Público que ingresó» cuenta solo a quien entró ese día.'],
+    ['', 'Ingresos: un escaneo aceptado por fila, en hora argentina. Si un puesto escaneó sin señal, cuenta la hora en que sincronizó. Los escaneos anteriores al primer día del torneo son pruebas de la puerta y no se cuentan, y tampoco el acceso a la zona de calor (no es un ingreso al evento).'],
     ['', 'Competidores: «Confirmada» = inscripción habilitada. Acreditado = tiene al menos un ingreso. Modalidad = Raw, Raw With Wraps, etc. Categoría de peso = la oficial del pesaje si ya está cargada; si no, la declarada (vacía si no hay ninguna).'],
     ['h', 'Datos'],
     ['', `Evento: ${ev.title}${ev.slug ? ` (${ev.slug})` : ''}. Foto de los datos: ${ev.cutoffLabel}. El archivo no se actualiza solo: para tener datos nuevos, descargalo de nuevo desde el panel (Eventos → evento → Resumen → Tablero en Excel).`],

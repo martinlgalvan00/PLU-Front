@@ -185,8 +185,14 @@ export function flushPulseOutbox(send, owner) {
   return flushing
 }
 
-/** Bundle en uso: dice si el puesto quedó con una versión vieja. */
+/**
+ * Versión en uso: dice si el puesto quedó con una versión vieja. Es el commit
+ * del deploy (VITE_PLU_BUILD_ID), el mismo con el que el servidor compara;
+ * sin él (dev), el nombre del bundle de arranque.
+ */
 export function currentPulseRelease() {
+  const build = import.meta.env.VITE_PLU_BUILD_ID
+  if (typeof build === 'string' && build && build !== 'dev') return build.slice(0, 60)
   try {
     const entry = document.querySelector('script[type="module"][src*="/assets/"]')
     return entry?.getAttribute('src')?.split('/').pop()?.slice(0, 60) ?? null

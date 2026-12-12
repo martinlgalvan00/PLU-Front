@@ -166,13 +166,25 @@ export function buildZoneTeamSummary(grouped) {
   }
 }
 
+/**
+ * `datetime-local` da la hora sin zona ("2026-12-12T09:00"). El servidor corre
+ * en UTC y la leía como 09:00 UTC (06:00 en Argentina): el turno quedaba 3 h
+ * antes y cada edición lo corría otras 3 h. Se manda con zona, leída en la
+ * hora del navegador, que es la que la persona cargó.
+ */
+function localDateTimeToIso(value) {
+  if (!value) return null
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+}
+
 /** Payload del alta/edición de una zona a partir del borrador del formulario. */
 export function buildZonePayload(form) {
   return {
     name: String(form?.name ?? '').trim(),
     scope: isValidZoneScope(form?.scope) ? form.scope : 'gate_tickets',
-    shiftStart: form?.shiftStart ? form.shiftStart : null,
-    shiftEnd: form?.shiftEnd ? form.shiftEnd : null,
+    shiftStart: localDateTimeToIso(form?.shiftStart),
+    shiftEnd: localDateTimeToIso(form?.shiftEnd),
   }
 }
 
