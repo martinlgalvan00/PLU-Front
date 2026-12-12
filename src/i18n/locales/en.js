@@ -1340,6 +1340,7 @@ export default {
       // Station-only states drawn like "Already in": a short title on the
       // colour band and the instruction below it.
       brief: {
+        entry_verified: 'Already in today · let them through',
         replayed_admission: 'Entry registered {{seconds}} s ago',
         offline: 'Offline and no list',
         offline_not_found: 'Not on the list',
@@ -1352,6 +1353,7 @@ export default {
         dni_throttled: 'ID lookups paused',
       },
       briefNext: {
+        entry_verified: 'They came in earlier through another door. Check it is the same person and let them through.',
         replayed_admission: 'It is the entry left pending on this phone. If it is the same person, let them in; if not, do not: send them to the desk.',
         offline: 'Send them to the help desk or use the paper list.',
         offline_not_found: 'Do not let in: send them to the help desk.',

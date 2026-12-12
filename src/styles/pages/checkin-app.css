@@ -180,7 +180,7 @@
   --station-nudge: none;
 }
 
-:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline']) {
+:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline'], [data-outcome='entry_verified']) {
   --station-tone: var(--admin-status-success);
   --station-nudge: none;
 }

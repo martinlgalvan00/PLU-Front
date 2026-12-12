@@ -2623,6 +2623,7 @@ export default {
       athletes_only: 'Registered athletes only',
       athletes_coaches: 'Athletes and coaches',
       staff_only: 'Technical staff',
+      gate_control: 'Entry check (second door)',
     },
     scopeHint: {
       gate_tickets:
@@ -2632,6 +2633,8 @@ export default {
       athletes_coaches:
         'Registered athletes and coaches with a paid ticket get in. Membership alone is not enough.',
       staff_only: 'Does not scan credentials: the zone is internal control.',
+      gate_control:
+        'A door after the main one. Whoever already entered today through another door gets a green pass without using anything; whoever has not, enters here as at the main door.',
     },
     memberStatus: {
       invited: 'Not activated',

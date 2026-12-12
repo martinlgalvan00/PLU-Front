@@ -58,6 +58,7 @@ import { runDoorAdmission, runDoorAttempts } from '../services/doorRetry.js'
 import { isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { subscribeTopic } from '../lib/realtimeTopics.js'
 import { readCheckinBroadcastSlug } from '../services/checkinRealtime.js'
+import { checkinZoneScope } from '../../shared/securityZoneScope.js'
 
 const MAX_SCAN_HISTORY = SCAN_HISTORY_LIMIT
 const COUNTER_REFRESH_MS = 30_000
@@ -423,7 +424,8 @@ export function useCheckInWorkspace({
   const drainAndPull = offlineSync.reloadAndSync
   const admissionBaselineSlug = useRef(null)
   const admissionPullGen = useRef(0)
-  const zoneScope = securityZone?.scope ?? null
+  // El control de ingreso (segunda puerta) valida como la puerta general.
+  const zoneScope = checkinZoneScope(securityZone?.scope ?? null)
   const liveRegistrations = useMemo(
     () => (registrations ?? []).filter((row) => !eventSlug || row.eventSlug === eventSlug),
     [eventSlug, registrations],
