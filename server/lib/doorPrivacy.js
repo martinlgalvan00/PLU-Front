@@ -177,10 +177,16 @@ export function reviewExpiredOfflineScan(error, ticket, offlineScannedAt, now = 
  * Sale del rastro de escaneos: la cola sin señal lo guarda en `device_id` y el
  * puesto en vivo en `metadata.stationDevice`. null si el rastro no lo dice.
  */
-async function admittedByDevice(client, { ticketId, registrationId }, deviceId) {
+async function admittedByDevice(client, { ticketId, registrationId, scanTicketId = null }, deviceId) {
   try {
     let query = client.from('checkin_scan_events').select('device_id, metadata').eq('outcome', 'checked_in')
-    query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
+    // 12/12 (20280130): entró con la hermana del juego; el rastro quedó con el
+    // QR que se escaneó. Cualquiera de los dos es el ingreso.
+    query = ticketId
+      ? scanTicketId
+        ? query.in('ticket_id', [ticketId, scanTicketId])
+        : query.eq('ticket_id', ticketId)
+      : query.eq('registration_id', registrationId)
     const { data, error } = await query.order('scanned_at', { ascending: false }).limit(1)
     if (error || !Array.isArray(data) || data.length === 0) return null
     const recorded = data[0].device_id ?? data[0].metadata?.stationDevice ?? null
@@ -192,7 +198,7 @@ async function admittedByDevice(client, { ticketId, registrationId }, deviceId) 
 
 export async function describeExistingCheckIn(
   client,
-  { ticketId = null, registrationId = null, warmup = false, userId = null, deviceId = null },
+  { ticketId = null, registrationId = null, warmup = false, userId = null, deviceId = null, scanTicketId = null },
 ) {
   if (!client?.from || (!ticketId && !registrationId)) return null
   try {
@@ -213,7 +219,9 @@ export async function describeExistingCheckIn(
     // ingreso no quedaba a la vista. Sin dato (pedido sin dispositivo o rastro
     // sin él) no va: se decide como antes.
     const byThisDevice =
-      byCurrentAccount && deviceId ? await admittedByDevice(client, { ticketId, registrationId }, deviceId) : null
+      byCurrentAccount && deviceId
+        ? await admittedByDevice(client, { ticketId, registrationId, scanTicketId }, deviceId)
+        : null
     return {
       at: row.scanned_at ?? null,
       gate: row.gate ?? null,

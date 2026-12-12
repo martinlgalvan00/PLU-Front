@@ -265,7 +265,7 @@ import {
   verifyStationPortraitToken,
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
-import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
+import { bundleGateSibling, stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
 import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
 import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
 import { loadDoorSheet } from '../modules/events/doorSheet.js'
@@ -1129,12 +1129,23 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * 12/12 (20280130): en la puerta general el ENTRENADOR entra con el
+   * Espectador de su juego, así que su "ya ingresó" está en esa credencial.
+   * Sólo se consulta ante un conflicto.
+   */
+  async function gateEntryTarget(target, zoneScope) {
+    if (zoneScope !== 'gate_tickets' || !target?.ticketId) return target
+    const sibling = await bundleGateSibling(getSupabaseAdmin?.(), target.ticketId)
+    return sibling ? { ...target, ticketId: sibling.ticketId, scanTicketId: target.ticketId } : target
+  }
+
   /** Suma al conflicto PLU06 cuándo, dónde y si fue esta misma cuenta. */
-  async function attachExistingCheckIn(error, req, target) {
+  async function attachExistingCheckIn(error, req, target, zoneScope = null) {
     if (error?.details?.code !== 'PLU06') return
     const device = req.validatedBody?.deviceId ?? null
     const checkIn = await describeExistingCheckIn(getSupabaseAdmin?.(), {
-      ...target,
+      ...(await gateEntryTarget(target, zoneScope)),
       userId: req.auth?.user?.id ?? null,
       // La cola del puesto manda su dispositivo; el panel, no (queda null).
       deviceId: device ? `station:${device}` : null,
@@ -4069,7 +4080,7 @@ export function createTicketRoutes({
           ticketId: ticket?.ticket?.id ?? null,
           registrationId: body.kind === 'registration' ? body.registrationId : null,
           warmup: body.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE,
-        })
+        }, zoneScope)
         if (
           eventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
           && !isOwnLostStationAdmission(error, body)
@@ -4341,7 +4352,9 @@ export function createTicketRoutes({
           personRead,
           outcome === 'already_used'
             ? describeExistingCheckIn(getSupabaseAdmin?.(), {
-                ticketId: target?.ticketId ?? null,
+                ...(target?.ticketId
+                  ? await gateEntryTarget({ ticketId: target.ticketId }, zoneScope)
+                  : { ticketId: null }),
                 registrationId: target?.registrationId ?? null,
                 warmup: zoneScope === WARMUP_ZONE_SCOPE,
                 // Con esto el puesto reconoce su propio ingreso cuando la
@@ -4823,7 +4836,9 @@ export function createTicketRoutes({
     } catch (caught) {
       // Vencida al sincronizar, pero escaneada sin señal dentro de la vigencia.
       const error = reviewExpiredOfflineScan(caught, ticket, req.body?.offlineScannedAt) || caught
-      await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null })
+      // La zona se resolvió dentro del try; acá se relee de la misma promesa.
+      const zoneScope = (await zoneScopeResult)?.scope ?? null
+      await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null }, zoneScope)
       // Un token que no resolvió a ninguna entrada no tiene event_id que
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el

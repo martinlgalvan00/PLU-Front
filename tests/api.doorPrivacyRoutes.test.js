@@ -1261,6 +1261,44 @@ describe('12/12: el ENTRENADOR entra por la general con su Espectador', () => {
     }
   })
 
+  /** check_ins que sí filtra por ticket_id: el ingreso del juego quedó en el Espectador. */
+  function withSpecCheckIn(base) {
+    return {
+      from: (table) => {
+        if (table !== 'check_ins') return base.from(table)
+        let rows = [{ ticket_id: 'spec', scanned_at: '2026-12-12T10:00:00Z', gate: 'Puerta principal', scanned_by_label: 'puerta-1:puerta-1@plu.test' }]
+        const query = {
+          select: () => query,
+          eq: (column, value) => ((rows = rows.filter((row) => !(column in row) || row[column] === value)), query),
+          in: () => query,
+          like: () => query,
+          not: () => query,
+          order: () => query,
+          limit: async () => ({ data: rows, error: null }),
+        }
+        return query
+      },
+    }
+  }
+
+  it('respuesta perdida: el PLU06 del ENTRENADOR cuenta el ingreso de su Espectador', async () => {
+    readSessionFromRequest.mockResolvedValue(gateSession())
+    const checkIn = vi.fn(async () => {
+      throw new HttpError(409, 'Esta entrada ya fue utilizada.', { code: 'PLU06' })
+    })
+    const server = listen(appWith(
+      { locateTicketForCheckIn: vi.fn(async () => located), checkIn },
+      { supabase: withTickets(withSpecCheckIn(supabaseDouble(null, openEvent)), bundleTickets) },
+    ))
+    try {
+      const body = await (await scan(server)).json()
+      expect(body.outcome).toBe('already_used')
+      expect(body.previous).toMatchObject({ at: '2026-12-12T10:00:00Z', byCurrentAccount: true })
+    } finally {
+      await server.close()
+    }
+  })
+
   it('confirmado: la base lo deja entrar con la hermana y la respuesta lo dice', async () => {
     readSessionFromRequest.mockResolvedValue(gateSession())
     const checkIn = vi.fn(async (token) => ({

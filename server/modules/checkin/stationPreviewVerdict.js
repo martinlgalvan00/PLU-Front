@@ -171,9 +171,15 @@ async function siblingEntered(client, ticketId, keys) {
 export async function bundleGateSibling(client, ticketId) {
   if (!client?.from || !ticketId) return null
   try {
-    const own = await client.from('tickets').select('id, bundle_id, ticket_type_id').eq('id', ticketId).limit(1)
+    const own = await client
+      .from('tickets')
+      .select('id, bundle_id, ticket_type_id, credential_scopes')
+      .eq('id', ticketId)
+      .limit(1)
     const bundle = own?.data?.[0]
     if (own?.error || !bundle?.bundle_id) return null
+    // La escaneada ya abre la puerta general: no hay a quién redirigir.
+    if (Array.isArray(bundle.credential_scopes) && opensGeneralGate(bundle.credential_scopes)) return null
     const siblings = await client
       .from('tickets')
       .select('id, credential_label, credential_scopes, is_primary_credential')
