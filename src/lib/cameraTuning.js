@@ -9,6 +9,20 @@
  * cumplir se saltea sin tirar error y no arrastra a los otros).
  */
 
+/**
+ * Si la cámara no abrió en sus tres intentos (otra app la tenía, el sistema la
+ * negó un momento), el puesto pasa al código y la vuelve a probar sola cada
+ * tanto: la puerta no depende de que alguien toque «Reintentar».
+ */
+export const CAMERA_AUTO_RETRY_MS = 5000
+
+/**
+ * Visor congelado: el track sigue vivo pero no llegan cuadros (Android con la
+ * pantalla atenuada, iOS después de una notificación). Pasado este tiempo sin
+ * que avance el video, se vuelve a abrir la cámara.
+ */
+export const CAMERA_STALL_MS = 4000
+
 /** Zoom de la puerta: el QR se ve el doble y el teléfono se puede alejar. */
 export const DOOR_ZOOM_LEVEL = 2
 

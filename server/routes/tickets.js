@@ -4266,15 +4266,19 @@ export function createTicketRoutes({
     }
     const eventId = await repo().resolveEventIdBySlug(eventSlug)
     const matches = eventId ? await repo().lookupCheckinCredentials(eventId, { dni }) : []
-    const candidates = []
-    for (const match of matches) {
-      if (!match?.code || match.status === 'cancelada') continue
-      const found = await lookupStationCredential(req, eventSlug, match.code).catch((error) => {
-        if (error.status === 400 || error.status === 404) return null
-        throw error
-      })
-      if (found) candidates.push(found)
-    }
+    // En paralelo y en el orden de la búsqueda (12/12): la fila de la puerta
+    // esperaba una lectura por credencial, una detrás de otra.
+    const resolved = await Promise.all(
+      matches
+        .filter((match) => match?.code && match.status !== 'cancelada')
+        .map((match) =>
+          lookupStationCredential(req, eventSlug, match.code).catch((error) => {
+            if (error.status === 400 || error.status === 404) return null
+            throw error
+          }),
+        ),
+    )
+    const candidates = resolved.filter(Boolean)
     return { dniLookup: { via, fingerprint: dniFingerprint(dni) }, candidates }
   }
 
@@ -4296,31 +4300,38 @@ export function createTicketRoutes({
     // tuviera otra entrada que sí sirve hoy. Es un orden, no un rechazo: si
     // es la única, decide la confirmación como siempre.
     let outOfWindow = null
-    const targets = []
-    for (const found of located.candidates) {
-      try {
-        const target = await matchStationCredential(req, event, found)
-        if (target) targets.push(target)
-      } catch (error) {
-        if (!error?.status || error.status >= 500) throw error
-      }
-    }
+    // Las lecturas van en paralelo; la elección, en el orden de la búsqueda.
+    const targets = (
+      await Promise.all(
+        located.candidates.map((found) =>
+          matchStationCredential(req, event, found).catch((error) => {
+            if (!error?.status || error.status >= 500) throw error
+            return null
+          }),
+        ),
+      )
+    ).filter(Boolean)
+    const verdicts = await Promise.all(
+      targets.map(async (target) => {
+        const person = target.registrationId
+          ? await stationPerson(req, event, target).catch(() => null)
+          : null
+        const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
+          target,
+          ticket: { status: target.ticketStatus ?? null },
+          zoneScope,
+          person,
+        })
+        return { target, person, early }
+      }),
+    )
     let chosen = null
     let chosenRank = Infinity
     // Las que pasan, con el nombre de su titular: si son de personas
     // distintas (un DNI usado para otro, o mal cargado), no se elige ninguna.
     const usable = []
     const usableOutOfWindow = []
-    for (const target of targets) {
-      const person = target.registrationId
-        ? await stationPerson(req, event, target).catch(() => null)
-        : null
-      const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
-        target,
-        ticket: { status: target.ticketStatus ?? null },
-        zoneScope,
-        person,
-      })
+    for (const { target, person, early } of verdicts) {
       if (!early) {
         const name = target.registrationId ? person?.name : target.holder?.attendee_name
         if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
