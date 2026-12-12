@@ -1,4 +1,4 @@
-import { apiPost } from '../lib/api.js'
+import { apiGet, apiPost } from '../lib/api.js'
 
 /**
  * Pide al servidor que corra las tareas programadas que ya les toca
@@ -9,4 +9,13 @@ import { apiPost } from '../lib/api.js'
  */
 export function runPendingMaintenance() {
   return apiPost('/api/admin-maintenance/run', {}, { timeoutMs: 60_000 })
+}
+
+/**
+ * Estado del sistema: base, tareas programadas, comprobantes sin revisar,
+ * pagos de Mercado Pago trabados, mails con QR no entregados y las alarmas
+ * que dispararía el aviso por mail. Sólo lectura.
+ */
+export function fetchSystemHealth({ signal } = {}) {
+  return apiGet('/api/admin-maintenance/health', { signal })
 }

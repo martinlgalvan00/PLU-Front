@@ -605,6 +605,8 @@ export const ADMIN_SECTION_PERMISSIONS = Object.freeze({
   roles: ['admin.roles.read'],
   audit: ['admin.audit.read'],
   analytics: ['admin.analytics.read'],
+  // Estado del sistema: sólo lectura, con el permiso de auditoría (grupo Acceso).
+  'system-status': ['admin.audit.read'],
   'plu-usa': ['admin.exports.plu_usa'],
 })
 
