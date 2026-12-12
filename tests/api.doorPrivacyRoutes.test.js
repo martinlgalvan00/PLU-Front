@@ -1279,6 +1279,8 @@ describe('12/12: el ENTRENADOR entra por la general con su Espectador', () => {
       expect(body.outcome).toBe('checked_in')
       expect(body.admitVia).toEqual({ credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' })
       expect(checkIn).toHaveBeenCalledWith(QR_TOKEN, expect.anything(), expect.anything(), 'gate_tickets')
+      // El teléfono anota al Espectador (no al ENTRENADOR) por si se corta la señal.
+      expect(body.admitted).toEqual({ ticketId: 'spec' })
     } finally {
       await server.close()
     }

@@ -30,6 +30,7 @@ vi.mock('../src/lib/offlineCheckinDb.js', () => ({
   getDeviceId: vi.fn(() => 'puesto-de-prueba'),
   getAllowlist: vi.fn(async () => null),
   findInAllowlist: vi.fn(async () => null),
+  withBundleGateSibling: vi.fn((_allowlist, found) => found),
   enqueueCheckin: vi.fn(),
   listPending: vi.fn(async () => []),
   purgeDoorAllowlists: vi.fn(async () => {}),

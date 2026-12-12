@@ -4205,6 +4205,7 @@ export function createTicketRoutes({
         // 12/12 (20280130): entró, o va a entrar, con la credencial hermana
         // del juego que abre la puerta general.
         let admitVia = null
+        let admittedTicketId = null
         try {
           const lookup = await lookupRead
           if (lookup?.dniLookup) {
@@ -4305,6 +4306,7 @@ export function createTicketRoutes({
                   credentialLabel: admitted.admittedCredentialLabel ?? null,
                   scannedLabel: target.holder?.credential_label ?? null,
                 }
+                admittedTicketId = admitted.admittedTicketId ?? null
                 scan.metadata = { ...scan.metadata, admittedVia: 'bundle_sibling' }
               }
             } else {
@@ -4387,7 +4389,10 @@ export function createTicketRoutes({
           // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
           // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
           // token ni el documento.
-          ...(outcome === 'checked_in' && scan.metadata?.lookup && target
+          // Entró con la hermana del juego: el teléfono la marca a ella.
+          ...(outcome === 'checked_in' && admittedTicketId
+            ? { admitted: { ticketId: admittedTicketId } }
+            : outcome === 'checked_in' && scan.metadata?.lookup && target
             ? {
                 admitted: target.ticketId
                   ? { ticketId: target.ticketId }
