@@ -40,7 +40,7 @@ import { toggleAttendeeAddon as applyAttendeeAddonToggle } from '../../lib/ticke
 import { formatTicketRevealWhen } from '../../lib/ticketReveal.js'
 import { TICKETS_PATH } from '../../lib/ticketsRoute.js'
 import { isTicketTypeChannelOpen } from '../../lib/ticketTypePaymentChannels.js'
-import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validation.js'
+import { validateTicketAttendees, validateTicketBuyer } from '../../lib/ticketValidation.js'
 import { priceForAttendee, priceForOrder } from '../../services/ticketService.js'
 import { ticketOrderAwaitingPayment } from '../../services/ticketPassWatch.js'
 import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js'
