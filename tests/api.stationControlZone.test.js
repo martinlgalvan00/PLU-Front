@@ -197,3 +197,83 @@ describe('puesto de control de ingreso (segunda puerta)', () => {
     }
   })
 })
+
+describe('pesaje y pase de 1 día (12/12)', () => {
+  const WEIGH_IN = { name: 'Pesaje', scope: 'athletes_only' }
+  const athleteRepository = {
+    staffCredential: async () => ({
+      athlete: { full_name: 'Atleta Ficticia', document_id: '30123456', birth_date: '2000-01-01' },
+      registration: { id: REGISTRATION_ID, event_id: EVENT_ID, category: 'Raw', division: 'Open' },
+    }),
+  }
+
+  it('pesaje: el competidor que ya entró hoy pasa en verde, no "ya ingresó"', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg', securityZone: WEIGH_IN }))
+    const checkInRegistration = vi.fn(async () => {
+      throw new HttpError(409, 'Este competidor ya ingreso hoy.', { code: 'PLU06' })
+    })
+    const earlier = { scanned_at: new Date().toISOString(), gate: 'Puerta principal', scanned_by_label: 'otro:x' }
+    const server = listen(appWith({
+      locateTicketForCheckIn: async () => null,
+      checkInRegistration,
+      registrationWarmupAccess: async () => ({ reason: 'competes', coaching: [] }),
+    }, { supabase: supabaseDouble(earlier, openEvent), athleteRepository }))
+    try {
+      const body = await (await scan(server, ATHLETE_TOKEN)).json()
+      expect(body).toMatchObject({ outcome: 'entry_verified', person: { kind: 'athlete' } })
+      // La base valida con el alcance del pesaje: un espectador no pasa por acá.
+      expect(checkInRegistration).toHaveBeenCalledWith(REGISTRATION_ID, 'Pesaje', expect.any(String), 'athletes_only')
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('pase de 1 día usado otro día: rechazo con cuándo y por dónde entró su juego', async () => {
+    readSessionFromRequest.mockResolvedValue(doorSession({ role: 'seguridad_plu_arg' }))
+    const yesterday = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString()
+    const queried = {}
+    const checkIns = {
+      select: () => checkIns,
+      eq: () => checkIns,
+      in: (_column, ids) => ((queried.ids = ids), checkIns),
+      like: () => checkIns,
+      not: () => checkIns,
+      order: () => checkIns,
+      limit: async () => ({ data: [{ scanned_at: yesterday, gate: 'Puerta principal' }], error: null }),
+    }
+    const supabase = {
+      from: (table) => {
+        if (table === 'check_ins') return checkIns
+        if (table === 'events') {
+          return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: openEvent }) }) }) }
+        }
+        if (table === 'tickets') {
+          return {
+            select: (columns) => ({
+              eq: () =>
+                columns === 'bundle_id'
+                  ? { maybeSingle: async () => ({ data: { bundle_id: 'juego-1' } }) }
+                  : Promise.resolve({ data: [{ id: 'ticket-1' }, { id: 'ticket-espectador' }] }),
+            }),
+          }
+        }
+        return {
+          upsert: () => ({ select: async () => ({ data: [], error: null }) }),
+          insert: async () => ({ data: null, error: null }),
+        }
+      },
+    }
+    const checkIn = vi.fn(async () => {
+      throw new HttpError(409, 'Esta entrada ya venció.', { code: 'PLU15' })
+    })
+    const server = listen(appWith({ locateTicketForCheckIn: vi.fn(async () => paidTicket()), checkIn }, { supabase }))
+    try {
+      const body = await (await scan(server, QR_TOKEN)).json()
+      expect(body).toMatchObject({ outcome: 'expired', previous: { at: yesterday, gate: 'Puerta principal' } })
+      // Se busca el ingreso en todo el juego: el Espectador entró, no el ENTRENADOR.
+      expect(queried.ids).toEqual(['ticket-1', 'ticket-espectador'])
+    } finally {
+      await server.close()
+    }
+  })
+})

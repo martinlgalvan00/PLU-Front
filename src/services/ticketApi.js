@@ -237,13 +237,17 @@ export async function approveDoorSale(orderId, proofPath) {
  *
  * @returns {Promise<{ orders: object[], dniStatus: object | null }>}
  */
-export async function listDoorQueue(eventSlug, query = '', { signal } = {}) {
-  const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
-  const { orders, dniStatus } = await apiGet(
+export async function listDoorQueue(eventSlug, query = '', { signal, view } = {}) {
+  const params = new URLSearchParams()
+  if (query.trim()) params.set('q', query.trim())
+  // «Todas»: todo lo vendido del evento, con resumen y estado del mail.
+  if (view === 'all') params.set('view', 'all')
+  const search = params.size ? `?${params.toString()}` : ''
+  const { orders, dniStatus, summary } = await apiGet(
     `/api/tickets/door-queue/${encodeURIComponent(eventSlug)}${search}`,
     { signal },
   )
-  return { orders: orders ?? [], dniStatus: dniStatus ?? null }
+  return { orders: orders ?? [], dniStatus: dniStatus ?? null, summary: summary ?? null }
 }
 
 /** La foto del comprobante de una compra de la fila (proxy autenticado). */
@@ -278,6 +282,15 @@ export async function requestDoorQueueProofUpload(orderId, { fileName, contentTy
 }
 
 /** Reenvía el QR de una compra aprobada; devuelve el estado y la pista del mail. */
+/**
+ * Pases (QR) de una compra aprobada, para que la puerta arme el PDF y se lo
+ * pase a la persona por WhatsApp. El servidor audita cada entrega.
+ */
+export async function fetchDoorQueuePasses(orderId) {
+  const result = await apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-passes`, {})
+  return Array.isArray(result?.passes) ? result.passes : []
+}
+
 export async function resendDoorQueueOrder(orderId) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-resend`, {})
 }

@@ -32,3 +32,19 @@ export function enteredToday(at, now = new Date()) {
   if (!when || Number.isNaN(when.getTime())) return false
   return doorDay(when) === doorDay(now)
 }
+
+/**
+ * Zona del pesaje ("Pesaje" en las zonas sugeridas): sólo competidores.
+ * 12/12, Pitbull: el control del pesaje escaneó 81 atletas que ya habían
+ * entrado por la puerta y a todos les salió "Ya ingresó".
+ */
+export const WEIGH_IN_SCOPE = 'athletes_only'
+
+/**
+ * ¿Este puesto está después de la puerta? En el control de ingreso y en el
+ * pesaje, quien ya entró hoy (por cualquier puerta) pasa en verde en vez de
+ * "Ya ingresó". Un ingreso de otro día sigue sin pasar.
+ */
+export function verifiesTodaysEntry(scope) {
+  return isGateControl(scope) || scope === WEIGH_IN_SCOPE
+}

@@ -4,6 +4,7 @@ import {
   checkinZoneScope,
   enteredToday,
   isGateControl,
+  verifiesTodaysEntry,
 } from '../shared/securityZoneScope.js'
 
 describe('zona "control de ingreso" (segunda puerta)', () => {
@@ -31,5 +32,13 @@ describe('zona "control de ingreso" (segunda puerta)', () => {
   it('sin hora del ingreso anterior no se afirma que entró hoy', () => {
     expect(enteredToday(null)).toBe(false)
     expect(enteredToday('no-es-una-fecha')).toBe(false)
+  })
+
+  it('el pesaje también reconoce a quien ya entró hoy; la puerta principal no', () => {
+    expect(verifiesTodaysEntry('gate_control')).toBe(true)
+    expect(verifiesTodaysEntry('athletes_only')).toBe(true)
+    expect(verifiesTodaysEntry('gate_tickets')).toBe(false)
+    expect(verifiesTodaysEntry('athletes_coaches')).toBe(false)
+    expect(verifiesTodaysEntry(null)).toBe(false)
   })
 })

@@ -32,6 +32,7 @@ import {
   ShoppingBag,
   Trophy,
   Users,
+  HeartPulse,
 } from 'lucide-react'
 import LanguageToggle from '../ui/LanguageToggle.jsx'
 import ThemeToggle from '../ui/ThemeToggle.jsx'
@@ -56,6 +57,7 @@ const { Header, Sider, Content } = Layout
 
 const ICONS = {
   Activity,
+  HeartPulse,
   BadgeDollarSign,
   LayoutDashboard,
   LayoutGrid,

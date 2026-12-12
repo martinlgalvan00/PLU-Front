@@ -1356,6 +1356,8 @@ export default {
       // colour band and the instruction below it.
       brief: {
         entry_verified: 'Already in today · let them through',
+        athlete_verified: 'Athlete · already in today',
+        used_other_day: 'Already used on {{when}}',
         replayed_admission: 'Entry registered {{seconds}} s ago',
         offline: 'Offline and no list',
         offline_not_found: 'Not on the list',
@@ -1371,6 +1373,8 @@ export default {
       },
       briefNext: {
         entry_verified: 'They came in earlier through another door. Check it is the same person and let them through.',
+        athlete_verified: 'A competitor who already came in today. Check their face against the photo. If they have not weighed in yet, send them to weigh-in; their flight is below.',
+        used_other_day: 'A 1-day ticket already used on that day. It is not valid today: they do not pass. If they insist, send them to the desk.',
         replayed_admission: 'It is the entry left pending on this phone. If it is the same person, let them in; if not, do not: send them to the desk.',
         offline: 'Send them to the help desk or use the paper list.',
         offline_not_found: 'Do not let in: send them to the help desk.',
@@ -1691,6 +1695,8 @@ export default {
       portraitAlt: 'Photo of {{name}} for identity check',
       previous: 'Entered at {{time}} through {{gate}}',
       previousNoGate: 'Entered at {{time}}',
+      previousDay: 'Entered on {{when}} through {{gate}}',
+      previousDayNoGate: 'Entered on {{when}}',
       schedule: {
         label: 'Competes',
         today: 'Today',
@@ -5085,6 +5091,7 @@ export default {
       buyerNamePlaceholder: 'Who is buying',
       buyerEmail: 'Email',
       buyerEmailPlaceholder: 'name@mail.com',
+      buyerEmailFix: 'Did you mean {{email}}? Tap to fix it.',
       buyerPhone: 'Phone (optional)',
       buyerPhonePlaceholder: '11 5555 5555',
       paymentCash: 'Cash on site',

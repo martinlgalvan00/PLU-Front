@@ -139,3 +139,49 @@ describe('Tareas programadas disparadas desde el panel (sin CRON_SECRET)', () =>
     }
   })
 })
+
+describe('Estado del sistema (GET /api/admin-maintenance/health)', () => {
+  async function readHealth({ role, env = ENV }) {
+    const staff = await buildStaffUser({ role })
+    const target = listen(
+      createApp({
+        prisma: createPrismaDouble([staff]),
+        supabaseAdmin: { kind: 'supabase-double' },
+        jobRunners: allRunners(),
+        env,
+      }),
+    )
+    try {
+      const { cookie } = await loginStaff(target.url, { email: staff.email })
+      const response = await fetch(`${target.url}/api/admin-maintenance/health`, {
+        headers: authHeaders(cookie),
+      })
+      return { status: response.status, body: await response.json() }
+    } finally {
+      await target.close()
+    }
+  }
+
+  it('un administrador ve la foto; sin base legible cada parte sale vacía, sin romper', async () => {
+    const { status, body } = await readHealth({ role: 'admin_maximal' })
+    expect(status).toBe(200)
+    expect(body).toMatchObject({
+      database: null,
+      jobs: null,
+      transferProofs: null,
+      scheduler: { cronSecretConfigured: false },
+      alerts: [],
+    })
+  })
+
+  it('dice si hay CRON_SECRET sin mostrar el valor', async () => {
+    const { body } = await readHealth({ role: 'admin_maximal', env: { ...ENV, CRON_SECRET: 'secreto-de-prueba' } })
+    expect(body.scheduler).toEqual({ cronSecretConfigured: true })
+    expect(JSON.stringify(body)).not.toContain('secreto-de-prueba')
+  })
+
+  it('sin el permiso de auditoría responde 403', async () => {
+    const { status } = await readHealth({ role: 'viewer_plu_usa' })
+    expect(status).toBe(403)
+  })
+})

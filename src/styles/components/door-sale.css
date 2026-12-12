@@ -897,6 +897,163 @@
   color: var(--admin-text-secondary, var(--color-text-secondary));
 }
 
+/* «Para aprobar» / «Todas las entradas»: dos mitades iguales, del ancho
+   de la hoja, para que en el teléfono se toquen sin apuntar. */
+.door-queue__views {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 999px;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: var(--space-md);
+  padding: 4px;
+}
+
+.door-queue__view {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 12px;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.door-queue__view:hover:not(:disabled) {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.door-queue__view:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-queue__view.is-active {
+  background: var(--admin-ink, var(--color-text-primary));
+  color: var(--admin-surface, var(--color-bg-primary));
+}
+
+.door-queue__view:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Resumen del evento: cinco números en una grilla que se acomoda sola. */
+.door-queue__summary {
+  display: grid;
+  gap: var(--space-xs);
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  margin: 0 0 var(--space-md);
+}
+
+.door-queue__stat {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+}
+
+.door-queue__stat dt {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.door-queue__stat dd {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+}
+
+.door-queue__stat.is-warning {
+  background: var(--color-warning-bg);
+  border-color: transparent;
+}
+
+.door-queue__stat.is-warning dt,
+.door-queue__stat.is-warning dd {
+  color: var(--color-warning-text);
+}
+
+.door-queue__kind--online {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.door-queue__kind--closed,
+.door-queue__kind--mail {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.door-queue__kind--entered {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.door-queue__mail-issue {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.door-queue__mail-issue svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.door-queue__mail-issue {
+  flex-wrap: wrap;
+}
+
+.door-queue__mail-issue p {
+  flex: 1 1 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* «Corregir a …@gmail.com y reenviar»: debajo del aviso, ancho completo. */
+.door-queue__mail-issue .door-sale__email-fix {
+  flex-basis: 100%;
+}
+
+.door-queue__gate-code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.door-queue__entered {
+  align-items: center;
+  color: var(--color-success-text);
+  display: inline-flex;
+  font-weight: 600;
+  gap: 4px;
+}
+
+.door-queue__attendees li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-sm);
+}
+
+.door-queue__more {
+  display: block;
+  margin: var(--space-sm) auto 0;
+  min-height: 44px;
+}
+
 .door-queue__instruction,
 .door-queue__notice,
 .door-queue__photo {
@@ -1178,7 +1335,8 @@ p.door-queue__state {
   .door-sale__domain,
   .door-sale-trigger,
   .door-queue__row,
-  .door-queue__filter {
+  .door-queue__filter,
+  .door-queue__view {
     transition: none;
   }
 
@@ -1334,4 +1492,87 @@ p.door-queue__state {
 .door-queue__done li .door-queue__undo-error {
   color: var(--color-danger-text);
   display: block;
+}
+
+/* Compartir entrada (12/12): en el aviso de recién aprobada, al final del renglón. */
+.door-queue__done li > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.door-queue__done li .door-queue__share {
+  align-self: center;
+  color: inherit;
+  flex: none;
+  margin: -10px -6px -10px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Compartir entrada en dos pasos: se arma y se envía con un toque aparte. */
+.door-queue__share-panel {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: var(--border-radius-md);
+  display: grid;
+  gap: var(--space-sm);
+  justify-items: start;
+  margin: 0 0 var(--space-md);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+}
+
+.door-queue__share-head {
+  align-items: center;
+  color: var(--admin-ink, var(--color-text-primary));
+  display: flex;
+  gap: var(--space-sm);
+  justify-self: stretch;
+}
+
+.door-queue__share-head > svg {
+  color: var(--admin-accent, var(--color-brand-celeste));
+  flex: none;
+}
+
+.door-queue__share-head p {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  min-width: 0;
+}
+
+.door-queue__share-close {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 44px;
+  justify-content: center;
+  margin-right: -10px;
+  width: 44px;
+}
+
+.door-queue__share-close:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-queue__share-send {
+  justify-content: center;
+  justify-self: stretch;
+}
+
+.door-queue__share-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+}
+
+.door-queue__share-panel .door-sale__link {
+  margin-left: calc(var(--space-sm) * -1);
 }

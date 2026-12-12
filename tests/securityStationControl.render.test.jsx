@@ -49,7 +49,7 @@ const { default: SecurityStationPage } = await import('../src/pages/SecurityStat
 const CLOSES_AT = new Date(Date.now() + 6 * 3600_000).toISOString()
 
 /** Respuesta del servidor del puesto para cada texto escaneado. */
-const station = vi.hoisted(() => ({ response: null }))
+const station = vi.hoisted(() => ({ response: null, zone: 'gate_control' }))
 function serverRoute(path, options = {}) {
   if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
     const body = JSON.parse(options.body)
@@ -57,7 +57,7 @@ function serverRoute(path, options = {}) {
     return station.response ?? { outcome: 'not_found', person: null, previous: null }
   }
   if (path.startsWith('/api/tickets/checkin/station/')) {
-    return { closesAt: CLOSES_AT, zoneScope: 'gate_control', zoneName: 'Puerta 2' }
+    return { closesAt: CLOSES_AT, zoneScope: station.zone, zoneName: 'Puerta 2' }
   }
   throw Object.assign(new Error('sin ruta en el test'), { status: 404 })
 }
@@ -70,7 +70,7 @@ async function openStation() {
   render(
     <ThemeProvider>
       <I18nProvider>
-        <SecurityStationPage eventSlug="pitbull-classic-2026" zoneName="Puerta 2" sessionZone="gate_control" accountId="cuenta-puerta-2" onExit={() => {}} />
+        <SecurityStationPage eventSlug="pitbull-classic-2026" zoneName="Puerta 2" sessionZone={station.zone} accountId="cuenta-puerta-2" onExit={() => {}} />
       </I18nProvider>
     </ThemeProvider>,
   )
@@ -118,7 +118,8 @@ describe('puesto de control de ingreso', () => {
     try {
       await openStation()
       await scan('d4444444-4444-4444-8444-444444444444', 'camera')
-      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/ya ingresó hoy · puede pasar/i))
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/atleta · ya ingresó hoy/i))
+      expect(result().textContent).toMatch(/va al pesaje/i)
       expect(result().textContent).toMatch(/puerta principal/i)
       expect(result().textContent).toMatch(/atleta ficticia/i)
       expect(document.querySelector('main.checkin-app__station').dataset.outcome).toBe('entry_verified')
@@ -145,7 +146,7 @@ describe('puesto de control de ingreso', () => {
       await openStation()
       setOnline(false)
       await scan('d4444444-4444-4444-8444-444444444444', 'camera')
-      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/ya ingresó hoy · puede pasar/i))
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/ya ingresó hoy/i))
       expect(api.scans).toHaveLength(0)
     } finally {
       db.getAllowlist.mockResolvedValue(null)
@@ -173,6 +174,70 @@ describe('puesto de control de ingreso', () => {
     } finally {
       db.getAllowlist.mockResolvedValue(null)
       db.findInAllowlist.mockResolvedValue(null)
+    }
+  })
+
+  it('una entrada (no atleta) que ya entró hoy sigue diciendo que puede pasar', async () => {
+    station.response = {
+      outcome: 'entry_verified',
+      person: { kind: 'ticket', name: 'Persona Ficticia', credential: 'Espectador' },
+      previous: { at: new Date().toISOString(), gate: 'Puerta principal' },
+    }
+    try {
+      await openStation()
+      await scan('b2222222-2222-4222-8222-222222222222', 'camera')
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/ya ingresó hoy · puede pasar/i))
+      expect(result().textContent).not.toMatch(/pesaje/i)
+    } finally {
+      station.response = null
+    }
+  })
+})
+
+describe('pesaje y pase de 1 día (12/12)', () => {
+  it('pesaje sin señal: el competidor que entró hoy sale como atleta, no "ya ingresó"', async () => {
+    const db = await import('../src/lib/offlineCheckinDb.js')
+    db.getAllowlist.mockResolvedValue({ downloadedAt: new Date().toISOString(), tickets: [], registrations: [] })
+    db.findInAllowlist.mockResolvedValue({
+      kind: 'registration',
+      entry: {
+        registrationId: 'c3333333-3333-4333-8333-333333333333',
+        athleteName: 'Atleta Ficticia',
+        status: 'confirmada',
+        checkedInAt: new Date().toISOString(),
+      },
+    })
+    station.zone = 'athletes_only'
+    try {
+      await openStation()
+      setOnline(false)
+      await scan('d4444444-4444-4444-8444-444444444444', 'camera')
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/atleta · ya ingresó hoy/i))
+      expect(document.querySelector('main.checkin-app__station').dataset.outcome).toBe('entry_verified')
+    } finally {
+      station.zone = 'gate_control'
+      db.getAllowlist.mockResolvedValue(null)
+      db.findInAllowlist.mockResolvedValue(null)
+    }
+  })
+
+  it('pase de 1 día que vuelve otro día: dice cuándo y por dónde se usó, y no pasa', async () => {
+    station.zone = 'gate_tickets'
+    station.response = {
+      outcome: 'expired',
+      person: { kind: 'ticket', name: 'Persona Ficticia', credential: 'Espectador' },
+      previous: { at: '2026-01-10T13:32:00Z', gate: 'Puerta principal' },
+    }
+    try {
+      await openStation()
+      await scan('b2222222-2222-4222-8222-222222222222', 'camera')
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/ya se usó el sáb 10 ene 10:32/i))
+      expect(result().textContent).toMatch(/ingresó el sáb 10 ene 10:32 por puerta principal/i)
+      expect(result().textContent).toMatch(/no pasa/i)
+      expect(document.querySelector('main.checkin-app__station').dataset.outcome).toBe('expired')
+    } finally {
+      station.zone = 'gate_control'
+      station.response = null
     }
   })
 })

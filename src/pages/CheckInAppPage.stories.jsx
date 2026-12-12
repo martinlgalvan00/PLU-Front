@@ -329,7 +329,7 @@ export const EntradasVispera = {
 
 /**
  * Seguridad busca por nombre, mail o DNI y resuelve desde la fila: sin pagar,
- * «Aprobar su compra»; paga, «Reenviar QR». Los dos abren «Aprobar QRs» con
+ * «Aprobar su compra»; paga, «Reenviar» y «Compartir». Los dos abren «Aprobar QRs» con
  * esa compra (12/12).
  */
 const purchaseTickets = eveTickets.map((ticket, index) => ({
@@ -355,7 +355,8 @@ export const ResolverCompras = {
     canvasElement.querySelectorAll('.checkin-app__tab')[3]?.click()
     const canvas = within(canvasElement)
     await expect(await canvas.findByRole('button', { name: 'Aprobar su compra' })).toBeVisible()
-    await expect(canvas.getAllByRole('button', { name: 'Reenviar QR' }).length).toBeGreaterThan(0)
+    await expect(canvas.getAllByRole('button', { name: 'Reenviar' }).length).toBeGreaterThan(0)
+    await expect(canvas.getAllByRole('button', { name: /^Compartir la entrada de / }).length).toBeGreaterThan(0)
     await userEvent.type(canvas.getByRole('searchbox'), 'persona7@')
     await waitFor(() =>
       expect(canvasElement.querySelectorAll('.data-table__identity-name').length).toBeGreaterThan(0),

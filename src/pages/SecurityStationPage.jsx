@@ -72,7 +72,7 @@ import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode
 import { buildStationDniCode, normalizeDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { openTurnstile } from '../services/turnstileBridge.js'
 import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '../lib/stationZone.js'
-import { checkinZoneScope, enteredToday, isGateControl } from '../../shared/securityZoneScope.js'
+import { checkinZoneScope, enteredToday, verifiesTodaysEntry } from '../../shared/securityZoneScope.js'
 import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
@@ -280,7 +280,8 @@ export default function SecurityStationPage({
   // Lo que valida y registra usa el alcance de la puerta general cuando el
   // puesto es un control de ingreso; la zona real se recuerda tal cual.
   const zoneScopeRef = useRef(checkinZoneScope(initialZone))
-  const gateControlRef = useRef(isGateControl(initialZone))
+  // Control de ingreso o pesaje: quien ya entró hoy pasa en verde.
+  const verifiesEntryRef = useRef(verifiesTodaysEntry(initialZone))
   useEffect(() => {
     rememberStationZone(eventSlug, accountId, initialZone)
   }, [accountId, eventSlug, initialZone])
@@ -416,7 +417,7 @@ export default function SecurityStationPage({
       if (lockedRef.current) return
       if (data.zoneScope !== undefined) {
         zoneScopeRef.current = checkinZoneScope(data.zoneScope ?? null)
-        gateControlRef.current = isGateControl(data.zoneScope)
+        verifiesEntryRef.current = verifiesTodaysEntry(data.zoneScope)
         rememberStationZone(eventSlug, accountId, data.zoneScope ?? null)
       }
       setAccess('ready')
@@ -969,10 +970,10 @@ export default function SecurityStationPage({
           }
         }
         if (!activeRef.current || lockedRef.current) return
-        // Control de ingreso sin señal: la lista (o este teléfono) dice que ya
-        // entró hoy. Con señal lo decide el servidor (entry_verified).
+        // Control de ingreso o pesaje sin señal: la lista (o este teléfono)
+        // dice que ya entró hoy. Con señal lo decide el servidor (entry_verified).
         if (
-          gateControlRef.current &&
+          verifiesEntryRef.current &&
           result.outcome === 'already_used' &&
           result.local &&
           (enteredToday(result.previous?.at) || (result.byThisPhone && result.person?.kind === 'athlete'))
@@ -1089,6 +1090,22 @@ export default function SecurityStationPage({
           : access
   const showPerson = Boolean(scan.outcome) && status === scan.outcome
   const resultPerson = candidate ? candidate.person : showPerson ? scan.person : null
+  // 12/12: dos casos donde "ya ingresó" / "QR vencido" no alcanzaba.
+  // - El competidor que ya entró hoy, en el pesaje o el control: es atleta y
+  //   va al pesaje (la ficha muestra categoría y tanda).
+  // - Un pase de 1 día que se usó otro día: cuándo, para que no lo discutan.
+  const usedWhen =
+    !candidate && showPerson && status === 'expired' && scan.previous?.at && !enteredToday(scan.previous.at)
+      ? formatStampTime(scan.previous.at, locale)
+      : ''
+  const briefKey =
+    !candidate && status === 'entry_verified' && resultPerson?.kind === 'athlete'
+      ? 'athlete_verified'
+      : usedWhen
+        ? 'used_other_day'
+        : STATION_BRIEF.has(status)
+          ? status
+          : null
   // Una entrada sin pagar se resuelve acá mismo si la cuenta vende en la
   // puerta: efectivo cobrado o transferencia vista, y el QR sale por mail.
   // Sin conexión no: aprobar necesita al servidor.
@@ -1329,12 +1346,12 @@ export default function SecurityStationPage({
             status === 'practice_ok'
               ? t('securityGate.station.practice.admitted')
               : t(
-                  STATION_BRIEF.has(status)
-                    ? `securityGate.station.brief.${status}`
+                  briefKey
+                    ? `securityGate.station.brief.${briefKey}`
                     : customStatus
                       ? `securityGate.station.${status}`
                       : `admin.checkin.scanner.outcome.${status}`,
-                  { seconds: scan.agoSeconds ?? 0 },
+                  { seconds: scan.agoSeconds ?? 0, when: usedWhen },
                 )
           }
           person={resultPerson}
@@ -1361,8 +1378,8 @@ export default function SecurityStationPage({
                 })
               : unpaidAction
               ? t(`securityGate.station.unpaidNext.${unpaidAction}`)
-              : !candidate && STATION_BRIEF.has(status)
-              ? t(`securityGate.station.briefNext.${status}`)
+              : !candidate && briefKey
+              ? t(`securityGate.station.briefNext.${briefKey}`)
               : !candidate && STATION_NEXT_STEPS.has(status)
               ? t(
                   status === 'not_found' && scan.viaDni

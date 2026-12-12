@@ -42,6 +42,7 @@ import {
   assertOfflineScanSameDay,
   reviewExpiredOfflineScan,
   describeExistingCheckIn,
+  describeTicketEntry,
   limitCredentialIdentity,
   protectCheckinAllowlist,
   stationCheckinAllowlist,
@@ -179,7 +180,7 @@ import { requirePermission } from '../middleware/auth.js'
 import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
-import { checkinZoneScope, enteredToday, isGateControl } from '../../shared/securityZoneScope.js'
+import { checkinZoneScope, enteredToday, verifiesTodaysEntry } from '../../shared/securityZoneScope.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -206,6 +207,7 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import {
+  buildDoorOrders,
   buildDoorQueue,
   describeDoorDni,
   maskEmail,
@@ -957,8 +959,9 @@ export function createTicketRoutes({
     { eventScoped: true },
   )
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
-  // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
-  // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
+  // Corregir el mail o dar de baja desde el panel sigue siendo de Finanzas.
+  // Antes de actuar se verifica que la orden sea de un evento asignado
+  // (`assertTicketOrderInScope`).
   const scopedFinanceWriteGuard = requirePermission(
     'admin.payments.approve',
     { prisma },
@@ -2165,9 +2168,11 @@ export function createTicketRoutes({
     },
   )
 
+  // Reenviar el QR (12/12, pedido del usuario): también Seguridad, que habilita
+  // entradas de su evento (`admin.tickets.enable`), desde «Vendidas» del panel.
   router.post(
     '/orders/:orderId/resend',
-    ...scopedFinanceWriteGuard,
+    ...ticketDoorFinanceGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
@@ -2700,15 +2705,25 @@ export function createTicketRoutes({
               return []
             })
         : Promise.resolve([])
+      // «Todas» (12/12): todo lo vendido del evento, con quién ya entró y a
+      // quién le rebotó el mail. El puesto compartido (`seguridad_plu_arg`)
+      // lo ve enmascarado; el Administrador de Seguridad, con mail y código.
+      const all = req.query.view === 'all'
       const [rows, buyerAthleteIds] = await Promise.all([
-        repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
+        all
+          ? repo().listDoorOrders(eventId)
+          : repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
         buyerRead,
       ])
-      const orders = buildDoorQueue(rows, query, { buyerAthleteIds })
-      const found = dniRead && orders.length === 0 ? await dniRead : null
+      const full = req.auth.user.role !== 'seguridad_plu_arg'
+      const built = all
+        ? buildDoorOrders(rows, query, { buyerAthleteIds, full })
+        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds }) }
+      const found = dniRead && built.orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({
-        orders,
+        orders: built.orders,
+        ...(built.summary ? { summary: built.summary } : {}),
         ...(found ? { dniStatus: describeDoorDni(found.tickets, { athlete: found.athlete }) } : {}),
       })
     } catch (error) {
@@ -3019,6 +3034,38 @@ export function createTicketRoutes({
         const { status } = await resendFoundOrder(found, 'Orden no encontrada.')
         logger.info('tickets.door_queue_resent', { orderId, actor: actor(req), status })
         res.json({ mail: status, emailHint: maskEmail(found?.order?.buyer_email) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Compartir entrada (12/12): los QR de una compra aprobada, para que la
+   * puerta baje el PDF y se lo pase a la persona por WhatsApp cuando el mail no
+   * llega. Mismo permiso que reenviar el QR, sólo sobre su evento, y cada
+   * entrega queda auditada; sin rastro no se entregan.
+   */
+  router.post(
+    '/orders/:orderId/door-passes',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado') {
+          throw new HttpError(409, 'La entrada todavía no está aprobada.')
+        }
+        const passes = await repo().listOrderPasses(orderId)
+        await repo().recordAudit({
+          action: 'ticket.door_passes_shared',
+          entityType: 'ticket_order',
+          entityId: orderId,
+          actorId: actor(req),
+          metadata: { eventSlug: order.event_slug, tickets: passes.length },
+        })
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ passes })
       } catch (error) {
         next(error)
       }
@@ -5336,9 +5383,9 @@ export function createTicketRoutes({
         const { event, closesAt } = await eventRead
         timing.mark('event')
         const gate = resolveGateLabel(req)
-        // Segunda puerta (control de ingreso): valida y registra como la
-        // general; sólo cambia el "ya ingresó" de hoy (más abajo).
-        const gateControl = isGateControl(req.auth.user.securityZone?.scope)
+        // Segunda puerta (control de ingreso) o pesaje: valida y registra
+        // como siempre; sólo cambia el "ya ingresó" de hoy (más abajo).
+        const verifiesEntry = verifiesTodaysEntry(req.auth.user.securityZone?.scope)
         const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
         const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
         const scan = {
@@ -5492,7 +5539,10 @@ export function createTicketRoutes({
                 userId: req.auth.user.id,
                 deviceId: stationDevice,
               })
-            : null,
+            : // Pase de 1 día usado otro día: el puesto dice cuándo y por dónde.
+              outcome === 'expired' && target?.ticketId
+              ? describeTicketEntry(getSupabaseAdmin?.(), { ticketId: target.ticketId })
+              : null,
           // El registro de escaneos no tiene "otro evento": queda como inválido
           // con su código, en vez de descartarse sin rastro. Un replay del
           // motor ya quedó registrado con el primer intento.
@@ -5508,10 +5558,10 @@ export function createTicketRoutes({
         ])
         timing.mark('finish')
         res.set('Server-Timing', timing.header())
-        // En el control de ingreso, quien ya entró hoy (por cualquier puerta)
-        // pasa en verde y no se escribe nada. El rastro queda como "ya usada":
-        // es lo que pasó. Un ingreso de otro día sigue sin pasar.
-        const verifiedEntry = gateControl && outcome === 'already_used' && enteredToday(previous?.at)
+        // En el control de ingreso y en el pesaje, quien ya entró hoy (por
+        // cualquier puerta) pasa en verde y no se escribe nada. El rastro queda
+        // como "ya usada": es lo que pasó. Un ingreso de otro día no pasa.
+        const verifiedEntry = verifiesEntry && outcome === 'already_used' && enteredToday(previous?.at)
         const buyerPending = await buyerPendingRead
         res.json({
           ...(buyerPending ? { buyerPending } : {}),

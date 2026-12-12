@@ -696,6 +696,86 @@ describe('Aprobar QRs: aprobadas, reenvío y mail', () => {
     )
   })
 
+  it('entrega los pases de una compra aprobada para compartir, y queda auditado (12/12)', async () => {
+    const pass = {
+      orderId: ORDER_ID,
+      ticketId: 'tkt-1',
+      attendeeName: 'Camila Rearte',
+      attendeeDni: '30111222',
+      ticketCode: 'TCK-00000412',
+      gateCode: 'PHU-SUA',
+      qrToken: 'qr-token-1',
+    }
+    await withQueueApp(
+      async ({ post, repo }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-passes`)
+        expect(response.status).toBe(200)
+        expect(response.headers.get('cache-control')).toContain('no-store')
+        expect(await response.json()).toEqual({ passes: [pass] })
+        expect(repo.listOrderPasses).toHaveBeenCalledWith(ORDER_ID)
+        expect(repo.recordAudit).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'ticket.door_passes_shared',
+            entityType: 'ticket_order',
+            entityId: ORDER_ID,
+            actorId: expect.stringContaining('puerta-1'),
+            metadata: expect.objectContaining({ eventSlug: PITBULL, tickets: 1 }),
+          }),
+        )
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => approvedOrder()),
+          listOrderPasses: vi.fn(async () => [pass]),
+          recordAudit: vi.fn(async () => {}),
+        },
+      },
+    )
+  })
+
+  it('sin auditoría no entrega pases: si falla el registro, 500 (12/12)', async () => {
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-passes`)
+        expect(response.status).toBe(500)
+        expect(JSON.stringify(await response.json())).not.toContain('qr-token-1')
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => approvedOrder()),
+          listOrderPasses: vi.fn(async () => [{ orderId: ORDER_ID, qrToken: 'qr-token-1' }]),
+          recordAudit: vi.fn(async () => {
+            throw new Error('audit caída')
+          }),
+        },
+      },
+    )
+  })
+
+  it('no entrega pases de una compra sin aprobar ni de otro evento (12/12)', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-passes`)).status).toBe(409)
+        expect(repo.listOrderPasses).not.toHaveBeenCalled()
+      },
+      { repo: { listOrderPasses: vi.fn() } },
+    )
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-passes`)).status).toBe(403)
+        expect(repo.listOrderPasses).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ status: 'aprobado', event_slug: 'otro-2027' }),
+          ),
+          listOrderPasses: vi.fn(),
+        },
+      },
+    )
+  })
+
   it('no reenvía una compra que todavía no está aprobada: 409', async () => {
     await withQueueApp(
       async ({ post, send, repo }) => {
@@ -1037,6 +1117,88 @@ describe('Aprobar QRs: dar de baja y deshacer', () => {
         repo: { cancel, findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) },
         settings: { ticketValidationEnabled: false },
       },
+    )
+  })
+})
+
+describe('GET /door-queue/:eventSlug?view=all («Todas las entradas»)', () => {
+  function soldRow(overrides = {}) {
+    return queueRow({
+      status: 'aprobado',
+      provider: 'manual',
+      manual_payment_channel: 'bank_transfer',
+      approved_at: '2026-12-12T12:05:00.000Z',
+      mailIssue: { status: 'bounced', at: '2026-12-12T12:06:00.000Z' },
+      tickets: [
+        {
+          ticket_code: 'TCK-00001441',
+          attendee_name: 'Camila Rearte',
+          attendee_dni: '30111222',
+          is_primary_credential: true,
+          gate_code: 'K4M-7QP',
+          access_activated_at: '2026-12-12T14:00:00.000Z',
+          status: 'pagada',
+          ticket_types: { name: 'PG' },
+        },
+      ],
+      ...overrides,
+    })
+  }
+
+  function coordinatorSession() {
+    return {
+      user: {
+        id: 'coord-1',
+        email: 'coord@plu.test',
+        role: 'coordinador_seguridad',
+        permissions: ['admin.checkin.execute', 'admin.tickets.enable'],
+        eventId: EVENT_ID,
+        eventSlug: PITBULL,
+      },
+    }
+  }
+
+  it('el puesto ve todo lo vendido con resumen, sin mail, DNI ni código de puerta', async () => {
+    await withQueueApp(
+      async ({ get, repo }) => {
+        const response = await get(`/door-queue/${PITBULL}?view=all`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(repo.listDoorOrders).toHaveBeenCalledWith(EVENT_ID)
+        expect(repo.listDoorQueue).not.toHaveBeenCalled()
+        expect(body.summary).toMatchObject({ approved: 1, entered: 1, mailIssues: 1 })
+        expect(body.orders[0]).toMatchObject({ kind: 'approved', emailHint: 'ca•••@example.com' })
+        expect(body.orders[0].attendees[0].entered).toBe(true)
+        const raw = JSON.stringify(body)
+        expect(raw).not.toContain('camila@example.com')
+        expect(raw).not.toContain('30111222')
+        expect(raw).not.toContain('K4M-7QP')
+      },
+      { repo: { listDoorOrders: vi.fn(async () => [soldRow()]) } },
+    )
+  })
+
+  it('el Administrador de Seguridad ve el mail y el código para dictarlo', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}?view=all`)).json()
+        expect(body.orders[0].emailHint).toBe('camila@example.com')
+        expect(body.orders[0].attendees[0].gateCode).toBe('K4M-7QP')
+        expect(JSON.stringify(body)).not.toContain('30111222')
+      },
+      { session: coordinatorSession(), repo: { listDoorOrders: vi.fn(async () => [soldRow()]) } },
+    )
+  })
+
+  it('seguridad de otro evento: 403 sin leer las entradas', async () => {
+    const listDoorOrders = vi.fn(async () => [soldRow()])
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get('/door-queue/otro-torneo-2027?view=all')
+        expect(response.status).toBe(403)
+        expect(listDoorOrders).not.toHaveBeenCalled()
+      },
+      { repo: { listDoorOrders } },
     )
   })
 })
