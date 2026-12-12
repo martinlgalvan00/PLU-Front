@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { ThemeProvider } from '../src/providers/ThemeProvider.jsx'
@@ -125,6 +125,7 @@ describe('SecurityGatePage con el link del grupo', () => {
     )
     // El puesto se carga en diferido (lazy): con la suite entera en paralelo tarda.
     expect(await screen.findByRole('dialog', {}, { timeout: 20_000 })).toBeTruthy()
-    expect(window.location.search).toBe('')
+    // La URL se limpia en el efecto que sigue a la apertura.
+    await waitFor(() => expect(window.location.search).toBe(''))
   }, 30_000)
 })
