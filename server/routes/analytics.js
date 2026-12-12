@@ -5,6 +5,7 @@ import { validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
 import { analyticsIngestLimiter, liveLimiter, staffLimiter } from '../middleware/rateLimit.js'
 import { createSupabaseAnalyticsRepository } from '../modules/analytics/supabaseAnalyticsRepository.js'
+import { createRpcResultCache, RPC_RESULT_TTL_MS } from '../lib/rpcResultCache.js'
 import {
   recordOperationalAuditEvent,
   requestAuditMetadata,
@@ -141,9 +142,15 @@ const rangeSchema = z.object({
   deviceType: z.enum(['desktop', 'mobile', 'tablet', 'unknown']).optional(),
 })
 
-/** Ventana efectiva: `from`/`to` explicitos ganan sobre el atajo `days`. */
-function resolveRange({ from, to, days }, now = new Date()) {
-  const end = to ? new Date(to) : now
+/**
+ * Ventana efectiva: `from`/`to` explicitos ganan sobre el atajo `days`.
+ *
+ * El "ahora" del atajo se redondea al minuto. Con el milisegundo exacto cada
+ * pedido mandaba argumentos distintos a la RPC y la cache de resultados nunca
+ * acertaba; con el minuto, todas las visitas de ese minuto comparten lectura.
+ */
+function resolveRange({ from, to, days }, now = Date.now()) {
+  const end = to ? new Date(to) : new Date(now - (now % RPC_RESULT_TTL_MS))
   const start = from ? new Date(from) : new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
     throw new HttpError(400, 'Rango de fechas invalido.')
@@ -172,12 +179,14 @@ export function createAnalyticsRoutes({
   const prisma = getPrisma()
   const analyticsGuard = requirePermission('admin.analytics.read', { prisma })
   const identityGuard = requirePermission('admin.analytics.identity', { prisma })
+  // Una por router, no por request: el repositorio se arma en cada pedido.
+  const rpcCache = createRpcResultCache()
 
   function repo() {
     if (repository) return repository
     const client = getSupabaseAdmin?.()
     if (!client) throw new HttpError(503, 'Supabase Admin no esta configurado.')
-    return createSupabaseAnalyticsRepository(client)
+    return createSupabaseAnalyticsRepository(client, { cache: rpcCache })
   }
 
   /**
@@ -334,7 +343,9 @@ export function createAnalyticsRoutes({
   /**
    * Resumen de trafico para el tablero: hoy, ayer, semana contra semana y el
    * record historico. `no-store` porque "cuanta gente entro hoy" cambia con la
-   * hora y un numero cacheado miente con cara de actualizado.
+   * hora y un numero cacheado miente con cara de actualizado. El servidor si
+   * lo reusa hasta un minuto (`rpcCache`): es el mismo ritmo con el que el
+   * tablero lo repregunta, asi que el atraso queda acotado a una vuelta.
    */
   router.get('/dashboard-summary', ...analyticsGuard, staffLimiter, async (_req, res, next) => {
     try {
