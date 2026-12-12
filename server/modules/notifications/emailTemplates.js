@@ -1266,6 +1266,67 @@ const BODIES = {
     ].join(''),
   }),
 
+  ticket_proof_reminder: (p) => ({
+    title: 'Falta el comprobante de tu entrada',
+    preheader: p.expiresAt
+      ? `Subilo antes del ${formatDate(p.expiresAt, { withTime: true })} para no perder la reserva.`
+      : 'Subilo para no perder la reserva.',
+    eyebrow: 'Entradas',
+    body: [
+      paragraph(
+        `${greeting(p.name)} reservaste entradas para <strong>${escapeHtml(p.eventTitle)}</strong> con transferencia, pero todavía no recibimos el comprobante.`,
+      ),
+      dataPanel([
+        ['Evento', p.eventTitle],
+        ['Código de la compra', p.reference],
+        ['Total', p.amount == null ? '' : formatArs(p.amount)],
+        ['La reserva vence', p.expiresAt ? formatDate(p.expiresAt, { withTime: true }) : ''],
+      ]),
+      button(p.orderUrl, 'Subir el comprobante'),
+      fallbackLink(p.orderUrl),
+      paragraph('Apenas lo aprobemos te llega el QR a este correo.', { muted: true }),
+    ].join(''),
+  }),
+
+  ticket_cash_reminder: (p) => ({
+    title: 'Tu entrada se paga en la sede',
+    preheader: `Llevá el código de tu compra a ${p.eventTitle}: lo cobramos en la entrada.`,
+    eyebrow: 'Entradas',
+    body: [
+      paragraph(
+        `${greeting(p.name)} tu reserva para <strong>${escapeHtml(p.eventTitle)}</strong> se paga en efectivo en la sede. Mostrá el código de la compra en la entrada y te cobramos ahí.`,
+      ),
+      dataPanel([
+        ['Evento', p.eventTitle],
+        ['Código de la compra', p.reference],
+        ['Total', p.amount == null ? '' : formatArs(p.amount)],
+        ['Sede', p.venue],
+      ]),
+      button(p.orderUrl, 'Ver mi compra'),
+      fallbackLink(p.orderUrl),
+      paragraph('Con el pago acreditado te llega el QR a este correo.', { muted: true }),
+    ].join(''),
+  }),
+
+  ticket_reservation_expired: (p) => ({
+    title: 'Tu reserva de entrada venció',
+    preheader: 'No recibimos el comprobante a tiempo y la reserva se liberó.',
+    eyebrow: 'Entradas',
+    body: [
+      paragraph(
+        `${greeting(p.name)} tu reserva para <strong>${escapeHtml(p.eventTitle)}</strong> venció porque no recibimos el comprobante de la transferencia a tiempo.`,
+      ),
+      dataPanel([
+        ['Evento', p.eventTitle],
+        ['Código de la compra', p.reference],
+      ]),
+      noticePanel(
+        'Si ya transferiste, no pagues de nuevo: mostrá el comprobante en la entrada con este código y te habilitamos ahí.',
+      ),
+      p.ticketsUrl ? button(p.ticketsUrl, 'Comprar de nuevo') : '',
+    ].join(''),
+  }),
+
   event_announcement: (p) => ({
     title: p.eventTitle ? String(p.eventTitle) : 'Nueva fecha',
     preheader: p.summary ? String(p.summary) : 'Nueva fecha confirmada en el calendario oficial.',
