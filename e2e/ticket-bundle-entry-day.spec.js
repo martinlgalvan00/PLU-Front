@@ -322,7 +322,11 @@ test.describe('Pase de 1 día con dos QRs', () => {
     await assertScanResult(page, { outcome: IDENTIFIED, name: 'Coach Ayer' })
     await expect(page.locator('.station-result__via')).toContainText(/entra con su credencial espectador/i)
     await page.locator('.station-confirm').getByRole('button', { name: /confirmar ingreso/i }).click()
-    await expect(page.locator('.station-result')).toContainText(/vencido/i, { timeout: 10_000 })
+    // El veredicto es el estado (`expired`); el texto dice «Este QR ya venció».
+    await expect(page.locator('.station-result')).toHaveAttribute('data-outcome', 'expired', {
+      timeout: 10_000,
+    })
+    await expect(page.locator('.station-result')).toContainText(/venci[óo]/i)
     await expect(page.locator('.station-result')).not.toContainText(/ingreso registrado/i)
 
     // Y la RPC, aunque alguien la llame directo, tampoco lo deja pasar.
