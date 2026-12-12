@@ -85,4 +85,26 @@ describe('actualización del service worker en la puerta', () => {
 
     expect(registration.update).toHaveBeenCalledTimes(1)
   })
+
+  it('al volver a la pestaña pregunta de nuevo (una compra abierta antes del deploy se actualiza)', async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true }))
+    const { options } = await setup()
+    const registration = { update: vi.fn(async () => {}) }
+    let visibility = 'visible'
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
+    options.onRegisteredSW('/sw.js', registration)
+
+    // Ir y venir enseguida no repite la consulta.
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(registration.update).not.toHaveBeenCalled()
+
+    // Se va 5 minutos (al banco, a WhatsApp) y vuelve.
+    visibility = 'hidden'
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(registration.update).not.toHaveBeenCalled()
+    visibility = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(registration.update).toHaveBeenCalledTimes(1)
+  })
 })
