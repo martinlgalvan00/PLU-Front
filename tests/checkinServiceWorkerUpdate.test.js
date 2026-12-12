@@ -179,17 +179,17 @@ describe('actualización de la app sin F5', () => {
     expect(registration.update).toHaveBeenCalledTimes(1)
   })
 
-  it('al volver a la pestaña pregunta, salvo que haya preguntado hace menos de 5 minutos', async () => {
+  it('al volver a la pestaña pregunta, salvo que haya preguntado hace menos de 1 minuto', async () => {
     let t = 0
     const { options } = await setup({ clock: () => t })
     const registration = { update: vi.fn(async () => {}) }
     options.onRegisteredSW('/sw.js', registration)
 
-    t = 2 * 60_000
+    t = 30_000
     document.dispatchEvent(new Event('visibilitychange'))
     expect(registration.update).not.toHaveBeenCalled()
 
-    t = 6 * 60_000
+    t = 2 * 60_000
     document.dispatchEvent(new Event('visibilitychange'))
     expect(registration.update).toHaveBeenCalledTimes(1)
   })

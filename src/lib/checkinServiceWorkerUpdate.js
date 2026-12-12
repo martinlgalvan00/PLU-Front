@@ -6,7 +6,9 @@ import { isDoorSurfaceActive, subscribeDoorSurface, whenDoorIdle } from './doorA
 // cuenta y un deploy nunca llegaría a una pestaña abierta. Se pregunta cada
 // 15 minutos y al volver a la pestaña, solo con señal y a la vista.
 const UPDATE_CHECK_INTERVAL_MS = 15 * 60_000
-const VISIBLE_RECHECK_MIN_GAP_MS = 5 * 60_000
+// Al volver del banco, de WhatsApp o del mail (#261): con un mínimo para no
+// repetirlo al ir y venir rápido.
+const VISIBLE_RECHECK_MIN_GAP_MS = 60_000
 // Recién abierta y sin nada escrito: la versión vieja salió del precache del
 // worker y la nueva se instaló por detrás. Recargar ahí no le quita nada a nadie.
 const FRESH_LOAD_WINDOW_MS = 30_000

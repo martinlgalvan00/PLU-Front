@@ -43,6 +43,14 @@ import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validati
 import { priceForAttendee, priceForOrder } from '../../services/ticketService.js'
 import { ticketOrderAwaitingPayment } from '../../services/ticketPassWatch.js'
 import { buildTicketPaymentPriceLabels } from '../../lib/ticketPaymentMethods.js'
+import { ticketHelpTopicFor } from '../../lib/ticketPurchaseHelp.js'
+import { currentRelease, reportClientError } from '../../lib/clientErrorReporter.js'
+import { buildMailtoHref } from '../../lib/contact.js'
+import {
+  buildSupportReportText,
+  newLocalErrorId,
+  supportReferenceFor,
+} from '../../lib/supportReport.js'
 import { formatWisePrice } from '../../services/checkoutPricing.js'
 import { resolveTicketOrderWisePricing } from '../../../shared/ticketWisePricing.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
@@ -433,6 +441,124 @@ export function TicketPaymentOptions({
   )
 }
 
+/**
+ * Arma el dato de soporte de un error de la compra y lo deja en los logs.
+ *
+ * Con respuesta del servidor el código es su `requestId`. Sin ella (corte de
+ * red, o el formulario lo frenó en el navegador) se inventa un id y viaja en
+ * el reporte `client.error`: así cualquier código que la persona nos pase se
+ * encuentra, y además nos enteramos aunque nunca escriba.
+ *
+ * @param {string} message
+ * @param {{ requestId?: string|null, status?: number|null }|null|undefined} info
+ * @param {string} action
+ */
+function trackPurchaseFailure(message, info, action) {
+  const id = info?.requestId || newLocalErrorId()
+  const status = Number.isInteger(info?.status) ? info.status : null
+  reportClientError(
+    { name: 'TicketPurchaseError', message },
+    { kind: 'action', view: 'tickets', action, requestId: id, status: status ?? undefined },
+  )
+  return { id, status, at: new Date() }
+}
+
+/**
+ * Error de la compra con el camino para resolverlo: el botón abre la guía de
+ * la página en el tema que corresponde a este mensaje. Si hay `support`, suma
+ * el código para soporte y cómo mandárnoslo (copiado o por mail) sin que la
+ * persona tenga que describir nada.
+ */
+function SubmitErrorNotice({ message, onShowHelp, support = null, eventTitle = '', locale, t }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return undefined
+    const timer = window.setTimeout(() => setCopied(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  const reference = support ? supportReferenceFor(support.id) : null
+  const reportText = reference
+    ? buildSupportReportText({
+        message,
+        id: support.id,
+        status: support.status,
+        eventTitle,
+        release: currentRelease(),
+        when: support.at,
+        locale,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        labels: {
+          title: t('pages.tickets.support.reportTitle'),
+          event: t('pages.tickets.support.reportEvent'),
+          error: t('pages.tickets.support.reportError'),
+          code: t('pages.tickets.support.code'),
+          when: t('pages.tickets.support.reportWhen'),
+          version: t('pages.tickets.support.reportVersion'),
+          device: t('pages.tickets.support.reportDevice'),
+        },
+      })
+    : ''
+
+  async function copyReport() {
+    try {
+      await navigator.clipboard.writeText(reportText)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div className="ticket-purchase__submit-error" role="alert">
+      <p>{message}</p>
+      {reference ? (
+        <p className="ticket-purchase__submit-error-code">
+          {t('pages.tickets.support.code')}: <code>{reference}</code>
+        </p>
+      ) : null}
+      {onShowHelp || reference ? (
+        <div className="ticket-purchase__submit-error-actions">
+          {onShowHelp ? (
+            <button
+              className="ticket-purchase__submit-error-help"
+              type="button"
+              onClick={() => onShowHelp(ticketHelpTopicFor(message))}
+            >
+              {t('pages.tickets.submitErrorHelp')}
+            </button>
+          ) : null}
+          {reference ? (
+            <>
+              <button
+                className="ticket-purchase__submit-error-help"
+                type="button"
+                onClick={() => void copyReport()}
+              >
+                <span aria-live="polite">
+                  {copied ? t('pages.tickets.support.copied') : t('pages.tickets.support.copy')}
+                </span>
+              </button>
+              <a
+                className="ticket-purchase__submit-error-help"
+                href={buildMailtoHref({
+                  subject: t('pages.tickets.support.mailSubject', { code: reference }),
+                  body: reportText,
+                })}
+              >
+                {t('pages.tickets.support.mail')}
+              </a>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      {reference ? (
+        <p className="ticket-purchase__submit-error-hint">{t('pages.tickets.support.hint')}</p>
+      ) : null}
+    </div>
+  )
+}
+
 export default function TicketPurchaseSection({
   editorial = false,
   event,
@@ -460,6 +586,9 @@ export default function TicketPurchaseSection({
   createdOrder,
   showWallet = true,
   onSubmit,
+  // Lleva a la guía «¿Problemas para comprar?» de la página, abierta en el
+  // tema del error. Sin ella, el error se muestra solo.
+  onShowHelp,
   onUploadPaymentProof,
 }) {
   const { locale, t } = useI18n()
@@ -492,11 +621,14 @@ export default function TicketPurchaseSection({
   }))
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
+  // Código para soporte del error de arriba (ver trackPurchaseFailure).
+  const [submitErrorSupport, setSubmitErrorSupport] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [proofFile, setProofFile] = useState(null)
   const [proofFileName, setProofFileName] = useState('')
   const [proofUploading, setProofUploading] = useState(false)
   const [proofUploadError, setProofUploadError] = useState('')
+  const [proofUploadSupport, setProofUploadSupport] = useState(null)
   const [proofUploaded, setProofUploaded] = useState(false)
   const proofInputRef = useRef(null)
 
@@ -872,6 +1004,11 @@ export default function TicketPurchaseSection({
     const buyerValidation = validateTicketBuyer(buyer, t)
     if (!validation.success || !buyerValidation.success) {
       setErrors({ ...validation.errors, ...buyerValidation.errors })
+      // Un rechazo del formulario no llega al servidor: sin esto no sabíamos
+      // que alguien quedó trabado (el DNI repetido de un pase de 1 día, o una
+      // pestaña con la versión vieja). El DNI se tacha en el servidor.
+      const firstProblem = Object.values({ ...validation.errors, ...buyerValidation.errors })[0]
+      if (firstProblem) trackPurchaseFailure(String(firstProblem), null, 'ticket.validation')
       // Los datos se cargan en el paso del medio: si algo falla al pagar, se
       // vuelve ahí con el error marcado en vez de avisar sobre un campo oculto.
       if (editorial && step !== 'buyer') {
@@ -906,7 +1043,12 @@ export default function TicketPurchaseSection({
       phone: buyer.phone.trim() || undefined,
     })
     setSubmitting(false)
-    if (result?.error) setSubmitError(result.error)
+    if (result?.error) {
+      setSubmitError(result.error)
+      setSubmitErrorSupport(trackPurchaseFailure(result.error, result.errorInfo, 'ticket.purchase'))
+    } else {
+      setSubmitErrorSupport(null)
+    }
   }
 
   async function handleProofUpload() {
@@ -917,8 +1059,10 @@ export default function TicketPurchaseSection({
     setProofUploading(false)
     if (result?.error) {
       setProofUploadError(result.error)
+      setProofUploadSupport(trackPurchaseFailure(result.error, result.errorInfo, 'ticket.proof'))
       return
     }
+    setProofUploadSupport(null)
     setProofUploaded(true)
     setProofFile(null)
   }
@@ -1286,9 +1430,14 @@ export default function TicketPurchaseSection({
                   </div>
                 ) : null}
                 {proofUploadError ? (
-                  <p className="ticket-purchase__submit-error" role="alert">
-                    {proofUploadError}
-                  </p>
+                  <SubmitErrorNotice
+                    eventTitle={event?.title}
+                    locale={locale}
+                    message={proofUploadError}
+                    onShowHelp={onShowHelp}
+                    support={proofUploadSupport}
+                    t={t}
+                  />
                 ) : null}
               </div>
             )}
@@ -1383,9 +1532,7 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
         {errors.tickets ? (
-          <p className="ticket-purchase__submit-error" role="alert">
-            {errors.tickets}
-          </p>
+          <SubmitErrorNotice message={errors.tickets} onShowHelp={onShowHelp} t={t} />
         ) : null}
       </>
     )
@@ -1459,9 +1606,14 @@ export default function TicketPurchaseSection({
           </p>
         ) : null}
         {submitError ? (
-          <p className="ticket-purchase__submit-error" role="alert">
-            {submitError}
-          </p>
+          <SubmitErrorNotice
+            eventTitle={event?.title}
+            locale={locale}
+            message={submitError}
+            onShowHelp={onShowHelp}
+            support={submitErrorSupport}
+            t={t}
+          />
         ) : null}
       </div>
     )
@@ -1640,7 +1792,16 @@ export default function TicketPurchaseSection({
               <strong>{money(total, locale)}</strong>
             </div>
           </div>
-          {submitError && <p className="ticket-purchase__submit-error">{submitError}</p>}
+          {submitError ? (
+            <SubmitErrorNotice
+              eventTitle={event?.title}
+              locale={locale}
+              message={submitError}
+              onShowHelp={onShowHelp}
+              support={submitErrorSupport}
+              t={t}
+            />
+          ) : null}
           <Button
             type="submit"
             className="btn--small"

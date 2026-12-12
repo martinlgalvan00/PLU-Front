@@ -89,6 +89,10 @@ function findPassEvent(registration, events = []) {
  * todavía no usó, con los días que faltan. Si el evento ya empezó y el pase
  * sigue vivo (torneo de dos jornadas), es hoy. Sin fecha cargada no hay cuenta
  * regresiva: devuelve null antes que inventar una.
+ *
+ * Con el cronograma cargado cuenta hasta SU día, no el del evento: en un
+ * torneo de dos jornadas, quien compite el domingo veía «12 dic · falta 1 día»
+ * la víspera del sábado y creía que le tocaba competir ese día.
  */
 export function resolveNextMeet(
   registrations = [],
@@ -99,8 +103,17 @@ export function resolveNextMeet(
     if (pass.state === 'checked_in') continue
     const registration = pass.registration
     const event = findPassEvent(registration, events)
+    const ownDay = registration.schedule?.dayDate
+      ? String(registration.schedule.dayDate).slice(0, 10)
+      : null
     const startsAt =
-      registration.eventStartsAt ?? event?.startsAt ?? event?.dateISO ?? event?.startDate ?? null
+      registration.schedule?.startsAt ??
+      (ownDay ? `${ownDay}T12:00:00` : null) ??
+      registration.eventStartsAt ??
+      event?.startsAt ??
+      event?.dateISO ??
+      event?.startDate ??
+      null
     const time = Date.parse(String(startsAt).includes('T') ? startsAt : `${startsAt}T12:00:00`)
     if (!Number.isFinite(time)) continue
     const days = getDaysUntilEvent({ startsAt }, now) ?? 0

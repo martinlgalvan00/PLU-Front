@@ -121,8 +121,20 @@ export function createClientErrorRoutes({ now = () => Date.now(), log = logger }
       ...pickAgent(describeUserAgent(req.get('user-agent'))),
     }
 
+    // El id entra en la huella: cada código que se le muestra a una persona
+    // para soporte tiene que quedar en su propia línea, aunque el mensaje sea
+    // el mismo que el de otra. Los reportes sin id se agrupan como siempre.
     const fingerprint = createHash('sha1')
-      .update([report.kind, report.name, report.message, report.frames[0], report.action].join('|'))
+      .update(
+        [
+          report.kind,
+          report.name,
+          report.message,
+          report.frames[0],
+          report.action,
+          report.requestId ?? '',
+        ].join('|'),
+      )
       .digest('hex')
       .slice(0, 12)
 

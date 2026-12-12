@@ -4644,6 +4644,52 @@ export default {
       checkoutStep2: 'Datos',
       checkoutStep3: 'Pago',
       secureFlow: 'Ingreso con QR · se habilita al confirmar',
+      help: {
+        title: '¿Problemas para comprar?',
+        lead: 'Tocá lo que te pasa y seguí los pasos. Si no se resuelve, escribinos.',
+        headerLink: '¿Problemas para comprar?',
+        contactLead: 'Si no se resuelve, escribinos con tu DNI y, si lo tenés, el código de compra (TCK-…).',
+        instagram: 'Instagram @powerlifting.united.ar',
+        mailSubject: 'Entradas {{event}}: problema para comprar',
+        topics: {
+          dni: {
+            q: 'Me dice que el DNI ya tiene una entrada',
+            a: 'Cada entrada va con el DNI de quien entra. Con un mismo DNI podés sacar dos entradas de 1 día, una para cada día, o una sola de 2 días, que ya cubre los dos. Si la entrada es para otra persona, poné su DNI y no el tuyo.',
+          },
+          coach: {
+            q: 'Soy entrenador/a y voy los dos días',
+            a: 'Elegí «Entrenador 2 Días»: una sola entrada vale para los dos días y sale menos que dos de 1 día. Si preferís dos de 1 día, también podés, con tu mismo DNI: una para cada día.',
+          },
+          payment: {
+            q: 'No me aparecen los medios de pago o el botón dice «Cargando»',
+            a: 'Esperá unos segundos: si la conexión falla, la página vuelve a intentar sola. Si siguen sin aparecer, recargá la página. Los medios que ves son los habilitados para este evento.',
+          },
+          proof: {
+            q: 'No puedo subir el comprobante',
+            a: 'Subí una captura de pantalla del comprobante (JPG o PNG) o un PDF de hasta 2 MB; las fotos grandes se achican solas. Si igual no sube, probá con otra conexión o mandanos el comprobante por Instagram o mail con el código de compra.',
+          },
+          email: {
+            q: 'Me dice que el mail no es válido',
+            a: 'Revisá que no tenga espacios, tildes ni un punto al final, y que termine bien (por ejemplo, @gmail.com). A ese mail te llegan las entradas.',
+          },
+          connection: {
+            q: 'Me dice «Demasiadas solicitudes» o se queda cargando',
+            a: 'Esperá un minuto y volvé a intentar. Si estás en un wifi compartido, probá con los datos del teléfono. No repitas la compra muchas veces: si ya se creó, aparece en pantalla con su código de compra.',
+          },
+          paid: {
+            q: 'Ya pagué y no tengo la entrada',
+            a: 'Con transferencia, la entrada se habilita cuando validamos el pago y te llega por mail: revisá también spam y promociones. También la ves en Mis entradas, en esta página, con el mail de la compra. Con efectivo, se habilita cuando pagás en la sede. Si pasaron varias horas, escribinos con el comprobante y el código de compra.',
+          },
+          closed: {
+            q: 'Dice que la venta está cerrada o agotada',
+            a: 'La venta online cierra antes del evento; durante el evento se pueden comprar en la puerta. Si dice agotado, escribinos y te avisamos si se libera lugar.',
+          },
+          rejected: {
+            q: 'Mi compra fue rechazada o se canceló',
+            a: 'Se cancela sola si no se paga a tiempo, y se rechaza si el comprobante no corresponde. Podés hacer una compra nueva acá. Si ya habías pagado, no compres de nuevo: escribinos con el comprobante y el código de compra.',
+          },
+        },
+      },
       closed: 'La venta de entradas para este evento no está habilitada.',
       checkoutSoon:
         'La venta de entradas abre junto con las inscripciones. Pedí aviso desde la home o Pitbull Classic.',
@@ -5107,6 +5153,21 @@ export default {
       closedOrderRejected: 'Tu compra {{reference}} fue rechazada. Si ya pagaste, escribinos con el comprobante; si no, podés comprar de nuevo acá.',
       closedOrderCancelled: 'Tu compra {{reference}} se canceló. Podés comprar de nuevo acá.',
       paymentChannelsLoading: 'Cargando medios de pago…',
+      submitErrorHelp: 'Cómo resolverlo',
+      support: {
+        code: 'Código para soporte',
+        copy: 'Copiar datos para soporte',
+        copied: 'Copiado: pegalo en el mensaje',
+        mail: 'Mandar por mail',
+        mailSubject: 'Error al comprar entradas · código {{code}}',
+        hint: 'Si nos escribís, pasanos este código o una captura de esta pantalla: con eso vemos qué pasó.',
+        reportTitle: 'Error al comprar entradas en PLU',
+        reportEvent: 'Evento',
+        reportError: 'Mensaje',
+        reportWhen: 'Fecha y hora',
+        reportVersion: 'Versión de la app',
+        reportDevice: 'Dispositivo',
+      },
       buySubmitting: 'Procesando…',
       confirmationTitle: 'Tus entradas para {{event}}',
       confirmationCount_one: '{{count}} entrada',

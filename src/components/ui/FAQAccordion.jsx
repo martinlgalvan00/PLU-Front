@@ -15,11 +15,14 @@ function FaqRefIcon({ isOpen }) {
 
 export default function FAQAccordion({
   idPrefix = 'faq',
+  // Pregunta abierta al montar (-1: ninguna). Para abrir otra desde afuera,
+  // remontar con otra `key`.
+  initialOpenIndex = -1,
   items,
   numbered = false,
   variant = 'default',
 }) {
-  const [openIndex, setOpenIndex] = useState(-1)
+  const [openIndex, setOpenIndex] = useState(initialOpenIndex)
   const { reducedMotion } = useMotionConfig()
   const isRef = variant === 'ref'
   const rootClass = isRef ? 'faq-accordion faq-accordion--ref' : 'faq-accordion'
