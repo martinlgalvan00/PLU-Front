@@ -297,6 +297,11 @@ export function buildCheckinRows({
       credentialScopes: ticket.credentialScopes ?? [],
       purchasedAt: ticket.createdAt ?? null,
       orderId: ticket.orderId ?? ticket.order?.id ?? null,
+      // De la compra (solo en la lista del staff): buscar por quien compró y
+      // abrir esa compra en «Aprobar QRs» para habilitarla o reenviar el QR.
+      orderReference: ticket.order?.reference ?? null,
+      buyerName: ticket.order?.buyerName ?? null,
+      buyerEmail: ticket.order?.buyerEmail ?? null,
       paymentProofPath: ticket.paymentProofPath ?? ticket.order?.paymentProofPath ?? null,
       dayIndexes: ticketDayIndexes(ticket, ticketTypes),
       status: ticket.checkedInAt ? 'usada' : ticket.status,
@@ -448,7 +453,9 @@ export function filterCheckinRows(
     if (!matchesCredential(row, credential)) return false
     if (!folded) return true
     const haystack = foldSearchText(
-      [row.name, row.document, row.ticketCode, row.meta, row.credentialLabel].filter(Boolean).join(' '),
+      [row.name, row.document, row.ticketCode, row.meta, row.credentialLabel, row.buyerName, row.buyerEmail]
+        .filter(Boolean)
+        .join(' '),
     )
     // Sólo números puede ser el DNI o un pedazo del código de entrada.
     if (onlyDocument) {

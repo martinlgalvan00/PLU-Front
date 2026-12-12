@@ -1097,7 +1097,7 @@ export default function AdminQrScanner({
               value={manualValue}
               onChange={(event) => {
                 setSpeechNote('')
-                setManualValue(formatManualScanInput(event.target.value))
+                setManualValue(formatManualScanInput(event.target.value, manualValue))
               }}
             />
               {manualValue ? (

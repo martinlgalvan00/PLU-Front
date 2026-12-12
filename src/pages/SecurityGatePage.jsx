@@ -536,7 +536,7 @@ function SecurityGateLogin({
       autoSubmitDoorCode(link.code)
       return
     }
-    const next = formatManualScanInput(value)
+    const next = formatManualScanInput(value, doorCode)
     setDoorCode(next)
     const complete = normalizeGateCode(next)
     if (complete) {

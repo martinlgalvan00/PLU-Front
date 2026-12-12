@@ -216,6 +216,44 @@ describe('checkinWorkspaceService', () => {
     ])
   })
 
+  it('busca por el mail y el nombre de quien compró (12/12)', () => {
+    const rows = buildCheckinRows({
+      athletes,
+      registrations,
+      tickets: [
+        {
+          id: 'tkt-mail',
+          eventSlug: 'pitbull-2026',
+          attendeeName: 'Bruno Acompañante',
+          attendeeDni: '38111000',
+          ticketCode: 'TCK-00009001',
+          ticketTypeId: 'day1-type',
+          status: 'pagada',
+          orderId: 'order-mail',
+          order: {
+            id: 'order-mail',
+            reference: 'TORD-ab12cd34',
+            buyerName: 'Carla Compradora',
+            buyerEmail: 'Carla.Compra@Example.com',
+          },
+        },
+      ],
+      eventSlug: 'pitbull-2026',
+      ticketTypes,
+    })
+
+    const row = rows.find((item) => item.id === 'tkt-tkt-mail')
+    expect(row).toMatchObject({
+      orderReference: 'TORD-ab12cd34',
+      buyerEmail: 'Carla.Compra@Example.com',
+      buyerName: 'Carla Compradora',
+    })
+    const names = (query) => filterCheckinRows(rows, { query }).map((item) => item.name)
+    expect(names('carla.compra@example.com')).toEqual(['Bruno Acompañante'])
+    expect(names('carla.compra@')).toEqual(['Bruno Acompañante'])
+    expect(names('compradora carla')).toEqual(['Bruno Acompañante'])
+  })
+
   describe('búsqueda en la puerta: encuentra como lo dice la persona', () => {
     const people = [
       { id: 'a', name: 'Jonatan Chiappa', document: '36755171', type: 'espectador', status: 'usada' },

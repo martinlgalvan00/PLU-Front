@@ -8504,6 +8504,9 @@ export default {
     },
   },
   checkinApp: {
+    searchPlaceholder: 'Name, email or ID',
+    moreFilters: 'More filters',
+    resendQr: 'Resend QR',
     metricsTab: 'Metrics',
     title: 'Entry control',
     operation: 'Gate operations',
