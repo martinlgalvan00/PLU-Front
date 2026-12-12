@@ -654,6 +654,15 @@ export async function digitizePaperSheet({ eventSlug, listReference, entries }) 
   return apiPost('/api/tickets/checkin/paper', { eventSlug, listReference, entries })
 }
 
+/**
+ * Partes de incidente cargados en la puerta de un evento (`admin.audit.read`,
+ * solo staff general: el servidor no la abre a cuentas por evento).
+ */
+export async function listEventIncidents(eventSlug, { status } = {}) {
+  const query = status ? `?status=${encodeURIComponent(status)}` : ''
+  return apiGet(`/api/tickets/checkin/incidents/${encodeURIComponent(eventSlug)}${query}`)
+}
+
 /** Foto en vivo del operativo de un evento (Command Center). */
 export async function getEventCommandCenter(eventSlug) {
   return apiGet(`/api/tickets/checkin/command-center/${encodeURIComponent(eventSlug)}`)
