@@ -128,8 +128,14 @@ export default function SecurityGatePage({
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
+  // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug
+  // únicamente con la casilla probada y para la puerta de ese evento. Sin eso
+  // (casilla sin probar, otro evento) la clave de atleta no abre la puerta, y
+  // decirle «entrá con la de tu cuenta de PLU» la mandaría a repetir el error.
   const athleteBridge =
-    session?.role === 'athlete_plu' && Boolean(session.staffAvailable) && Boolean(session.email)
+    session?.role === 'athlete_plu' &&
+    Boolean(session.email) &&
+    session.staffDoorEventSlug === eventSlug
 
   // Credencial de acceso: si la URL trae ?acceso=<token>, intentamos entrar
   // sin contraseña. 'idle' | 'loading' | 'error'.

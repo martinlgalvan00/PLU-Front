@@ -163,7 +163,12 @@ describe('llega desde «Panel» de su cuenta de atleta', () => {
           <SecurityGatePage
             adminEvents={[EVENT]}
             eventSlug={EVENT.slug}
-            session={{ role: 'athlete_plu', staffAvailable: true, email: 'ema@plu.test' }}
+            session={{
+              role: 'athlete_plu',
+              staffAvailable: true,
+              staffDoorEventSlug: EVENT.slug,
+              email: 'ema@plu.test',
+            }}
             onLogin={onLogin}
             onExit={vi.fn()}
           />
@@ -173,6 +178,24 @@ describe('llega desde «Panel» de su cuenta de atleta', () => {
     expect(screen.getByDisplayValue('ema@plu.test')).toBeTruthy()
     expect(screen.getByText('Entrá con la contraseña de tu cuenta de PLU.')).toBeTruthy()
     expect(screen.queryByText('Esta cuenta no tiene acceso a este evento.')).toBeNull()
+  })
+
+  it('si este link no acepta su clave de atleta (casilla sin probar), sigue el aviso', () => {
+    render(
+      <ThemeProvider>
+        <I18nProvider>
+          <SecurityGatePage
+            adminEvents={[EVENT]}
+            eventSlug={EVENT.slug}
+            session={{ role: 'athlete_plu', staffAvailable: true, email: 'g@plu.test' }}
+            onLogin={vi.fn()}
+            onExit={vi.fn()}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+    expect(screen.getByText('Esta cuenta no tiene acceso a este evento.')).toBeTruthy()
+    expect(screen.queryByText('Entrá con la contraseña de tu cuenta de PLU.')).toBeNull()
   })
 
   it('otra cuenta de staff sin acceso sigue viendo el aviso', () => {
