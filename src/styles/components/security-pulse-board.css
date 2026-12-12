@@ -16,6 +16,14 @@
   font-weight: 650;
 }
 
+/* «Nadie reportó problemas» es una línea de estado, no un vacío de pantalla:
+   alineada con el título y sin el colchón del vacío genérico. */
+.security-pulse__issues > .admin-event-security__empty {
+  justify-items: start;
+  padding: 0;
+  text-align: left;
+}
+
 .security-pulse__issues-head {
   display: flex;
   flex-wrap: wrap;
