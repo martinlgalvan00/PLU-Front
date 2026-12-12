@@ -206,10 +206,7 @@ describe('medios de pago de la compra de entradas', () => {
     expect(radio('mercado_pago')).not.toBeNull()
     expect(radio('transferencia')).toBeNull()
     expect(radio('cash_pitbull')).not.toBeNull()
-    const wise = radio('wise_transfer')
-    expect(wise).not.toBeNull()
-    expect(wise.disabled).toBe(true)
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(radio('wise_transfer')).toBeNull()
   })
 
   it('con Mercado Pago cerrado la selección cae al primer medio abierto', () => {
@@ -217,16 +214,14 @@ describe('medios de pago de la compra de entradas', () => {
     expect(radio('cash_pitbull').checked).toBe(true)
   })
 
-  it('Wise cerrado se anuncia como no disponible y no se puede elegir', () => {
+  it('Wise cerrado no se muestra', () => {
     renderSection({ wiseEnabled: false })
-    const wise = radio('wise_transfer')
-    expect(wise.disabled).toBe(true)
-    expect(wise.checked).toBe(false)
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(radio('wise_transfer')).toBeNull()
+    expect(screen.queryByText(/Wise/)).toBeNull()
     expect(screen.queryByText(/US\$|USD/)).toBeNull()
   })
 
-  it('con el canal abierto pero sin USD cargado sigue como no disponible', () => {
+  it('con el canal abierto pero sin USD cargado tampoco se muestra', () => {
     renderSection({
       wiseEnabled: true,
       pricing: {
@@ -235,9 +230,7 @@ describe('medios de pago de la compra de entradas', () => {
         addons: [],
       },
     })
-    const wise = radio('wise_transfer')
-    expect(wise.disabled).toBe(true)
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(radio('wise_transfer')).toBeNull()
     expect(screen.queryByText(/US\$|USD/)).toBeNull()
   })
 
@@ -246,7 +239,6 @@ describe('medios de pago de la compra de entradas', () => {
     // 20.000 ARS convertidos darían otra cosa; el panel decidió USD 40.
     expect(radio('wise_transfer').disabled).toBe(false)
     expect(screen.getByText(/40/)).toBeTruthy()
-    expect(screen.queryByText('No disponible para esta compra')).toBeNull()
   })
 })
 

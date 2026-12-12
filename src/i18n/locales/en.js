@@ -5072,7 +5072,6 @@ export default {
       paymentCash: 'Cash on site',
       paymentCashHint: 'Pay at the event venue · no receipt to upload',
       paymentCashAssurance: 'QR enabled when we credit the cash payment',
-      paymentWiseSoon: 'Not available for this purchase',
       paymentWiseHint: 'International transfer · QR once credited',
       paymentWiseAssurance: 'Entry QR once the transfer is credited',
       cashNote:
@@ -5119,6 +5118,19 @@ export default {
       proofUploaded:
         'Receipt sent. Administration reviews it within up to 48 hours to enable your QR.',
       proofUploadError: 'Could not upload the receipt. Please try again.',
+      switchMethod: {
+        lead: 'Prefer to pay another way?',
+        cta: 'Change payment method',
+        confirmTitle: 'Change the payment method?',
+        confirmLead: 'We cancel this purchase and you go back to payment with your tickets and details filled in.',
+        confirm: 'Yes, change it',
+        keep: 'Keep this one',
+        busy: 'Changing…',
+      },
+      newPurchase: {
+        lead: 'Need more tickets?',
+        cta: 'Buy another ticket',
+      },
       total: 'Total',
       buy_one: 'Pay',
       buy_other: 'Pay · {{count}} tickets',

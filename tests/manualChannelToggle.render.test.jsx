@@ -6,8 +6,8 @@ import { goToPaymentStep } from './helpers/ticketCheckoutSteps.js'
 /**
  * Con el canal manual cerrado desde el panel, transferencia y efectivo no
  * pueden quedar visibles: el backend devuelve 409 y el atleta se enteraría
- * recién al enviar el formulario. Wise es independiente: se anuncia siempre
- * (deshabilitado si el canal no está listo) y no entra en este interruptor.
+ * recién al enviar el formulario. Wise es independiente: solo aparece con su
+ * canal abierto y el USD cargado, y no entra en este interruptor.
  */
 vi.mock('../src/config/env.js', () => ({
   env: {
@@ -140,14 +140,12 @@ describe('canal manual en el checkout de afiliación e inscripción', () => {
 describe('canal manual en la compra de entradas', () => {
   it('ofrece transferencia con el canal abierto', () => {
     renderTickets(true)
-    expect(values(TICKET_GROUP)).toEqual(['mercado_pago', 'transferencia', 'wise_transfer'])
-    expect(radioByValue(TICKET_GROUP, 'wise_transfer')?.disabled).toBe(true)
+    expect(values(TICKET_GROUP)).toEqual(['mercado_pago', 'transferencia'])
   })
 
   it('deja transferencia oculta con el canal cerrado', () => {
     renderTickets(false)
-    expect(values(TICKET_GROUP)).toEqual(['mercado_pago', 'wise_transfer'])
+    expect(values(TICKET_GROUP)).toEqual(['mercado_pago'])
     expect(radioByValue(TICKET_GROUP, 'transferencia')).toBeUndefined()
-    expect(radioByValue(TICKET_GROUP, 'wise_transfer')?.disabled).toBe(true)
   })
 })

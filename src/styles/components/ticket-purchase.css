@@ -633,38 +633,6 @@ a.ticket-purchase__submit-error-help {
   margin-top: 2px;
 }
 
-/* Wise cerrado: se anuncia sin competir. Sin borde ni marca, alineado con
-   los nombres de arriba. */
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon,
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon:hover {
-  background: transparent;
-  border-color: transparent;
-  cursor: default;
-  min-height: 0;
-  padding-bottom: 4px;
-  padding-top: 6px;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-mark {
-  visibility: hidden;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-name {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-hint {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled:not(.ticket-purchase__payment-option--soon) {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 @media (max-width: 480px) {
   .ticket-purchase--editorial .ticket-purchase__payment-option {
     column-gap: 12px;

@@ -5127,7 +5127,6 @@ export default {
       paymentCash: 'Efectivo en el lugar',
       paymentCashHint: 'Pagás en la sede del evento · sin comprobante para subir',
       paymentCashAssurance: 'QR habilitado cuando acreditamos el pago en caja',
-      paymentWiseSoon: 'No disponible para esta compra',
       paymentWiseHint: 'Transferencia internacional · QR al acreditarse',
       paymentWiseAssurance: 'QR de ingreso al acreditarse la transferencia',
       cashNote:
@@ -5174,6 +5173,19 @@ export default {
       proofUploaded:
         'Comprobante enviado. Administración lo revisa en hasta 48 horas para habilitar tu QR.',
       proofUploadError: 'No se pudo enviar el comprobante. Intentá de nuevo.',
+      switchMethod: {
+        lead: '¿Preferís pagar de otra forma?',
+        cta: 'Cambiar medio de pago',
+        confirmTitle: '¿Cambiar el medio de pago?',
+        confirmLead: 'Cancelamos esta compra y volvés al pago con tus entradas y datos cargados.',
+        confirm: 'Sí, cambiar',
+        keep: 'Seguir con este',
+        busy: 'Cambiando…',
+      },
+      newPurchase: {
+        lead: '¿Necesitás más entradas?',
+        cta: 'Comprar otra entrada',
+      },
       total: 'Total',
       buy_one: 'Pagar',
       buy_other: 'Pagar · {{count}} entradas',

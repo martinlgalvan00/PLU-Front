@@ -734,6 +734,44 @@
   outline-offset: 2px;
 }
 
+/* Cambiar el medio de pago: confirmación en el lugar, sin diálogo. */
+.ticket-purchase__switch-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.ticket-purchase__account-cta:disabled,
+.ticket-purchase__switch-cancel:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.ticket-purchase__switch-cancel {
+  background: transparent;
+  border: 0;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ticket-purchase__switch-cancel:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+.ticket-purchase__switch-method .ticket-purchase__switch-error {
+  color: var(--color-danger-text);
+  flex-basis: 100%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ticket-purchase__account-cta {
     transition: none;
