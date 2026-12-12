@@ -102,7 +102,8 @@ async function admitOffline(page, ticket, name) {
   await assertScanResult(page, { outcome: IDENTIFIED, name })
   await page.locator('.station-confirm').getByRole('button', { name: /confirmar ingreso/i }).click()
   await expect(page.locator('.station-result')).toContainText(/guardado sin señal/i)
-  await expect(page.locator(STATUS)).toContainText(/1 ingreso por enviar/i)
+  // Cerca del cierre del puesto el aviso dice «sin enviar y el puesto cierra».
+  await expect(page.locator(STATUS)).toContainText(/1 ingreso (por|sin) enviar/i)
 }
 
 test.describe('Puesto de seguridad — cola sin señal', () => {
