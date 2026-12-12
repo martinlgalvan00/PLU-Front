@@ -64,4 +64,43 @@ export async function uploadTicketPaymentProof(orderId, accessToken, file) {
   return { storagePath: upload.path }
 }
 
+/**
+ * Venta en puerta: valida y comprime la foto ANTES de crear la orden, así un
+ * archivo que no sirve no deja una venta a medias.
+ */
+export async function prepareDoorSaleProof(file) {
+  const validation = validateTicketPaymentProofFile(file)
+  if (validation.error) {
+    throw new ApiError(validation.error, { status: 400 })
+  }
+  const prepared = await compressPaymentProofFile(file)
+  if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
+    throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
+      status: 400,
+    })
+  }
+  return prepared
+}
+
+/** Sube la foto ya preparada a la URL firmada que devolvió la venta en puerta. */
+export async function uploadDoorSaleProof({ path, token }, prepared) {
+  if (!isSupabaseConfigured) {
+    throw new ApiError(
+      'Supabase no está configurado. No se puede subir el comprobante en este entorno.',
+      { status: 503 },
+    )
+  }
+  const supabase = await getSupabaseClient()
+  const { error: uploadError } = await supabase.storage
+    .from(PROOF_BUCKET)
+    .uploadToSignedUrl(path, token, prepared, {
+      contentType: prepared.type,
+      cacheControl: '3600',
+    })
+  if (uploadError) {
+    throw new ApiError(uploadError.message ?? 'No se pudo subir el comprobante.', { status: 400 })
+  }
+  return { storagePath: path }
+}
+
 export { PROOF_BUCKET }

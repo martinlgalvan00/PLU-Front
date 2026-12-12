@@ -1,0 +1,639 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Camera, FileText, LoaderCircle, Paperclip, Plus, RotateCcw, Ticket, X } from 'lucide-react'
+import Button from '../ui/Button.jsx'
+import ConfirmationSeal from '../ui/ConfirmationSeal.jsx'
+import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { acquireDoorBusy } from '../../lib/doorActivity.js'
+import { money } from '../../lib/format.js'
+import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validation.js'
+import AdminSheet, { AdminSheetSection } from './AdminSheet.jsx'
+import { manualUnitPrice } from '../../lib/ticketTypePrices.js'
+import { SoldTicketQr } from './ManualTicketSaleDialog.jsx'
+import '../../styles/components/door-sale.css'
+
+const TRANSFER = 'bank_transfer'
+const CASH = 'cash_pitbull'
+const PROOF_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+
+const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
+
+/**
+ * "PÚBLICO GENERAL 2 DÍAS (Incluye el ingreso los dos días del evento)": el
+ * paréntesis es la aclaración, no el nombre. En la puerta se lee el nombre.
+ */
+function splitTypeName(name = '') {
+  const match = /^(.+?)\s*\((.+)\)\s*$/.exec(String(name))
+  return match ? { title: match[1], hint: match[2] } : { title: name, hint: null }
+}
+
+function personFromDraft(payload) {
+  const attendee = payload?.attendees?.[0] ?? {}
+  return {
+    fullName: attendee.fullName ?? '',
+    dni: attendee.dni ?? '',
+    email: payload?.buyer?.email ?? '',
+  }
+}
+
+/** Vista previa del comprobante: la foto, o el nombre si es un PDF. */
+function ProofPreview({ file, alt }) {
+  const isImage = file.type.startsWith('image/')
+  const [url, setUrl] = useState(null)
+
+  useEffect(() => {
+    if (!isImage) return undefined
+    const next = URL.createObjectURL(file)
+    setUrl(next)
+    return () => URL.revokeObjectURL(next)
+  }, [file, isImage])
+
+  if (isImage && url) return <img className="door-sale__proof-thumb" src={url} alt={alt} />
+  return (
+    <span className="door-sale__proof-file">
+      <FileText size={18} aria-hidden />
+      {file.name}
+    </span>
+  )
+}
+
+/**
+ * Campo de la persona: etiqueta, control y, debajo, la ayuda o el error, los
+ * dos vinculados al control (la etiqueta nombra solo el dato).
+ */
+function PersonField({ label, hint = null, error = null, wide = false, inputRef, ...inputProps }) {
+  const id = useId()
+  const noteId = `${id}-note`
+  return (
+    <div className={`admin-sheet__field${wide ? ' admin-sheet__field--wide' : ''}`}>
+      <label className="admin-sheet__label" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        ref={inputRef}
+        id={id}
+        autoComplete="off"
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error || hint ? noteId : undefined}
+        {...inputProps}
+      />
+      {error ? (
+        <span className="admin-sheet__error-text" id={noteId} role="alert">
+          {error}
+        </span>
+      ) : hint ? (
+        <span className="admin-sheet__help" id={noteId}>
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Venta en puerta: una persona, un toque. Seguridad o administración carga
+ * quién entra, cómo pagó y (en transferencia) la foto del comprobante; la
+ * entrada queda habilitada en el acto, con el QR en pantalla y por mail.
+ *
+ * Toda la orquestación (crear, subir, aprobar, reintento sin duplicar) vive en
+ * `sellAtDoor` (doorSaleService). Esta hoja solo arma el payload, valida con
+ * las mismas reglas del checkout y muestra lo que devuelve el servidor:
+ * precio, cupo y medios habilitados los decide siempre él.
+ *
+ * Mientras está abierta, la puerta queda "ocupada": un deploy no recarga la
+ * pestaña con una venta a medio cargar.
+ *
+ * - `onSell(payload, file|null, { onStage })` → `{ order, tickets, approved }`
+ *   o `{ error, stage, canDiscard }`.
+ * - `onDiscard()` cancela la orden del intento guardado.
+ * - `getDraft()` → `{ payload, created, proofUploaded } | null`: una venta que
+ *   quedó sin terminar (corte de red, recarga). Se retoma con sus datos.
+ */
+export default function DoorSaleSheet({
+  eventSlug,
+  eventTitle = '',
+  ticketTypes = [],
+  currency = 'ARS',
+  onSell,
+  onDiscard,
+  getDraft,
+  onClose,
+}) {
+  const { locale, t } = useI18n()
+  const formId = useId()
+  const proofHintId = useId()
+  const proofErrorId = useId()
+  const firstFieldRef = useRef(null)
+  const formRef = useRef(null)
+
+  const activeTypes = useMemo(() => ticketTypes.filter((type) => type?.active), [ticketTypes])
+  const onlyTypeId = activeTypes.length === 1 ? activeTypes[0].id : ''
+
+  // Se lee una sola vez, al abrir: es el intento que quedó guardado.
+  const [draft, setDraft] = useState(() => {
+    const saved = getDraft?.() ?? null
+    return saved?.payload?.eventSlug === eventSlug ? saved : null
+  })
+  const [ticketTypeId, setTicketTypeId] = useState(
+    () => draft?.payload?.attendees?.[0]?.ticketTypeId ?? onlyTypeId,
+  )
+  const [channel, setChannel] = useState(() => draft?.payload?.manualPaymentChannel ?? TRANSFER)
+  const [person, setPerson] = useState(() =>
+    draft ? personFromDraft(draft.payload) : EMPTY_PERSON,
+  )
+  const [proofFile, setProofFile] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [failure, setFailure] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [stage, setStage] = useState(null)
+  const [discarding, setDiscarding] = useState(false)
+  const [sold, setSold] = useState(null)
+
+  // Un deploy no recarga la pestaña con la hoja abierta.
+  useEffect(() => acquireDoorBusy(), [])
+
+  // El tipo puede llegar después (catálogo en vuelo): si queda uno solo, va solo.
+  useEffect(() => {
+    if (!ticketTypeId && onlyTypeId) setTicketTypeId(onlyTypeId)
+  }, [onlyTypeId, ticketTypeId])
+
+  const selectedType = activeTypes.find((type) => type.id === ticketTypeId) ?? null
+  const unitPrice = manualUnitPrice(selectedType)
+  const proofAlreadyUploaded = Boolean(draft?.proofUploaded) && channel === TRANSFER
+  const email = person.email.trim().toLowerCase()
+
+  function patchPerson(field, value) {
+    setPerson((current) => ({ ...current, [field]: value }))
+    if (fieldErrors[field]) setFieldErrors(({ [field]: _omit, ...rest }) => rest)
+  }
+
+  function pickProof(event) {
+    const file = event.target.files?.[0] ?? null
+    // Mismo archivo dos veces seguidas: sin limpiar, el input no avisa.
+    event.target.value = ''
+    if (!file) return
+    setProofFile(file)
+    setFieldErrors(({ proof: _omit, ...rest }) => rest)
+  }
+
+  // Con errores, el foco va al primero (en el teléfono suele quedar fuera de
+  // la pantalla, arriba o abajo del botón).
+  function focusFirstInvalid() {
+    window.requestAnimationFrame(() => {
+      formRef.current
+        ?.querySelector(
+          '[aria-invalid="true"] input, input[aria-invalid="true"], .door-sale__proof.is-invalid input',
+        )
+        ?.focus()
+    })
+  }
+
+  function validate() {
+    const errors = {}
+    const attendees = [{ fullName: person.fullName, dni: person.dni, ticketTypeId }]
+    const attendeeResult = validateTicketAttendees(
+      attendees,
+      t,
+      activeTypes.map((type) => type.id),
+      { ticketTypes: activeTypes },
+    )
+    const buyerResult = validateTicketBuyer({ name: person.fullName, email }, t)
+    if (attendeeResult.errors['attendee-0-fullName']) {
+      errors.fullName = attendeeResult.errors['attendee-0-fullName']
+    }
+    if (attendeeResult.errors['attendee-0-dni'])
+      errors.dni = attendeeResult.errors['attendee-0-dni']
+    if (buyerResult.errors['buyer-email']) errors.email = buyerResult.errors['buyer-email']
+    if (!ticketTypeId) errors.ticketType = t('admin.ticketOrders.doorSale.typeRequired')
+    if (channel === TRANSFER && !proofFile && !proofAlreadyUploaded) {
+      errors.proof = t('admin.ticketOrders.doorSale.proofRequired')
+    }
+    return errors
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (busy) return
+    const errors = validate()
+    setFieldErrors(errors)
+    setFailure(null)
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalid()
+      return
+    }
+
+    const payload = {
+      eventSlug,
+      attendees: [{ fullName: person.fullName.trim(), dni: person.dni.trim(), ticketTypeId }],
+      buyer: { name: person.fullName.trim(), email },
+      manualPaymentChannel: channel,
+    }
+    setBusy(true)
+    setStage(null)
+    try {
+      const result = await onSell(payload, channel === TRANSFER ? proofFile : null, {
+        onStage: setStage,
+      })
+      if (!result || result.error) {
+        const message = result?.error ?? ''
+        if (result?.stage === 'validate' && channel === TRANSFER) {
+          setFieldErrors({ proof: message })
+          focusFirstInvalid()
+        } else {
+          setFailure({ message, canDiscard: Boolean(result?.canDiscard) })
+        }
+        return
+      }
+      setDraft(null)
+      setSold({ ...result, email, typeName: splitTypeName(selectedType?.name).title })
+    } finally {
+      setBusy(false)
+      setStage(null)
+    }
+  }
+
+  async function discard({ resetForm = false } = {}) {
+    if (discarding) return
+    setDiscarding(true)
+    try {
+      const result = await onDiscard?.()
+      if (result?.error) {
+        setFailure({ message: result.error, canDiscard: true })
+        return
+      }
+      setFailure(null)
+      setDraft(null)
+      if (resetForm) {
+        setPerson(EMPTY_PERSON)
+        setProofFile(null)
+        setFieldErrors({})
+        firstFieldRef.current?.focus()
+      }
+    } finally {
+      setDiscarding(false)
+    }
+  }
+
+  function sellAnother() {
+    // Tipo y medio quedan: la fila suele repetirlos. La persona y su foto, no.
+    setPerson(EMPTY_PERSON)
+    setProofFile(null)
+    setFieldErrors({})
+    setFailure(null)
+    setSold(null)
+  }
+
+  const working = busy || discarding
+  const soldTicket = sold?.tickets?.[0] ?? null
+  const soldAmount = Number(sold?.order?.amount)
+  const soldCurrency = sold?.order?.currency || currency
+
+  const submitLabel = busy
+    ? t(`admin.ticketOrders.doorSale.stage.${stage ?? 'approve'}`)
+    : t('admin.ticketOrders.doorSale.submit')
+
+  const footer = sold ? (
+    <>
+      <Button type="button" variant="secondary" onClick={onClose}>
+        {t('admin.ticketOrders.doorSale.success.close')}
+      </Button>
+      <Button type="button" onClick={sellAnother} autoFocus>
+        <Plus size={16} aria-hidden />
+        {t('admin.ticketOrders.doorSale.success.another')}
+      </Button>
+    </>
+  ) : (
+    <>
+      {/* A la vista antes de cobrar: un mail mal tipeado deja a la persona sin
+          la entrada en el teléfono. Fuera de la región viva: no se anuncia
+          tecla por tecla. */}
+      {email ? (
+        <p className="door-sale__send-to">{t('admin.ticketOrders.doorSale.sendTo', { email })}</p>
+      ) : null}
+      <div className="admin-sheet__summary door-sale__summary" aria-live="polite">
+        <span>{t('admin.ticketOrders.doorSale.total')}</span>
+        <strong>{unitPrice != null ? money(unitPrice, locale, currency) : '—'}</strong>
+      </div>
+      {/* En el teléfono se cierra con la X de la cabecera: el pie queda en una
+          sola fila, total y cobro. */}
+      <Button
+        type="button"
+        variant="secondary"
+        className="door-sale__cancel"
+        disabled={working}
+        onClick={onClose}
+      >
+        {t('admin.ticketOrders.doorSale.cancel')}
+      </Button>
+      <Button
+        type="submit"
+        form={formId}
+        className="door-sale__submit"
+        disabled={working || activeTypes.length === 0}
+        aria-busy={busy || undefined}
+      >
+        {busy ? (
+          <LoaderCircle size={16} aria-hidden className="is-spinning" />
+        ) : (
+          <Ticket size={16} aria-hidden />
+        )}
+        {submitLabel}
+      </Button>
+    </>
+  )
+
+  return (
+    <AdminSheet
+      className="door-sale"
+      eyebrow={eventTitle || null}
+      icon={Ticket}
+      title={t('admin.ticketOrders.doorSale.title')}
+      description={sold ? null : t('admin.ticketOrders.doorSale.lead')}
+      busy={working}
+      onClose={onClose}
+      initialFocusRef={sold || draft ? null : firstFieldRef}
+      footer={footer}
+    >
+      {sold ? (
+        <div className="door-sale__done">
+          <ConfirmationSeal
+            variant="payment"
+            eyebrow={t('admin.ticketOrders.doorSale.success.eyebrow')}
+            title={soldTicket?.attendeeName || person.fullName}
+            detail={
+              Number.isFinite(soldAmount)
+                ? t('admin.ticketOrders.doorSale.success.detail', {
+                    type: soldTicket?.credentialLabel || sold.typeName,
+                    amount: money(soldAmount, locale, soldCurrency),
+                  })
+                : soldTicket?.credentialLabel || sold.typeName
+            }
+          />
+          {soldTicket ? (
+            <div className="door-sale__pass">
+              <SoldTicketQr
+                size="md"
+                ticket={soldTicket}
+                eventSlug={eventSlug}
+                alt={t('admin.ticketOrders.doorSale.success.qrAlt', {
+                  name: soldTicket.attendeeName ?? '',
+                })}
+              />
+              {soldTicket.gateCode ? (
+                <p className="door-sale__gate-code">
+                  <span>{t('admin.ticketOrders.doorSale.success.gateCode')}</span>
+                  <strong className="data-table__mono">{soldTicket.gateCode}</strong>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          <p className="door-sale__done-note">
+            {t('admin.ticketOrders.doorSale.success.sentTo', { email: sold.email })}{' '}
+            {t('admin.ticketOrders.doorSale.success.entryHint')}
+          </p>
+        </div>
+      ) : (
+        <form
+          ref={formRef}
+          id={formId}
+          className="door-sale__form"
+          noValidate
+          onSubmit={handleSubmit}
+        >
+          {draft ? (
+            <div className="door-sale__draft" role="status">
+              <RotateCcw size={16} aria-hidden />
+              <div>
+                <strong>{t('admin.ticketOrders.doorSale.draft.title')}</strong>
+                <p>
+                  {t('admin.ticketOrders.doorSale.draft.lead', {
+                    name: draft.payload?.attendees?.[0]?.fullName ?? '',
+                  })}
+                </p>
+                <button
+                  type="button"
+                  className="door-sale__link"
+                  disabled={working}
+                  onClick={() => discard({ resetForm: true })}
+                >
+                  {discarding
+                    ? t('admin.ticketOrders.doorSale.discarding')
+                    : t('admin.ticketOrders.doorSale.draft.discard')}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <AdminSheetSection step={1} title={t('admin.ticketOrders.doorSale.ticketType')}>
+            {activeTypes.length === 0 ? (
+              <p className="admin-sheet__error-text" role="alert">
+                {t('admin.ticketOrders.doorSale.noTypes')}
+              </p>
+            ) : (
+              <fieldset
+                className="admin-sheet__choices door-sale__types"
+                aria-invalid={fieldErrors.ticketType ? 'true' : undefined}
+              >
+                <legend className="door-sale__sr-only">
+                  {t('admin.ticketOrders.doorSale.ticketType')}
+                </legend>
+                {activeTypes.map((type) => {
+                  const { title, hint } = splitTypeName(type.name)
+                  const price = manualUnitPrice(type)
+                  const selected = type.id === ticketTypeId
+                  return (
+                    <label
+                      key={type.id}
+                      className={`admin-sheet__choice${selected ? ' is-selected' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name={`${formId}-type`}
+                        value={type.id}
+                        checked={selected}
+                        disabled={working}
+                        aria-label={type.name}
+                        onChange={() => {
+                          setTicketTypeId(type.id)
+                          setFieldErrors(({ ticketType: _omit, ...rest }) => rest)
+                        }}
+                      />
+                      <span className="admin-sheet__choice-title">{title}</span>
+                      {price != null ? (
+                        <span className="admin-sheet__choice-meta">
+                          {money(price, locale, currency)}
+                        </span>
+                      ) : null}
+                      {hint ? <span className="admin-sheet__choice-hint">{hint}</span> : null}
+                    </label>
+                  )
+                })}
+              </fieldset>
+            )}
+            {fieldErrors.ticketType ? (
+              <p className="admin-sheet__error-text" role="alert">
+                {fieldErrors.ticketType}
+              </p>
+            ) : null}
+          </AdminSheetSection>
+
+          <AdminSheetSection step={2} title={t('admin.ticketOrders.doorSale.person')}>
+            <div className="admin-sheet__grid">
+              <PersonField
+                wide
+                inputRef={firstFieldRef}
+                label={t('admin.ticketOrders.doorSale.fullName')}
+                error={fieldErrors.fullName}
+                autoCapitalize="words"
+                disabled={working}
+                value={person.fullName}
+                onChange={(event) => patchPerson('fullName', event.target.value)}
+              />
+              <PersonField
+                label={t('admin.ticketOrders.doorSale.dni')}
+                error={fieldErrors.dni}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                disabled={working}
+                value={person.dni}
+                onChange={(event) =>
+                  patchPerson('dni', event.target.value.replace(/\D/g, '').slice(0, 8))
+                }
+              />
+              <PersonField
+                label={t('admin.ticketOrders.doorSale.email')}
+                hint={t('admin.ticketOrders.doorSale.emailHint')}
+                error={fieldErrors.email}
+                type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={working}
+                value={person.email}
+                onChange={(event) => patchPerson('email', event.target.value)}
+              />
+            </div>
+          </AdminSheetSection>
+
+          <AdminSheetSection step={3} title={t('admin.ticketOrders.doorSale.channel')}>
+            <fieldset className="admin-sheet__choices door-sale__channels">
+              <legend className="door-sale__sr-only">
+                {t('admin.ticketOrders.doorSale.channel')}
+              </legend>
+              {[TRANSFER, CASH].map((value) => {
+                const key = value === CASH ? 'cash' : 'transfer'
+                const selected = channel === value
+                return (
+                  <label
+                    key={value}
+                    className={`admin-sheet__choice${selected ? ' is-selected' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name={`${formId}-channel`}
+                      value={value}
+                      checked={selected}
+                      disabled={working}
+                      onChange={() => {
+                        setChannel(value)
+                        setFieldErrors(({ proof: _omit, ...rest }) => rest)
+                      }}
+                    />
+                    <span className="admin-sheet__choice-title">
+                      {t(`admin.ticketOrders.doorSale.${key}`)}
+                    </span>
+                    <span className="admin-sheet__choice-hint">
+                      {t(`admin.ticketOrders.doorSale.${key}Hint`)}
+                    </span>
+                  </label>
+                )
+              })}
+            </fieldset>
+
+            {channel === TRANSFER ? (
+              <div
+                className={`door-sale__proof${fieldErrors.proof ? ' is-invalid' : ''}`}
+                role="group"
+                aria-label={t('admin.ticketOrders.doorSale.proof')}
+                aria-describedby={fieldErrors.proof ? proofErrorId : proofHintId}
+              >
+                {proofFile ? (
+                  <div className="door-sale__proof-chosen">
+                    <ProofPreview
+                      file={proofFile}
+                      alt={t('admin.ticketOrders.doorSale.proofAlt')}
+                    />
+                    <button
+                      type="button"
+                      className="door-sale__link"
+                      disabled={working}
+                      onClick={() => setProofFile(null)}
+                    >
+                      <X size={14} aria-hidden />
+                      {t('admin.ticketOrders.doorSale.removeProof')}
+                    </button>
+                  </div>
+                ) : proofAlreadyUploaded ? (
+                  <p className="admin-sheet__help" id={proofHintId}>
+                    {t('admin.ticketOrders.doorSale.proofKept')}
+                  </p>
+                ) : (
+                  <>
+                    <p className="admin-sheet__help" id={proofHintId}>
+                      {t('admin.ticketOrders.doorSale.proofHint')}
+                    </p>
+                    <div className="door-sale__proof-actions">
+                      <label className="door-sale__proof-pick door-sale__proof-pick--camera">
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          disabled={working}
+                          onChange={pickProof}
+                        />
+                        <Camera size={20} aria-hidden />
+                        {t('admin.ticketOrders.doorSale.takePhoto')}
+                      </label>
+                      <label className="door-sale__proof-pick">
+                        <input
+                          type="file"
+                          accept={PROOF_ACCEPT}
+                          disabled={working}
+                          onChange={pickProof}
+                        />
+                        <Paperclip size={18} aria-hidden />
+                        {t('admin.ticketOrders.doorSale.chooseFile')}
+                      </label>
+                    </div>
+                  </>
+                )}
+                {fieldErrors.proof ? (
+                  <p className="admin-sheet__error-text" id={proofErrorId} role="alert">
+                    {fieldErrors.proof}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </AdminSheetSection>
+
+          {failure ? (
+            <div className="admin-sheet__alert door-sale__error" role="alert">
+              <p>{failure.message}</p>
+              {failure.canDiscard ? (
+                <button
+                  type="button"
+                  className="door-sale__link door-sale__link--danger"
+                  disabled={working}
+                  onClick={() => discard()}
+                >
+                  {discarding
+                    ? t('admin.ticketOrders.doorSale.discarding')
+                    : t('admin.ticketOrders.doorSale.discard')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </form>
+      )}
+    </AdminSheet>
+  )
+}
