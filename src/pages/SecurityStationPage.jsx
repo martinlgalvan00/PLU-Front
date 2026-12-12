@@ -72,6 +72,7 @@ import { STATION_ZONE_UNKNOWN, initialStationZone, rememberStationZone } from '.
 import { verdictScrollDelta } from '../lib/verdictViewport.js'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -1100,17 +1101,25 @@ export default function SecurityStationPage({
         </div>
         <div className="checkin-app__top-actions">
           {!candidate && !kiosk ? (
-            <DoorSaleButton
-              variant="top"
-              eventSlug={eventSlug}
-              eventTitle={eventTitle}
-              ticketTypes={ticketTypes}
-              onSell={onSellAtDoor}
-              onDiscard={onDiscardDoorSale}
-              getDraft={getDoorSaleDraft}
-              defaultOpen={openDoorSale}
-              onAutoOpen={onDoorSaleAutoOpen}
-            />
+            <>
+              <DoorSaleButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                ticketTypes={ticketTypes}
+                onSell={onSellAtDoor}
+                onDiscard={onDiscardDoorSale}
+                getDraft={getDoorSaleDraft}
+                defaultOpen={openDoorSale}
+                onAutoOpen={onDoorSaleAutoOpen}
+              />
+              <DoorQueueButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                enabled={Boolean(onSellAtDoor)}
+              />
+            </>
           ) : null}
           {!candidate && (
             <button

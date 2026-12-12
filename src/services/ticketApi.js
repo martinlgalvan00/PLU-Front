@@ -224,6 +224,34 @@ export async function approveDoorSale(orderId, proofPath) {
   }
 }
 
+/**
+ * "Cargadas desde el celular": transferencias con comprobante que esperan en
+ * la puerta del evento. `query` busca por DNI completo, nombre o código.
+ */
+export async function listDoorQueue(eventSlug, query = '', { signal } = {}) {
+  const search = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''
+  const { orders } = await apiGet(
+    `/api/tickets/door-queue/${encodeURIComponent(eventSlug)}${search}`,
+    { signal },
+  )
+  return orders ?? []
+}
+
+/** La foto del comprobante de una compra de la fila (proxy autenticado). */
+export function doorQueueProofUrl(orderId) {
+  return `/api/tickets/orders/${encodeURIComponent(orderId)}/door-proof`
+}
+
+/** Habilita una compra de la fila: QR + mail a quien compró. */
+export async function enableDoorQueueOrder(orderId) {
+  const result = await apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-enable`, {})
+  return {
+    order: toCamelOrder(result.order),
+    tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
+    approved: true,
+  }
+}
+
 /** Venta en puerta a medias: la cancela y libera el cupo, sin mail. */
 export async function discardDoorSale(orderId) {
   return apiPost(`/api/tickets/orders/${orderId}/door-discard`, {})

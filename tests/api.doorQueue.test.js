@@ -187,7 +187,11 @@ describe('POST /orders/:orderId/door-enable', () => {
         expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(409)
         expect(repo.approve).not.toHaveBeenCalled()
       },
-      { repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ payment_proof_path: null })) } },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => queuedOrder({ payment_proof_path: null })),
+        },
+      },
     )
   })
 
@@ -212,7 +216,9 @@ describe('POST /orders/:orderId/door-enable', () => {
         expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(409)
         expect(repo.approve).not.toHaveBeenCalled()
       },
-      { repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'cancelado' })) } },
+      {
+        repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'cancelado' })) },
+      },
     )
   })
 
@@ -240,7 +246,11 @@ describe('POST /orders/:orderId/door-enable', () => {
         expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(403)
         expect(repo.approve).not.toHaveBeenCalled()
       },
-      { repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ event_slug: 'otro-2027' })) } },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => queuedOrder({ event_slug: 'otro-2027' })),
+        },
+      },
     )
   })
 
@@ -262,7 +272,9 @@ describe('GET /orders/:orderId/door-proof', () => {
       async ({ get }) => {
         expect((await get(`/orders/${ORDER_ID}/door-proof`)).status).toBe(409)
       },
-      { repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) } },
+      {
+        repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ status: 'aprobado' })) },
+      },
     )
   })
 
@@ -271,7 +283,11 @@ describe('GET /orders/:orderId/door-proof', () => {
       async ({ get }) => {
         expect((await get(`/orders/${ORDER_ID}/door-proof`)).status).toBe(403)
       },
-      { repo: { findOrderForDoorApproval: vi.fn(async () => queuedOrder({ event_slug: 'otro-2027' })) } },
+      {
+        repo: {
+          findOrderForDoorApproval: vi.fn(async () => queuedOrder({ event_slug: 'otro-2027' })),
+        },
+      },
     )
   })
 })

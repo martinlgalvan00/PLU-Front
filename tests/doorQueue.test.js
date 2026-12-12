@@ -47,14 +47,19 @@ describe('buildDoorQueue', () => {
       amount: 20000,
       currency: 'ARS',
       proofUploadedAt: '2026-12-12T12:01:00.000Z',
-      attendees: [{ name: 'Camila Rearte', dniTail: '•••222', ticketType: 'PÚBLICO GENERAL 2 DÍAS' }],
+      attendees: [
+        { name: 'Camila Rearte', dniTail: '•••222', ticketType: 'PÚBLICO GENERAL 2 DÍAS' },
+      ],
     })
     expect(JSON.stringify(entry)).not.toContain('30111222')
     expect(JSON.stringify(entry)).not.toContain('camila@example.com')
   })
 
   it('busca por DNI completo, con o sin puntos', () => {
-    const rows = [row(), row({ id: 'o-2', tickets: [{ attendee_name: 'Otro', attendee_dni: '40999888' }] })]
+    const rows = [
+      row(),
+      row({ id: 'o-2', tickets: [{ attendee_name: 'Otro', attendee_dni: '40999888' }] }),
+    ]
     expect(buildDoorQueue(rows, '30111222').map((e) => e.id)).toEqual(['o-1'])
     expect(buildDoorQueue(rows, '30.111.222').map((e) => e.id)).toEqual(['o-1'])
   })

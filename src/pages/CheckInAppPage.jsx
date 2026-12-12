@@ -46,6 +46,7 @@ import {
 } from '../services/checkinWorkspaceService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
@@ -534,17 +535,25 @@ export default function CheckInAppPage({
         </div>
         <div className="checkin-app__top-actions">
           {kiosk ? null : (
-            <DoorSaleButton
-              variant="top"
-              eventSlug={eventSlug}
-              eventTitle={eventTitle}
-              ticketTypes={ticketTypes}
-              onSell={onSellAtDoor}
-              onDiscard={onDiscardDoorSale}
-              getDraft={getDoorSaleDraft}
-              defaultOpen={openDoorSale}
-              onAutoOpen={onDoorSaleAutoOpen}
-            />
+            <>
+              <DoorSaleButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                ticketTypes={ticketTypes}
+                onSell={onSellAtDoor}
+                onDiscard={onDiscardDoorSale}
+                getDraft={getDoorSaleDraft}
+                defaultOpen={openDoorSale}
+                onAutoOpen={onDoorSaleAutoOpen}
+              />
+              <DoorQueueButton
+                variant="top"
+                eventSlug={eventSlug}
+                eventTitle={eventTitle}
+                enabled={Boolean(onSellAtDoor)}
+              />
+            </>
           )}
           <DoorPendingSync
             eventSlug={eventSlug}
