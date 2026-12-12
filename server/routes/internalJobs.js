@@ -13,6 +13,7 @@ import { runPaymentProofRetentionJob } from '../jobs/paymentProofRetentionJob.js
 import { runSecurityUserLifecycleJob } from '../jobs/securityUserLifecycleJob.js'
 import { runShopOrderExpiryJob } from '../jobs/shopOrderExpiryJob.js'
 import { HttpError } from '../lib/errors.js'
+import { claimJob, finishJob } from '../lib/jobRuns.js'
 import { getDocumentSigner } from '../lib/documentSigning.js'
 import { logger } from '../lib/logger.js'
 import { requirePermission } from '../middleware/auth.js'
@@ -23,6 +24,9 @@ import { isPaymentProofRetentionJobEnabled } from '../modules/payments/paymentPr
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
+/** Tope de una corrida (panel o reloj de la base): la función de Vercel corta a los 60 s. */
+export const PANEL_RUN_BUDGET_MS = 40_000
+
 /**
  * Las tareas programadas, definidas una vez para las dos vías que las disparan:
  *
@@ -30,7 +34,13 @@ const HOUR = 60 * MINUTE
  *    `CRON_SECRET`: sin él Vercel llama sin credencial, la ruta quedaría
  *    pública, y por eso responde 503;
  *  - el panel abierto (`POST /api/admin-maintenance/run`), con la sesión del
- *    staff como credencial. No necesita ninguna variable.
+ *    staff como credencial. No necesita ninguna variable;
+ *  - el reloj de la base (pg_cron + pg_net, `GET /api/internal/jobs/due`):
+ *    cada 5 minutos corre las que ya tocan, con o sin panel abierto. Usa
+ *    `CRON_SECRET`, que la base guarda en Vault.
+ *
+ * Cada corrida queda en `public.job_runs` (server/lib/jobRuns.js): de ahí sale
+ * si a una tarea le toca, aunque la última corrida haya sido en otra instancia.
  *
  * `enabled(env)` es el flag de cada tarea, `everyMs` cada cuánto puede correr
  * desde el panel y `run(ctx)` lo que el cron devuelve en `result`.
@@ -167,14 +177,63 @@ function hasValidCronAuthorization(request, secret) {
   return expected.length === received.length && timingSafeEqual(expected, received)
 }
 
+/**
+ * Corre, en orden, las tareas a las que ya les toca, dentro de `budgetMs`.
+ * La reserva de `job_runs` decide entre instancias; si la tabla no responde,
+ * decide `memory` (el intervalo por instancia de antes). Una tarea que falla
+ * espera su intervalo como las demás: no se reintenta en cada pulso.
+ */
+export async function runDueJobs({ jobs, context, env, trigger, memory, now = () => Date.now(), budgetMs }) {
+  const startedAt = now()
+  const report = []
+  for (const job of jobs) {
+    if (!job.enabled(env)) continue
+    const last = memory.get(job.key)
+    if (last != null && now() - last < job.everyMs) continue
+    if (now() - startedAt >= budgetMs) {
+      report.push({ job: job.key, status: 'deferred' })
+      continue
+    }
+    const claimed = await claimJob(context.client, {
+      key: job.key,
+      everyMs: job.everyMs,
+      trigger,
+      now: new Date(now()),
+    })
+    if (claimed === false) {
+      // Corrió hace poco en otra instancia (o por otra vía).
+      memory.set(job.key, now())
+      continue
+    }
+    memory.set(job.key, now())
+    try {
+      const result = await job.run(context)
+      const status = job.status ? job.status(result) : 'completed'
+      logger.info('scheduled_job.run', { job: job.key, status, trigger })
+      await finishJob(context.client, { key: job.key, status, now: new Date(now()) })
+      report.push({ job: job.key, status })
+    } catch (error) {
+      logger.error('scheduled_job.failed', { job: job.key, trigger, message: error?.message })
+      await finishJob(context.client, { key: job.key, status: 'failed', error, now: new Date(now()) })
+      report.push({ job: job.key, status: 'failed' })
+    }
+  }
+  return report
+}
+
 export function createInternalJobRoutes({
   getPrisma,
   getSupabaseAdmin,
   env = process.env,
   runners = {},
+  now = () => Date.now(),
+  budgetMs = PANEL_RUN_BUDGET_MS,
 } = {}) {
   const router = Router()
   const jobs = buildJobDefinitions(resolveRunners(runners))
+  const dueJobs = jobs.filter((job) => !job.cronOnly)
+  const memory = new Map()
+  let running = false
 
   router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
@@ -190,22 +249,55 @@ export function createInternalJobRoutes({
     next()
   })
 
+  // El reloj de la base (pg_cron + pg_net) llama acá cada 5 minutos: corre lo
+  // que ya toca aunque nadie tenga el panel abierto.
+  router.get('/jobs/due', async (_req, res) => {
+    if (running) {
+      res.json({ status: 'busy', jobs: [] })
+      return
+    }
+    running = true
+    try {
+      const report = await runDueJobs({
+        jobs: dueJobs,
+        context: { prisma: getPrisma?.(), client: getSupabaseAdmin?.(), env },
+        env,
+        trigger: 'db',
+        memory,
+        now,
+        budgetMs,
+      })
+      res.json({ status: 'completed', jobs: report })
+    } finally {
+      running = false
+    }
+  })
+
   for (const job of jobs) {
     router.get(`/jobs/${job.key}`, async (_req, res) => {
       if (!job.enabled(env)) {
         res.json({ status: 'disabled', job: job.key })
         return
       }
-      const result = await job.run({ prisma: getPrisma?.(), client: getSupabaseAdmin?.(), env })
-      res.json({ status: job.status ? job.status(result) : 'completed', job: job.key, result })
+      const client = getSupabaseAdmin?.()
+      // El cron de Vercel corre la tarea aunque haya corrido hace poco (es su
+      // horario): la reserva sólo deja el registro.
+      await claimJob(client, { key: job.key, everyMs: 0, trigger: 'cron' })
+      try {
+        const result = await job.run({ prisma: getPrisma?.(), client, env })
+        const status = job.status ? job.status(result) : 'completed'
+        await finishJob(client, { key: job.key, status })
+        res.json({ status, job: job.key, result })
+      } catch (error) {
+        await finishJob(client, { key: job.key, status: 'failed', error })
+        throw error
+      }
     })
   }
 
   return router
 }
 
-/** Tope de una corrida del panel: la función de Vercel corta a los 60 s. */
-export const PANEL_RUN_BUDGET_MS = 40_000
 
 /**
  * `POST /api/admin-maintenance/run`: el panel abierto dispara las tareas que
@@ -238,31 +330,17 @@ export function createAdminMaintenanceRoutes({
       return
     }
     running = true
-    const startedAt = now()
-    const report = []
+    let report = []
     try {
-      const context = { prisma: getPrisma?.(), client: getSupabaseAdmin?.(), env }
-      for (const job of jobs) {
-        if (!job.enabled(env)) continue
-        const last = lastRunAt.get(job.key)
-        if (last != null && now() - last < job.everyMs) continue
-        if (now() - startedAt >= budgetMs) {
-          report.push({ job: job.key, status: 'deferred' })
-          continue
-        }
-        // Se marca antes de correr: una tarea que falla espera su intervalo
-        // como las demás, no se reintenta en cada pulso del panel.
-        lastRunAt.set(job.key, now())
-        try {
-          const result = await job.run(context)
-          const status = job.status ? job.status(result) : 'completed'
-          logger.info('admin_maintenance.job', { job: job.key, status })
-          report.push({ job: job.key, status })
-        } catch (error) {
-          logger.error('admin_maintenance.job_failed', { job: job.key, message: error?.message })
-          report.push({ job: job.key, status: 'failed' })
-        }
-      }
+      report = await runDueJobs({
+        jobs,
+        context: { prisma: getPrisma?.(), client: getSupabaseAdmin?.(), env },
+        env,
+        trigger: 'panel',
+        memory: lastRunAt,
+        now,
+        budgetMs,
+      })
     } finally {
       running = false
     }
