@@ -1046,6 +1046,30 @@ export function createTicketRoutes({
    * Sólo avisa cuando la orden estaba acreditada: una pendiente que se cierra
    * nunca tuvo un QR que funcionara, y el comprador no necesita otro mail.
    */
+  /** Mail al comprador con el motivo del rechazo. Best effort: no frena la respuesta. */
+  async function notifyTicketRejected(order, reason) {
+    if (!order?.buyer_email) return
+    const event = await athleteRepo()
+      .findEventSummary(order.event_id)
+      .catch(() => null)
+    await sendBestEffort('payment_rejected', {
+      to: order.buyer_email,
+      toName: order.buyer_name,
+      entityType: 'ticket_order',
+      entityId: order.id,
+      idempotencyKey: `email:payment-rejected:manual:${order.id}:${order.updated_at}`,
+      params: {
+        name: order.buyer_name,
+        amount: order.amount,
+        concept: displayPaymentConcept('tickets'),
+        reason,
+        retryUrl: event?.slug ? `${appUrl}${buildEventPagePath(event.slug)}` : appUrl,
+      },
+    }).catch((error) =>
+      logger.warn('payment.manual_rejection_email_failed', { orderId: order.id, err: error }),
+    )
+  }
+
   async function notifyTicketCancelled(result, reason) {
     const order = result?.order
     if (!order || result?.duplicate || result?.previousStatus !== 'aprobado') return
@@ -3042,6 +3066,105 @@ export function createTicketRoutes({
    * con la cuenta que la emitió) con el rótulo de su credencial: la puerta lee
    * "ENTRENADOR" o el de espectador, no "Invitado especial".
    */
+  /**
+   * Dar de baja desde la puerta (12/12, pedido del usuario: todo el staff de
+   * Seguridad da de alta y de baja). Mismas RPC y mails que el panel, sobre una
+   * orden del evento de la cuenta (`loadDoorQueueOrder`). Mercado Pago no pasa
+   * por acá: se da de baja reembolsando, y el webhook revoca los QR.
+   * - door-reject: compra pendiente, con motivo. Con comprobante se rechaza
+   *   (la RPC de rechazo lo exige); sin comprobante (efectivo, transferencia
+   *   sin foto) se cancela la compra abierta, que libera el cupo.
+   * - door-cancel: entrada aprobada que deja de abrir la puerta, con motivo.
+   * - door-reinstate: deshace door-cancel hecho por error; revalida el cupo.
+   *   Sólo lo que estaba aprobado: reactivar un rechazo lo acreditaría sin cobro.
+   */
+  const doorReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+
+  router.post(
+    '/orders/:orderId/door-reject',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorReasonSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (!isDoorQueueManualPending(order)) {
+          throw new HttpError(409, 'Esta compra ya no está pendiente.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const { reason } = req.validatedBody
+        if (doorQueueHasProof(order)) {
+          const result = await repo().reject(orderId, reason, actor(req))
+          await notifyTicketRejected(result?.order, reason)
+          logger.info('tickets.door_rejected', { orderId, actor: actor(req) })
+          res.json({ orderId, status: result?.order?.status ?? 'rechazado' })
+          return
+        }
+        const result = await repo().cancel(orderId, reason, actor(req))
+        await notifyTicketCancelled(result, reason).catch((error) =>
+          logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
+        )
+        logger.info('tickets.door_rejected', { orderId, actor: actor(req), via: 'cancel' })
+        res.json({ orderId, status: result?.order?.status ?? 'cancelado' })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/orders/:orderId/door-cancel',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorReasonSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.provider !== 'manual' || order.status !== 'aprobado') {
+          throw new HttpError(409, 'Desde la puerta se da de baja una entrada aprobada que no se pagó con Mercado Pago.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const result = await repo().cancel(orderId, req.validatedBody.reason, actor(req))
+        await notifyTicketCancelled(result, req.validatedBody.reason).catch((error) =>
+          logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
+        )
+        logger.info('tickets.door_cancelled', { orderId, actor: actor(req) })
+        res.json({ orderId, status: result?.order?.status ?? 'cancelado' })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/orders/:orderId/door-reinstate',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (
+          order.provider !== 'manual' ||
+          order.status !== 'cancelado' ||
+          order.cancelled_from_status !== 'aprobado'
+        ) {
+          throw new HttpError(409, 'Sólo se vuelve a activar una entrada aprobada que se dio de baja.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const result = await repo().reinstate(orderId, actor(req))
+        const sent = await sendTicketConfirmation(result).catch((error) => {
+          logger.warn('email.ticket_confirmation_failed', { orderId, err: error })
+          return { status: 'failed' }
+        })
+        const mail = sent?.status === 'suppressed' ? 'suppressed' : confirmationMailStatus(sent)
+        logger.info('tickets.door_reinstated', { orderId, actor: actor(req) })
+        res.json({ orderId, status: result?.order?.status ?? 'aprobado', mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.post(
     '/orders/door-courtesy',
     ...doorSaleGuard,
@@ -3139,28 +3262,7 @@ export function createTicketRoutes({
         await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
         assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
         const result = await repo().reject(orderId, req.validatedBody.reason, actor(req))
-        const order = result?.order
-        if (order?.buyer_email) {
-          const event = await athleteRepo()
-            .findEventSummary(order.event_id)
-            .catch(() => null)
-          await sendBestEffort('payment_rejected', {
-            to: order.buyer_email,
-            toName: order.buyer_name,
-            entityType: 'ticket_order',
-            entityId: order.id,
-            idempotencyKey: `email:payment-rejected:manual:${order.id}:${order.updated_at}`,
-            params: {
-              name: order.buyer_name,
-              amount: order.amount,
-              concept: displayPaymentConcept('tickets'),
-              reason: req.validatedBody.reason,
-              retryUrl: event?.slug ? `${appUrl}${buildEventPagePath(event.slug)}` : appUrl,
-            },
-          }).catch((error) =>
-            logger.warn('payment.manual_rejection_email_failed', { orderId, err: error }),
-          )
-        }
+        await notifyTicketRejected(result?.order, req.validatedBody.reason)
         res.json(result)
       } catch (error) {
         next(error)

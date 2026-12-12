@@ -50,6 +50,11 @@ const DOOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Dar de baja (12/12, pedido del usuario): rechazar una compra pendiente,
+  // anular una entrada aprobada y deshacerlo, sobre su evento.
+  'POST /api/tickets/orders/:orderId/door-reject',
+  'POST /api/tickets/orders/:orderId/door-cancel',
+  'POST /api/tickets/orders/:orderId/door-reinstate',
   // Alta sin cargo de entrenador o espectador, también sobre su evento.
   'POST /api/tickets/orders/door-courtesy',
   // Entrada → Atleta: buscar al competidor, reenviarle el QR o confirmar su
@@ -121,6 +126,11 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/orders/:orderId/door-proof-upload',
   'POST /api/tickets/orders/:orderId/door-resend',
   'POST /api/tickets/orders/:orderId/door-email',
+  // Dar de baja (12/12, pedido del usuario): rechazar una compra pendiente,
+  // anular una entrada aprobada y deshacerlo, sobre su evento.
+  'POST /api/tickets/orders/:orderId/door-reject',
+  'POST /api/tickets/orders/:orderId/door-cancel',
+  'POST /api/tickets/orders/:orderId/door-reinstate',
   // Alta sin cargo de entrenador o espectador, también sobre su evento.
   'POST /api/tickets/orders/door-courtesy',
   // Entrada → Atleta: buscar al competidor, reenviarle el QR o confirmar su
