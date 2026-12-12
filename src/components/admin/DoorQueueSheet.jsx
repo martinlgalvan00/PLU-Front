@@ -210,7 +210,10 @@ export default function DoorQueueSheet({
         }
         await enableOrder(order.id, body)
         enabledIdsRef.current.add(order.id)
-        setEnabled((current) => [{ id: order.id, name: displayName(order) }, ...current])
+        setEnabled((current) => [
+          { id: order.id, name: displayName(order), names: attendeeNames(order) },
+          ...current,
+        ])
         setOrders((current) => current.filter((item) => item.id !== order.id))
         setOpenId(null)
         // Listo el que estaba: el buscador queda vacío para el próximo DNI.
@@ -364,9 +367,14 @@ export default function DoorQueueSheet({
         {order.kind === 'cash' ? (
           <p className="door-queue__instruction">
             <Banknote size={18} aria-hidden />
-            {amount
-              ? t('admin.ticketOrders.doorQueue.cashCheck', { amount })
-              : t('admin.ticketOrders.doorQueue.cashCheckNoAmount')}
+            {amount && order.attendees.length > 1
+              ? t('admin.ticketOrders.doorQueue.cashCheckGroup', {
+                  amount,
+                  count: order.attendees.length,
+                })
+              : amount
+                ? t('admin.ticketOrders.doorQueue.cashCheck', { amount })
+                : t('admin.ticketOrders.doorQueue.cashCheckNoAmount')}
           </p>
         ) : null}
         {order.kind === 'no_proof' ? (
@@ -430,9 +438,14 @@ export default function DoorQueueSheet({
             {working
               ? t('admin.ticketOrders.doorQueue.enabling')
               : order.kind === 'cash'
-                ? amount
-                  ? t('admin.ticketOrders.doorQueue.enableCash', { amount })
-                  : t('admin.ticketOrders.doorQueue.enableCashNoAmount')
+                ? amount && order.attendees.length > 1
+                  ? t('admin.ticketOrders.doorQueue.enableCashGroup', {
+                      amount,
+                      count: order.attendees.length,
+                    })
+                  : amount
+                    ? t('admin.ticketOrders.doorQueue.enableCash', { amount })
+                    : t('admin.ticketOrders.doorQueue.enableCashNoAmount')
                 : t('admin.ticketOrders.doorQueue.enable')}
           </Button>
           <button
@@ -562,15 +575,15 @@ export default function DoorQueueSheet({
         >
           <span className="door-queue__who">
             <strong>{displayName(order)}</strong>
-            <small>
-              {order.attendees
-                .map((attendee) =>
-                  [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`]
-                    .filter(Boolean)
-                    .join(' · '),
-                )
-                .join(' / ')}
-            </small>
+            {order.boughtByQuery ? (
+              <small className="door-queue__buyer">
+                {t('admin.ticketOrders.doorQueue.boughtBy', {
+                  name: order.buyerName,
+                  count: order.attendees.length,
+                })}
+              </small>
+            ) : null}
+            <small>{attendeeSummary(order)}</small>
           </span>
           <span className="door-queue__meta">
             <span className={`door-queue__kind door-queue__kind--${order.kind}`}>
@@ -658,7 +671,14 @@ export default function DoorQueueSheet({
           {enabled.map((item) => (
             <li key={item.id} role="status">
               <CheckCircle2 size={18} aria-hidden />
-              <span>{t('admin.ticketOrders.doorQueue.enabled', { name: item.name })}</span>
+              <span>
+                {item.names?.length > 1
+                  ? t('admin.ticketOrders.doorQueue.enabledGroup', {
+                      count: item.names.length,
+                      names: listNames(item.names, locale),
+                    })
+                  : t('admin.ticketOrders.doorQueue.enabled', { name: item.name })}
+              </span>
             </li>
           ))}
         </ul>
@@ -778,4 +798,42 @@ function DniStatusCard({ dniStatus, query }) {
 
 function displayName(order) {
   return order.attendees?.[0]?.name || order.buyerName || order.reference || ''
+}
+
+/**
+ * La línea de la fila. Con una o dos personas, tipo y final del DNI de cada
+ * una; con un grupo, los tipos contados ("5 × GENERAL"): el detalle por
+ * persona ya está en la lista que se abre.
+ */
+function attendeeSummary(order) {
+  const attendees = order.attendees ?? []
+  if (attendees.length <= 2) {
+    return attendees
+      .map((attendee) =>
+        [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`].filter(Boolean).join(' · '),
+      )
+      .join(' / ')
+  }
+  const counts = new Map()
+  for (const attendee of attendees) {
+    const type = attendee.ticketType || '—'
+    counts.set(type, (counts.get(type) ?? 0) + 1)
+  }
+  return [...counts].map(([type, count]) => `${count} × ${type}`).join(' / ')
+}
+
+function attendeeNames(order) {
+  return (order.attendees ?? []).map((attendee) => attendee.name).filter(Boolean)
+}
+
+/** "Maira, Perla y Juan": la lista como se dice, en el idioma del panel. */
+function listNames(names, locale) {
+  try {
+    return new Intl.ListFormat(locale === 'en' ? 'en' : 'es', {
+      style: 'long',
+      type: 'conjunction',
+    }).format(names)
+  } catch {
+    return names.join(', ')
+  }
 }

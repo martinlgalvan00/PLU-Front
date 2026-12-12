@@ -1022,6 +1022,12 @@ p.door-queue__state {
   font-size: 12px;
 }
 
+/* Encontrada por el DNI de quien compró: dice de quién es la compra. */
+.door-queue__who .door-queue__buyer {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-weight: 600;
+}
+
 .door-queue__meta {
   flex: none;
   justify-items: end;

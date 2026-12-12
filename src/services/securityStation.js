@@ -162,12 +162,33 @@ export function normalizeStationScan(result) {
   const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
   // Mostró la otra credencial de su juego y el servidor tomó la de esta zona.
   const shownCredential = text(result?.shownCredential)
+  const buyerPending = stationBuyerPending(result?.buyerPending)
   return {
     outcome,
     person,
     previous,
     ...(agoSeconds != null ? { agoSeconds } : {}),
     ...(shownCredential ? { shownCredential } : {}),
+    ...(buyerPending ? { buyerPending } : {}),
+  }
+}
+
+const BUYER_PENDING_CHANNELS = new Set(['cash', 'proof', 'no_proof', 'mixed'])
+
+/**
+ * Buscado por DNI: lo que esa persona compró para otros y falta cobrar
+ * (la compra de la familia no lleva su DNI). Sólo cantidad, monto y canal.
+ */
+function stationBuyerPending(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const entries = Number(raw.entries)
+  if (!Number.isInteger(entries) || entries <= 0) return null
+  const amount = Number(raw.amount)
+  return {
+    entries,
+    amount: raw.amount != null && Number.isFinite(amount) ? amount : null,
+    currency: text(raw.currency) || 'ARS',
+    channel: BUYER_PENDING_CHANNELS.has(raw.channel) ? raw.channel : 'mixed',
   }
 }
 

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../server/app.js'
 import { createSupabaseTicketRepository } from '../../server/modules/ticketing/supabaseTicketRepository.js'
@@ -102,6 +102,69 @@ describe('fila de la puerta contra la base', () => {
       tickets: [],
       athlete: null,
     })
+  })
+
+  // 12/12, caso real: la compra de la familia no lleva el DNI de quien compró.
+  it('el DNI de la cuenta que compró encuentra su compra en la fila, en el puesto y en Cobros', async () => {
+    const repo = createSupabaseTicketRepository(admin)
+    const dni = String(40_000_000 + Math.floor(Math.random() * 9_000_000))
+    const athlete = must(
+      await admin
+        .from('athletes')
+        .insert({ full_name: 'Comprador Fila', document_id: dni, email: `fila-comprador-${dni}@pluarg.test` })
+        .select('id')
+        .single(),
+    )
+    try {
+      const type = must(
+        await admin.from('ticket_types').insert({ event_id: event.id, name: 'General fila', price: 15000 }).select('id').single(),
+      )
+      const key = `fila-comprador-${randomUUID()}`
+      const created = must(
+        await admin.rpc('create_ticket_order_v2', {
+          p_event_slug: event.slug,
+          p_attendees: [
+            { fullName: 'Familiar Uno', dni: '31444555', ticketTypeId: type.id },
+            { fullName: 'Familiar Dos', dni: '31666777', ticketTypeId: type.id },
+          ],
+          p_buyer: { name: 'Comprador Fila', email: `fila-comprador-${dni}@pluarg.test`, provider: 'mercado_pago' },
+          p_idempotency_key: key,
+          p_access_token_hash: createHash('sha256').update(key).digest('hex'),
+        }),
+      )
+      const orderId = created.order.id
+      must(
+        await admin
+          .from('ticket_orders')
+          .update({ provider: 'manual', manual_payment_channel: 'cash_pitbull', status: 'pendiente', buyer_athlete_id: athlete.id })
+          .eq('id', orderId)
+          .select('id'),
+      )
+
+      const ids = await repo.athleteIdsByDni(`${dni.slice(0, 2)}.${dni.slice(2, 5)}.${dni.slice(5)}`)
+      expect(ids).toEqual([athlete.id])
+      const rows = await repo.listDoorQueue(event.id, { limit: 50, includeApproved: true })
+      expect(rows.find((row) => row.id === orderId)?.buyer_athlete_id).toBe(athlete.id)
+
+      const pending = await repo.findBuyerPendingOrders(event.id, ids)
+      expect(pending.map((row) => row.id)).toEqual([orderId])
+      expect(pending[0].tickets).toHaveLength(2)
+
+      const cobros = await repo.listOrders({ query: dni, eventId: event.id, limit: 20 })
+      expect(cobros.map((row) => row.order.id)).toContain(orderId)
+
+      const cookie = await stationCookie(event)
+      const response = await fetch(`${target.url}/api/tickets/door-queue/${event.slug}?q=${dni}`, {
+        headers: authHeaders(cookie),
+      })
+      const body = await response.json()
+      expect(response.status, JSON.stringify(body)).toBe(200)
+      expect(body.orders.map((order) => [order.id, order.boughtByQuery, order.attendees.length])).toEqual([
+        [orderId, true, 2],
+      ])
+    } finally {
+      await admin.from('athletes').delete().eq('id', athlete.id)
+    }
   })
 
   it('el puesto de su evento la lee por HTTP; el de otro evento no', async () => {

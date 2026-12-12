@@ -1313,9 +1313,16 @@ export default {
       unpaidApprove: 'Approve their purchase',
       // DNI not found: look it up in Approve QRs, which also explains why.
       unpaidSearch: 'Find their purchase',
+      unpaidBuyer: 'See what they bought',
       unpaidNext: {
         approve: 'Not in yet. If they paid cash or show you the transfer, approve it here, then check them in.',
         search: 'Their purchase may have another ID number: look it up here before sending them to buy.',
+        buyer: {
+          cash: 'They bought {{count}} tickets for other people, cash and still unpaid: {{amount}}. Collect it and enable them here.',
+          proof: 'They bought {{count}} tickets for other people and uploaded the transfer ({{amount}}). Check it and enable them here.',
+          no_proof: 'They bought {{count}} tickets for other people by transfer, with no proof ({{amount}}). Ask for the receipt and enable them here.',
+          mixed: 'They bought {{count}} tickets for other people that are still unpaid. Sort them out here.',
+        },
       },
       practice: {
         badge: 'Practice',
