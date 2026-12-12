@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Ban,
   Banknote,
   Camera,
   CheckCircle2,
   Copy,
+  Download,
   Dumbbell,
   ExternalLink,
   DoorOpen,
@@ -16,19 +18,25 @@ import {
   RefreshCw,
   ScanLine,
   SearchX,
+  Share2,
   Upload,
   X,
 } from 'lucide-react'
 import Button from '../ui/Button.jsx'
+import TicketPdfSheet from '../ui/TicketPdfSheet.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { acquireDoorBusy } from '../../lib/doorActivity.js'
 import { formatRelativeTime, money } from '../../lib/format.js'
 import { buildDoorPurchaseLink } from '../../lib/ticketsRoute.js'
 import { suggestEmailFix } from '../../lib/emailTypo.js'
+import { guestPassPdfItem } from '../../lib/guestPassPdf.js'
+import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
+import { canShareFiles, saveTicketPdfFiles, shareFiles } from '../../services/ticketPdfService.js'
 import {
   changeDoorQueueEmail,
   doorQueueProofUrl,
   enableDoorQueueOrder,
+  fetchDoorQueuePasses,
   listDoorQueue,
   cancelDoorQueueOrder,
   reinstateDoorQueueOrder,
@@ -114,6 +122,15 @@ export default function DoorQueueSheet({
   rejectOrder = rejectDoorQueueOrder,
   cancelOrder = cancelDoorQueueOrder,
   reinstateOrder = reinstateDoorQueueOrder,
+  // Compartir entrada: los QR de la compra, quién arma los archivos y cómo
+  // salen (los tests lo reemplazan; html2canvas no corre en jsdom).
+  fetchPasses = fetchDoorQueuePasses,
+  prepareFiles = null,
+  shareReady = shareFiles,
+  saveFiles = saveTicketPdfFiles,
+  canShare = canShareFiles,
+  // Desde la Lista de accesos: abre ya armando la entrada de esa compra.
+  initialShareOrderId = null,
   // Desde el puesto: «Sin pagar» abre la hoja ya buscando a esa persona, y el
   // aviso de fotos sin revisar la abre en «Con comprobante».
   initialQuery = '',
@@ -148,6 +165,11 @@ export default function DoorQueueSheet({
   const [removed, setRemoved] = useState([])
   const [undoingId, setUndoingId] = useState(null)
   const [copied, setCopied] = useState(false)
+  // `{ orderId, name, format, status: 'preparing' | 'ready', files }`.
+  const [share, setShare] = useState(null)
+  const sharingId = share?.status === 'preparing' ? share.orderId : null
+  const pdf = useTicketPdfExport()
+  const shareStartedRef = useRef(false)
   const requestRef = useRef(null)
   // Lo aprobado acá no vuelve como pendiente aunque un refresco que salió
   // antes la traiga todavía así.
@@ -305,6 +327,135 @@ export default function DoorQueueSheet({
         setFailure(order.id, error?.message || t('admin.ticketOrders.doorQueue.resendError'))
       }
     })
+  }
+
+  /**
+   * Compartir entrada (12/12): si el mail no llega, la puerta le pasa la
+   * entrada por WhatsApp. Primero se arma (imagen, que WhatsApp muestra en el
+   * chat; o PDF) y después se envía con un toque aparte: el teléfono sólo
+   * abre la hoja de compartir pegado a un toque, y armar lleva segundos.
+   */
+  async function startShare(orderId, name = '', format = 'png') {
+    if (sharingId || pdf.busy) return
+    setFailure(orderId, null)
+    setShare({ orderId, name, format, status: 'preparing', files: [] })
+    try {
+      const passes = await fetchPasses(orderId)
+      const items = passes
+        .filter((pass) => pass.qrToken)
+        .map((pass) => guestPassPdfItem(pass, { slug: eventSlug, title: eventTitle }, locale))
+      if (items.length === 0) {
+        setShare(null)
+        setFailure(orderId, t('admin.ticketOrders.doorQueue.shareNone'))
+        return
+      }
+      const holder = name || passes[0]?.attendeeName || ''
+      const files = await (prepareFiles ?? pdf.run)({
+        items,
+        filename: items[0].filename,
+        title: eventTitle,
+        format,
+        prepare: true,
+      })
+      if (!files?.length) throw new Error(t('admin.ticketOrders.doorQueue.shareError'))
+      setShare({ orderId, name: holder, format, status: 'ready', files })
+    } catch (error) {
+      setShare(null)
+      setFailure(orderId, error?.message || t('admin.ticketOrders.doorQueue.shareError'))
+    }
+  }
+
+  async function sendShare() {
+    if (!share?.files?.length) return
+    const sent = await shareReady(share.files, { title: eventTitle })
+    // Sin hoja de compartir o si el teléfono la negó: se descarga igual.
+    if (!sent) await saveFiles(share.files)
+  }
+
+  // Desde la Lista de accesos: una sola vez al abrir.
+  useEffect(() => {
+    if (!initialShareOrderId || shareStartedRef.current) return
+    shareStartedRef.current = true
+    setOpenId(initialShareOrderId)
+    void startShare(initialShareOrderId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialShareOrderId])
+
+  function renderSharePanel() {
+    if (!share) return null
+    const count = share.files.length
+    const ready = share.status === 'ready'
+    const shareable = ready && canShare(share.files)
+    const otherFormat = share.format === 'png' ? 'pdf' : 'png'
+    return (
+      <section
+        className="door-queue__share-panel"
+        aria-label={t('admin.ticketOrders.doorQueue.share')}
+      >
+        <div className="door-queue__share-head">
+          {ready ? (
+            <CheckCircle2 size={18} aria-hidden />
+          ) : (
+            <LoaderCircle size={18} className="door-queue__spin" aria-hidden />
+          )}
+          <p role="status">
+            {ready
+              ? t(
+                  count > 1
+                    ? 'admin.ticketOrders.doorQueue.shareReady_other'
+                    : 'admin.ticketOrders.doorQueue.shareReady_one',
+                  { name: share.name, count },
+                )
+              : t('admin.ticketOrders.doorQueue.sharePreparing', { name: share.name })}
+          </p>
+          <button
+            type="button"
+            className="door-queue__share-close"
+            aria-label={t('admin.ticketOrders.doorQueue.shareClose')}
+            onClick={() => setShare(null)}
+          >
+            <X size={18} aria-hidden />
+          </button>
+        </div>
+        {ready ? (
+          <>
+            <Button
+              type="button"
+              className="door-queue__share-send"
+              onClick={shareable ? sendShare : () => saveFiles(share.files)}
+            >
+              {shareable ? <Share2 size={16} aria-hidden /> : <Download size={16} aria-hidden />}
+              {shareable
+                ? t('admin.ticketOrders.doorQueue.shareSend')
+                : t('admin.ticketOrders.doorQueue.shareDownload')}
+            </Button>
+            <div className="door-queue__share-more">
+              {shareable ? (
+                <button
+                  type="button"
+                  className="door-sale__link"
+                  onClick={() => saveFiles(share.files)}
+                >
+                  <Download size={14} aria-hidden />
+                  {t('admin.ticketOrders.doorQueue.shareDownload')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="door-sale__link"
+                onClick={() => startShare(share.orderId, share.name, otherFormat)}
+              >
+                {t(
+                  otherFormat === 'pdf'
+                    ? 'admin.ticketOrders.doorQueue.shareAsPdf'
+                    : 'admin.ticketOrders.doorQueue.shareAsImage',
+                )}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </section>
+    )
   }
 
   function saveEmail(order, event) {
@@ -776,6 +927,21 @@ export default function DoorQueueSheet({
                       : 'admin.ticketOrders.doorQueue.resend',
                   )}
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => startShare(order.id, displayName(order))}
+              disabled={busy || Boolean(sharingId) || pdf.busy}
+            >
+              {sharingId === order.id ? (
+                <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+              ) : (
+                <Share2 size={16} aria-hidden />
+              )}
+              {sharingId === order.id
+                ? t('admin.ticketOrders.doorQueue.sharing')
+                : t('admin.ticketOrders.doorQueue.share')}
+            </Button>
             <button
               type="button"
               className="door-sale__link"
@@ -1160,11 +1326,43 @@ export default function DoorQueueSheet({
                       names: listNames(item.names, locale),
                     })
                   : t('admin.ticketOrders.doorQueue.enabled', { name: item.name })}
+                {failures[item.id] ? (
+                  <small className="door-queue__undo-error" role="alert">
+                    {failures[item.id]}
+                  </small>
+                ) : null}
               </span>
+              <button
+                type="button"
+                className="door-sale__link door-queue__share"
+                disabled={busy || Boolean(sharingId) || pdf.busy}
+                aria-label={t('admin.ticketOrders.doorQueue.shareFor', { name: item.name })}
+                onClick={() => startShare(item.id, item.name)}
+              >
+                {sharingId === item.id ? (
+                  <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+                ) : (
+                  <Share2 size={16} aria-hidden />
+                )}
+                {t('admin.ticketOrders.doorQueue.shareShort')}
+              </button>
             </li>
           ))}
         </ul>
       ) : null}
+
+      {renderSharePanel()}
+
+      {pdf.job
+        ? createPortal(
+            <div className="ticket-pdf-stage" ref={pdf.stageRef} aria-hidden>
+              {pdf.job.items.map((item) => (
+                <TicketPdfSheet key={item.ticket.id} {...item.props} heroSrc={pdf.job.heroSrc} />
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
 
       <div className="door-queue__results" aria-live="polite" aria-busy={status === 'loading'}>
         {partialDni ? null : status === 'loading' && orders.length === 0 ? (

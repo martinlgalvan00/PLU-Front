@@ -282,6 +282,15 @@ export async function requestDoorQueueProofUpload(orderId, { fileName, contentTy
 }
 
 /** Reenvía el QR de una compra aprobada; devuelve el estado y la pista del mail. */
+/**
+ * Pases (QR) de una compra aprobada, para que la puerta arme el PDF y se lo
+ * pase a la persona por WhatsApp. El servidor audita cada entrega.
+ */
+export async function fetchDoorQueuePasses(orderId) {
+  const result = await apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-passes`, {})
+  return Array.isArray(result?.passes) ? result.passes : []
+}
+
 export async function resendDoorQueueOrder(orderId) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-resend`, {})
 }

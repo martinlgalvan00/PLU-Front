@@ -5417,3 +5417,16 @@
 .checkin-app__list .data-table-card--admin .checkin-app__resolve-btn {
   width: auto;
 }
+
+/* Fila pagada: «Reenviar» y «Compartir» lado a lado (12/12). */
+.checkin-app__resend-row {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  width: 100%;
+}
+
+.checkin-app__resend-row .checkin-app__resend-btn {
+  flex: 1 1 0;
+  width: auto;
+}

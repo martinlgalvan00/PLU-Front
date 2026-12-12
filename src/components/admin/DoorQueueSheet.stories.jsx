@@ -1,4 +1,4 @@
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
 
@@ -202,6 +202,43 @@ export const AprobadaReenviar = {
       'QR reenviado a pa•••@outlook.com.ar. Que revise también spam.',
     )
     await waitFor(() => expect(sent).toBeVisible())
+  },
+}
+
+// Compartir entrada (12/12): si el mail no llega, la entrada (imagen o PDF)
+// sale por WhatsApp. Se arma y se envía con un toque aparte; acá no se arma
+// el archivo de verdad.
+export const CompartirEntrada = {
+  args: {
+    ...base,
+    loadQueue: async (_slug, query) => ({ orders: query ? [APPROVED] : ORDERS, dniStatus: null }),
+    fetchPasses: async () => [
+      {
+        orderId: APPROVED.id,
+        ticketId: 'tkt-compartir',
+        attendeeName: 'Ana Prueba',
+        attendeeDni: '30111222',
+        ticketCode: 'TCK-00000412',
+        gateCode: 'PHU-SUA',
+        qrToken: 'qr-compartir',
+        accessDays: [{ label: 'Día 1', date: '2026-12-12', dayIndex: 0 }],
+      },
+    ],
+    prepareFiles: fn(async () => [
+      { blob: new Blob(['img'], { type: 'image/png' }), filename: 'entrada-ana-prueba.png' },
+    ]),
+    shareReady: fn(async () => true),
+    saveFiles: fn(async () => {}),
+    canShare: () => true,
+  },
+  play: async ({ args, canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(await screen.findByLabelText('DNI, nombre, mail o código'), 'pablo')
+    await userEvent.click(await screen.findByRole('button', { name: /Pablo Insaurralde/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Compartir entrada' }))
+    const panel = await screen.findByRole('region', { name: 'Compartir entrada' })
+    await userEvent.click(await within(panel).findByRole('button', { name: 'Enviar por WhatsApp' }))
+    await waitFor(() => expect(args.shareReady).toHaveBeenCalledTimes(1))
   },
 }
 

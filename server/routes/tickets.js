@@ -3041,6 +3041,38 @@ export function createTicketRoutes({
   )
 
   /**
+   * Compartir entrada (12/12): los QR de una compra aprobada, para que la
+   * puerta baje el PDF y se lo pase a la persona por WhatsApp cuando el mail no
+   * llega. Mismo permiso que reenviar el QR, sólo sobre su evento, y cada
+   * entrega queda auditada; sin rastro no se entregan.
+   */
+  router.post(
+    '/orders/:orderId/door-passes',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado') {
+          throw new HttpError(409, 'La entrada todavía no está aprobada.')
+        }
+        const passes = await repo().listOrderPasses(orderId)
+        await repo().recordAudit({
+          action: 'ticket.door_passes_shared',
+          entityType: 'ticket_order',
+          entityId: orderId,
+          actorId: actor(req),
+          metadata: { eventSlug: order.event_slug, tickets: passes.length },
+        })
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ passes })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
    * Mail mal tipeado (`carsoso` por `cardoso`): la puerta lo corrige con el
    * mismo cambio auditado que el panel y, si la compra ya está aprobada,
    * reenvía el QR al mail nuevo.
