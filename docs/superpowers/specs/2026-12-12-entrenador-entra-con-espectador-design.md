@@ -70,14 +70,24 @@ escaneo + confirmación, con o sin señal, y el conteo de la puerta sigue siendo
 
 ### Base (migración nueva)
 
-En `staff_check_in_ticket`, donde hoy levanta PLU16:
+En `staff_check_in_ticket`, **antes** de validar, activar o trabar el día de la credencial escaneada
+(decisión tras la revisión: hoy PLU16 se levanta después de esos pasos y la excepción los deshace; sin
+excepción quedarían guardados sobre la credencial equivocada):
 
 - Si `p_zone_scope = 'gate_tickets'`, la credencial escaneada no abre `gate_tickets`, tiene `bundle_id`,
-  y existe una hermana (mismo `bundle_id` y `ticket_type_id`) que abre `gate_tickets` → el ingreso se
-  procesa sobre la hermana: se bloquea, se valida y se registra el `check_in` sobre el `ticket_id` de la
-  hermana, como si se hubiera escaneado su QR.
-- El resultado suma `admittedVia: 'bundle_sibling'`, `scannedCredential` (etiqueta escaneada) y
-  `credentialLabel` de la hermana. La auditoría registra ambos ids.
+  y existe una hermana (mismo `bundle_id` y `ticket_type_id`) que abre `gate_tickets` → el resto de la
+  función corre sobre la hermana: se bloquea el juego, se valida su vigencia (en el ENTRENADOR 1 DÍA,
+  `first_entry_day`, eso fija el día del juego entero, igual que si hubiera escaneado el Espectador), se
+  revisa si ya entró y se registra el `check_in` con el `ticket_id` de la hermana. La credencial
+  escaneada no se modifica.
+- **Contrato del resultado:** `ticket` sigue siendo la credencial **escaneada** (mismo `qr_token` y
+  `credential_generation`), porque `staff_accredit` (20280103100000) compara ese `qr_token` con el
+  escaneado y, si difieren, levanta PLUE2 y deshace el ingreso. La hermana va aparte: `admittedVia:
+  'bundle_sibling'`, `admittedTicketId` y `admittedCredentialLabel`. Así `staff_accredit` no se toca.
+  En `checkin_operations`, `ticket_id` queda con la escaneada y `check_in_id` con el ingreso de la
+  hermana: la operación registra lo que se escaneó. El motor está apagado en producción
+  (`checkin_operations` con 0 filas al 12/12), pero el test SQL cubre los dos caminos.
+- La auditoría registra los dos ids.
 - Si no hay hermana que abra la general → PLU16 como hoy.
 - Si hay varias, la de menor `sort_order` de `ticket_type_credentials` (o la primera por etiqueta).
 - El evento de escaneo (`checkin_scan_events`) queda `checked_in` con `metadata.admittedVia`.
@@ -88,6 +98,12 @@ En `staff_check_in_ticket`, donde hoy levanta PLU16:
 zona" en la puerta general, buscan la hermana que abre la general. Si existe:
 - ya entró hoy → `already_used` "Ya ingresó con su credencial Espectador" (igual que hoy);
 - si no → ficha lista para confirmar, con la marca "entra con su credencial Espectador".
+
+### Todos los caminos de ingreso del puesto
+
+La regla vale igual para el QR, el **código dictado** (`gateCode`) y el botón **"Registrar ingreso"** de
+la lista (`admitBlockReason` en `checkinScanService.js`): los tres terminan en la misma RPC y el objetivo
+es que nadie quede trabado, sin importar cómo se lo buscó.
 
 ### Sin señal
 
@@ -106,11 +122,21 @@ no de rechazo.
 Con un juego de varias credenciales, la que abre `gate_tickets` se ordena primero y lleva la leyenda
 "Mostrá este en la puerta principal". Las demás conservan "Abre: …".
 
+## Liberación
+
+- Antes de aplicar la migración en la hosteada, comparar la definición viva de `staff_check_in_ticket`
+  (`pg_get_functiondef`, solo lectura) con la de `20280115100000`. El reemplazo es entero
+  (`create or replace`); si en producción hay un arreglo que no está en git, se incorpora antes de
+  aplicar (ver la memoria "repo atrasado vs base hosteada").
+- Orden: migración en la hosteada → merge a main. La migración es compatible con el código de main.
+
 ## Pruebas
 
 - Test SQL (como el de `20280115` en CI): ENTRENADOR en general sin ingreso previo → acredita al
   Espectador; con Espectador usado hoy → PLU06; en entrada en calor → sin cambio; sin hermana → PLU16;
-  hermana de otro día en pase de 1 día → error de vigencia de la hermana.
+  hermana de otro día en pase de 1 día → error de vigencia de la hermana; la credencial escaneada queda
+  sin `access_activated_at` ni cambios; vía `staff_accredit` → acredita sin PLUE2 y la operación queda
+  `succeeded`.
 - Unitarios: preview, veredicto offline, orden de la billetera.
 - Story del resultado del puesto (light/dark, mobile) y story de la billetera.
 - `npm run lint`, `npm test`, `npm run build`.
