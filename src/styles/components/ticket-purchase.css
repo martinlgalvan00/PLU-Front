@@ -508,12 +508,18 @@ a.ticket-purchase__submit-error-help {
   grid-column: 2;
 }
 
+/* El radio real queda invisible pero en el CENTRO de la tarjeta: sin offsets
+   caía en la esquina superior izquierda, que con el borde redondeado está
+   fuera del área de clic de la tarjeta, y un clic sobre el radio (Playwright,
+   lectores que hacen clic en el control) caía en el fieldset y no elegía nada. */
 .ticket-purchase--editorial .ticket-purchase__payment-option input {
   height: 1px;
+  left: 50%;
   margin: 0;
   opacity: 0;
   pointer-events: none;
   position: absolute;
+  top: 50%;
   width: 1px;
 }
 
