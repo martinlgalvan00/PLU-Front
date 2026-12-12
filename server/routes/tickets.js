@@ -2107,6 +2107,16 @@ export function createTicketRoutes({
     async (req, res, next) => {
       try {
         assertDoorSaleEvent(req, req.validatedBody.eventSlug)
+        // La puerta vende en un paso: transferencia con foto. El flujo de dos
+        // pasos (orden pendiente que valida Finanzas después) queda para
+        // Finanzas; desde la puerta retenía cupo 24 h en la cola de Cobros.
+        if (
+          req.validatedBody.manualPaymentChannel === 'bank_transfer' &&
+          !req.validatedBody.proof &&
+          !hasPermission(req.auth.user, 'admin.payments.approve')
+        ) {
+          throw new HttpError(400, 'Falta el comprobante de la transferencia.')
+        }
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
@@ -2186,6 +2196,9 @@ export function createTicketRoutes({
         const order = await repo().findOrderForDoorApproval(orderId)
         if (!order) throw new HttpError(404, 'Orden no encontrada.')
         assertDoorSaleEvent(req, order.event_slug)
+        if (!order.staff_sale) {
+          throw new HttpError(409, 'Esta orden no es una venta de la puerta.')
+        }
         if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
           throw new HttpError(409, 'Esta orden no es una venta en puerta por transferencia.')
         }
@@ -2244,6 +2257,11 @@ export function createTicketRoutes({
         const order = await repo().findOrderForDoorApproval(orderId)
         if (!order) throw new HttpError(404, 'Orden no encontrada.')
         assertDoorSaleEvent(req, order.event_slug)
+        // Una compra pública por transferencia también es `manual` y queda
+        // pendiente sin comprobante hasta que la persona lo sube: no se toca.
+        if (!order.staff_sale) {
+          throw new HttpError(409, 'Esta orden no es una venta de la puerta.')
+        }
         if (order.provider !== 'manual' || order.status !== 'pendiente' || order.payment_proof_path) {
           throw new HttpError(409, 'Esta venta ya no se puede descartar desde la puerta.')
         }
