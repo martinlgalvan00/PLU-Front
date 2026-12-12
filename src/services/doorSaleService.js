@@ -92,16 +92,13 @@ export async function runDoorSale(deps, payload, proofFile, { storage, onStage }
           idempotencyKey: (deps.randomUUID ?? (() => crypto.randomUUID()))(),
         }
 
-  if (isTransfer && !attempt.storagePath && !proofFile) {
-    return failure(
-      new Error('Falta la foto del comprobante de la transferencia.'),
-      'validate',
-      null,
-    )
-  }
+  // Sin foto (12/12): seguridad vio la transferencia en el celular de la
+  // persona. El servidor la crea y la habilita en el mismo pedido, como el
+  // efectivo, y deja en la bitácora que fue sin comprobante.
+  const withoutProof = isTransfer && !attempt.storagePath && !proofFile
 
   let prepared = null
-  if (isTransfer && !attempt.storagePath) {
+  if (isTransfer && !attempt.storagePath && proofFile) {
     try {
       prepared = await deps.prepare(proofFile)
     } catch (error) {
@@ -124,6 +121,7 @@ export async function runDoorSale(deps, payload, proofFile, { storage, onStage }
         ...(prepared
           ? { proof: { fileName: prepared.name, contentType: prepared.type, size: prepared.size } }
           : {}),
+        ...(withoutProof ? { withoutProof: true } : {}),
       })
     } catch (error) {
       return failure(error, 'create', attempt)

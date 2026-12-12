@@ -124,12 +124,14 @@ describe('DoorSaleSheet', () => {
     expect(screen.queryByText(/24\.000/)).toBeNull()
   })
 
-  it('transferencia sin comprobante muestra error y no llama a onSell', async () => {
+  it('transferencia sin foto (12/12): vende igual, sin archivo', async () => {
     const { onSell } = renderSheet({ ticketTypes: [PUBLIC_2D] })
     fillPerson()
+    expect(screen.getByRole('group', { name: 'Foto de la transferencia (opcional)' })).toBeTruthy()
     fireEvent.click(submitButton())
-    expect(await screen.findByText('Falta la foto del comprobante.')).toBeTruthy()
-    expect(onSell).not.toHaveBeenCalled()
+    await waitFor(() => expect(onSell).toHaveBeenCalledTimes(1))
+    expect(onSell.mock.calls[0][1]).toBeNull()
+    expect(screen.queryByText('Falta la foto del comprobante.')).toBeNull()
   })
 
   it('efectivo oculta el comprobante', () => {

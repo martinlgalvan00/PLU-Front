@@ -691,6 +691,10 @@ export const createManualOrderSchema = z
           .max(2 * 1024 * 1024),
       })
       .optional(),
+    // Venta en puerta por transferencia sin foto (12/12, decisión del usuario):
+    // seguridad vio la transferencia en el celular de la persona. Se habilita
+    // en el mismo pedido y la RPC deja en la bitácora que fue sin comprobante.
+    withoutProof: z.boolean().optional(),
   })
   .superRefine(assertDniLimits)
   .superRefine((value, ctx) => {
@@ -701,7 +705,18 @@ export const createManualOrderSchema = z
         message: 'El comprobante sólo acompaña una transferencia.',
       })
     }
+    if (value.withoutProof && (value.proof || value.manualPaymentChannel !== 'bank_transfer')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['withoutProof'],
+        message: 'Sin comprobante sólo vale para una transferencia sin foto.',
+      })
+    }
   })
+
+/** Motivo que la RPC exige (8+ caracteres) para aprobar una transferencia sin archivo. */
+export const DOOR_SALE_WITHOUT_PROOF_REASON =
+  'Venta en puerta: transferencia vista en el celular, sin foto del comprobante.'
 
 const doorApproveSchema = z.object({
   proofPath: z
@@ -2162,6 +2177,7 @@ export function createTicketRoutes({
         if (
           req.validatedBody.manualPaymentChannel === 'bank_transfer' &&
           !req.validatedBody.proof &&
+          !req.validatedBody.withoutProof &&
           !hasPermission(req.auth.user, 'admin.payments.approve')
         ) {
           throw new HttpError(400, 'Falta el comprobante de la transferencia.')
@@ -2178,11 +2194,13 @@ export function createTicketRoutes({
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
-        const { manualPaymentChannel } = req.validatedBody
-        // El efectivo se acredita en el mismo pedido: con la validación pausada
-        // se corta ANTES de crear la orden. Si no, quedaba una orden pendiente
-        // con la plata ya cobrada en mano y el reintento volvía a fallar igual.
-        if (manualPaymentChannel === 'cash_pitbull') assertValidationEnabled(toggles, 'ticket')
+        const { manualPaymentChannel, withoutProof = false } = req.validatedBody
+        // El efectivo (y la transferencia sin foto) se acreditan en el mismo
+        // pedido: con la validación pausada se corta ANTES de crear la orden.
+        // Si no, quedaba una orden pendiente con la plata ya cobrada y el
+        // reintento volvía a fallar igual.
+        const approvesNow = manualPaymentChannel === 'cash_pitbull' || withoutProof
+        if (approvesNow) assertValidationEnabled(toggles, 'ticket')
         const pricing = await pricingP
         if (pricing.error) throw pricing.error
         const eventPricing = pricing.value
@@ -2197,7 +2215,7 @@ export function createTicketRoutes({
           manualPaymentChannel,
           eventPricing?.payment_channel_overrides ?? null,
         )
-        const { proof, ...orderData } = req.validatedBody
+        const { proof, withoutProof: _withoutProof, ...orderData } = req.validatedBody
         const created = await repo().createOrder({
           ...orderData,
           provider: 'manual',
@@ -2210,7 +2228,7 @@ export function createTicketRoutes({
             actor: actor(req),
           })
         }
-        if (manualPaymentChannel !== 'cash_pitbull') {
+        if (!approvesNow) {
           const proofUpload = proof
             ? await repo().createStaffProofUpload(created.order.id, proof.fileName)
             : undefined
@@ -2218,7 +2236,17 @@ export function createTicketRoutes({
           return
         }
         assertValidationEnabled(toggles, 'ticket')
-        const approveResult = await repo().approve(created.order.id, actor(req))
+        const approveResult = withoutProof
+          ? await repo().approve(created.order.id, actor(req), {
+              overrideReason: DOOR_SALE_WITHOUT_PROOF_REASON,
+            })
+          : await repo().approve(created.order.id, actor(req))
+        if (withoutProof) {
+          logger.info('tickets.door_sale_without_proof', {
+            orderId: created?.order?.id,
+            actor: actor(req),
+          })
+        }
         // La persona espera en la mesa: el QR sale ya y el mail, detrás
         // (waitUntil en Vercel; sin él, antes de responder como siempre).
         await runAfterResponse(

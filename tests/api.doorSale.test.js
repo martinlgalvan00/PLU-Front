@@ -187,6 +187,57 @@ describe('POST /orders/manual desde el puesto de Seguridad', () => {
     })
   })
 
+  it('transferencia sin foto (12/12): la habilita en el acto, con motivo auditado y mail', async () => {
+    await withDoorApp(async ({ post, repo, send }) => {
+      const response = await post(
+        '/orders/manual',
+        manualBody({ manualPaymentChannel: 'bank_transfer', withoutProof: true }),
+      )
+      expect(response.status).toBe(201)
+      const body = await response.json()
+      expect(body.approved).toBe(true)
+      expect(body.proofUpload).toBeUndefined()
+      expect(repo.approve).toHaveBeenCalledWith(
+        ORDER_ID,
+        expect.anything(),
+        { overrideReason: expect.stringMatching(/sin foto del comprobante/) },
+      )
+      expect(repo.approve.mock.calls[0][2].overrideReason.length).toBeGreaterThanOrEqual(8)
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+    })
+  })
+
+  it('transferencia sin foto con la validación pausada: 409 sin crear la orden', async () => {
+    await withDoorApp(
+      async ({ post, repo }) => {
+        const response = await post(
+          '/orders/manual',
+          manualBody({ manualPaymentChannel: 'bank_transfer', withoutProof: true }),
+        )
+        expect(response.status).toBe(409)
+        expect(repo.createOrder).not.toHaveBeenCalled()
+      },
+      { settings: { ticketValidationEnabled: false } },
+    )
+  })
+
+  it('«sin foto» y foto a la vez, o «sin foto» en efectivo: 400 sin crear la orden', async () => {
+    await withDoorApp(async ({ post, repo }) => {
+      const both = await post(
+        '/orders/manual',
+        manualBody({
+          manualPaymentChannel: 'bank_transfer',
+          withoutProof: true,
+          proof: { fileName: 'comprobante.jpg', contentType: 'image/jpeg', size: 90_000 },
+        }),
+      )
+      expect(both.status).toBe(400)
+      const cash = await post('/orders/manual', manualBody({ withoutProof: true }))
+      expect(cash.status).toBe(400)
+      expect(repo.createOrder).not.toHaveBeenCalled()
+    })
+  })
+
   it('Finanzas sigue pudiendo cargar una transferencia sin comprobante (flujo de dos pasos)', async () => {
     await withDoorApp(
       async ({ post }) => {

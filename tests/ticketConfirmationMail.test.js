@@ -231,3 +231,28 @@ describe('mail de confirmación de entradas', () => {
     expect(stored.name).toBe('Camila')
   })
 })
+
+describe('mail del QR sin comprobantes (12/12)', () => {
+  // Decisión del usuario: el mail de la entrada no habla de comprobantes. La
+  // gente lo respondía con capturas de la transferencia.
+  const params = {
+    name: 'Camila',
+    eventTitle: 'Pitbull Classic 2026',
+    eventDate: '2026-12-12',
+    venue: 'La Troupé',
+    ticketType: 'Público General 1 Día',
+    quantity: 1,
+    reference: 'TORD-AB12CD',
+    ticketUrl: 'https://www.powerliftingunited.ar/entradas/abc',
+    passes: [{ label: 'Público General', gateCode: 'ABC-123', holder: 'Camila' }],
+  }
+
+  it.each([
+    ['habilitado', {}],
+    ['sellado hasta el evento', { sealed: true, revealWhen: '13/12 08:00' }],
+    ['1 día a elección', { pickOneDay: true }],
+  ])('%s: ni el asunto ni el cuerpo mencionan el comprobante', (_label, extra) => {
+    const { subject, htmlContent } = renderEmail('ticket_confirmation', { ...params, ...extra })
+    expect(`${subject} ${htmlContent}`.toLowerCase()).not.toMatch(/comprobante/)
+  })
+})
