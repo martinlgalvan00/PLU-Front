@@ -23,20 +23,33 @@ export function useEventCommandCenter(eventSlug, onLoad = getEventCommandCenter)
   const inflightRef = useRef(false)
   const skewRef = useRef(0)
 
+  // Un aviso que llega con una lectura en vuelo no la duplica, pero esa
+  // lectura pudo salir antes del ingreso: se relee una vez más al terminar.
+  const againRef = useRef(false)
   const load = useCallback(async () => {
-    if (inflightRef.current || document.visibilityState === 'hidden') return
+    if (document.visibilityState === 'hidden') return
+    if (inflightRef.current) {
+      againRef.current = true
+      return
+    }
     inflightRef.current = true
     try {
-      const next = await onLoad(eventSlug)
-      const serverNow = Date.parse(next?.serverNow)
-      skewRef.current = Number.isFinite(serverNow) ? serverNow - Date.now() : 0
-      setData(next)
-      setError(null)
-      setLoadedAt(Date.now())
-    } catch (loadError) {
-      // Se conserva la última foto: el aviso de desactualizado lo deja claro.
-      setError(loadError)
+      do {
+        againRef.current = false
+        try {
+          const next = await onLoad(eventSlug)
+          const serverNow = Date.parse(next?.serverNow)
+          skewRef.current = Number.isFinite(serverNow) ? serverNow - Date.now() : 0
+          setData(next)
+          setError(null)
+          setLoadedAt(Date.now())
+        } catch (loadError) {
+          // Se conserva la última foto: el aviso de desactualizado lo deja claro.
+          setError(loadError)
+        }
+      } while (againRef.current && document.visibilityState !== 'hidden')
     } finally {
+      againRef.current = false
       inflightRef.current = false
       setLoading(false)
     }
@@ -46,8 +59,13 @@ export function useEventCommandCenter(eventSlug, onLoad = getEventCommandCenter)
     eventSlug ? `event-checkin:${eventSlug}` : null,
     ['checkin-changed', 'tickets-changed', 'registrations-changed'],
     load,
+    // Con la puerta llena los avisos no paran y cada relectura es una RPC de
+    // ~50 ms en la base (medido en la real, 11/12), que comparte con todos los
+    // teléfonos de la puerta. Antes releía con cada ingreso (uno por segundo =
+    // 60 por minuto por pestaña). Ahora, con ingresos seguidos, una cada 10 s;
+    // un ingreso suelto se ve a los 4 s.
     // Al volver a la pestaña relee el efecto de abajo: sin esto pedía dos veces.
-    { debounceMs: 800, maxWaitMs: 3000, refreshOnVisible: false },
+    { debounceMs: 4_000, maxWaitMs: 10_000, refreshOnVisible: false },
   )
 
   useEffect(() => {
