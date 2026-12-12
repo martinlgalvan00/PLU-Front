@@ -5105,10 +5105,11 @@ export default {
         eyebrow: 'At the door',
         title: 'Show this code to security',
         codeAria: 'Code {{code}}',
+        qrAlt: 'Your purchase QR for security',
         hint: {
-          cash: 'You pay {{amount}} in cash there and they enable your QR on the spot.',
+          cash: 'You pay {{amount}} in cash there and they enable your ticket on the spot.',
           proof:
-            'If you arrive before your QR does, they check your receipt at the door and enable it on the spot.',
+            'If you arrive before your ticket does, they check your receipt at the door and enable it on the spot.',
         },
         meta: 'Purchase {{reference}} · They can also find you by the ID number of whoever enters',
       },

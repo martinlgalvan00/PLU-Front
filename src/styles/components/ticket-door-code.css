@@ -74,3 +74,15 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* QR de la compra: lo primero que se muestra. El PNG ya trae su zona muda
+   blanca; el borde la separa del fondo oscuro sin agrandarla. */
+.ticket-door-code__qr {
+  background: #ffffff;
+  border-radius: var(--border-radius-sm);
+  display: block;
+  height: auto;
+  margin-top: var(--space-xs);
+  max-width: 100%;
+  width: 176px;
+}

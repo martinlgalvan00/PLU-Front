@@ -5,9 +5,16 @@ import TicketDoorCode from '../src/components/ui/TicketDoorCode.jsx'
 import BuyerTicketsWallet from '../src/components/ui/BuyerTicketsWallet.jsx'
 import AccountTicketWallets from '../src/components/ui/AccountTicketWallets.jsx'
 import { ticketDoorCode } from '../src/lib/ticketDoorCode.js'
+import { generateCredentialQr } from '../src/lib/credentialQr.js'
 
 vi.mock('../src/components/ui/TicketPassPreview.jsx', () => ({
   default: ({ attendeeName }) => <div data-testid="ticket-pass-preview">{attendeeName}</div>,
+}))
+
+vi.mock('../src/lib/credentialQr.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  peekCredentialQr: () => null,
+  generateCredentialQr: vi.fn(() => Promise.resolve('data:image/png;base64,QR')),
 }))
 
 afterEach(cleanup)
@@ -35,6 +42,14 @@ describe('código para la puerta', () => {
     expect(within(card).getByText('Código 0 9 E 1 E E')).toBeTruthy()
     expect(card.textContent).toMatch(/Pagás \$\s?25\.000 en efectivo/)
     expect(card.textContent).toContain('TORD-2d32bc7e3c09e1ee')
+  })
+
+  it('dibuja el QR de la compra para que seguridad la escanee en vez de tipear', async () => {
+    withI18n(<TicketDoorCode door={ticketDoorCode(pendingCash)} />)
+    const card = screen.getByRole('region', { name: 'Mostrale este código a seguridad' })
+    const qr = await within(card).findByRole('img', { name: 'QR de tu compra para seguridad' })
+    expect(qr.getAttribute('src')).toBe('data:image/png;base64,QR')
+    expect(generateCredentialQr).toHaveBeenCalledWith('PLUCOMPRA:TORD-2d32bc7e3c09e1ee')
   })
 
   it('sin compra para la puerta no dibuja nada', () => {
