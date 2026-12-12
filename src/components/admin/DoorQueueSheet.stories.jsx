@@ -12,6 +12,7 @@ const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOStr
 const ORDERS = [
   {
     id: 'o-1',
+    kind: 'proof',
     reference: 'TORD-AB12CD',
     buyerName: 'Camila Rearte',
     amount: 20000,
@@ -21,6 +22,7 @@ const ORDERS = [
   },
   {
     id: 'o-2',
+    kind: 'proof',
     reference: 'TORD-QW98ER',
     buyerName: 'Martín Olmedo',
     amount: 60000,
@@ -33,11 +35,13 @@ const ORDERS = [
   },
   {
     id: 'o-3',
+    kind: 'cash',
     reference: 'TORD-ZX55TY',
     buyerName: 'Sofía Benítez de la Fuente Aramburu',
     amount: 15000,
     currency: 'ARS',
-    proofUploadedAt: minutesAgo(31),
+    proofUploadedAt: null,
+    createdAt: minutesAgo(31),
     attendees: [
       {
         name: 'Sofía Benítez de la Fuente Aramburu',
@@ -46,7 +50,32 @@ const ORDERS = [
       },
     ],
   },
+  {
+    id: 'o-4',
+    kind: 'no_proof',
+    reference: 'TORD-PL07MN',
+    buyerName: 'Juan Pérez',
+    amount: 25000,
+    currency: 'ARS',
+    proofUploadedAt: null,
+    createdAt: minutesAgo(48),
+    attendees: [{ name: 'Juan Pérez', dniTail: '•••234', ticketType: 'ENTRENADOR 1 DÍA' }],
+  },
 ]
+
+const APPROVED = {
+  id: 'o-5',
+  kind: 'approved',
+  reference: 'TORD-HJ33KL',
+  buyerName: 'Pablo Insaurralde',
+  amount: 20000,
+  currency: 'ARS',
+  proofUploadedAt: minutesAgo(120),
+  emailHint: 'pa•••@outlook.com.ar',
+  attendees: [
+    { name: 'Pablo Insaurralde', dniTail: '•••825', ticketType: 'PÚBLICO GENERAL 2 DÍAS' },
+  ],
+}
 
 const base = {
   eventSlug: 'pitbull-classic-2026',
@@ -55,6 +84,9 @@ const base = {
   loadQueue: async () => ORDERS,
   enableOrder: async () => ({ approved: true }),
   proofUrl: () => PROOF,
+  uploadProof: async (orderId) => `${orderId}/puerta.jpg`,
+  resendOrder: async () => ({ mail: 'sent', emailHint: 'pa•••@outlook.com.ar' }),
+  changeEmail: async (_orderId, email) => ({ emailHint: email, mail: 'sent' }),
 }
 
 const page = (canvasElement) => within(canvasElement.ownerDocument.body)
@@ -85,11 +117,48 @@ export const Habilitada = {
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
     await userEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Habilitar entrada' }))
-    await expect(
-      await screen.findByText(
-        'Camila Rearte: entrada habilitada. El QR le llega por mail; ya puede pasar.',
-      ),
-    ).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Aprobar y enviar QR' }))
+    const done = await screen.findByText(
+      'Camila Rearte: aprobada. El QR le llega por mail; ya puede pasar.',
+    )
+    await waitFor(() => expect(done).toBeVisible())
+  },
+}
+
+export const Efectivo = {
+  args: base,
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(await screen.findByRole('button', { name: 'Efectivo 1' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Sofía Benítez/ }))
+    const cobre = await screen.findByRole('button', { name: /^Cobré .* · aprobar$/ })
+    await waitFor(() => expect(cobre).toBeVisible())
+  },
+}
+
+export const SinComprobante = {
+  args: base,
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(await screen.findByRole('button', { name: /Juan Pérez/ }))
+    const camera = await screen.findByText('Sacar foto')
+    await waitFor(() => expect(camera).toBeVisible())
+  },
+}
+
+export const AprobadaReenviar = {
+  args: {
+    ...base,
+    loadQueue: async (_slug, query) => (query ? [APPROVED] : ORDERS),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.type(await screen.findByLabelText('DNI, nombre o código'), 'pablo')
+    await userEvent.click(await screen.findByRole('button', { name: /Pablo Insaurralde/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Reenviar QR' }))
+    const sent = await screen.findByText(
+      'QR reenviado a pa•••@outlook.com.ar. Que revise también spam.',
+    )
+    await waitFor(() => expect(sent).toBeVisible())
   },
 }

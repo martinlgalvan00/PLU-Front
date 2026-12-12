@@ -47,11 +47,15 @@ const ORGANIZER_ALLOWED = new Set([
   'POST /api/tickets/orders/manual',
   'POST /api/tickets/orders/:orderId/door-approve',
   'POST /api/tickets/orders/:orderId/door-discard',
-  // Cargadas desde el celular (12/12): la fila de transferencias con comprobante
-  // de su evento, su foto y habilitarla (tests/api.doorQueue.test.js).
+  // Aprobar QRs (12/12): la fila de compras manuales de su evento, la foto, aprobar,
+  // reenviar el QR y corregir el mail; cada una verifica el evento de la orden
+  // (tests/api.doorQueue.test.js).
   'GET /api/tickets/door-queue/:eventSlug',
   'GET /api/tickets/orders/:orderId/door-proof',
   'POST /api/tickets/orders/:orderId/door-enable',
+  'POST /api/tickets/orders/:orderId/door-proof-upload',
+  'POST /api/tickets/orders/:orderId/door-resend',
+  'POST /api/tickets/orders/:orderId/door-email',
   'POST /api/tickets/orders/:orderId/approve',
   'POST /api/tickets/orders/:orderId/reopen',
   'POST /api/tickets/orders/:orderId/settle',

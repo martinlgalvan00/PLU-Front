@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Smartphone } from 'lucide-react'
+import { QrCode } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { listDoorQueue } from '../../services/ticketApi.js'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
@@ -7,9 +7,10 @@ import DoorQueueSheet from './DoorQueueSheet.jsx'
 const COUNT_REFRESH_MS = 30_000
 
 /**
- * Botón "Del celular" del puesto, al lado de "Vender": abre la fila de
- * transferencias cargadas desde el link de la gente. El número dice cuántas
- * esperan, así el guardia sabe que hay alguien para habilitar sin abrir nada.
+ * Botón "Aprobar QRs" del puesto, al lado de "Vender": abre las compras del
+ * evento que la puerta puede resolver (efectivo, transferencias con o sin
+ * comprobante) y, buscando, las aprobadas para reenviar el QR. El número dice
+ * cuántas esperan, así el guardia sabe que hay alguien sin abrir nada.
  *
  * Mismo permiso que la venta en puerta: quien lo monta lo muestra solo si la
  * cuenta vende (`enabled`); el servidor lo vuelve a decidir.
@@ -61,7 +62,7 @@ export default function DoorQueueButton({
         }
         onClick={() => setOpen(true)}
       >
-        <Smartphone size={16} aria-hidden />
+        <QrCode size={16} aria-hidden />
         <span>{variant === 'top' ? t('admin.ticketOrders.doorQueue.openShort') : label}</span>
         {count > 0 ? (
           <span className="door-queue-trigger__count" aria-hidden>

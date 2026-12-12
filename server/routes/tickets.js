@@ -204,7 +204,7 @@ import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
-import { buildDoorQueue } from '../modules/ticketing/doorQueue.js'
+import { buildDoorQueue, maskEmail } from '../modules/ticketing/doorQueue.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import {
   PULSE_TOPICS,
@@ -2385,6 +2385,10 @@ export function createTicketRoutes({
   // aunque haya muchas pendientes más nuevas (preventa que Finanzas no aprobó).
   const DOOR_QUEUE_LIMIT = 200
   const DOOR_QUEUE_SEARCH_LIMIT = 2000
+  // Sin foto, la aprobación de una transferencia exige un motivo: este queda
+  // en la RPC y en la bitácora con el actor del puesto.
+  const DOOR_QUEUE_WITHOUT_PROOF_REASON =
+    'Aprobado en la puerta: transferencia vista en el celular, sin foto del comprobante.'
 
   // El puesto es compartido: la respuesta no lleva mail, DNI ni QR de la
   // compra (la RPC devuelve la orden y las entradas enteras). El QR va por mail.
@@ -2395,11 +2399,48 @@ export function createTicketRoutes({
     duplicate,
   })
 
-  const doorQueueEligible = (order) =>
+  const isDoorQueueManualPending = (order) =>
     order.provider === 'manual' &&
-    order.manual_payment_channel === 'bank_transfer' &&
     order.status === 'pendiente' &&
-    Boolean(order.payment_proof_path)
+    ['bank_transfer', 'cash_pitbull'].includes(order.manual_payment_channel)
+
+  const doorQueueHasProof = (order) =>
+    typeof order.payment_proof_path === 'string' && order.payment_proof_path.trim() !== ''
+
+  const doorEnableSchema = z
+    .object({
+      // Efectivo: el guardia confirma que cobró. Sin esto no se aprueba.
+      cashCollected: z.literal(true).optional(),
+      // Transferencia sin comprobante: la foto que se sacó en la puerta…
+      proofPath: z
+        .string()
+        .trim()
+        .min(3)
+        .max(300)
+        .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.')
+        .optional(),
+      // …o la transferencia vista en el celular, sin foto.
+      withoutProof: z.literal(true).optional(),
+    })
+    .strict()
+
+  const doorProofUploadSchema = z.object({
+    fileName: z.string().trim().min(1).max(120),
+    contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+    size: z
+      .number()
+      .int()
+      .positive()
+      .max(2 * 1024 * 1024),
+  })
+
+  async function loadDoorQueueOrder(req) {
+    const orderId = parseOrderId(req)
+    const order = await repo().findOrderForDoorApproval(orderId)
+    if (!order) throw new HttpError(404, 'Orden no encontrada.')
+    assertDoorQueueAccess(req, order.event_slug)
+    return { orderId, order }
+  }
 
   router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
     try {
@@ -2408,8 +2449,11 @@ export function createTicketRoutes({
       if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
       const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 80).trim() : ''
       const limit = query ? DOOR_QUEUE_SEARCH_LIMIT : DOOR_QUEUE_LIMIT
+      // Las aprobadas sólo aparecen buscando a alguien: sin búsqueda serían
+      // cientos de filas que nadie en la puerta necesita ver.
+      const rows = await repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) })
       res.set('Cache-Control', 'private, no-store')
-      res.json({ orders: buildDoorQueue(await repo().listDoorQueue(eventId, { limit }), query) })
+      res.json({ orders: buildDoorQueue(rows, query) })
     } catch (error) {
       next(error)
     }
@@ -2421,11 +2465,12 @@ export function createTicketRoutes({
     staffLimiter,
     async (req, res, next) => {
       try {
-        const orderId = parseOrderId(req)
-        const order = await repo().findOrderForDoorApproval(orderId)
-        if (!order) throw new HttpError(404, 'Orden no encontrada.')
-        assertDoorQueueAccess(req, order.event_slug)
-        if (!doorQueueEligible(order)) {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (
+          !isDoorQueueManualPending(order) ||
+          order.manual_payment_channel !== 'bank_transfer' ||
+          !doorQueueHasProof(order)
+        ) {
           throw new HttpError(409, 'Esta compra ya no espera en la puerta.')
         }
         const supabase = getSupabaseAdmin?.()
@@ -2447,25 +2492,60 @@ export function createTicketRoutes({
     },
   )
 
+  /**
+   * Foto del comprobante sacada en la puerta para una transferencia que llegó
+   * sin él. La carpeta es el id de la orden, como exige la RPC; después
+   * `door-enable` con `proofPath` la registra y aprueba.
+   */
+  router.post(
+    '/orders/:orderId/door-proof-upload',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorProofUploadSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (
+          !isDoorQueueManualPending(order) ||
+          order.manual_payment_channel !== 'bank_transfer' ||
+          doorQueueHasProof(order)
+        ) {
+          throw new HttpError(409, 'Esta compra no espera un comprobante.')
+        }
+        const proofUpload = await repo().createStaffProofUpload(
+          orderId,
+          req.validatedBody.fileName,
+        )
+        res.status(201).json({ proofUpload })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * "Aprobar QRs": la puerta aprueba una compra manual pendiente de su evento
+   * y le manda el QR por mail.
+   * - Transferencia con comprobante: como siempre.
+   * - Transferencia sin comprobante: con la foto que se sacó en la puerta
+   *   (`proofPath`) o vista en el celular (`withoutProof`, con motivo auditado).
+   * - Efectivo en el lugar: `cashCollected` confirma que el guardia cobró.
+   * Lo que no coincide no se rechaza desde la puerta: queda para Finanzas.
+   */
   router.post(
     '/orders/:orderId/door-enable',
     ...doorSaleGuard,
     staffLimiter,
+    validateBody(doorEnableSchema),
     async (req, res, next) => {
       try {
-        const orderId = parseOrderId(req)
         const settingsP = Promise.resolve()
           .then(() => platformSettingsRepo().get())
           .then(
             (value) => ({ value }),
             (error) => ({ error }),
           )
-        const order = await repo().findOrderForDoorApproval(orderId)
-        if (!order) throw new HttpError(404, 'Orden no encontrada.')
-        assertDoorQueueAccess(req, order.event_slug)
-        if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
-          throw new HttpError(409, 'Esta compra no es por transferencia.')
-        }
+        const { orderId, order } = await loadDoorQueueOrder(req)
         // Otro guardia la habilitó un segundo antes (o Finanzas): ya vale, y el
         // mail ya salió. Sin entradas en la respuesta: el puesto no necesita
         // los QR de una compra que no habilitó.
@@ -2473,14 +2553,43 @@ export function createTicketRoutes({
           res.json(doorEnableResponse(order.id, true))
           return
         }
-        if (!doorQueueEligible(order)) {
+        if (!isDoorQueueManualPending(order)) {
           throw new HttpError(409, 'Esta compra ya no se puede habilitar desde la puerta.')
+        }
+        const { cashCollected, proofPath, withoutProof } = req.validatedBody
+        const isCash = order.manual_payment_channel === 'cash_pitbull'
+        let overrideReason = null
+        let registerProofPath = null
+        if (isCash) {
+          if (!cashCollected) {
+            throw new HttpError(400, 'Confirmá que cobraste el efectivo.')
+          }
+        } else if (!doorQueueHasProof(order)) {
+          if (proofPath) {
+            if (proofPath.split('/')[0] !== orderId) {
+              throw new HttpError(400, 'Ruta de comprobante inválida.')
+            }
+            if (!(await repo().proofObjectExists(proofPath))) {
+              throw new HttpError(400, 'No encontramos el comprobante. Volvé a subirlo.')
+            }
+            registerProofPath = proofPath
+          } else if (withoutProof) {
+            overrideReason = DOOR_QUEUE_WITHOUT_PROOF_REASON
+          } else {
+            throw new HttpError(409, 'Falta el comprobante de la transferencia.')
+          }
         }
         const settings = await settingsP
         if (settings.error) throw settings.error
         assertValidationEnabled(settings.value, 'ticket')
-        const result = await repo().approve(orderId, actor(req))
-        logger.info('tickets.door_queue_approved', { orderId, actor: actor(req) })
+        if (registerProofPath) await repo().registerStaffProof(orderId, registerProofPath)
+        const result = await repo().approve(orderId, actor(req), { overrideReason })
+        logger.info('tickets.door_queue_approved', {
+          orderId,
+          actor: actor(req),
+          channel: order.manual_payment_channel,
+          proof: registerProofPath ? 'door_photo' : overrideReason ? 'none' : 'existing',
+        })
         await runAfterResponse(
           () =>
             sendTicketConfirmation(result).catch((error) =>
@@ -2492,6 +2601,65 @@ export function createTicketRoutes({
           { logger, label: 'email.ticket_confirmation' },
         )
         res.json(doorEnableResponse(orderId, Boolean(result?.duplicate)))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * "No me llegó el mail": la puerta reenvía el QR de una compra aprobada de
+   * su evento al mail que ya tiene. Se espera el envío antes de responder
+   * (en Vercel la función puede congelarse apenas sale la respuesta).
+   */
+  router.post(
+    '/orders/:orderId/door-resend',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado') {
+          throw new HttpError(409, 'La entrada todavía no está aprobada.')
+        }
+        const found = await repo().findOrderForConfirmation({ orderId })
+        const { status } = await resendFoundOrder(found, 'Orden no encontrada.')
+        logger.info('tickets.door_queue_resent', { orderId, actor: actor(req), status })
+        res.json({ mail: status, emailHint: maskEmail(found?.order?.buyer_email) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Mail mal tipeado (`carsoso` por `cardoso`): la puerta lo corrige con el
+   * mismo cambio auditado que el panel y, si la compra ya está aprobada,
+   * reenvía el QR al mail nuevo.
+   */
+  router.post(
+    '/orders/:orderId/door-email',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(buyerEmailSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado' && !isDoorQueueManualPending(order)) {
+          throw new HttpError(409, 'A esta compra no se le puede cambiar el mail desde la puerta.')
+        }
+        const changed = await repo().changeBuyerEmail(orderId, req.validatedBody.email, actor(req))
+        let mail = null
+        if (changed.order?.status === 'aprobado') {
+          const found = await repo().findOrderForConfirmation({ orderId })
+          mail = await resendFoundOrder(found, 'Orden no encontrada.')
+            .then((result) => result.status)
+            .catch((error) => {
+              logger.warn('email.ticket_buyer_email_resend_failed', { orderId, err: error })
+              return 'failed'
+            })
+        }
+        res.json({ emailHint: maskEmail(changed.order?.buyer_email), mail })
       } catch (error) {
         next(error)
       }
