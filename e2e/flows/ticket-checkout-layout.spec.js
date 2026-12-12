@@ -298,7 +298,8 @@ for (const theme of ['light', 'dark']) {
       await action.click()
       await expect(form.getByRole('radio', { name: /transferencia/i })).toBeVisible()
       await noHorizontalOverflow(page)
-      await form.getByRole('radio', { name: /transferencia/i }).check({ force: true })
+      await form.getByText('Transferencia bancaria', { exact: true }).click()
+      await expect(form.getByRole('radio', { name: /transferencia/i })).toBeChecked()
       await action.click()
 
       // Seguimiento: el encabezado habla de la compra en curso, hay un tracker
