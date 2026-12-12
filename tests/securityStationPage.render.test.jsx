@@ -300,3 +300,60 @@ describe('puesto: entrada sin pagar', () => {
     expect(screen.queryByRole('button', { name: 'Aprobar su compra' })).toBeNull()
   })
 })
+
+describe('puesto: QR de compra (PLUCOMPRA)', () => {
+  const REFERENCE = 'TORD-2d32bc7e3c09e1ee'
+  const order = {
+    id: 'orden-qr',
+    reference: REFERENCE,
+    kind: 'cash',
+    buyerName: 'Lucas Rozas',
+    amount: 20000,
+    currency: 'ARS',
+    createdAt: new Date().toISOString(),
+    attendees: [{ name: 'Lucas Rozas', dni: '••• 456', ticketType: 'General' }],
+  }
+
+  function routeQueue(queries) {
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        queries.push(new URL(path, 'http://x').searchParams.get('q') ?? '')
+        return { orders: [order] }
+      }
+      return serverRoute(path, options)
+    })
+  }
+
+  it('abre Aprobar QRs en esa compra, sin escanearlo como entrada', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('PLUCOMPRA:TORD-2D32BC7E3C09E1EE', 'camera')
+    expect(await screen.findByRole('button', { name: /cobré/i }, { timeout: 2000 })).toBeTruthy()
+    expect(queries).toContain(REFERENCE)
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('sin señal no abre nada y lo dice', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    setOnline(false)
+    await scan(`PLUCOMPRA:${REFERENCE}`, 'camera')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/sin señal: aprobá con conexión/i))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Solo el contador del botón (consulta vacía): la compra no se buscó.
+    expect(queries).not.toContain(REFERENCE)
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('un puesto que no vende en la puerta no la abre', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation()
+    await scan(`PLUCOMPRA:${REFERENCE}`, 'camera')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/es una compra sin aprobar/i))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.scans).toHaveLength(0)
+  })
+})

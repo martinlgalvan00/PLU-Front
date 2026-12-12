@@ -64,6 +64,7 @@ import {
   stationFailureIsOutage,
 } from '../services/securityStation.js'
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
+import { parsePurchaseScan } from '../lib/purchaseScan.js'
 import { isCameraReadDni } from '../lib/scanSourceDni.js'
 import { warmupAdmits } from '../lib/warmupAccess.js'
 import { prepareCheckinScan, stationTypedRejection } from '../lib/doorSpokenCode.js'
@@ -102,6 +103,10 @@ const STATION_BRIEF = new Set([
   'member_code',
   'dni_qr',
   'dni_throttled',
+  // QR de compra (PLUCOMPRA): no es una entrada. Se aprueba con señal y en
+  // un puesto que vende en la puerta; si no, se dice por qué.
+  'purchase_offline',
+  'purchase_no_access',
 ])
 const STATION_NEXT_STEPS = new Set([
   'checked_in',
@@ -167,6 +172,7 @@ const DEGRADED_MS = 30_000
 const CLOSING_WARN_MS = 60 * 60_000
 const OFFLINE_STATUSES = new Set([
   'queued_offline',
+  'purchase_offline',
   'offline_not_found',
   'offline_door_code',
   'offline_dni',
@@ -781,6 +787,28 @@ export default function SecurityStationPage({
       // DNI: el número de socio no se busca en el puesto, el documento sí.
       let code = scanned
       if (!kiosk && !parseStationDniCode(code) && normalizeDni(code)) code = buildStationDniCode(code)
+      // QR de compra que muestra quien todavía no tiene su entrada: abre
+      // «Aprobar QRs» en esa compra. Antes del servidor y de la lista: no es
+      // un ingreso, no se registra ni se encola, y sin señal no se aprueba.
+      const purchase = parsePurchaseScan(scanned)
+      if (purchase) {
+        if (candidateRef.current || scanningRef.current || lockedRef.current) return
+        if (kiosk || !onSellAtDoor) {
+          showScan({ ...NO_SCAN, outcome: 'purchase_no_access' })
+          playCheckinFeedback('not_ready', feedback)
+          return
+        }
+        if (!navigator.onLine) {
+          showScan({ ...NO_SCAN, outcome: 'purchase_offline', local: true })
+          playCheckinFeedback('not_ready', feedback)
+          return
+        }
+        playCheckinFeedback('identified', feedback)
+        clearTimeout(clearTimerRef.current)
+        setScan(NO_SCAN)
+        setApproveQuery(purchase.reference)
+        return
+      }
       // QR de práctica (hoja de entrenamiento): antes del servidor y de la
       // lista sin señal, así nunca se registra, se encola ni se audita.
       const practice = parsePracticeScan(code)
@@ -953,6 +981,7 @@ export default function SecurityStationPage({
       kiosk,
       lockStation,
       markDegraded,
+      onSellAtDoor,
       openCandidate,
       practiceCopy,
       readOffline,
@@ -1080,6 +1109,8 @@ export default function SecurityStationPage({
     'offline_credential_invalid',
     'member_code',
     'dni_qr',
+    'purchase_offline',
+    'purchase_no_access',
     'dni_ambiguous',
     'queued_offline',
     'ready',

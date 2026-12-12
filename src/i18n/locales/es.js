@@ -1371,6 +1371,8 @@ export default {
         member_code: 'No se busca por número de socio',
         dni_qr: 'Es un DNI, no una entrada',
         dni_throttled: 'Búsquedas por DNI en pausa',
+        purchase_offline: 'Sin señal: aprobá con conexión',
+        purchase_no_access: 'Es una compra sin aprobar',
       },
       briefNext: {
         entry_verified: 'Entró antes por otra puerta. Cotejá que sea la persona y que pase.',
@@ -1384,6 +1386,8 @@ export default {
         member_code: 'Pedí el QR, el código XXX-XXX o el DNI. Si no tiene nada, derivá a la mesa.',
         dni_qr: 'No pasa. Pedí el QR de la entrada, o el DNI en mano y buscalo en la pestaña DNI.',
         dni_throttled: 'Se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
+        purchase_offline: 'Es el QR de una compra, no una entrada. Aprobarla necesita señal: cuando vuelva, escaneala de nuevo.',
+        purchase_no_access: 'Es el QR de una compra, no una entrada. Este puesto no aprueba compras: mandalo al que aprueba QRs.',
       },
       list: {
         heading: 'Respaldo sin sistema',
