@@ -88,6 +88,10 @@ describe('fila de la puerta contra la base', () => {
     const repo = createSupabaseTicketRepository(admin)
     await expect(repo.listDoorQueue(event.id)).resolves.toEqual([])
     await expect(repo.listDoorQueue(event.id, { limit: 2000 })).resolves.toEqual([])
+    // Buscando también trae las aprobadas: las dos consultas tienen que correr.
+    await expect(
+      repo.listDoorQueue(event.id, { limit: 2000, includeApproved: true }),
+    ).resolves.toEqual([])
   })
 
   it('la búsqueda del DNI que no está en la fila corre contra el esquema real', async () => {

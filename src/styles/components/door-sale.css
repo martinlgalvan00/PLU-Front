@@ -397,9 +397,9 @@
   }
 }
 
-/* ---- Cargadas desde el celular (DoorQueueSheet) ----
-   La fila de transferencias que la gente cargó desde el link: búsqueda
-   arriba, filas compactas y el comprobante a un toque. */
+/* ---- Aprobar QRs (DoorQueueSheet) ----
+   Lo que la puerta puede resolver: búsqueda arriba, filtros por tipo, filas
+   compactas y la acción de cada caso a un toque. */
 .door-queue-trigger {
   position: relative;
 }
@@ -433,6 +433,151 @@
   color: var(--admin-text-secondary, var(--color-text-secondary));
   font-size: 13px;
   margin: 0;
+}
+
+/* Filtros: los cuatro a la vista, cada uno con su número; en teléfonos
+   angostos pasan a dos líneas en vez de esconderse en un scroll. */
+.door-queue__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-md);
+}
+
+.door-queue__filter {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-light));
+  border-radius: 999px;
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.door-queue__filter:hover {
+  border-color: var(--admin-accent, var(--color-brand-celeste));
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.door-queue__filter:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-queue__filter.is-active {
+  background: var(--admin-ink, var(--color-text-primary));
+  border-color: var(--admin-ink, var(--color-text-primary));
+  color: var(--admin-surface, var(--color-bg-primary));
+}
+
+.door-queue__filter-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* Qué hay que hacer con cada compra, en la fila misma. */
+.door-queue__kind {
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.door-queue__kind--proof {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.door-queue__kind--cash,
+.door-queue__kind--no_proof {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.door-queue__kind--approved {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+}
+
+.door-queue__instruction,
+.door-queue__notice,
+.door-queue__photo {
+  align-items: flex-start;
+  display: flex;
+  font-size: 14px;
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.door-queue__instruction svg,
+.door-queue__notice svg,
+.door-queue__photo svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.door-queue__instruction {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-weight: 600;
+}
+
+.door-queue__notice {
+  background: var(--color-success-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-success-text);
+  font-weight: 600;
+  padding: 10px 12px;
+}
+
+.door-queue__photo {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.door-queue__photo span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.door-queue__bare,
+.door-queue__email {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+/* 16 px: en iOS un campo más chico hace zoom al tocarlo. */
+.door-queue__email input {
+  font-size: 16px;
+  min-height: 48px;
+}
+
+.door-queue__approved {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-md);
+}
+
+.door-queue__heading {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 0;
+  text-transform: uppercase;
 }
 
 .door-queue__done {
@@ -659,7 +804,8 @@ p.door-queue__state {
   .door-sale__proof-pick,
   .door-sale__domain,
   .door-sale-trigger,
-  .door-queue__row {
+  .door-queue__row,
+  .door-queue__filter {
     transition: none;
   }
 

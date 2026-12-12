@@ -2170,26 +2170,41 @@ export function createSupabaseTicketRepository(client) {
       return { path, token: signed.token }
     },
     /**
-     * Transferencias con comprobante que esperan en la puerta de un evento
-     * ("Cargadas desde el celular"). `buildDoorQueue` las filtra y enmascara.
+     * "Aprobar QRs": compras manuales pendientes de un evento (transferencia,
+     * con o sin comprobante, y efectivo en el lugar) y, si `includeApproved`,
+     * también las aprobadas, para reenviar el QR o corregir el mail.
+     * `buildDoorQueue` las filtra y enmascara: el mail y el DNI no salen de acá.
      */
-    async listDoorQueue(eventId, { limit = 200 } = {}) {
+    async listDoorQueue(eventId, { limit = 200, includeApproved = false } = {}) {
+      const select =
+        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,ticket_types(name))'
+      const pending = client
+        .from('ticket_orders')
+        .select(select)
+        .eq('event_id', eventId)
+        .eq('provider', 'manual')
+        .in('manual_payment_channel', ['bank_transfer', 'cash_pitbull'])
+        .eq('status', 'pendiente')
+        .order('created_at', { ascending: false })
+        .limit(limit)
+      const approved = includeApproved
+        ? client
+            .from('ticket_orders')
+            .select(select)
+            .eq('event_id', eventId)
+            .eq('status', 'aprobado')
+            .order('created_at', { ascending: false })
+            .limit(limit)
+        : null
+      const [pendingResult, approvedResult] = await Promise.all([pending, approved])
       const rows = assertSupabaseResult(
-        await client
-          .from('ticket_orders')
-          .select(
-            'id, reference, buyer_name, amount, currency, created_at, payment_proof_uploaded_at, tickets(attendee_name,attendee_dni,ticket_types(name))',
-          )
-          .eq('event_id', eventId)
-          .eq('provider', 'manual')
-          .eq('manual_payment_channel', 'bank_transfer')
-          .eq('status', 'pendiente')
-          .not('payment_proof_path', 'is', null)
-          .order('payment_proof_uploaded_at', { ascending: false, nullsFirst: false })
-          .limit(limit),
+        pendingResult,
         'No se pudieron listar las compras que esperan en la puerta.',
       )
-      return rows ?? []
+      const approvedRows = approvedResult
+        ? assertSupabaseResult(approvedResult, 'No se pudieron buscar las compras aprobadas.')
+        : []
+      return [...(rows ?? []), ...(approvedRows ?? [])]
     },
     /**
      * Las entradas de un DNI en el evento, con el estado de su compra, y si no

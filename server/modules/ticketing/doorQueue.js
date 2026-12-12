@@ -1,22 +1,33 @@
 import { canonicalDni } from '../../../shared/stationDniCode.js'
 
 /**
- * "Cargadas desde el celular" (12/12): compras por transferencia de un evento
- * que ya tienen comprobante y esperan aprobación. Quien está en la fila las
- * carga desde el link del grupo; la puerta las habilita al verla.
+ * "Aprobar QRs" (12/12): las compras de un evento que la puerta puede resolver.
+ * - Pendientes manuales: transferencia con comprobante (la persona la cargó
+ *   desde el link), transferencia sin comprobante, o efectivo "en el lugar".
+ * - Aprobadas (solo buscando): para reenviar el QR o corregir el mail.
  *
- * El puesto es una cuenta compartida: la fila no lleva mail ni DNI completo.
- * Se busca por el DNI entero (el que la persona muestra), por nombre o por el
- * código de la compra; un pedazo de DNI no alcanza, para que no se pueda
- * recorrer documentos ajenos de a dígitos.
+ * El puesto es una cuenta compartida: la fila no lleva mail, DNI completo ni
+ * QR. Del mail de una aprobada va una pista enmascarada para confirmarlo con
+ * la persona. Se busca por el DNI entero (el que la persona muestra), por
+ * nombre, por el código de la compra o por el de la entrada (`TCK-…`, el que
+ * la tarjeta "Sin pagar" del puesto muestra); un pedazo de DNI no alcanza,
+ * para que no se pueda recorrer documentos ajenos de a dígitos.
  */
 
 const MIN_NAME_QUERY = 3
-const MIN_REFERENCE_QUERY = 6
+const MIN_CODE_QUERY = 6
 
 export function maskDni(raw) {
   const digits = String(raw ?? '').replace(/\D/g, '')
   return digits ? `•••${digits.slice(-3)}` : ''
+}
+
+/** `pablo.insaurralde@outlook.com.ar` → `pa•••@outlook.com.ar`. */
+export function maskEmail(raw) {
+  const email = String(raw ?? '').trim()
+  const at = email.lastIndexOf('@')
+  if (at <= 0) return ''
+  return `${email.slice(0, Math.min(2, at))}•••${email.slice(at)}`
 }
 
 function foldText(value) {
@@ -34,6 +45,26 @@ function compactCode(value) {
     .replace(/[^A-Z0-9]/g, '')
 }
 
+/**
+ * Una persona con Espectador + ENTRENADOR tiene dos credenciales en la misma
+ * compra: en la fila va una vez, por su credencial principal.
+ */
+function attendeeTickets(row) {
+  const tickets = row.tickets ?? []
+  const primary = tickets.filter((ticket) => ticket.is_primary_credential === true)
+  return primary.length
+    ? primary
+    : tickets.filter((ticket) => ticket.is_primary_credential !== false)
+}
+
+export function doorQueueKind(row) {
+  if (row.status === 'aprobado') return 'approved'
+  if (row.manual_payment_channel === 'cash_pitbull') return 'cash'
+  const hasProof =
+    typeof row.payment_proof_path === 'string' && row.payment_proof_path.trim() !== ''
+  return hasProof ? 'proof' : 'no_proof'
+}
+
 function matches(row, query) {
   const text = String(query ?? '').trim()
   if (!text) return true
@@ -45,8 +76,11 @@ function matches(row, query) {
   }
 
   const code = compactCode(text)
-  const reference = compactCode(row.reference)
-  if (code.length >= MIN_REFERENCE_QUERY && reference && reference.endsWith(code)) return true
+  if (code.length >= MIN_CODE_QUERY) {
+    const reference = compactCode(row.reference)
+    if (reference && reference.endsWith(code)) return true
+    if (tickets.some((ticket) => compactCode(ticket.ticket_code) === code)) return true
+  }
 
   const name = foldText(text)
   if (name.length < MIN_NAME_QUERY) return false
@@ -56,14 +90,18 @@ function matches(row, query) {
 }
 
 function toEntry(row) {
+  const kind = doorQueueKind(row)
   return {
     id: row.id,
+    kind,
     reference: row.reference ?? null,
     buyerName: row.buyer_name ?? '',
     amount: row.amount ?? null,
     currency: row.currency ?? 'ARS',
-    proofUploadedAt: row.payment_proof_uploaded_at ?? row.created_at ?? null,
-    attendees: (row.tickets ?? []).map((ticket) => ({
+    createdAt: row.created_at ?? null,
+    proofUploadedAt: row.payment_proof_uploaded_at ?? null,
+    emailHint: kind === 'approved' ? maskEmail(row.buyer_email) : null,
+    attendees: attendeeTickets(row).map((ticket) => ({
       name: ticket.attendee_name ?? '',
       dniTail: maskDni(ticket.attendee_dni),
       ticketType: ticket.ticket_types?.name ?? null,
@@ -71,12 +109,26 @@ function toEntry(row) {
   }
 }
 
+function sortKey(entry) {
+  return Date.parse(entry.proofUploadedAt ?? entry.createdAt ?? '') || 0
+}
+
 /**
  * @param {Array<object>} rows  filas de `ticket_orders` con `tickets(...)`
  * @param {string} [query]
+ * @returns las entradas, la más reciente primero (la foto recién subida
+ *   arriba: es quien está esperando ahora en la puerta).
  */
 export function buildDoorQueue(rows, query = '') {
-  return (rows ?? []).filter((row) => matches(row, query)).map(toEntry)
+  const seen = new Set()
+  return (rows ?? [])
+    .filter((row) => {
+      if (seen.has(row.id)) return false
+      seen.add(row.id)
+      return matches(row, query)
+    })
+    .map(toEntry)
+    .sort((a, b) => sortKey(b) - sortKey(a))
 }
 
 const OPEN_ORDER = new Set(['creado', 'pendiente'])

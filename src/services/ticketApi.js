@@ -229,10 +229,11 @@ export async function approveDoorSale(orderId, proofPath) {
 }
 
 /**
- * "Cargadas desde el celular": transferencias con comprobante que esperan en
- * la puerta del evento. `query` busca por DNI completo, nombre o código.
- * `dniStatus` llega sólo con un DNI entero que no está en la fila: dice qué
- * pasa con esa persona (efectivo en el lugar, sin foto, ya tiene entrada…).
+ * "Aprobar QRs": compras manuales pendientes del evento (efectivo y
+ * transferencias, con o sin comprobante). `query` busca por DNI completo,
+ * nombre, código de compra o de entrada, y trae también las ya aprobadas.
+ * `dniStatus` llega sólo con un DNI entero que no aparece: dice qué pasa con
+ * esa persona (competidor, compra sin pagar, ya no vale…).
  *
  * @returns {Promise<{ orders: object[], dniStatus: object | null }>}
  */
@@ -250,14 +251,40 @@ export function doorQueueProofUrl(orderId) {
   return `/api/tickets/orders/${encodeURIComponent(orderId)}/door-proof`
 }
 
-/** Habilita una compra de la fila: QR + mail a quien compró. */
-export async function enableDoorQueueOrder(orderId) {
-  const result = await apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-enable`, {})
+/**
+ * Aprueba una compra de la fila: QR + mail a quien compró.
+ * `cashCollected` (efectivo), `proofPath` (foto sacada en la puerta) o
+ * `withoutProof` (transferencia vista en el celular).
+ */
+export async function enableDoorQueueOrder(orderId, body = {}) {
+  const result = await apiPost(
+    `/api/tickets/orders/${encodeURIComponent(orderId)}/door-enable`,
+    body,
+  )
   return {
     order: toCamelOrder(result.order),
     tickets: (result.tickets ?? []).map((ticket) => toCamelTicket(ticket)),
     approved: true,
   }
+}
+
+/** Dónde subir la foto del comprobante que se saca en la puerta. */
+export async function requestDoorQueueProofUpload(orderId, { fileName, contentType, size }) {
+  const { proofUpload } = await apiPost(
+    `/api/tickets/orders/${encodeURIComponent(orderId)}/door-proof-upload`,
+    { fileName, contentType, size },
+  )
+  return proofUpload
+}
+
+/** Reenvía el QR de una compra aprobada; devuelve el estado y la pista del mail. */
+export async function resendDoorQueueOrder(orderId) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-resend`, {})
+}
+
+/** Corrige el mail desde la puerta; si está aprobada, el QR sale al nuevo. */
+export async function changeDoorQueueEmail(orderId, email) {
+  return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-email`, { email })
 }
 
 /** Venta en puerta a medias: la cancela y libera el cupo, sin mail. */

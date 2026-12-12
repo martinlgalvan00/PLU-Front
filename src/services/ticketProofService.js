@@ -119,4 +119,20 @@ export async function uploadDoorSaleProof({ path, token }, prepared) {
   return { storagePath: path }
 }
 
+/**
+ * "Aprobar QRs": la foto del comprobante que se saca en la puerta para una
+ * transferencia que llegó sin él. Prepara, pide la URL firmada y sube;
+ * devuelve la ruta que `door-enable` registra al aprobar.
+ */
+export async function uploadDoorQueueProof(orderId, file, { requestUpload }) {
+  const prepared = await prepareDoorSaleProof(file)
+  const upload = await requestUpload(orderId, {
+    fileName: sanitizeFileName(file.name),
+    contentType: prepared.type,
+    size: prepared.size,
+  })
+  const { storagePath } = await uploadDoorSaleProof(upload, prepared)
+  return storagePath
+}
+
 export { PROOF_BUCKET }
