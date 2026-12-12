@@ -38,13 +38,16 @@ describe('buildEventDashboardRows', () => {
       firstEntryAt: '2026-12-12 10:05',
       gate: 'Principal',
       scans: 2,
+      enteredDays: ['Sáb 12/12 · Día 1', 'Dom 13/12 · Día 2'],
       boughtOn: '2026-12-01',
       paidOn: '2026-12-02',
     })
   })
 
-  it('descarta los escaneos anteriores al primer día', () => {
+  it('descarta los escaneos anteriores al primer día y los de la zona de calor', () => {
     expect(data.discardedScans).toBe(1)
+    expect(data.warmupScans).toBe(1)
+    expect(data.scans.some((s) => s.gate === 'Calor')).toBe(false)
     expect(data.scans).toHaveLength(3)
     expect(data.scans.every((s) => s.date >= '2026-12-12')).toBe(true)
   })
@@ -76,6 +79,7 @@ describe('buildEventDashboardRows', () => {
       entered: true,
       firstEntryAt: '2026-12-12 07:15',
     })
+    // r2 solo pasó por la zona de calor: no está acreditado.
     expect(data.competitors[1]).toMatchObject({ sex: 'Masculino', weightClass: '-74', gym: 'Sin dato', entered: false, bodyweight: null })
     expect(data.competitors[2]).toMatchObject({ day: 'Sin día', session: 'Sin tanda', division: 'Sin dato', status: 'Observada', sex: 'Sin dato' })
   })
@@ -84,6 +88,21 @@ describe('buildEventDashboardRows', () => {
     expect(data.scans.map((s) => s.operator)).toEqual(['Sin dato', 'sofi', 'Nico'])
     expect(JSON.stringify(data)).not.toMatch(/@example\.com|660583de/)
     expect(data.scans[0]).toMatchObject({ kind: 'Competidor', ticketType: 'Competidor', hour: 7, day: 'Sáb 12/12 · Día 1' })
+  })
+
+  it('sin fecha, el rótulo del día no puede leerse como fecha', () => {
+    const noDates = buildEventDashboardRows(
+      {
+        ...RAW,
+        days: [
+          { id: 'd1', day_index: 0, label: 'Domingo 13/12' },
+          { id: 'd2', day_index: 1, label: 'Día 2' },
+          { id: 'd3', day_index: 2, label: '' },
+        ],
+      },
+      { now: NOW },
+    )
+    expect(noDates.days).toEqual(['Domingo 13/12 · Día 1', 'Día 2', 'Día 3'])
   })
 
   it('tolera un evento sin días ni datos', () => {

@@ -124,12 +124,18 @@ un `.xlsx` real (OOXML, `shared/eventDashboardWorkbook.js`, con `fflate`):
   valor calculado (filtros en «Todos») para que la vista previa de Drive muestre
   números, y el libro pide recálculo completo al abrirse.
 - **Reglas:** hora argentina; los escaneos anteriores a las 00:00 del primer
-  día del evento son pruebas de la puerta y no cuentan; montos de órdenes en
+  día del evento son pruebas de la puerta y no cuentan, ni el acceso a la zona
+  de calor (`warmup:`, como en la planilla de puerta); con un día elegido,
+  «Público que ingresó» cuenta a quien entró ese día; montos de órdenes en
   otra moneda no se suman a los pesos.
+- **Rótulos de día:** siempre «Sáb 12/12 · Día 1» (o «Día N»). Un rótulo como
+  «Domingo 13/12» lo toma Google Sheets como fecha al elegirlo y el filtro da
+  cero.
 - **Privacidad:** no lee ni devuelve mail, teléfono ni DNI; el operador de la
   puerta va sin id interno (y sin dominio si es un mail).
-- **Lectura:** consultas comunes paginadas de a 1 000 filas (tope 20 000 por
-  tabla; si se pasa, `truncated` y el panel lo avisa). No necesita migración.
+- **Lectura:** consultas comunes paginadas de a 1 000 filas por clave
+  (`id > último`, estable aunque entren escaneos mientras se lee; tope 20 000
+  por tabla; si se pasa, `truncated` y el panel lo avisa). No necesita migración.
   Mismo limitador que Participantes y auditoría `event.dashboard_exported`; sin
   auditoría no se entregan datos.
 

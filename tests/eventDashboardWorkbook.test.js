@@ -92,7 +92,11 @@ describe('buildEventDashboardWorkbook', () => {
     })
     expect(cell(board, 'D10').v).toBe('40000')
     expect(cell(board, 'F10').v).toBe('1')
-    expect(cell(board, 'H10').v).toBe('1')
+    expect(cell(board, 'H10')).toEqual({
+      // Con un día elegido cuenta a quien ingresó ESE día (columna O).
+      f: expect.stringContaining("'Entradas'!$O$2:$O$5,&quot;*&quot;&amp;fDia&amp;&quot;*&quot;,'Entradas'!$P$2:$P$5,1"),
+      v: '1',
+    })
     expect(cell(board, 'H11').v).toBe('50% de las válidas')
     expect(cell(board, 'J10').v).toBe('2')
     expect(cell(board, 'L10').v).toBe('1')
@@ -102,11 +106,12 @@ describe('buildEventDashboardWorkbook', () => {
 
   it('cada fila de datos tiene su «En filtro» con fórmula y valor 1', () => {
     const tickets = files['xl/worksheets/sheet2.xml']
-    const filter = cell(tickets, 'O2')
+    expect(cell(tickets, 'O1').v).not.toBeNull()
+    const filter = cell(tickets, 'P2')
     expect(filter.v).toBe('1')
     expect(filter.f).toContain('SEARCH(fDia,E2)')
     expect(filter.f).toContain('E2=&quot;Ambos días&quot;')
-    expect(tickets).toContain('<autoFilter ref="A1:O5"/>')
+    expect(tickets).toContain('<autoFilter ref="A1:P5"/>')
     // Fechas como número de serie con formato, no como texto.
     expect(cell(tickets, 'I2').v).toBe(String(excelSerial('2026-12-01')))
   })
@@ -123,7 +128,12 @@ describe('buildEventDashboardWorkbook', () => {
     const bars = files['xl/charts/chart2.xml']
     expect(bars).toContain('<c:barDir val="bar"/>')
     expect(bars).toContain('<c:grouping val="stacked"/>')
-    expect(files['xl/charts/chart1.xml']).toContain('<c:lineChart>')
+    const line = files['xl/charts/chart1.xml']
+    expect(line).toContain('<c:lineChart>')
+    // <c:dateAx> no admite tickLblSkip ni noMultiLvlLbl: Excel pediría reparar.
+    const dateAx = /<c:dateAx>.*<\/c:dateAx>/s.exec(line)[0]
+    expect(dateAx).not.toMatch(/tickLblSkip|noMultiLvlLbl/)
+    expect(dateAx).toContain('<c:majorTimeUnit val="days"/>')
   })
 
   it('escapa nombres con caracteres de XML', () => {
