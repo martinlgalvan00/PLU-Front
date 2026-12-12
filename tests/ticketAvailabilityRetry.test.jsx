@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 /**
@@ -38,6 +38,7 @@ beforeEach(() => {
   store.state.listeners.clear()
 })
 afterEach(() => {
+  cleanup()
   vi.useRealTimers()
 })
 
@@ -61,6 +62,52 @@ describe('disponibilidad de entradas con reintentos', () => {
     })
     expect(store.state.load).toHaveBeenCalledTimes(2)
     expect(result.current.channels.bank_transfer).toBe(true)
+  })
+
+  it('después del último escalón sigue reintentando cada 60 s', async () => {
+    store.state.load = vi.fn(async () => {
+      throw new Error('sin señal')
+    })
+    renderHook(() => useTicketCheckoutAvailability('pitbull-classic-2026'))
+    await act(async () => {})
+    const ladder = AVAILABILITY_RETRY_MS.reduce((sum, ms) => sum + ms, 0)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ladder)
+    })
+    const afterLadder = store.state.load.mock.calls.length
+    expect(afterLadder).toBe(AVAILABILITY_RETRY_MS.length + 1)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000 * 3)
+    })
+    expect(store.state.load.mock.calls.length).toBe(afterLadder + 3)
+  })
+
+  it('cuando vuelve la señal reintenta enseguida y los medios aparecen', async () => {
+    let online = false
+    store.state.load = vi.fn(async () => {
+      if (!online) throw new Error('sin señal')
+      store.state.data = { checkout: CHECKOUT }
+      for (const listener of store.state.listeners) listener({ data: store.state.data })
+      return store.state.data
+    })
+    const { result } = renderHook(() => useTicketCheckoutAvailability('pitbull-classic-2026'))
+    await act(async () => {})
+    expect(result.current.channels.bank_transfer).toBe(false)
+
+    online = true
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(store.state.load).toHaveBeenCalledTimes(2)
+    expect(result.current.channels.bank_transfer).toBe(true)
+
+    // Con dato, ni la red ni la pestaña disparan otra lectura.
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(120_000)
+    })
+    expect(store.state.load).toHaveBeenCalledTimes(2)
   })
 
   it('al cerrar la pantalla deja de reintentar', async () => {
