@@ -5,6 +5,7 @@ import { runTicketOrderReminderJob } from '../jobs/ticketOrderReminderJob.js'
 import { runEmailDispatchJob } from '../jobs/emailDispatchJob.js'
 import { runTicketRevealMailJob } from '../jobs/ticketRevealMailJob.js'
 import { runMembershipRenewalJob } from '../jobs/membershipRenewalJob.js'
+import { runOpsWatchdogJob } from '../jobs/opsWatchdogJob.js'
 import { runMercadoPagoOAuthRefreshJob } from '../jobs/mercadoPagoOAuthRefreshJob.js'
 import { runPaymentOrderExpiryJob } from '../jobs/paymentOrderExpiryJob.js'
 import { runPaymentRecoveryJob } from '../jobs/paymentRecoveryJob.js'
@@ -88,6 +89,15 @@ function buildJobDefinitions(run) {
       enabled: (env) => env.TICKET_ORDER_REMINDER_JOB_ENABLED !== 'false',
       run: (ctx) => run.ticketOrderReminder({ client: ctx.client, env: ctx.env }),
     },
+    // Alarmas por mail a los administradores (comprobantes sin revisar, pagos
+    // trabados, mails con QR rebotados, tareas paradas, conexiones de la base).
+    {
+      key: 'ops-watchdog',
+      everyMs: 5 * MINUTE,
+      enabled: (env) => env.OPS_WATCHDOG_JOB_ENABLED !== 'false',
+      run: (ctx) =>
+        run.opsWatchdog({ client: ctx.client, prisma: ctx.prisma, env: ctx.env, schedule: jobSchedule(ctx.env) }),
+    },
     // Vacía la cola de emails en 'retrying': sin esto, un fallo transitorio de
     // Brevo deja el email muerto.
     {
@@ -158,6 +168,7 @@ function resolveRunners(runners = {}) {
     ticketReveal: runners.ticketReveal ?? runTicketRevealMailJob,
     ticketOrderReminder: runners.ticketOrderReminder ?? runTicketOrderReminderJob,
     membershipRenewal: runners.membershipRenewal ?? runMembershipRenewalJob,
+    opsWatchdog: runners.opsWatchdog ?? runOpsWatchdogJob,
     mercadoPagoOAuthRefresh: runners.mercadoPagoOAuthRefresh ?? runMercadoPagoOAuthRefreshJob,
     paymentOrderExpiry: runners.paymentOrderExpiry ?? runPaymentOrderExpiryJob,
     paymentRecovery: runners.paymentRecovery ?? runPaymentRecoveryJob,
@@ -169,6 +180,19 @@ function resolveRunners(runners = {}) {
       runners.auditLedgerSeal ??
       ((context) => sealAuditLedger({ ...context, signer: getDocumentSigner() })),
   }
+}
+
+/**
+ * Cada tarea con su intervalo y si está prendida, sin correr nada: es lo que
+ * el estado del sistema y las alarmas comparan con `job_runs`.
+ */
+export function jobSchedule(env = process.env) {
+  return buildJobDefinitions(resolveRunners()).map((job) => ({
+    key: job.key,
+    everyMs: job.everyMs ?? 0,
+    cronOnly: Boolean(job.cronOnly),
+    enabled: Boolean(job.enabled(env)),
+  }))
 }
 
 function hasValidCronAuthorization(request, secret) {
