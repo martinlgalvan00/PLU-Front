@@ -13,24 +13,38 @@ import DoorSaleButton from '../src/components/admin/DoorSaleButton.jsx'
 // paralelo no llegaba a montar a tiempo. Lo que se prueba acá es que
 // SecurityGatePage lea `?venta=1` antes del login y se lo pase al puesto: el
 // stub hace lo mismo que el puesto con esas props (montar el botón).
+// "Escaneo simulado" desmonta y vuelve a montar el botón, como el puesto
+// compartido mientras confirma un ingreso.
 vi.mock('../src/pages/CheckInAppPage.jsx', async () => {
+  const { useState } = await import('react')
   const { default: Button } = await import('../src/components/admin/DoorSaleButton.jsx')
-  return {
-    default: (props) => (
-      <Button
-        eventSlug={props.eventSlug}
-        ticketTypes={props.ticketTypes}
-        onSell={props.onSellAtDoor}
-        getDraft={props.getDoorSaleDraft}
-        defaultOpen={props.openDoorSale}
-        onAutoOpen={props.onDoorSaleAutoOpen}
-      />
-    ),
+  function StationStub(props) {
+    const [scanning, setScanning] = useState(false)
+    return (
+      <>
+        <button type="button" onClick={() => setScanning((value) => !value)}>
+          Escaneo simulado
+        </button>
+        {scanning ? null : (
+          <Button
+            eventSlug={props.eventSlug}
+            ticketTypes={props.ticketTypes}
+            onSell={props.onSellAtDoor}
+            getDraft={props.getDoorSaleDraft}
+            defaultOpen={props.openDoorSale}
+            onAutoOpen={props.onDoorSaleAutoOpen}
+          />
+        )}
+      </>
+    )
   }
+  return { default: StationStub }
 })
 vi.mock('../src/providers/AppConfigProvider.jsx', () => ({
   AppConfigProvider: ({ children }) => children,
 }))
+
+const EVENT = { slug: 'pitbull-classic-2026', title: 'Pitbull Classic', ticketTypes: [] }
 
 afterEach(() => {
   cleanup()
@@ -103,7 +117,6 @@ describe('SecurityGatePage con el link del grupo', () => {
   it('el ?venta=1 sobrevive al login y abre la hoja apenas entra', async () => {
     const { default: SecurityGatePage } = await import('../src/pages/SecurityGatePage.jsx')
     window.history.replaceState(null, '', '/evento/pitbull-classic-2026/seguridad?venta=1')
-    const EVENT = { slug: 'pitbull-classic-2026', title: 'Pitbull Classic', ticketTypes: [] }
     const props = {
       adminEvents: [EVENT],
       catalogEvents: [
@@ -149,5 +162,49 @@ describe('SecurityGatePage con el link del grupo', () => {
     expect(await screen.findByRole('dialog', {}, { timeout: 10_000 })).toBeTruthy()
     // La URL se limpia en el efecto que sigue a la apertura.
     await waitFor(() => expect(window.location.search).toBe(''))
+  }, 30_000)
+
+  it('cerrada la hoja, un escaneo no la vuelve a abrir', async () => {
+    window.history.replaceState(null, '', `/evento/${EVENT.slug}/seguridad?venta=1`)
+    const { default: SecurityGatePage } = await import('../src/pages/SecurityGatePage.jsx')
+    render(
+      <ThemeProvider>
+        <I18nProvider>
+          <SecurityGatePage
+            adminEvents={[EVENT]}
+            catalogEvents={[
+              {
+                ...EVENT,
+                ticketTypes: [
+                  { id: 'tt-1', name: 'PÚBLICO GENERAL', manualPrice: 20000, active: true },
+                ],
+              },
+            ]}
+            eventSlug={EVENT.slug}
+            onLogin={vi.fn()}
+            onExit={vi.fn()}
+            onSellAtDoor={vi.fn()}
+            getDoorSaleDraft={() => null}
+            registrations={[]}
+            tickets={[]}
+            athletes={[]}
+            session={{
+              id: 'u-1',
+              role: 'admin_plu_arg',
+              email: 'a@plu.test',
+              permissions: ['admin.checkin.execute', 'admin.tickets.enable'],
+            }}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+    const dialog = await screen.findByRole('dialog', {}, { timeout: 10_000 })
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const scan = screen.getByRole('button', { name: 'Escaneo simulado' })
+    fireEvent.click(scan)
+    fireEvent.click(scan)
+    expect(await screen.findByRole('button', { name: /venta en puerta/i })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
   }, 30_000)
 })

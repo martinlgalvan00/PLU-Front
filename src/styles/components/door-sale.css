@@ -667,3 +667,12 @@ p.door-queue__state {
     animation-duration: 2.4s;
   }
 }
+
+/* Venta y fila en la barra del puesto: no agregan caja propia al layout. */
+.checkin-app__door-actions {
+  display: contents;
+}
+
+.checkin-app__door-actions[hidden] {
+  display: none;
+}

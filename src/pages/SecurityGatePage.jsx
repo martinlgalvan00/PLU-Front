@@ -1,6 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
 import authVisualPhotoAvif from '../assets/DSC00286-display.avif'
@@ -152,14 +152,20 @@ export default function SecurityGatePage({
   const event = resolveGateEvent(adminEvents, eventSlug)
   const doorSaleTicketTypes = resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug)
   // Link del grupo de seguridad (`?venta=1`): se lee al montar, así sobrevive
-  // al login, y se borra de la URL recién cuando la hoja se abre.
-  const [openDoorSale] = useState(wantsDoorSale)
+  // al login, y se borra de la URL recién cuando la hoja se abre. Se apaga
+  // también acá: el puesto desmonta el botón mientras confirma un escaneo y,
+  // al volver a montarlo, la hoja no tiene que abrirse sola otra vez.
+  const [openDoorSale, setOpenDoorSale] = useState(wantsDoorSale)
+  const onDoorSaleAutoOpen = useCallback(() => {
+    setOpenDoorSale(false)
+    clearDoorSaleIntentFromUrl()
+  }, [])
   const doorSaleProps = {
     onSellAtDoor,
     onDiscardDoorSale,
     getDoorSaleDraft,
     openDoorSale,
-    onDoorSaleAutoOpen: clearDoorSaleIntentFromUrl,
+    onDoorSaleAutoOpen,
   }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug

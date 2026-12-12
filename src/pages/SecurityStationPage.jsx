@@ -1100,8 +1100,11 @@ export default function SecurityStationPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
-          {!candidate && !kiosk ? (
-            <>
+          {/* Ocultos (no desmontados) mientras se confirma un escaneo: al
+              volver a montarse, el contador de la fila consultaba el servidor
+              en cada escaneo. */}
+          {!kiosk ? (
+            <div className="checkin-app__door-actions" hidden={Boolean(candidate)}>
               <DoorSaleButton
                 variant="top"
                 eventSlug={eventSlug}
@@ -1119,7 +1122,7 @@ export default function SecurityStationPage({
                 eventTitle={eventTitle}
                 enabled={Boolean(onSellAtDoor)}
               />
-            </>
+            </div>
           ) : null}
           {!candidate && (
             <button
