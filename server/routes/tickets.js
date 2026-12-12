@@ -206,6 +206,16 @@ import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
 import { buildDoorQueue, describeDoorDni, maskEmail } from '../modules/ticketing/doorQueue.js'
+import {
+  buildDoorAthletes,
+  canEnableAtDoor,
+  parseDoorAthleteQuery,
+  toDoorAthlete,
+} from '../modules/ticketing/doorAthletes.js'
+import {
+  createEventCredentialNotificationService,
+  createEventCredentialRepository,
+} from '../modules/notifications/eventCredentialNotificationService.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
 import {
   PULSE_TOPICS,
@@ -861,6 +871,7 @@ export function createTicketRoutes({
   staffPulseRepository,
   platformSettingsRepository,
   notificationRepository = null,
+  eventCredentialRepository = null,
   env = process.env,
   brevo,
   ticketSigningKeys = null,
@@ -2546,6 +2557,111 @@ export function createTicketRoutes({
       next(error)
     }
   })
+
+  // "Entrada → Atleta" (12/12): el atleta pasa con el QR de su inscripción.
+  // Seguridad lo busca, le reenvía el QR o, si quedó pendiente u observada,
+  // la confirma con un motivo. Mismo permiso y alcance que la fila.
+  const credentialRepo = () =>
+    eventCredentialRepository ?? createEventCredentialRepository(getSupabaseAdmin?.())
+  const credentialService = () =>
+    createEventCredentialNotificationService({
+      repository: credentialRepo(),
+      dispatcher: mailDispatcher(),
+      env,
+    })
+  const doorAthleteEnableSchema = z.object({
+    reason: z.string().trim().min(3).max(300).optional(),
+  })
+
+  router.get('/door-athletes/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      res.set('Cache-Control', 'private, no-store')
+      const parsed = parseDoorAthleteQuery(req.query.q)
+      if (parsed.kind === 'short') return res.json({ athletes: [] })
+      const repository = credentialRepo()
+      const event = await repository.findEventBySlug(req.params.eventSlug)
+      if (!event) throw new HttpError(404, 'Evento no encontrado.')
+      const registrations = await repository.searchEventRegistrations(event.id, parsed)
+      const described = await credentialService().describeForDoor(event, registrations)
+      res.json({ athletes: buildDoorAthletes(described, parsed) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post(
+    '/door-athletes/:eventSlug/:registrationId/enable',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorAthleteEnableSchema),
+    async (req, res, next) => {
+      try {
+        const { eventSlug } = req.params
+        assertDoorQueueAccess(req, eventSlug)
+        const registrationId = z.string().uuid().safeParse(req.params.registrationId)
+        if (!registrationId.success) throw new HttpError(400, 'Inscripción inválida.')
+        const registration = await credentialRepo().findDoorRegistration(registrationId.data)
+        if (!registration || registration.event?.slug !== eventSlug) {
+          throw new HttpError(404, 'El atleta no está inscripto en este evento.')
+        }
+        const service = credentialService()
+        const [current] = await service.describeForDoor(registration.event, [registration])
+        if (registration.status === 'cancelada') {
+          throw new HttpError(409, 'La inscripción está cancelada: se revisa desde el panel.', {
+            code: 'registration_cancelled',
+          })
+        }
+        // La puerta lo rechazaría igual: confirmarla no lo hace entrar.
+        if (!current.membershipOk) {
+          throw new HttpError(
+            409,
+            'No tiene la afiliación vigente: no entra hasta que se acredite. Se resuelve desde el panel.',
+            { code: 'membership_required' },
+          )
+        }
+        const wasConfirmed = registration.status === 'confirmada'
+        if (!wasConfirmed) {
+          if (!canEnableAtDoor(registration.status)) {
+            throw new HttpError(409, 'Esta inscripción no se puede habilitar desde la puerta.')
+          }
+          const reason = req.validatedBody.reason
+          if (!reason) {
+            throw new HttpError(400, 'Contá por qué la habilitás.', { code: 'reason_required' })
+          }
+          // La RPC deja motivo y responsable en la inscripción (auditoría).
+          await athleteRepo().setRegistrationStatus(
+            registrationId.data,
+            'confirmada',
+            `Habilitada en la puerta: ${reason}`,
+            scanActor(req),
+          )
+        }
+        // El QR va por mail; "Reenviar" abre uno por día (idempotencia).
+        const mail = current.hasEmail
+          ? await service
+              .sendForRegistration(registrationId.data, { resend: wasConfirmed })
+              .catch((error) => {
+                logger.warn('email.door_athlete_credential_failed', {
+                  registrationId: registrationId.data,
+                  err: error,
+                })
+                return 'failed'
+              })
+          : 'skipped'
+        logger.info('tickets.door_athlete_enabled', {
+          registrationId: registrationId.data,
+          eventSlug,
+          confirmedNow: !wasConfirmed,
+          mail,
+          actorId: req.auth.user.id,
+        })
+        res.json({ athlete: toDoorAthlete({ ...current, status: 'confirmada' }), mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   router.get(
     '/orders/:orderId/door-proof',

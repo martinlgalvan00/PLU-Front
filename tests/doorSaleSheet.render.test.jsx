@@ -32,7 +32,19 @@ const COACH_1D = {
   manualPrice: 25000,
   active: true,
 }
+const PUBLIC_1D = {
+  id: 'type-pg-1d',
+  name: 'PÚBLICO GENERAL 1 DÍA',
+  price: 17000,
+  manualPrice: 15000,
+  active: true,
+}
 const INACTIVE = { id: 'type-off', name: 'VIEJA', price: 1000, active: false }
+
+// «¿Quién entra?» (12/12): las entradas de entrenador se ven al elegir Entrenador.
+function pickCoach() {
+  fireEvent.click(screen.getByRole('radio', { name: /^Entrenador/ }))
+}
 
 const SOLD = {
   approved: true,
@@ -110,7 +122,7 @@ describe('DoorSaleSheet', () => {
   })
 
   it('con varios tipos no preelige ninguno y pide elegir', async () => {
-    const { onSell } = renderSheet()
+    const { onSell } = renderSheet({ ticketTypes: [PUBLIC_2D, PUBLIC_1D, COACH_1D] })
     fillPerson()
     fireEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
     fireEvent.click(submitButton())
@@ -180,6 +192,7 @@ describe('DoorSaleSheet', () => {
 
   it('Otra entrada conserva tipo y medio y limpia la persona', async () => {
     renderSheet()
+    pickCoach()
     fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
     fireEvent.click(screen.getByRole('radio', { name: /Efectivo/ }))
     fillPerson()
@@ -380,6 +393,7 @@ describe('DoorSaleSheet', () => {
     it('habilita sin mail, sin comprobante ni precio, y no pasa por onSell', async () => {
       const onCourtesy = vi.fn().mockResolvedValue(COURTESY)
       const { onSell } = renderSheet({ onCourtesy })
+      pickCoach()
       fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
       fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
       expect(screen.queryByText('Sacar foto')).toBeNull()
@@ -397,6 +411,7 @@ describe('DoorSaleSheet', () => {
 
     it('muestra los dos QR del entrenador, el de espectador primero', async () => {
       renderSheet({ onCourtesy: vi.fn().mockResolvedValue(COURTESY) })
+      pickCoach()
       fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
       fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
       fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: '' })
@@ -411,6 +426,7 @@ describe('DoorSaleSheet', () => {
     it('un mail mal escrito igual se marca', async () => {
       const onCourtesy = vi.fn()
       renderSheet({ onCourtesy })
+      pickCoach()
       fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
       fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
       fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: 'sofi@' })
@@ -427,6 +443,7 @@ describe('DoorSaleSheet', () => {
           error: 'Esta persona ya tiene una entrada para este evento: buscala por DNI.',
         }),
       })
+      pickCoach()
       fireEvent.click(screen.getByRole('radio', { name: /ENTRENADOR 1 DÍA/ }))
       fireEvent.click(screen.getByRole('radio', { name: /Sin cargo/ }))
       fillPerson({ name: 'Sofía Entrenadora', dni: '28444555', email: '' })

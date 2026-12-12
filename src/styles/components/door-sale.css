@@ -114,6 +114,26 @@
   }
 }
 
+/* «¿Quién entra?»: las opciones siempre en una fila (dos o tres, según haya
+   entradas de entrenador). En el teléfono va sólo el nombre: la aclaración
+   aparece cuando hay lugar. */
+.door-sale__audience {
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-columns: none;
+}
+
+@media (max-width: 639px) {
+  .door-sale__audience .admin-sheet__choice {
+    column-gap: 8px;
+    padding-inline: 10px;
+  }
+
+  .door-sale__audience .admin-sheet__choice-hint {
+    display: none;
+  }
+}
+
 .door-sale__types[aria-invalid='true'] {
   border-color: var(--admin-status-danger, var(--color-error));
 }

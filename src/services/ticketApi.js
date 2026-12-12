@@ -282,6 +282,31 @@ export async function resendDoorQueueOrder(orderId) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-resend`, {})
 }
 
+/**
+ * "Entrada → Atleta": inscripciones del evento por DNI entero o nombre. Sin DNI
+ * completo, mail ni QR: el final del DNI, el mail enmascarado y el estado.
+ */
+export async function findDoorAthletes(eventSlug, query, { signal } = {}) {
+  const { athletes } = await apiGet(
+    `/api/tickets/door-athletes/${encodeURIComponent(eventSlug)}?q=${encodeURIComponent(query.trim())}`,
+    { signal },
+  )
+  return athletes ?? []
+}
+
+/**
+ * Reenvía el QR del atleta o, si su inscripción quedó pendiente u observada,
+ * la confirma con `reason`. Devuelve `{ athlete, mail }` (sent, already,
+ * skipped o failed).
+ */
+export async function enableDoorAthlete(eventSlug, registrationId, reason = '') {
+  const trimmed = reason.trim()
+  return apiPost(
+    `/api/tickets/door-athletes/${encodeURIComponent(eventSlug)}/${encodeURIComponent(registrationId)}/enable`,
+    trimmed ? { reason: trimmed } : {},
+  )
+}
+
 /** Corrige el mail desde la puerta; si está aprobada, el QR sale al nuevo. */
 export async function changeDoorQueueEmail(orderId, email) {
   return apiPost(`/api/tickets/orders/${encodeURIComponent(orderId)}/door-email`, { email })
