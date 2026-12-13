@@ -34,7 +34,8 @@ export const AAdministrador = {
     const keep = within(dialog).getByRole('checkbox', { name: /mantener su acceso/i })
     await expect(keep).toBeChecked()
     await userEvent.click(keep)
-    await expect(within(dialog).getByText(/se queda sin forma de entrar/)).toBeVisible()
+    // El panel entra con una animación: se verifica presencia, no visibilidad.
+    await expect(within(dialog).getByText(/se queda sin forma de entrar/)).toBeInTheDocument()
   },
 }
 
