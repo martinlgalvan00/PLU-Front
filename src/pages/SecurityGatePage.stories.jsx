@@ -84,3 +84,24 @@ export const DesdeSuCuentaDeAtleta = {
     await expect(canvas.queryByText(/no tiene acceso a este evento/i)).not.toBeInTheDocument()
   },
 }
+
+/**
+ * 13/12: una clave rechazada casi siempre es alguien del equipo de puerta
+ * probando una contraseña. Se le ofrece el código que le llegó por mail.
+ */
+export const ClaveIncorrecta = {
+  args: {
+    onLogin: fn(async () => {
+      throw Object.assign(new Error('Credenciales inválidas'), { status: 401 })
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('tab', { name: /cuenta/i }))
+    await userEvent.type(await canvas.findByLabelText(/email/i), 'puerta.prueba@example.com')
+    await userEvent.type(canvas.getByPlaceholderText('••••••••'), 'clave-mal')
+    await userEvent.click(canvas.getByRole('button', { name: /entrar a seguridad/i }))
+    await expect(await canvas.findByRole('alert')).toBeInTheDocument()
+    await expect(canvas.getByRole('button', { name: 'Entrar con el código' })).toBeVisible()
+  },
+}
