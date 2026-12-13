@@ -409,7 +409,8 @@ function sameTicketRow(a, b) {
  * Otra credencial del mismo juego que ya entró hoy y abre la puerta general
  * (`plu_private.ticket_bundle_sibling_entry`, 20280122): un juego es una
  * persona en la puerta general. La del ENTRENADOR que solo abre la entrada en
- * calor no cuenta. Cuenta el ingreso que trae la lista y el que hizo este
+ * calor no cuenta; la que abre las dos zonas cuenta también si entró por el
+ * calor (20280131). Cuenta el ingreso que trae la lista y el que hizo este
  * teléfono sin señal. Devuelve esa credencial, o null.
  */
 export function bundleSiblingEntered(allowlist, entry, now = doorDate()) {
@@ -424,6 +425,15 @@ export function bundleSiblingEntered(allowlist, entry, now = doorDate()) {
       !sibling.accessWindowKey || !entry.accessWindowKey || sibling.accessWindowKey === entry.accessWindowKey
     if (sibling.checkedInAt && sameWindow) return sibling
     if (sibling.checkedInLocally && (!sibling.localWindowKey || sibling.localWindowKey === windowKey)) return sibling
+    // Una que abre las dos zonas cuenta aunque haya entrado por el calor
+    // (`warmup:…`, 20280131): es la misma persona.
+    if (sibling.warmupCheckedInAt && sameWindow) return sibling
+    if (
+      sibling.warmupCheckedInLocally &&
+      (!sibling.warmupLocalWindowKey || sibling.warmupLocalWindowKey === ticketWarmupWindowKey(sibling, now))
+    ) {
+      return sibling
+    }
   }
   return null
 }

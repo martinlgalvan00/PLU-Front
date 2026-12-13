@@ -19,7 +19,7 @@ const {
 const { buildOfflineScanResult } = await import('../src/services/offlineScanVerdict.js')
 const { stationPreviewVerdict } = await import('../server/modules/checkin/stationPreviewVerdict.js')
 const { HOLDER_CREDENTIAL_STATE, holderCredentialState } = await import('../src/lib/ticketHolderState.js')
-const { ticketLocalWindowKey } = await import('../src/lib/offlineCheckinDb.js')
+const { bundleSiblingEntered, ticketLocalWindowKey } = await import('../src/lib/offlineCheckinDb.js')
 
 const GATE = 'gate_tickets'
 const WARMUP = 'athletes_coaches'
@@ -140,6 +140,77 @@ describe('vista previa del puesto con el QR del entrenador', () => {
     await expect(
       stationPreviewVerdict(client, { target, ticket: paid, zoneScope: WARMUP, now: NOW }),
     ).resolves.toMatchObject({ outcome: 'already_used', errorCode: 'PLU06' })
+  })
+})
+
+/** Tablas mínimas por nombre: tickets y check_ins. */
+function clientWithTables(tables) {
+  return {
+    from: (table) => {
+      let result = tables[table] ?? []
+      const query = {
+        select: () => query,
+        eq: (column, value) => ((result = result.filter((row) => row[column] === value)), query),
+        in: (column, values) => ((result = result.filter((row) => values.includes(row[column]))), query),
+        limit: async () => ({ data: result, error: null }),
+      }
+      return query
+    },
+  }
+}
+
+// Producción 13/12: Espectador y ENTRENADOR del mismo juego abren las dos
+// zonas. Un juego es una persona en la puerta: el ingreso al calor de la otra
+// credencial también cuenta (supabase/tests/ticket_bundle_one_entry_per_person.sql, 4).
+describe('juego de dos QRs con las dos zonas', () => {
+  const tickets = [
+    { id: 'spec', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'Espectador', credential_scopes: COACH },
+    { id: 'coach', bundle_id: 'b-1', ticket_type_id: 'tt', credential_label: 'ENTRENADOR', credential_scopes: COACH },
+  ]
+  const target = { ticketId: 'spec', holder: { credential_scopes: COACH } }
+  const paid = { status: 'pagada' }
+
+  it('vista previa: el ENTRENADOR entró al calor y el Espectador no pasa por la puerta', async () => {
+    const client = clientWithTables({
+      tickets,
+      check_ins: [{ id: 'c', ticket_id: 'coach', access_window_key: `warmup:${TODAY}` }],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target, ticket: paid, zoneScope: GATE, now: NOW }),
+    ).resolves.toMatchObject({ outcome: 'already_used', errorCode: 'PLU06', siblingCredential: 'ENTRENADOR' })
+    await expect(
+      stationPreviewVerdict(client, { target, ticket: paid, zoneScope: null, now: NOW }),
+    ).resolves.toMatchObject({ outcome: 'already_used', errorCode: 'PLU06' })
+    // En el calor el Espectador es su propio QR: no lo frena.
+    await expect(stationPreviewVerdict(client, { target, ticket: paid, zoneScope: WARMUP, now: NOW })).resolves.toBeNull()
+  })
+
+  it('sin señal: cuenta el calor de la otra credencial, de la lista o de este teléfono', () => {
+    const row = (overrides) => ({
+      ticketId: overrides.id,
+      bundleId: 'b-1',
+      ticketTypeId: 'tt',
+      credentialLabel: overrides.label,
+      credentialScopes: COACH,
+      accessWindowKey: TODAY,
+      validityMode: 'first_entry_day',
+      ...overrides.extra,
+    })
+    const spec = row({ id: 'spec', label: 'Espectador' })
+    const fromList = row({ id: 'coach', label: 'ENTRENADOR', extra: { warmupCheckedInAt: NOW.toISOString() } })
+    expect(bundleSiblingEntered({ eventSlug: 'e-list', tickets: [spec, fromList] }, spec, NOW)?.credentialLabel).toBe(
+      'ENTRENADOR',
+    )
+
+    const coach = row({ id: 'coach', label: 'ENTRENADOR' })
+    const local = { ...coach, warmupCheckedInLocally: true, warmupLocalWindowKey: ticketLocalWindowKey(coach, NOW, WARMUP) }
+    expect(bundleSiblingEntered({ eventSlug: 'e-local', tickets: [spec, local] }, spec, NOW)?.credentialLabel).toBe(
+      'ENTRENADOR',
+    )
+
+    // El ENTRENADOR de los pases de dos QRs (sólo calor) sigue sin contar.
+    const warmupOnly = { ...row({ id: 'coach', label: 'ENTRENADOR' }), credentialScopes: [WARMUP], checkedInAt: NOW.toISOString() }
+    expect(bundleSiblingEntered({ eventSlug: 'e-old', tickets: [spec, warmupOnly] }, spec, NOW)).toBeNull()
   })
 })
 

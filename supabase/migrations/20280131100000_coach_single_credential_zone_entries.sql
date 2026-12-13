@@ -14,16 +14,21 @@
 --     competidor (plu_private.warmup_access_window_key, 20271204100000).
 --
 -- Por qué en la clave y no en una columna o un índice nuevo: el índice único
--- (ticket_id, access_window_key) ya separa los dos ingresos sin tocar
--- datos ni índices; la regla del juego (ticket_bundle_sibling_entry) compara
--- la clave de la jornada, así que el ingreso al calor no cuenta como ingreso a
--- la puerta; y el resto del sistema (billetera, planilla de puerta, lista sin
--- señal, motor de acreditación) ya distingue 'warmup:' como "no es la puerta".
+-- (ticket_id, access_window_key) ya separa los dos ingresos sin tocar datos
+-- ni índices, y el resto del sistema (billetera, planilla de puerta, lista
+-- sin señal, motor de acreditación) ya distingue 'warmup:' como "no es la
+-- puerta".
 --
--- Corrige además lo de producción del 13/12: con las dos credenciales del pase
--- de dos QRs abriendo las dos zonas, el ENTRENADOR escaneado primero en la
--- entrada en calor contaba como ingreso a la puerta general y el Espectador
--- rebotaba con PLU06. Ahora ese ingreso queda con su clave de calor.
+-- Un juego de VARIAS credenciales sigue siendo una persona en la puerta
+-- general, con el lado seguro de 20280123: el ingreso al calor de OTRA
+-- credencial del juego que también abre la puerta cuenta como que la persona
+-- ya pasó (ticket_bundle_sibling_entry mira la clave de la jornada y su
+-- 'warmup:'). Es el estado de producción del 13/12 (Espectador y ENTRENADOR
+-- con las dos zonas): si el ENTRENADOR entró al calor, el Espectador no pasa
+-- por la puerta como otra persona. Lo que cambia es que esa misma persona
+-- ahora sí entra por la puerta con el QR que usó en el calor (antes la clave
+-- era la misma y rebotaba con "ya fue utilizada"). En el pase de un solo QR
+-- no hay otra credencial: el calor no le gasta la puerta.
 --
 -- Lo que no cambia: una credencial de una sola zona (Espectador, Entrada
 -- general, el ENTRENADOR de los pases de dos QRs) sigue con la clave de
@@ -53,6 +58,38 @@ as $$
 $$;
 
 revoke all on function plu_private.ticket_zone_window_key(text[], text, text) from public, anon, authenticated;
+
+-- ── Ingreso de otra credencial del juego en la misma ventana ───────────────
+-- Cuerpo de 20280123100000. 13/12: también el ingreso al calor ('warmup:' ||
+-- clave) de otra credencial del juego que abre la puerta general. Sólo esas
+-- tienen ingresos 'warmup:' de entrada (ticket_zone_window_key).
+
+create or replace function plu_private.ticket_bundle_sibling_entry(p_ticket_id uuid, p_window_key text)
+returns table(scanned_at timestamptz, gate text, credential_label text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select c.scanned_at, c.gate, s.credential_label
+  from public.tickets t
+  join public.tickets s
+    on t.bundle_id is not null
+   and s.bundle_id = t.bundle_id
+   and s.ticket_type_id = t.ticket_type_id
+   and s.id <> t.id
+   -- 10/12: sólo una credencial que abre la puerta general cuenta como que la
+   -- persona ya pasó por ahí.
+   and 'gate_tickets' = any(coalesce(s.credential_scopes, array['gate_tickets']))
+  join public.check_ins c
+    on c.ticket_id = s.id
+   and c.access_window_key in (p_window_key, 'warmup:' || p_window_key)
+  where t.id = p_ticket_id
+  order by c.scanned_at
+  limit 1
+$$;
+
+revoke all on function plu_private.ticket_bundle_sibling_entry(uuid, text) from public, anon, authenticated;
 
 -- ── staff_check_in_ticket ──────────────────────────────────────────────────
 
@@ -340,6 +377,15 @@ begin
       is distinct from 'once_total'
   then
     raise exception 'ticket_zone_window_key no da la clave esperada.';
+  end if;
+  v_def := pg_get_functiondef('plu_private.ticket_bundle_sibling_entry(uuid, text)'::regprocedure);
+  if position('gate_tickets' in v_def) = 0 or position('''warmup:'' || p_window_key' in v_def) = 0 then
+    raise exception 'ticket_bundle_sibling_entry no cuenta el ingreso al calor de otra credencial de puerta.';
+  end if;
+  if has_function_privilege('anon', 'plu_private.ticket_bundle_sibling_entry(uuid, text)', 'execute')
+    or has_function_privilege('authenticated', 'plu_private.ticket_bundle_sibling_entry(uuid, text)', 'execute')
+  then
+    raise exception 'ticket_bundle_sibling_entry no puede quedar expuesta.';
   end if;
   if has_function_privilege('anon', 'plu_private.ticket_zone_window_key(text[],text,text)', 'execute')
     or has_function_privilege('authenticated', 'plu_private.ticket_zone_window_key(text[],text,text)', 'execute')

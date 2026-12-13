@@ -147,7 +147,14 @@ async function issue(typeId) {
       .eq('event_id', event.id)
       .eq('attendee_dni', guest.dni),
   )
-  return rows.sort((a, b) => Number(b.credential_scopes.includes(GATE)) - Number(a.credential_scopes.includes(GATE)))
+  // Primero la que abre la puerta; a igual alcance, el Espectador antes que
+  // el ENTRENADOR (el par con las dos zonas).
+  const spectatorFirst = (row) => (row.credential_label === 'Espectador' ? 0 : 1)
+  return rows.sort(
+    (a, b) =>
+      Number(b.credential_scopes.includes(GATE)) - Number(a.credential_scopes.includes(GATE)) ||
+      spectatorFirst(a) - spectatorFirst(b),
+  )
 }
 
 function stationScan(cookie, code) {
@@ -298,17 +305,37 @@ describe('lo ya emitido entra igual', { retry: 0 }, () => {
     )
   })
 
-  it('el par con las dos zonas (producción 13/12): el ENTRENADOR en el calor no frena al Espectador en la puerta', async () => {
+  it('el par con las dos zonas (producción 13/12): si el ENTRENADOR entró al calor, el Espectador no pasa por la puerta como otra persona', async () => {
     const [spectator, coach] = await issue(types.pairBothZones)
+    expect(spectator.credential_scopes).toEqual([GATE, WARMUP])
+    expect(coach.credential_scopes).toEqual([GATE, WARMUP])
 
     expect((await stationScan(cookies.warmup, coach.qr_token)).body?.outcome).toBe('checked_in')
-    const gate = await stationScan(cookies.gateA, spectator.qr_token)
-    expect(gate.body?.outcome, JSON.stringify(gate.body)).toBe('checked_in')
 
-    // En la puerta el juego sigue siendo una persona: el otro QR no entra.
-    expect((await stationScan(cookies.gateB, coach.qr_token)).body?.outcome).toBe('already_used')
+    // Caso del CI (supabase/tests/ticket_bundle_one_entry_per_person.sql, 4):
+    // el Espectador del mismo juego no entra por la puerta, ni por el puesto
+    // ni desde el panel sin zona.
+    const station = await stationScan(cookies.gateA, spectator.qr_token)
+    expect(station.body?.outcome, JSON.stringify(station.body)).toBe('already_used')
+    const panel = await panelScan(cookies.admin, spectator.qr_token)
+    expect(panel.status, JSON.stringify(panel.body)).toBe(409)
+    expect(await checkIns([spectator.id, coach.id])).toEqual([`${coach.id}|warmup:${KEY_TODAY}`])
+
+    // La misma persona entra por la puerta con el QR que usó en el calor, una vez.
+    expect((await stationScan(cookies.gateB, coach.qr_token)).body?.outcome).toBe('checked_in')
+    expect((await stationScan(cookies.gateA, coach.qr_token)).body?.outcome).toBe('already_used')
+    expect((await stationScan(cookies.gateA, spectator.qr_token)).body?.outcome).toBe('already_used')
     expect(await checkIns([spectator.id, coach.id])).toEqual(
-      [`${spectator.id}|${KEY_TODAY}`, `${coach.id}|warmup:${KEY_TODAY}`].sort(),
+      [`${coach.id}|${KEY_TODAY}`, `${coach.id}|warmup:${KEY_TODAY}`].sort(),
     )
+  })
+
+  it('el par con las dos zonas: el ENTRENADOR que entró por la puerta frena al Espectador', async () => {
+    const [spectator, coach] = await issue(types.pairBothZones)
+
+    expect((await stationScan(cookies.gateA, coach.qr_token)).body?.outcome).toBe('checked_in')
+    expect((await stationScan(cookies.gateB, spectator.qr_token)).body?.outcome).toBe('already_used')
+    expect((await panelScan(cookies.admin, spectator.qr_token)).status).toBe(409)
+    expect(await checkIns([spectator.id, coach.id])).toEqual([`${coach.id}|${KEY_TODAY}`])
   })
 })
