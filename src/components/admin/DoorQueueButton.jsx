@@ -20,21 +20,30 @@ const REMINDER_EVERY_MS = 15 * 60_000
 // (AdminQrScanner): si el guardia lo silenció, el timbre de la fila también calla.
 const FEEDBACK_STORAGE_KEY = 'plu-checkin-feedback'
 
-function playReminder() {
+function playQueueFeedback(outcome) {
   let prefs = null
   try {
     prefs = JSON.parse(window.sessionStorage.getItem(FEEDBACK_STORAGE_KEY) ?? 'null')
   } catch {
     prefs = null
   }
-  playCheckinFeedback('door_queue_reminder', {
+  playCheckinFeedback(outcome, {
     soundEnabled: prefs?.soundEnabled !== false,
     vibrateEnabled: prefs?.vibrateEnabled !== false,
   })
 }
 
+const playReminder = () => playQueueFeedback('door_queue_reminder')
+// 13/12: de la foto a la aprobación pasaban 3 h de mediana y aprobar lleva
+// 13 s: el problema era enterarse. Una foto nueva suena y vibra una vez.
+const playFreshProof = () => playQueueFeedback('door_queue_new_proof')
+
+// Una compra cuyas personas ya tienen entrada pagada no es algo para aprobar:
+// no suena ni se marca como nueva.
 function proofIds(orders) {
-  return orders.filter((order) => order.kind === 'proof').map((order) => order.id)
+  return orders
+    .filter((order) => order.kind === 'proof' && !order.alreadyCovered)
+    .map((order) => order.id)
 }
 
 /**
@@ -55,6 +64,7 @@ export default function DoorQueueButton({
   /** El puesto está mostrando un escaneo: el timbre no pisa ese sonido. */
   quiet = false,
   remind = playReminder,
+  announce = playFreshProof,
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -87,7 +97,16 @@ export default function DoorQueueButton({
           setCount(orders.length)
           const waitedMinutes = staleProofMinutes(orders)
           setStaleMinutes(waitedMinutes)
-          if (
+          const ids = proofIds(orders)
+          const seen = seenRef.current
+          const arrived = Boolean(seen) && ids.some((id) => !seen.has(id))
+          if (arrived) setFresh(true)
+          // Una foto nueva suena una vez (no en cada consulta) y cuenta como
+          // timbre: el recordatorio de la vieja no suena encima.
+          if (arrived && !quietRef.current) {
+            lastRemindedRef.current = Date.now()
+            announce()
+          } else if (
             waitedMinutes !== null &&
             waitedMinutes >= REMINDER_AFTER_MINUTES &&
             !quietRef.current &&
@@ -96,9 +115,6 @@ export default function DoorQueueButton({
             lastRemindedRef.current = Date.now()
             remind()
           }
-          const ids = proofIds(orders)
-          const seen = seenRef.current
-          if (seen && ids.some((id) => !seen.has(id))) setFresh(true)
           seenRef.current = new Set([...(seen ?? []), ...ids])
         })
         .catch(() => {})
@@ -113,7 +129,7 @@ export default function DoorQueueButton({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [enabled, eventSlug, loadQueue, open, remind])
+  }, [announce, enabled, eventSlug, loadQueue, open, remind])
 
   if (!enabled || !eventSlug) return null
 

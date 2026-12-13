@@ -42,6 +42,8 @@ const FEEDBACK_BY_OUTCOME = {
   storage_failed: 'error',
   // «Aprobar QRs»: no es un escaneo, una foto de transferencia espera hace rato.
   door_queue_reminder: 'reminder',
+  // «Aprobar QRs»: llegó una foto nueva. El mismo timbre de la fila, una vez.
+  door_queue_new_proof: 'reminder',
 }
 
 const VIBRATION_PATTERNS = {

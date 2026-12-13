@@ -1036,3 +1036,69 @@ describe('Aprobar QRs: compras que ya tienen entrada (13/12)', () => {
     expect(enableOrder).not.toHaveBeenCalled()
   })
 })
+
+describe('DoorQueueButton · foto nueva suena una vez (13/12)', () => {
+  function renderButton(props) {
+    return render(
+      <ThemeProvider>
+        <I18nProvider>
+          <DoorQueueButton eventSlug="pitbull-classic-2026" variant="top" enabled {...props} />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+  }
+
+  function returnToTab() {
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
+
+  const fresh = { ...ORDER, id: 'o-new', buyerName: 'Nueva Prueba' }
+
+  it('suena y vibra una vez cuando llega una foto, no en cada consulta ni por lo que ya estaba', async () => {
+    const announce = vi.fn()
+    const remind = vi.fn()
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValue(queue([ORDER, fresh]))
+    renderButton({ loadQueue, announce, remind })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    expect(announce).not.toHaveBeenCalled()
+    returnToTab()
+    await screen.findByRole('button', { name: /2 esperando/ })
+    await waitFor(() => expect(announce).toHaveBeenCalledTimes(1))
+    returnToTab()
+    await waitFor(() => expect(loadQueue).toHaveBeenCalledTimes(3))
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect(remind).not.toHaveBeenCalled()
+  })
+
+  it('si la compra nueva ya tiene entrada, no suena', async () => {
+    const announce = vi.fn()
+    const covered = { ...fresh, id: 'o-dup', alreadyCovered: true }
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValue(queue([ORDER, covered]))
+    renderButton({ loadQueue, announce })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    returnToTab()
+    await screen.findByRole('button', { name: /2 esperando/ })
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('mientras el puesto muestra un escaneo no suena', async () => {
+    const announce = vi.fn()
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValue(queue([ORDER, fresh]))
+    renderButton({ loadQueue, announce, quiet: true })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    returnToTab()
+    await screen.findByRole('button', { name: /2 esperando/ })
+    expect(announce).not.toHaveBeenCalled()
+  })
+})
