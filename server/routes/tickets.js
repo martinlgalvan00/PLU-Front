@@ -6,6 +6,7 @@ import { resolveTicketTypeChannels } from '../../src/lib/ticketTypePaymentChanne
 import { ticketValidityTiming } from '../../src/lib/ticketValidity.js'
 import { resolveTicketRevealPolicy } from '../../src/lib/ticketReveal.js'
 import { normalizeGateCode } from '../../src/lib/ticketGateCode.js'
+import { maskDocument } from '../../src/lib/ticketPdf.js'
 import { prepareCheckinScan } from '../../src/lib/doorSpokenCode.js'
 import {
   MAX_SIGNED_CREDENTIAL_LENGTH,
@@ -3056,7 +3057,12 @@ export function createTicketRoutes({
         if (order.status !== 'aprobado') {
           throw new HttpError(409, 'La entrada todavía no está aprobada.')
         }
-        const passes = await repo().listOrderPasses(orderId)
+        // El DNI sale enmascarado igual que lo imprime el PDF: el número
+        // completo no llega al teléfono de la puerta (13/12).
+        const passes = (await repo().listOrderPasses(orderId)).map((pass) => ({
+          ...pass,
+          attendeeDni: maskDocument(pass.attendeeDni),
+        }))
         await repo().recordAudit({
           action: 'ticket.door_passes_shared',
           entityType: 'ticket_order',

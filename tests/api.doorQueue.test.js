@@ -711,7 +711,10 @@ describe('Aprobar QRs: aprobadas, reenvío y mail', () => {
         const response = await post(`/orders/${ORDER_ID}/door-passes`)
         expect(response.status).toBe(200)
         expect(response.headers.get('cache-control')).toContain('no-store')
-        expect(await response.json()).toEqual({ passes: [pass] })
+        const body = await response.json()
+        // El DNI completo no sale al teléfono de la puerta (13/12).
+        expect(body).toEqual({ passes: [{ ...pass, attendeeDni: '••••1222' }] })
+        expect(JSON.stringify(body)).not.toContain('30111222')
         expect(repo.listOrderPasses).toHaveBeenCalledWith(ORDER_ID)
         expect(repo.recordAudit).toHaveBeenCalledWith(
           expect.objectContaining({
