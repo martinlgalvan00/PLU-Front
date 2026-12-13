@@ -1,4 +1,5 @@
 import { canonicalDni } from '../../../shared/stationDniCode.js'
+import { referenceTail } from './orderCoverage.js'
 
 /**
  * "Aprobar QRs" (12/12): las compras de un evento que la puerta puede resolver.
@@ -106,8 +107,9 @@ function matches(row, query, buyerAthleteIds) {
   )
 }
 
-function toEntry(row, query) {
+function toEntry(row, query, coverage) {
   const kind = doorQueueKind(row)
+  const covered = coverage?.get(row.id)
   const isDni = /^[\d.\s-]+$/.test(String(query ?? '').trim())
   return {
     id: row.id,
@@ -122,6 +124,9 @@ function toEntry(row, query) {
     // Una vencida se explica distinto si era transferencia (pudo pagarla) o
     // efectivo (no pagó nada).
     ...(kind === 'expired' ? { channel: row.manual_payment_channel ?? null } : {}),
+    // Todas sus personas ya tienen entrada pagada en otra compra aprobada
+    // (`orderCoverage`): no se aprueba; `coveredBy` es el final de esa compra.
+    ...(covered ? { alreadyCovered: true, coveredBy: referenceTail(covered.reference) || null } : {}),
     // Encontrada por el DNI de quien compró, no por el de un asistente.
     ...(isDni && !matchesAttendeeDni(row, query) ? { boughtByQuery: true } : {}),
     attendees: attendeeTickets(row).map((ticket) => ({
@@ -142,7 +147,7 @@ function sortKey(entry) {
  * @returns las entradas, la más reciente primero (la foto recién subida
  *   arriba: es quien está esperando ahora en la puerta).
  */
-export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [] } = {}) {
+export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [], coverage = null } = {}) {
   const seen = new Set()
   const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
   const entries = (rows ?? [])
@@ -151,7 +156,7 @@ export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [] } = {}) 
       seen.add(row.id)
       return matches(row, query, buyers)
     })
-    .map((row) => toEntry(row, query))
+    .map((row) => toEntry(row, query, coverage))
     .sort((a, b) => sortKey(b) - sortKey(a))
   // Una compra vencida sólo explica a quien no tiene otra: si la persona
   // volvió a comprar, la vigente es la que se mira.
@@ -173,9 +178,9 @@ export function doorOrderKind(row) {
   return 'closed'
 }
 
-function toOrderEntry(row, query, full) {
+function toOrderEntry(row, query, full, coverage) {
   const kind = doorOrderKind(row)
-  const base = toEntry(row, query)
+  const base = toEntry(row, query, coverage)
   const email = String(row.buyer_email ?? '').trim()
   const tickets = attendeeTickets(row)
   return {
@@ -204,7 +209,11 @@ function toOrderEntry(row, query, full) {
  * los mismos criterios de búsqueda que la fila. `summary` cuenta sobre todo el
  * evento, no sobre lo que filtra la búsqueda.
  */
-export function buildDoorOrders(rows, query = '', { buyerAthleteIds = [], full = false } = {}) {
+export function buildDoorOrders(
+  rows,
+  query = '',
+  { buyerAthleteIds = [], full = false, coverage = null } = {},
+) {
   const seen = new Set()
   const unique = (rows ?? []).filter((row) => {
     if (seen.has(row.id)) return false
@@ -212,7 +221,7 @@ export function buildDoorOrders(rows, query = '', { buyerAthleteIds = [], full =
     return true
   })
   const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
-  const entries = unique.map((row) => ({ row, entry: toOrderEntry(row, query, full) }))
+  const entries = unique.map((row) => ({ row, entry: toOrderEntry(row, query, full, coverage) }))
   const summary = { approved: 0, pending: 0, closed: 0, mailIssues: 0, tickets: 0, entered: 0 }
   for (const { entry } of entries) {
     if (entry.kind === 'approved') {

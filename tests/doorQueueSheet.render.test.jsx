@@ -1007,3 +1007,32 @@ describe('DoorQueueSheet · mail mal tipeado', () => {
     expect(screen.queryByRole('button', { name: /Corregir a/ })).toBeNull()
   })
 })
+
+describe('Aprobar QRs: compras que ya tienen entrada (13/12)', () => {
+  const COVERED = {
+    ...ORDER,
+    id: 'o-dup',
+    kind: 'cash',
+    buyerName: 'Persona Duplicada',
+    proofUploadedAt: null,
+    createdAt: new Date().toISOString(),
+    alreadyCovered: true,
+    coveredBy: '…PAGA99',
+    attendees: [{ name: 'Persona Duplicada', dniTail: '•••999', ticketType: 'GENERAL' }],
+  }
+
+  it('marca «Ya tiene entrada», no muestra el monto a cobrar y no deja aprobar', async () => {
+    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => queue([COVERED])) })
+    const row = await screen.findByRole('button', { name: /Persona Duplicada/ })
+    expect(row.textContent).toContain('Ya tiene entrada')
+    expect(row.textContent).not.toMatch(/20\.000/)
+    fireEvent.click(row)
+    const note = screen.getByRole('note')
+    expect(note.textContent).toContain('ya tiene su entrada pagada en la compra …PAGA99')
+    const approve = screen.getByRole('button', { name: /Cobré/ })
+    expect(approve.disabled).toBe(true)
+    expect(approve.getAttribute('aria-describedby')).toBe(note.id)
+    fireEvent.click(approve)
+    expect(enableOrder).not.toHaveBeenCalled()
+  })
+})

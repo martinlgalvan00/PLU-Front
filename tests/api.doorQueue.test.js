@@ -1205,3 +1205,146 @@ describe('GET /door-queue/:eventSlug?view=all («Todas las entradas»)', () => {
     )
   })
 })
+
+/**
+ * Compras duplicadas (13/12): en el Pitbull 11 de 42 pendientes eran compras en
+ * efectivo abandonadas de gente que después pagó por transferencia.
+ */
+describe('Aprobar QRs: compras que ya tienen entrada pagada', () => {
+  const OTHER_ORDER = '44444444-4444-4444-8444-444444444444'
+
+  function pendingAttendees(overrides = {}) {
+    return {
+      id: ORDER_ID,
+      event_id: EVENT_ID,
+      status: 'pendiente',
+      provider: 'manual',
+      buyer_email: 'comprador.prueba@example.com',
+      buyer_athlete_id: null,
+      reference: 'TORD-PEND01',
+      tickets: [{ attendee_dni: '30111222', ticket_type_id: 'tt-general', status: 'pendiente_pago' }],
+      ...overrides,
+    }
+  }
+
+  function paidTicket(overrides = {}) {
+    return {
+      attendee_dni: '30.111.222',
+      ticket_type_id: 'tt-general',
+      order_id: OTHER_ORDER,
+      ticket_orders: { reference: 'TORD-PAGA99', status: 'aprobado' },
+      ...overrides,
+    }
+  }
+
+  it('si la persona ya tiene su entrada pagada en otra compra: 409 con código y sin aprobar', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-enable`)
+        expect(response.status).toBe(409)
+        const body = await response.json()
+        expect(body.code).toBe('attendees_already_covered')
+        expect(body.error).toContain('…PAGA99')
+        expect(repo.approve).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket()]),
+        },
+      },
+    )
+  })
+
+  it('con un pase de OTRO tipo pagado (otro día) no es un duplicado: aprueba', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+        expect(repo.approve).toHaveBeenCalledTimes(1)
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket({ ticket_type_id: 'tt-dia2' })]),
+          listPendingManualOrders: vi.fn(async () => []),
+        },
+      },
+    )
+  })
+
+  it('si sólo algunas personas están cubiertas, aprueba igual', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+        expect(repo.approve).toHaveBeenCalledTimes(1)
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () =>
+            pendingAttendees({
+              tickets: [
+                { attendee_dni: '30111222', ticket_type_id: 'tt-general', status: 'pendiente_pago' },
+                { attendee_dni: '41222333', ticket_type_id: 'tt-general', status: 'pendiente_pago' },
+              ],
+            }),
+          ),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket()]),
+          listPendingManualOrders: vi.fn(async () => []),
+        },
+      },
+    )
+  })
+
+  it('la fila marca «Ya tiene entrada» con el final de la compra que la cubre', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}`)).json()
+        expect(body.orders[0]).toMatchObject({ alreadyCovered: true, coveredBy: '…PAGA99' })
+        expect(JSON.stringify(body)).not.toContain('30111222')
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [
+            queueRow({
+              status: 'pendiente',
+              provider: 'manual',
+              manual_payment_channel: 'bank_transfer',
+              payment_proof_path: `${ORDER_ID}/comprobante.jpg`,
+              tickets: [
+                {
+                  attendee_name: 'Persona Prueba',
+                  attendee_dni: '30111222',
+                  ticket_type_id: 'tt-general',
+                  ticket_types: { name: 'General' },
+                },
+              ],
+            }),
+          ]),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket()]),
+        },
+      },
+    )
+  })
+
+  it('si la lectura de entradas pagadas falla, la fila sale igual sin marca', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.orders).toHaveLength(1)
+        expect(body.orders[0].alreadyCovered).toBeUndefined()
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [
+            queueRow({ status: 'pendiente', provider: 'manual', manual_payment_channel: 'bank_transfer' }),
+          ]),
+          findPaidTicketsByDni: vi.fn(async () => {
+            throw new Error('base ocupada')
+          }),
+        },
+      },
+    )
+  })
+})
