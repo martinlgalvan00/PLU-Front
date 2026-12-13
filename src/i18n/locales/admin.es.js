@@ -2926,6 +2926,11 @@ export default {
     forceEntry: 'Forzar ingreso',
     forceHint: 'Queda registrado con tu usuario. No cambia la vigencia ni la zona de la credencial.',
     forceConfirm: 'Confirmar excepción',
+    // Entrada pagada rechazada por vigencia: la deja vigente el resto del día.
+    enableToday: 'Habilitar para hoy',
+    enableTodayHint: 'Queda en la auditoría con tu usuario. Vale hasta las 23:59 de hoy, con el mismo QR.',
+    enableTodayConfirm: 'Habilitar hasta las 23:59',
+    enabledToday: 'Habilitada hasta las 23:59. Tocá «Registrar ingreso»: es el mismo QR.',
     enableEntry: 'Habilitar entrada',
     rejectEntry: 'Rechazar',
     decisionReason: 'Motivo',

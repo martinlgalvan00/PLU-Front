@@ -103,9 +103,15 @@ export default function CheckInScanResult({
   canCheckIn,
   canEnableTickets = false,
   canForceCheckIn = false,
+  /**
+   * Administrador de Seguridad o admin: una entrada pagada rechazada por
+   * vigencia se deja vigente hasta el final del día (vigencia individual).
+   */
+  canEnableToday = false,
   locale,
   onDismiss,
   onEnableTicket,
+  onEnableToday = null,
   /**
    * Cuenta de puerta sin permiso de Finanzas: una entrada sin pagar se
    * resuelve en «Aprobar QRs» (comprobante a la vista, QR por mail), igual
@@ -691,6 +697,11 @@ export default function CheckInScanResult({
               ? 'validity'
               : null
         const showForce = Boolean(canForceCheckIn && isTicket && paid && forceKind && onForceCheckIn)
+        const ticketId = scanResult.ticket?.id ?? scanResult.row?.ticketId ?? null
+        const enabledToday = Boolean(isTicket && paid && scanResult.enabledToday)
+        const showToday = Boolean(
+          canEnableToday && !kiosk && isTicket && paid && forceKind === 'validity' && ticketId && onEnableToday && !enabledToday,
+        )
         const showEnable = Boolean(
           canEnableTickets && isTicket && ticketStatus === 'pendiente_pago' && orderId && onEnableTicket,
         )
@@ -698,7 +709,16 @@ export default function CheckInScanResult({
           !showEnable && onOpenDoorQueue && isTicket && ticketStatus === 'pendiente_pago',
         )
         const queueQuery = String(scanPersonName || scanResult.row?.name || '').trim()
-        if (!showForce && !showEnable && !showQueue) return null
+        if (enabledToday) {
+          // Habilitada: queda un solo paso, «Registrar ingreso» (abajo) con el
+          // mismo QR. Lo decide el servidor con la excepción ya grabada.
+          return (
+            <p className="admin-checkin-result__enabled-today" role="status">
+              {t('admin.checkin.enabledToday')}
+            </p>
+          )
+        }
+        if (!showForce && !showToday && !showEnable && !showQueue) return null
         return (
           <>
             {decision ? (
@@ -718,6 +738,7 @@ export default function CheckInScanResult({
                 onConfirm={async (reason) => {
                   try {
                     if (decision === 'force') await onForceCheckIn(forceKind, reason)
+                    else if (decision === 'today') await onEnableToday(reason)
                     else await onEnableTicket(orderId, reason)
                     setDecision(null)
                   } catch (error) {
@@ -750,6 +771,19 @@ export default function CheckInScanResult({
                     }}
                   >
                     {t('admin.checkin.forceEntry')}
+                  </button>
+                ) : null}
+                {showToday ? (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    disabled={scanBusy}
+                    onClick={() => {
+                      setDecisionError('')
+                      setDecision('today')
+                    }}
+                  >
+                    {t('admin.checkin.enableToday')}
                   </button>
                 ) : null}
                 {showEnable ? (

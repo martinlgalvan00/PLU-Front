@@ -10080,6 +10080,13 @@
   margin-top: 12px;
 }
 
+/* «Habilitar para hoy» ya grabado: el paso que sigue es «Registrar ingreso». */
+.admin-checkin-result__enabled-today {
+  margin: 12px 0 0;
+  font-weight: 600;
+  color: var(--admin-status-success);
+}
+
 .admin-checkin-result--offline {
   border-style: dashed;
 }

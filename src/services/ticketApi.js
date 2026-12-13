@@ -740,12 +740,40 @@ export async function listTicketsForEvent(eventSlug) {
 }
 
 /** Excepción individual de una entrada; el QR no se reemplaza ni se reemite. */
-export async function setTicketAccessOverride(ticketId, { enabled, validFrom = null, validUntil = null }) {
+export async function setTicketAccessOverride(ticketId, { enabled, validFrom = null, validUntil = null, reason = '' }) {
+  const why = String(reason ?? '').trim()
   const result = await apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}/access-override`, {
     method: 'PUT',
-    body: JSON.stringify({ enabled: Boolean(enabled), validFrom, validUntil }),
+    body: JSON.stringify({ enabled: Boolean(enabled), validFrom, validUntil, ...(why ? { reason: why } : {}) }),
   })
   return { ticket: toCamelTicket(result.ticket) }
+}
+
+/** Margen hacia atrás: el reloj del teléfono puede ir adelantado respecto del servidor. */
+const ENABLE_TODAY_SKEW_MS = 5 * 60_000
+
+/**
+ * Ventana de «Habilitar para hoy»: desde ahora hasta el final de la jornada
+ * en Argentina (23:59:59.999, UTC-3 sin horario de verano). El día es el de
+ * la sede, no el del teléfono.
+ */
+export function enableTodayWindow(now = new Date()) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(now)
+  return {
+    validFrom: new Date(now.getTime() - ENABLE_TODAY_SKEW_MS).toISOString(),
+    validUntil: new Date(`${day}T23:59:59.999-03:00`).toISOString(),
+  }
+}
+
+/**
+ * «Habilitar para hoy» desde la puerta: la misma vigencia individual que el
+ * informe de escaneos (no reemite el QR; vale para la credencial y su juego).
+ * El motivo queda en la auditoría.
+ */
+export function enableTicketForToday(ticketId, reason, now = new Date()) {
+  const why = String(reason ?? '').trim()
+  if (!ticketId || why.length < 3) return Promise.reject(new Error('reason_required'))
+  return setTicketAccessOverride(ticketId, { enabled: true, ...enableTodayWindow(now), reason: why })
 }
 
 /**
