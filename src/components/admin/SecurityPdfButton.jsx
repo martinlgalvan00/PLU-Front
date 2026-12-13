@@ -1,9 +1,10 @@
-import { useId, useState } from 'react'
-import { FileDown, Printer, Smartphone } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { FileDown, Printer, RefreshCw, Smartphone } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { loadSecurityPdf } from '../../services/checkinExport.js'
 import { generateCredentialQr } from '../../lib/credentialQr.js'
 import { registerContingencyList } from '../../services/officialDocumentService.js'
+import { isChunkLoadError } from '../../lib/lazyWithRetry.js'
 import '../../styles/components/security-pdf-action.css'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -19,7 +20,9 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
   const fromId = useId()
   const toId = useId()
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  // 'retry': falló generando, se puede volver a tocar. 'stale': el módulo del
+  // PDF es de una versión anterior que ya no existe en el servidor.
+  const [failed, setFailed] = useState(null)
   const [notice, setNotice] = useState('')
   const [from, setFrom] = useState('A')
   const [to, setTo] = useState('Z')
@@ -29,9 +32,24 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
   const entry = kind !== 'team'
   const partition = entry && (from !== 'A' || to !== 'Z') ? { from, to } : null
 
+  // Cada deploy le cambia el nombre al módulo del PDF y el anterior deja de
+  // existir: un teléfono con la lista abierta desde antes fallaba al tocar el
+  // botón, y «Volvé a intentar» fallaba siempre igual. Bajado al abrir la
+  // pantalla, el navegador lo guarda y sirve aunque después haya un deploy.
+  useEffect(() => {
+    // Una precarga que falla no avisa nada: si el módulo no baja, el toque lo dice.
+    const preload = () => Promise.resolve().then(loadSecurityPdf).catch(() => {})
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 })
+      return () => window.cancelIdleCallback?.(id)
+    }
+    const id = window.setTimeout(preload, 300)
+    return () => window.clearTimeout(id)
+  }, [])
+
   async function download() {
     setBusy(true)
-    setFailed(false)
+    setFailed(null)
     setNotice('')
     try {
       const pdf = await loadSecurityPdf()
@@ -53,8 +71,8 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
           ? t('admin.securityPdf.listRegistered', { reference: listMeta.reference })
           : t('admin.securityPdf.listLocalNotice', { reference: listMeta?.reference ?? '' }),
       )
-    } catch {
-      setFailed(true)
+    } catch (error) {
+      setFailed(isChunkLoadError(error) ? 'stale' : 'retry')
     } finally {
       setBusy(false)
     }
@@ -115,7 +133,16 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
         {t(busy ? 'admin.securityPdf.downloading' : `admin.securityPdf.${kind}Button`)}
       </button>
       {notice ? <small role="status">{notice}</small> : null}
-      {failed && <small role="alert">{t('admin.securityPdf.error')}</small>}
+      {failed === 'retry' ? <small role="alert">{t('admin.securityPdf.error')}</small> : null}
+      {failed === 'stale' ? (
+        <div className="security-pdf-action__stale" role="alert">
+          <small>{t('admin.securityPdf.staleVersion')}</small>
+          <button type="button" className="btn btn--ghost btn--small" onClick={() => window.location.reload()}>
+            <RefreshCw size={16} aria-hidden />
+            {t('admin.securityPdf.reload')}
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

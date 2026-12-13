@@ -1486,8 +1486,20 @@ export default {
       },
       guide: {
         title: 'How the station works',
-        lead: 'Nine short videos on the real screen, with the station sounds. Start with the first one: your whole shift in a minute. The rest cover each QR type, what each screen means and what to do when something goes wrong. Below: each color with when it shows up and what you do, what to do if something odd happens and what each credential looks like.',
+        lead: 'Ten short videos on the real screen. Start with the first one: everything you do at the station in two minutes. The second is your whole shift, with the station sounds. The rest cover each QR type, what each screen means and what to do when something goes wrong. Below: each color with when it shows up and what you do, what to do if something odd happens and what each credential looks like.',
         chapters: {
+          overview: {
+            title: 'Everything you do at the station',
+            summary: 'Scan, approve people who already bought, sell at the door and add coaches and athletes.',
+            steps: [
+              'Scan: blue, check. If it matches, Confirm entry. Green: let in.',
+              'Bought on the website: Approve QRs. Find them by ID, name, email or code, check the receipt and approve. The QR arrives by email.',
+              'Booked to pay cash: in Approve QRs, filter Cash. Take the exact amount and tap Paid · approve.',
+              'No ticket: Ticket. Pick 1 or 2 days, enter ID, name and email, take payment and tap Enable ticket.',
+              'Free coach pass: Ticket, Coach and Free. They get two QRs: Spectator and COACH.',
+              'Athlete: Ticket, Athlete. Find them by ID or name; if flagged, enable them with a reason.',
+            ],
+          },
           shift: {
             title: 'Your shift, start to finish',
             summary: 'Everything you do at the station, in order: sign in, check, scan and confirm, and close.',
@@ -1692,6 +1704,7 @@ export default {
       athleteCoach: 'Competitor · Coach',
       unnamed: 'No name on file',
       zoneLabel: 'Your post',
+      moreTools: 'More options',
       portraitAlt: 'Photo of {{name}} for identity check',
       previous: 'Entered at {{time}} through {{gate}}',
       previousNoGate: 'Entered at {{time}}',

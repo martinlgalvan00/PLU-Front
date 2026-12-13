@@ -3,6 +3,23 @@ import { FileDown } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { downloadStationDoorList } from '../../services/stationDoorListPdf.js'
 
+const RETRY_DELAY_MS = 900
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// 5xx o sin respuesta (red): la base ocupada se recupera en segundos. El freno
+// (429) y los rechazos (4xx) no se reintentan.
+const isTransient = (error) => !(error?.status >= 400 && error?.status < 500)
+
+/** Una bajada con un solo reintento si el servidor estaba ocupado. */
+async function downloadWithRetry(eventSlug, options) {
+  try {
+    return await downloadStationDoorList(eventSlug, options)
+  } catch (error) {
+    if (!isTransient(error)) throw error
+    await wait(RETRY_DELAY_MS)
+    return downloadStationDoorList(eventSlug, options)
+  }
+}
+
 /**
  * Cuarta vía del puesto: bajar al teléfono la lista de respaldo en PDF, para
  * trabajar si el sistema no anda. Se baja con señal, al empezar el turno.
@@ -16,7 +33,7 @@ export default function StationDoorListDownload({ eventSlug, online = true }) {
     if (busy) return
     setState({ status: 'loading', count: 0 })
     try {
-      const count = await downloadStationDoorList(eventSlug, { locale, t })
+      const count = await downloadWithRetry(eventSlug, { locale, t })
       setState({ status: 'done', count })
     } catch (error) {
       setState({ status: error?.status === 429 ? 'throttled' : 'failed', count: 0 })

@@ -59,6 +59,25 @@ describe('lista de respaldo del puesto: descarga', () => {
     await waitFor(() => expect(screen.getByText(/1 persona\./)).toBeTruthy())
   })
 
+  // 12/12, Pitbull: con la base ocupada la API responde 503 un instante; la
+  // persona veía «No se pudo bajar» y tenía que volver a tocar.
+  it('si el servidor está ocupado (5xx) reintenta una vez sola antes de avisar', async () => {
+    downloadStationDoorList.mockRejectedValueOnce({ status: 503 }).mockResolvedValueOnce(12)
+    renderDownload()
+    fireEvent.click(button())
+    await waitFor(() => expect(screen.getByText(/12 personas/)).toBeTruthy(), { timeout: 3000 })
+    expect(downloadStationDoorList).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('el freno (429) no se reintenta solo', async () => {
+    downloadStationDoorList.mockRejectedValueOnce({ status: 429 })
+    renderDownload()
+    fireEvent.click(button())
+    await screen.findByRole('alert')
+    expect(downloadStationDoorList).toHaveBeenCalledTimes(1)
+  })
+
   it('el freno de descargas (429) avisa como alerta y deja reintentar', async () => {
     downloadStationDoorList.mockRejectedValue(Object.assign(new Error('throttled'), { status: 429 }))
     renderDownload()

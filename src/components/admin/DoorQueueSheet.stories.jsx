@@ -242,6 +242,20 @@ export const CompartirEntrada = {
   },
 }
 
+// Para el tutorial grabado de Seguridad: lo mismo que «Compartir entrada»,
+// sin `play` (el grabador hace los toques) y con la espera de armar.
+export const CompartirParaTutorial = {
+  args: {
+    ...CompartirEntrada.args,
+    prepareFiles: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1400))
+      return [{ blob: new Blob(['img'], { type: 'image/png' }), filename: 'entrada-ana-prueba.png' }]
+    },
+    shareReady: async () => true,
+    saveFiles: async () => {},
+  },
+}
+
 // Dar de baja (12/12): el motivo abierto sobre una aprobada.
 export const DarDeBajaMotivo = {
   args: {
@@ -461,7 +475,7 @@ export const TodasMailRebotado = {
   play: async ({ canvasElement }) => {
     const canvas = page(canvasElement)
     ;(await canvas.findByRole('button', { name: /Magali Villalba/ })).click()
-    await expect(await canvas.findByText('Código de puerta: 8X3-JW2')).toBeTruthy()
+    await expect(await canvas.findByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' })).toBeTruthy()
     await expect(canvas.getByRole('button', { name: 'Reenviar igual' })).toBeTruthy()
   },
 }
@@ -472,6 +486,6 @@ export const TodasGrupoConIngresos = {
   play: async ({ canvasElement }) => {
     const canvas = page(canvasElement)
     ;(await canvas.findByRole('button', { name: /Camila Rearte/ })).click()
-    await expect(await canvas.findByText('Código de puerta: T5V-1WX')).toBeTruthy()
+    await expect(await canvas.findByRole('button', { name: 'Copiar el código de puerta T5V-1WX' })).toBeTruthy()
   },
 }

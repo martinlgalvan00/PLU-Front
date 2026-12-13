@@ -18,7 +18,7 @@
  * Opciones: --storybook=http://localhost:6007  --title="Domingo 13"
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -54,6 +54,8 @@ const OPENING = `
     <li><i class="num">2</i><b>Ya compró</b><span>«Aprobar QRs»: buscalo y aprobá.</span></li>
     <li><i class="num">3</i><b>Vender</b><span>«Entrada»: cobrás y le llega el QR.</span></li>
     <li><i class="num">4</i><b>Dar de alta</b><span>Entrenador sin cargo o atleta.</span></li>
+    <li><i class="num">5</i><b>No le llegó</b><span>Reenviá el mail o pasale la entrada por WhatsApp.</span></li>
+    <li><i class="num">6</i><b>Buscar</b><span>«Entradas»: nombre, mail o DNI, y resolvés desde la fila.</span></li>
   </ul>
   ${FOOT}`
 
@@ -93,16 +95,40 @@ const ATHLETE = chapterCover(
   'En <b>«Entrada»</b>: Atleta. Si está observado, lo habilitás con un motivo y le llega su QR.',
   FOOT,
 )
+const RESEND = chapterCover(
+  '5 · No le llegó el QR',
+  'Reenviar o compartir',
+  'En <b>«Aprobar QRs»</b> abrí su compra aprobada: reenviá el mail o pasale la entrada por WhatsApp.',
+  FOOT,
+)
+const LIST = chapterCover(
+  '6 · Buscar a cualquiera',
+  'Lista de accesos',
+  'Pestaña <b>«Entradas»</b>: buscá por nombre, mail o DNI y resolvé desde la fila.',
+  FOOT,
+)
 const CLOSING = `
   <span class="k">Para el ${DAY.toLowerCase()}</span>
   <h1 class="t is-rule">Lo que no puede fallar</h1>
   <ul class="legend">
     <li><i class="dot" style="--c:#c0392b"></i><b>Pase de 1 día usado el sábado</b><span>Dice «Ya se usó el sáb…». No pasa con ese QR: si quiere entrar, se le vende una entrada nueva.</span></li>
     <li><i class="dot" style="--c:#1f8a4c"></i><b>Pesaje</b><span>«Atleta · ya ingresó hoy» está bien: entró por la puerta y va a pesarse.</span></li>
+    <li><i class="dot" style="--c:#6b46c1"></i><b>No le llegó el mail</b><span>Buscalo en «Entradas», tocá «Compartir» y mandásela por WhatsApp a esa persona.</span></li>
     <li><i class="dot" style="--c:#194f91"></i><b>Sin señal</b><span>El puesto sigue escaneando y sincroniza solo cuando vuelve.</span></li>
     <li><i class="dot" style="--c:#b45309"></i><b>Dudas</b><span>Nadie pasa sin verde: llamá al coordinador.</span></li>
   </ul>
   ${FOOT}`
+
+// Videos cortos por tema (--topic=vender | aprobar | altas | no-le-llego |
+// buscar | all): las mismas partes, sin la apertura, con su propio cierre.
+const TOPICS = {
+  vender: { parts: [2], end: ['Vender en puerta', 'Si el mail está mal escrito, la hoja te avisa antes de habilitar. El QR también aparece en pantalla: la persona puede entrar ya.'] },
+  aprobar: { parts: [0, 1], end: ['Aprobar QRs', 'Si el comprobante no coincide (monto, fecha o destino), no apruebes: «Rechazar» y explicale qué falta.'] },
+  altas: { parts: [3, 4], end: ['Altas sin cargo', 'Solo entrenadores y atletas del torneo. Ante la duda, llamá al coordinador.'] },
+  'no-le-llego': { parts: [5], end: ['No le llegó el QR', 'Que revise spam. Si el mail está mal, corregilo y reenviá. Si no tiene mail, «Compartir» por WhatsApp a esa persona.'] },
+  buscar: { parts: [6], end: ['Lista de accesos', 'Buscá por nombre, mail o DNI completo. Si no aparece, no compró: vendele desde «Entrada».'] },
+}
+const topicEnd = ([title, text]) => chapterCover('Para recordar', title, text, FOOT)
 
 const sheet = (page) => page.getByRole('dialog').first()
 
@@ -166,7 +192,7 @@ const PARTS = [
       await type(page, dialog.getByLabel('Nombre y apellido'), 'Juana Pérez')
       await type(page, dialog.getByLabel('Email'), 'juana@gmail.com')
       const cash = dialog.getByRole('radio', { name: /^Efectivo/ })
-      await step(page, chapter, 3, 'Efectivo, o transferencia: mirala en su celular y sacale foto.', dialog.getByRole('region', { name: 'Cobro' }), { hold: 2600 })
+      await step(page, chapter, 3, 'Efectivo, o transferencia: mirala en su celular. La foto es opcional.', dialog.getByRole('region', { name: 'Cobro' }), { hold: 2600 })
       await focus(page, null)
       await choose(page, cash)
       const enable = dialog.getByRole('button', { name: /Habilitar entrada/ })
@@ -211,6 +237,53 @@ const PARTS = [
       await step(page, chapter, 3, 'Escribí el motivo y habilitá: el QR le llega por mail.', enable, { hold: 1500 })
       await focus(page, null)
       await tap(page, enable, { after: 2600 })
+    },
+  },  {
+    story: 'admin-doorqueuesheet--compartir-para-tutorial',
+    ready: '[role="dialog"] li',
+    intro: [[RESEND, 3600]],
+    async run(page) {
+      const dialog = sheet(page)
+      const chapter = { steps: 4, context: 'Aprobar QRs · No le llegó' }
+      const search = dialog.getByRole('searchbox')
+      await step(page, chapter, 1, 'Buscalo y abrí su compra aprobada.', search, { hold: 1500 })
+      await focus(page, null)
+      await type(page, search, 'pablo')
+      await tap(page, dialog.getByRole('button', { name: /Pablo Insaurralde/ }), { after: 900 })
+      await step(page, chapter, 2, '«Reenviar QR» le manda el mail de nuevo. Si el mail está mal, corregilo acá.', dialog.getByRole('button', { name: 'Reenviar QR' }), { hold: 3000 })
+      const share = dialog.getByRole('button', { name: 'Compartir entrada' })
+      await step(page, chapter, 3, '¿Sin mail? «Compartir entrada» la arma para WhatsApp.', share, { hold: 1800 })
+      await focus(page, null)
+      await tap(page, share, { after: 400 })
+      const send = dialog.getByRole('button', { name: 'Enviar por WhatsApp' })
+      await send.waitFor({ state: 'visible', timeout: 20_000 })
+      await step(page, chapter, 4, 'Lista: «Enviar por WhatsApp» y elegí su chat. Sale como imagen.', send, { hold: 2400 })
+      await focus(page, null)
+      await tap(page, send, { after: 1600 })
+    },
+  },
+  {
+    story: 'pages-checkinapppage--resolver-compras-para-tutorial',
+    ready: '.checkin-app__tab',
+    intro: [[LIST, 3600]],
+    async run(page) {
+      const chapter = { steps: 4, context: 'Lista de accesos' }
+      const tab = page.locator('.checkin-app__tab', { hasText: 'Entradas' })
+      await step(page, chapter, 1, 'Tocá la pestaña «Entradas».', tab, { hold: 1500 })
+      await focus(page, null)
+      await tap(page, tab, { after: 900 })
+      const approve = page.getByRole('button', { name: 'Aprobar su compra' }).first()
+      await step(page, chapter, 2, 'Sin pagar: «Aprobar su compra». Mirás el comprobante y habilitás.', approve, { hold: 2800 })
+      const shareRow = page.getByRole('button', { name: /^Compartir la entrada de / }).first()
+      await step(page, chapter, 3, 'Ya pagó: «Reenviar» el mail o «Compartir» por WhatsApp.', shareRow.locator('xpath=..'), { hold: 2800 })
+      await focus(page, null)
+      const search = page.getByRole('searchbox')
+      await search.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await pause(page, 500)
+      await step(page, chapter, 4, 'Buscá por nombre, mail o DNI. Sin acentos y en cualquier orden.', search, { hold: 1600 })
+      await focus(page, null)
+      await type(page, search, 'ferrer lucia')
+      await pause(page, 2200)
     },
   },
 ]
@@ -260,7 +333,58 @@ async function recordPart(part, outro, { first }) {
 
 const ffmpeg = (argv) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...argv])
 
+const norm = ['-vf', 'scale=780:1520,fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-an']
+
+/** 1080×1920 para WhatsApp, con pista de audio muda. */
+function finish(joined, out) {
+  ffmpeg([
+    '-i', joined, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
+    '-vf', 'scale=-2:1920:flags=lanczos,pad=1080:1920:(ow-iw)/2:0:color=0xf5faff,format=yuv420p',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-c:a', 'aac', '-b:a', '64k', '-shortest',
+    '-movflags', '+faststart', out,
+  ])
+}
+
+function concat(files, workDir, name) {
+  const list = path.join(workDir, `${name}.txt`)
+  writeFileSync(list, files.map((f) => `file '${f.replace(/\\/g, '/')}'`).join('\n'))
+  const joined = path.join(workDir, `${name}.mp4`)
+  ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined])
+  return joined
+}
+
+async function recordTopic(name, workDir) {
+  const topic = TOPICS[name]
+  if (!topic) throw new Error(`Tema desconocido: ${name}`)
+  const parts = topic.parts.map((i) => PARTS[i])
+  const files = []
+  for (const [i, part] of parts.entries()) {
+    const next = parts[i + 1]
+    const outro = next ? { html: next.intro[0][0], hold: 600 } : { html: topicEnd(topic.end), hold: 6500 }
+    const capture = await recordPart(part, outro, { first: false })
+    const webm = path.join(workDir, `${name}-${i}.webm`)
+    encode(joinCaptures([capture]), webm, SIZE, { scale: SCALE })
+    const mp4 = path.join(workDir, `${name}-${i}.mp4`)
+    ffmpeg(['-i', webm, ...norm, mp4])
+    files.push(mp4)
+  }
+  const out = path.join(OUT_DIR, `seguridad-${name}.mp4`)
+  finish(concat(files, workDir, `${name}-joined`), out)
+  console.log(`✓ ${path.relative(ROOT, out)}`)
+}
+
 async function main() {
+  if (args.topic) {
+    mkdirSync(OUT_DIR, { recursive: true })
+    const workDir = mkdtempSync(path.join(tmpdir(), 'reel-seguridad-'))
+    try {
+      const names = args.topic === 'all' ? Object.keys(TOPICS) : args.topic.split(',')
+      for (const name of names) await recordTopic(name, workDir)
+    } finally {
+      rmSync(workDir, { recursive: true, force: true })
+    }
+    return
+  }
   const only = args.only?.split(',').map(Number)
   mkdirSync(OUT_DIR, { recursive: true })
   const workDir = mkdtempSync(path.join(tmpdir(), 'reel-seguridad-'))
@@ -285,7 +409,6 @@ async function main() {
     const OPENING_SECONDS = 8.9
     const opening = path.join(workDir, 'opening.mp4')
     const firstRest = path.join(workDir, 'first-rest.mp4')
-    const norm = ['-vf', 'scale=780:1520,fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-an']
     ffmpeg(['-i', clips[0], '-t', String(OPENING_SECONDS), ...norm, opening])
     ffmpeg(['-ss', String(OPENING_SECONDS), '-i', clips[0], ...norm, firstRest])
     const scan = path.join(workDir, 'scan.mp4')

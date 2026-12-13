@@ -164,6 +164,15 @@ describe('puesto: el visor con el color del veredicto y "Escanear otra"', () => 
   })
 })
 
+describe('puesto: el aviso de primera vez', () => {
+  it('se va con el primer escaneo del turno', async () => {
+    await openStation()
+    expect(screen.getByRole('button', { name: 'Ver tutorial' })).toBeTruthy()
+    await scan('AB0-K1M', 'manual')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ver tutorial' })).toBeNull())
+  })
+})
+
 describe('puesto: lo que se rechaza sin preguntarle al servidor', () => {
   it('un código tipeado ilegible explica el formato y no llama al servidor', async () => {
     await openStation()
@@ -435,5 +444,21 @@ describe('puesto: QR de compra (PLUCOMPRA)', () => {
     await waitFor(() => expect(result()?.textContent ?? '').toMatch(/es una compra sin aprobar/i))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(api.scans).toHaveLength(0)
+  })
+})
+
+describe('puesto: molinete', () => {
+  // Toda cuenta de seguridad vende y habilita desde su puesto, también la del
+  // molinete (?puesto=molinete): el modo cambia el escaneo, no lo que ofrece.
+  it('con venta en puerta, muestra «Entrada» y «Aprobar QRs»', async () => {
+    await openStation({ kiosk: true, onSellAtDoor: () => {} })
+    expect(screen.getByRole('button', { name: /^Entrada/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Aprobar QRs/ })).toBeTruthy()
+  })
+
+  it('sin venta en puerta no los ofrece', async () => {
+    await openStation({ kiosk: true })
+    expect(screen.queryByRole('button', { name: /^Entrada/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Aprobar QRs/ })).toBeNull()
   })
 })

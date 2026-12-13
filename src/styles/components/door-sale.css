@@ -823,6 +823,30 @@
   margin-bottom: var(--space-md);
 }
 
+/* En el teléfono, un solo renglón deslizable: los filtros ocupaban dos y
+   «Sin comprobante» quedaba sola abajo, empujando la lista. El filtro cortado
+   en el borde avisa que hay más. Con mouse (más ancho) siguen en renglones:
+   un scroll horizontal sin barra esconde filtros. */
+@media (max-width: 640px) {
+  .door-queue__filters {
+    flex-wrap: nowrap;
+    /* El margen negativo compensa el padding, que deja ver el foco. */
+    margin: -3px -3px calc(var(--space-md) - 3px);
+    /* Con overflow, la grilla de la hoja (alto fijo) lo encogía a una franja:
+       un contenedor con scroll pierde su alto mínimo automático. 50 = filtro
+       de 44 + el padding de arriba y abajo. */
+    min-height: 50px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 3px;
+    scrollbar-width: none;
+  }
+
+  .door-queue__filters::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .door-queue__filter {
   align-items: center;
   background: transparent;
@@ -945,43 +969,40 @@
   opacity: 0.6;
 }
 
-/* Resumen del evento: cinco números en una grilla que se acomoda sola. */
+/* Resumen del evento: una línea de cifras, como un marcador; sin cajas. El
+   número va primero y el rótulo atrás (el orden del DOM sigue siendo dt/dd). */
 .door-queue__summary {
-  display: grid;
-  gap: var(--space-xs);
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  border-block: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
   margin: 0 0 var(--space-md);
+  padding: 10px 0;
 }
 
 .door-queue__stat {
-  background: var(--admin-surface-raised, var(--color-bg-surface));
-  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
-  border-radius: var(--border-radius-md);
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px;
+  align-items: baseline;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 5px;
+  justify-content: flex-end;
 }
 
 .door-queue__stat dt {
   color: var(--admin-text-secondary, var(--color-text-secondary));
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .door-queue__stat dd {
   color: var(--admin-ink, var(--color-text-primary));
-  font-size: 20px;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   margin: 0;
 }
 
-.door-queue__stat.is-warning {
-  background: var(--color-warning-bg);
-  border-color: transparent;
-}
-
-.door-queue__stat.is-warning dt,
+/* Mail rebotado: el número en el tono de aviso, no una caja de color. */
 .door-queue__stat.is-warning dd {
   color: var(--color-warning-text);
 }
@@ -1005,16 +1026,13 @@
 .door-queue__mail-issue {
   align-items: flex-start;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
 .door-queue__mail-issue svg {
   flex: none;
   margin-top: 2px;
-}
-
-.door-queue__mail-issue {
-  flex-wrap: wrap;
 }
 
 .door-queue__mail-issue p {
@@ -1034,6 +1052,72 @@
   letter-spacing: 0.04em;
 }
 
+/* Código de puerta: una ficha que se toca para copiarlo y pegarlo en
+   WhatsApp o dictarlo. Todo el chip es el botón (44 px de alto). */
+.door-queue__code {
+  align-items: center;
+  background: var(--admin-control-bg, var(--color-bg-surface));
+  border: 1px solid var(--admin-hairline-strong, var(--color-border-subtle));
+  border-radius: var(--border-radius-md);
+  color: var(--admin-ink, var(--color-text-primary));
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-out, ease-out),
+    border-color var(--motion-fast, 150ms) var(--ease-out, ease-out);
+}
+
+.door-queue__code .door-queue__gate-code {
+  font-size: 16px;
+}
+
+.door-queue__code-action {
+  align-items: center;
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 4px;
+}
+
+.door-queue__code:hover {
+  border-color: var(--admin-focus, var(--color-brand-celeste));
+}
+
+.door-queue__code:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--color-brand-celeste));
+  outline-offset: 2px;
+}
+
+.door-queue__code.is-copied .door-queue__code-action {
+  color: var(--color-success-text);
+}
+
+.door-queue__code-line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.door-queue__code-label {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  flex-basis: 100%;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.door-queue__total {
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+
 .door-queue__entered {
   align-items: center;
   color: var(--color-success-text);
@@ -1043,9 +1127,18 @@
 }
 
 .door-queue__attendees li {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px var(--space-sm);
+  gap: var(--space-xs) var(--space-sm);
+}
+
+.door-queue__attendees li + li {
+  margin-top: var(--space-xs);
+}
+
+.door-queue__attendee {
+  flex: 1 1 100%;
 }
 
 .door-queue__more {
@@ -1259,8 +1352,9 @@ p.door-queue__state {
 
 .door-queue__attendees {
   font-size: 13px;
+  list-style: none;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
 }
 
 .door-queue__proof {
@@ -1336,7 +1430,8 @@ p.door-queue__state {
   .door-sale-trigger,
   .door-queue__row,
   .door-queue__filter,
-  .door-queue__view {
+  .door-queue__view,
+  .door-queue__code {
     transition: none;
   }
 

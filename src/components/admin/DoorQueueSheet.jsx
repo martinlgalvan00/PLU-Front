@@ -170,6 +170,8 @@ export default function DoorQueueSheet({
   const sharingId = share?.status === 'preparing' ? share.orderId : null
   const pdf = useTicketPdfExport()
   const shareStartedRef = useRef(false)
+  // Código de puerta copiado (para dictarlo o pegarlo en WhatsApp).
+  const [copiedCode, setCopiedCode] = useState(null)
   const requestRef = useRef(null)
   // Lo aprobado acá no vuelve como pendiente aunque un refresco que salió
   // antes la traiga todavía así.
@@ -664,6 +666,34 @@ export default function DoorQueueSheet({
     }
   }
 
+  async function copyCode(code) {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopiedCode(code)
+      window.setTimeout(() => setCopiedCode((current) => (current === code ? null : current)), 2000)
+    } catch {
+      setCopiedCode(null)
+    }
+  }
+
+  function renderGateCode(code) {
+    const done = copiedCode === code
+    return (
+      <button
+        type="button"
+        className={`door-queue__code${done ? ' is-copied' : ''}`}
+        onClick={() => copyCode(code)}
+        aria-label={t('admin.ticketOrders.doorQueue.copyCode', { code })}
+      >
+        <span className="door-queue__gate-code">{code}</span>
+        <span className="door-queue__code-action" aria-live="polite">
+          {done ? <CheckCircle2 size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+          {t(done ? 'admin.ticketOrders.doorQueue.codeCopied' : 'admin.ticketOrders.doorQueue.codeCopy')}
+        </span>
+      </button>
+    )
+  }
+
   const pending = orders.filter(
     (order) => order.kind !== 'approved' && order.kind !== 'expired' && !setAside.has(order.id),
   )
@@ -686,16 +716,21 @@ export default function DoorQueueSheet({
   )
   const allVisible = allView ? orders.filter((order) => matchesAllFilter(order, allFilter)) : []
 
+  // El link para la fila sirve para aprobar: en «Todas las entradas» no va.
   const footer = (
     <>
-      <button type="button" className="door-sale__link door-queue__copy" onClick={copyLink}>
-        {copied ? <CheckCircle2 size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
-        <span>
-          {copied
-            ? t('admin.ticketOrders.doorQueue.copied')
-            : t('admin.ticketOrders.doorQueue.copyLink')}
-        </span>
-      </button>
+      {allView ? (
+        <span aria-hidden />
+      ) : (
+        <button type="button" className="door-sale__link door-queue__copy" onClick={copyLink}>
+          {copied ? <CheckCircle2 size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+          <span>
+            {copied
+              ? t('admin.ticketOrders.doorQueue.copied')
+              : t('admin.ticketOrders.doorQueue.copyLink')}
+          </span>
+        </button>
+      )}
       <Button
         type="button"
         variant="secondary"
@@ -1076,9 +1111,24 @@ export default function DoorQueueSheet({
       : null
     const when = order.proofUploadedAt || order.createdAt
     const enteredCount = (order.attendees ?? []).filter((attendee) => attendee.entered).length
-    const showAttendees =
-      order.attendees.length > 1 ||
-      order.attendees.some((attendee) => attendee.gateCode || attendee.entered)
+    const several = order.attendees.length > 1
+    const single = several ? null : order.attendees[0]
+    // Un solo estado por fila: el mail rebotado manda (hay algo que hacer),
+    // después quién ya entró; el tipo no se repite si el filtro ya lo dice.
+    const badge = order.mailIssue
+      ? { tone: 'mail', label: t('admin.ticketOrders.doorQueue.mailIssueBadge') }
+      : enteredCount > 0
+        ? {
+            tone: 'entered',
+            label: `${t('admin.ticketOrders.doorQueue.entered')}${
+              several ? ` ${enteredCount}/${order.attendees.length}` : ''
+            }`,
+          }
+        : allView && allFilter === order.kind
+          ? null
+          : { tone: order.kind, label: t(`admin.ticketOrders.doorQueue.kind.${order.kind}`) }
+    // El monto es para cobrar: en la fila sólo si falta cobrarlo.
+    const collect = PENDING_KINDS.has(order.kind)
     return (
       <li key={order.id} className={`door-queue__item${open ? ' is-open' : ''}`}>
         <button
@@ -1101,39 +1151,29 @@ export default function DoorQueueSheet({
             <small>{attendeeSummary(order)}</small>
           </span>
           <span className="door-queue__meta">
-            <span className={`door-queue__kind door-queue__kind--${order.kind}`}>
-              {t(`admin.ticketOrders.doorQueue.kind.${order.kind}`)}
-            </span>
-            {order.mailIssue ? (
-              <span className="door-queue__kind door-queue__kind--mail">
-                {t('admin.ticketOrders.doorQueue.mailIssueBadge')}
-              </span>
+            {badge ? (
+              <span className={`door-queue__kind door-queue__kind--${badge.tone}`}>{badge.label}</span>
             ) : null}
-            {enteredCount > 0 ? (
-              <span className="door-queue__kind door-queue__kind--entered">
-                {t('admin.ticketOrders.doorQueue.entered')}
-                {order.attendees.length > 1 ? ` ${enteredCount}/${order.attendees.length}` : ''}
-              </span>
-            ) : null}
-            {amount ? <strong>{amount}</strong> : null}
+            {amount && collect ? <strong>{amount}</strong> : null}
             {when ? <small>{formatRelativeTime(when, locale)}</small> : null}
           </span>
         </button>
         {open ? (
           <div id={panelId} className="door-queue__detail">
-            {showAttendees ? (
+            {amount && !collect ? (
+              <p className="door-queue__total">
+                {t('admin.ticketOrders.doorQueue.total', { amount })}
+              </p>
+            ) : null}
+            {several ? (
               <ul className="door-queue__attendees">
                 {order.attendees.map((attendee, index) => (
                   <li key={`${attendee.name}-${index}`}>
-                    <span>
+                    <span className="door-queue__attendee">
                       {attendee.name}
-                      {attendee.dniTail ? ` · DNI ${attendee.dniTail}` : ''}
+                      {attendee.dniTail ? ` · DNI\u00a0${attendee.dniTail}` : ''}
                     </span>
-                    {attendee.gateCode ? (
-                      <span className="door-queue__gate-code">
-                        {t('admin.ticketOrders.doorQueue.gateCode', { code: attendee.gateCode })}
-                      </span>
-                    ) : null}
+                    {attendee.gateCode ? renderGateCode(attendee.gateCode) : null}
                     {attendee.entered ? (
                       <span className="door-queue__entered">
                         <DoorOpen size={14} aria-hidden />
@@ -1143,6 +1183,22 @@ export default function DoorQueueSheet({
                   </li>
                 ))}
               </ul>
+            ) : single && (single.gateCode || single.entered) ? (
+              // Una sola persona: el nombre ya está en la fila; queda el código.
+              <div className="door-queue__code-line">
+                {single.gateCode ? (
+                  <span className="door-queue__code-label">
+                    {t('admin.ticketOrders.doorQueue.gateCodeLabel')}
+                  </span>
+                ) : null}
+                {single.gateCode ? renderGateCode(single.gateCode) : null}
+                {single.entered ? (
+                  <span className="door-queue__entered">
+                    <DoorOpen size={14} aria-hidden />
+                    {t('admin.ticketOrders.doorQueue.entered')}
+                  </span>
+                ) : null}
+              </div>
             ) : null}
             {order.kind === 'approved'
               ? renderApprovedDetail(order)
@@ -1164,8 +1220,8 @@ export default function DoorQueueSheet({
       className="door-sale door-queue"
       eyebrow={eventTitle || null}
       icon={QrCode}
-      title={t('admin.ticketOrders.doorQueue.title')}
-      description={t('admin.ticketOrders.doorQueue.lead')}
+      title={t(allView ? 'admin.ticketOrders.doorQueue.allTitle' : 'admin.ticketOrders.doorQueue.title')}
+      description={t(allView ? 'admin.ticketOrders.doorQueue.allLead' : 'admin.ticketOrders.doorQueue.lead')}
       busy={busy}
       onClose={onClose}
       initialFocusRef={searchRef}
@@ -1524,7 +1580,8 @@ function attendeeSummary(order) {
   if (attendees.length <= 2) {
     return attendees
       .map((attendee) =>
-        [attendee.ticketType, attendee.dniTail && `DNI ${attendee.dniTail}`]
+        // Espacio duro: «DNI» y sus dígitos no se separan en dos renglones.
+        [attendee.ticketType, attendee.dniTail && `DNI\u00a0${attendee.dniTail}`]
           .filter(Boolean)
           .join(' · '),
       )

@@ -148,12 +148,13 @@ export const Tutorial = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
     await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
     await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
-    // Primero lo único imprescindible para abrir la puerta; después un
-    // capítulo por tipo de QR y uno por cada cosa que puede salir mal.
+    // Primero el resumen de todo el puesto y el turno; después un capítulo
+    // por tipo de QR y uno por cada cosa que puede salir mal.
     const chapters = within(canvas.getByRole('navigation', { name: 'Cómo funciona el puesto' }))
     await expect(chapters
         .getAllByRole('button')
         .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'Todo lo que hacés desde el puesto',
       'Tu turno, de principio a fin',
       'Escanear y confirmar',
       'QR de atleta',
