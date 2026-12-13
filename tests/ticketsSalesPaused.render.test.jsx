@@ -48,7 +48,10 @@ beforeEach(() => {
   envState.paidCheckoutEnabled = true
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 describe('TicketsPage con ventas suspendidas', () => {
   it('comunica la pausa de plataforma y no renderiza precios ni el formulario de compra', () => {
@@ -170,6 +173,10 @@ describe('TicketsPage con ventas habilitadas', () => {
   })
 
   it('no ofrece como venta un evento sin precio publicado', () => {
+    // Reloj fijo: con la fecha real, el evento del 12/12 pasaba a ser pasado y
+    // salía de la lista (en el CI, que corre en UTC, desde las 21:00 de ese día).
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T12:00:00-03:00'))
     checkoutState.ticketEnabled = true
 
     render(
