@@ -1325,6 +1325,37 @@ export default {
           mixed: 'They bought {{count}} tickets for other people that are still unpaid. Sort them out here.',
         },
       },
+      // A QR that led to no ticket (services/stationRejection.js): what it was
+      // and what to do. `next` goes with the search button; `nextDesk`, offline
+      // or without search. Never anyone else's data.
+      rejection: {
+        search: 'Find by ID or name',
+        not_plu: {
+          title: 'This QR is not a PLU ticket',
+          next: 'Ask for the QR of their ticket or account. If they do not have it, find them by ID or name.',
+          nextDesk: 'Ask for the QR of their ticket or account. If they do not have it, they do not get in: send them to the desk.',
+        },
+        other_event: {
+          title: 'This QR is for another event',
+          next: 'That QR does not get them in. They may have a ticket for this event: find it by ID or name.',
+          nextDesk: 'That QR does not get them in: send them to the desk.',
+        },
+        unreadable: {
+          title: 'Not read properly: bring the screen closer or turn up the brightness',
+          next: 'Scan again. If it still does not read, find them by ID or name.',
+          nextDesk: 'Scan again. If it still does not read, send them to the desk.',
+        },
+        not_found: {
+          title: 'Ticket not found',
+          next: 'That QR does not get them in. Find them by ID or name; if nothing comes up, send them to the desk.',
+          nextDesk: 'That QR does not get them in. Without search, send them to the desk.',
+        },
+        replaced: {
+          title: 'This QR was replaced: ask for the latest one they got by email',
+          next: 'The old QR is no longer valid. If they do not have the new one, find them by ID or name.',
+          nextDesk: 'The old QR is no longer valid. If they do not have the new one, send them to the desk.',
+        },
+      },
       practice: {
         badge: 'Practice',
         admitted: 'Practice: nobody was admitted',
