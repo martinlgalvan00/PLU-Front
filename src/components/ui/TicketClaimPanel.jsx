@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { Field } from './FormFields.jsx'
 import { clearTicketClaim, peekTicketClaim } from '../../lib/ticketClaimParam.js'
 import { confirmTicketClaim, requestTicketClaim } from '../../services/ticketApi.js'
+import EmailFixHint from './EmailFixHint.jsx'
 
 // Un enlace se confirma una sola vez aunque el panel se monte dos veces
 // (StrictMode, cambiar de ficha mientras viaja el pedido): cada montaje se
@@ -118,6 +119,7 @@ export default function TicketClaimPanel({ onClaimed, request = requestTicketCla
             inputMode="email"
             required
           />
+          <EmailFixHint value={email} disabled={busy} onAccept={setEmail} />
           <button type="submit" className="account-empty__action" disabled={busy}>
             {busy ? t('account.tickets.claim.sending') : t('account.tickets.claim.submit')}
           </button>

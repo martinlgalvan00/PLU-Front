@@ -9,6 +9,7 @@ import { buildTicketQrUrl } from '../../lib/ticketAdmission.js'
 import { manualUnitPrice } from '../../lib/ticketTypePrices.js'
 import { validateTicketAttendees, validateTicketBuyer } from '../../lib/validation.js'
 import AdminSheet from './AdminSheet.jsx'
+import EmailFixHint from '../ui/EmailFixHint.jsx'
 
 // Igual que el checkout público y la RPC (`create_ticket_order_v3`).
 const MAX_ATTENDEES = 10
@@ -500,6 +501,7 @@ export default function ManualTicketSaleDialog({
                   </span>
                 )}
               </label>
+              <EmailFixHint value={buyer.email} disabled={busy} onAccept={(fix) => patchBuyer('email', fix)} />
               <label className="admin-manual-ticket-sale__field admin-manual-ticket-sale__field--wide">
                 <span>{t('admin.ticketOrders.manualSale.buyerPhone')}</span>
                 <input

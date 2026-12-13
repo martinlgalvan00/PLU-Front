@@ -4,6 +4,7 @@ import { AtSign, LoaderCircle } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useAdminModal } from './useAdminModal.js'
+import EmailFixHint from '../ui/EmailFixHint.jsx'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -108,6 +109,7 @@ export default function TicketOrderBuyerEmailDialog({
             aria-describedby={hintId}
             onChange={(event) => setEmail(event.target.value)}
           />
+          <EmailFixHint value={email} disabled={busy} onAccept={setEmail} />
           <small id={hintId} className="admin-status-dialog__hint">
             {approved
               ? t('admin.ticketOrders.buyerEmail.hintApproved')

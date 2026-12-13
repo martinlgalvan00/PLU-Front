@@ -1,0 +1,40 @@
+/* Sugerencia de mail mal tipeado (EmailFixHint): el mismo trazo que la de la
+   compra pública (.ticket-purchase__email-fix), para todos los formularios. */
+.email-fix-hint {
+  background: transparent;
+  border: 1px dashed var(--color-brand-celeste);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  justify-self: start;
+  align-self: start;
+  max-width: 100%;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  text-align: left;
+  transition: border-color var(--transition-fast);
+}
+
+.email-fix-hint:hover:not(:disabled) {
+  border-style: solid;
+}
+
+.email-fix-hint:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+.email-fix-hint:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .email-fix-hint {
+    transition: none;
+  }
+}

@@ -146,6 +146,7 @@ import {
 } from '../../shared/registrationSelection.js'
 import { useAgeDivisionOptions } from '../hooks/useAgeDivisionOptions.js'
 import { maxInstallmentsFor } from '../../shared/eventModules.js'
+import EmailFixHint from '../components/ui/EmailFixHint.jsx'
 
 const PASSWORD_STRENGTH_LABEL_KEYS = [
   'pages.register.passwordStrengthWeak',
@@ -4494,6 +4495,10 @@ export default function RegisterPage({
                             value={form.email}
                             onBlur={blurField}
                             onChange={changeField}
+                          />
+                          <EmailFixHint
+                            value={form.email}
+                            onAccept={(fix) => onUpdateForm({ target: { name: 'email', value: fix } })}
                           />
                           <Field
                             autoComplete="tel"

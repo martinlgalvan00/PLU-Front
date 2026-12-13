@@ -931,6 +931,7 @@ export default {
     switchToEs: 'Switch to Spanish',
   },
   common: {
+    emailFix: 'Did you mean {{email}}? Tap to fix it.',
     openInApp: 'Open in {{app}} (opens in a new tab)',
     loading: 'Loading…',
     retry: 'Retry',
