@@ -204,6 +204,49 @@ describe('GET /door-queue/:eventSlug', () => {
     )
   })
 
+  it('marca la pendiente que repite una compra aprobada, sin mandar el mail', async () => {
+    const listApprovedForBuyers = vi.fn(async () => [
+      queueRow({ id: 'o-ok', reference: 'TORD-OK1234', status: 'aprobado' }),
+    ])
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}`)).json()
+        expect(listApprovedForBuyers).toHaveBeenCalledWith(EVENT_ID, {
+          athleteIds: [undefined],
+          emails: ['camila@example.com'],
+        })
+        expect(body.orders[0].duplicateOf).toMatchObject({ reference: 'TORD-OK1234', total: 1 })
+        expect(JSON.stringify(body)).not.toContain('camila@example.com')
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [queueRow({ status: 'pendiente' })]),
+          listApprovedForBuyers,
+        },
+      },
+    )
+  })
+
+  it('si no puede leer las aprobadas, la fila sale igual', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.orders).toHaveLength(1)
+        expect(body.orders[0].duplicateOf).toBeUndefined()
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [queueRow({ status: 'pendiente' })]),
+          listApprovedForBuyers: vi.fn(async () => {
+            throw new Error('caída')
+          }),
+        },
+      },
+    )
+  })
+
   it('seguridad de otro evento: 403 sin leer la lista', async () => {
     await withQueueApp(async ({ get, repo }) => {
       const response = await get('/door-queue/otro-torneo-2027')

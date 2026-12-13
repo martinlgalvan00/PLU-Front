@@ -5022,6 +5022,11 @@ export default {
       shareAsImage: 'Send as image',
       shareClose: 'Close',
       reject: 'Reject',
+      duplicateBadge: 'Possible duplicate',
+      duplicateNote:
+        'This buyer already has this same purchase approved ({{reference}}, {{when}}). {{entered}} of {{total}} got in. If it is the same payment, reject it as a duplicate.',
+      duplicateReject: 'Reject as duplicate',
+      duplicateReason: 'Duplicate purchase: your ticket is already approved in purchase {{reference}}.',
       cancelTicket: 'Cancel tickets',
       reasonLabel: 'Reason (emailed to the buyer)',
       rejectConfirm: 'Reject purchase',

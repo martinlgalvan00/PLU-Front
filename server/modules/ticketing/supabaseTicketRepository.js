@@ -2405,6 +2405,34 @@ export function createSupabaseTicketRepository(client) {
       return [...(rows ?? []), ...(approvedRows ?? []), ...expiredRows]
     },
     /**
+     * Compras aprobadas de estos compradores (por cuenta o por mail), para
+     * marcar en «Aprobar QRs» la pendiente que repite una que ya salió.
+     */
+    async listApprovedForBuyers(eventId, { athleteIds = [], emails = [] } = {}) {
+      const ids = [...new Set(athleteIds.filter(Boolean))].slice(0, 300)
+      const mails = [...new Set(emails.map((mail) => String(mail ?? '').trim()).filter(Boolean))].slice(0, 300)
+      if (!ids.length && !mails.length) return []
+      const select =
+        'id, reference, status, buyer_athlete_id, buyer_email, created_at, tickets(is_primary_credential,access_activated_at,ticket_types(name))'
+      const base = () =>
+        client.from('ticket_orders').select(select).eq('event_id', eventId).eq('status', 'aprobado')
+      const results = await Promise.all([
+        ids.length ? base().in('buyer_athlete_id', ids) : null,
+        mails.length ? base().in('buyer_email', mails) : null,
+      ])
+      const seen = new Set()
+      const rows = []
+      for (const result of results) {
+        if (!result) continue
+        for (const row of assertSupabaseResult(result, 'No se pudieron leer las compras aprobadas.') ?? []) {
+          if (seen.has(row.id)) continue
+          seen.add(row.id)
+          rows.push(row)
+        }
+      }
+      return rows
+    },
+    /**
      * "Entradas → Todas" (12/12): todas las compras de un evento, de cualquier
      * canal y estado, para que Seguridad vea lo vendido, quién ya entró y a
      * quién no le llegó el mail. `buildDoorOrders` decide qué sale de acá
