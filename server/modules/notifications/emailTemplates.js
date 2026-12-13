@@ -298,7 +298,7 @@ function dataPanel(rows, { accent = null } = {}) {
  * la jerarquía la dan el tamaño, la monoespaciada y el aire; el filo azul
  * nacional lo marca como "esto se usa", sin competir con el botón.
  */
-function credentialPanel({ label, value, meta = null, caption = '' }) {
+function credentialPanel({ label, value, meta = null, notes = [], caption = '' }) {
   if (!value) return ''
   // El usuario va adentro del mismo panel y no en una ficha aparte: son el par
   // que se copia junto, y separarlos dejaba una fila de datos suelta.
@@ -316,6 +316,13 @@ function credentialPanel({ label, value, meta = null, caption = '' }) {
           ${metaRow}
           <p class="em-muted" style="margin:0 0 8px;font-family:${FONT_STACK};font-size:11px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:${INK_500};">${escapeHtml(label)}</p>
           <p class="em-head" style="margin:0;font-family:${MONO_STACK};font-size:26px;font-weight:700;letter-spacing:0.08em;line-height:1.3;color:${INK_900};word-break:break-all;">${escapeHtml(value)}</p>
+          ${(Array.isArray(notes) ? notes : [])
+            .filter(Boolean)
+            .map(
+              (note) =>
+                `<p class="em-text" style="margin:12px 0 0;font-family:${FONT_STACK};font-size:14px;line-height:1.5;color:${INK_700};">${escapeHtml(note)}</p>`,
+            )
+            .join('')}
           ${caption ? `<p class="em-muted" style="margin:12px 0 0;font-family:${FONT_STACK};font-size:13px;line-height:1.55;color:${INK_500};">${caption}</p>` : ''}
         </td>
       </tr>
@@ -355,6 +362,8 @@ function ticketPassBlocks(passes) {
         label: 'Código de puerta',
         value: pass.gateCode,
         meta: who ? { label: 'Entrada', value: who } : null,
+        // «La entrada dice qué vale»: qué días y, en un par, que es el mismo día.
+        notes: pass.validity,
         caption:
           'Este ingreso es el PNG adjunto con este nombre. Si en la puerta no pueden escanearlo, decí este código.',
       })

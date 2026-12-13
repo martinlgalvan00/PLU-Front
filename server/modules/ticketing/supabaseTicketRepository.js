@@ -211,7 +211,13 @@ const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate)'
 // las de siempre y la entrada sale con su QR viejo, sin firma.
 const BUYER_TICKET_SIGNING = 'event_id, created_at, credential_generation'
 
+// La excepción de acceso ("Habilitar acceso" del staff): la billetera muestra
+// la ventana habilitada y vuelve a mostrar el QR que la puerta ya acepta.
+const BUYER_TICKET_OVERRIDE =
+  'access_override_enabled, access_override_valid_from, access_override_valid_until'
+
 const BUYER_TICKET_SELECTS = [
+  `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, ${BUYER_TICKET_OVERRIDE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}`,

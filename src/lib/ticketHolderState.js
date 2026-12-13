@@ -31,6 +31,34 @@ export function credentialEntryAt(ticket) {
   return times[0] ?? ''
 }
 
+/** El último ingreso de ESTA credencial (el de hoy, en un pase de varios días). */
+export function credentialLastEntryAt(ticket) {
+  const direct = ticket?.last_checked_in_at ?? ticket?.lastCheckedInAt
+  if (direct) return direct
+  const rows = ticket?.check_ins ?? ticket?.checkIns
+  if (!Array.isArray(rows)) return ticket?.checked_in_at ?? ticket?.checkedInAt ?? null
+  const times = rows
+    .map((row) => row?.scanned_at ?? row?.scannedAt)
+    .filter(Boolean)
+    .sort()
+  return times[times.length - 1] ?? null
+}
+
+/**
+ * Excepción de acceso que cargó el staff ("Habilitar acceso"): una ventana
+ * propia que la puerta mira antes que la regla del tipo. null si no hay.
+ */
+export function ticketAccessOverride(ticket) {
+  const enabled = ticket?.access_override_enabled ?? ticket?.accessOverrideEnabled
+  const from = ticket?.access_override_valid_from ?? ticket?.accessOverrideValidFrom ?? null
+  const until = ticket?.access_override_valid_until ?? ticket?.accessOverrideValidUntil ?? null
+  if (enabled === false || !from || !until) return null
+  const fromMs = new Date(from).getTime()
+  const untilMs = new Date(until).getTime()
+  if (!Number.isFinite(fromMs) || !Number.isFinite(untilMs) || untilMs <= fromMs) return null
+  return { validFrom: from, validUntil: until, fromMs, untilMs }
+}
+
 /**
  * Qué ve el dueño de la credencial.
  * Un día trabado y todavía vigente es "ya la usaste": el QR no se vuelve a mostrar.
@@ -44,6 +72,18 @@ export function holderCredentialState(ticket, now = new Date()) {
   const clock = now instanceof Date ? now : new Date(now)
   const mode = validityModeOf(ticket)
   const activatedAt = activatedAtOf(ticket)
+
+  // Dentro de la ventana de la excepción vale lo que dice la excepción: un
+  // ingreso más. Sin esto, el pase de 1 día usado el sábado y habilitado el
+  // domingo seguía diciendo "Credencial vencida" y escondía el QR que abre.
+  const override = ticketAccessOverride(ticket)
+  if (override && clock.getTime() >= override.fromMs && clock.getTime() < override.untilMs) {
+    const lastEntry = credentialLastEntryAt(ticket)
+    const lastMs = lastEntry ? new Date(lastEntry).getTime() : NaN
+    return Number.isFinite(lastMs) && lastMs >= override.fromMs
+      ? HOLDER_CREDENTIAL_STATE.USED
+      : HOLDER_CREDENTIAL_STATE.LIVE
+  }
 
   if (mode === TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY && activatedAt) {
     const window = firstEntryDayWindow(activatedAt)

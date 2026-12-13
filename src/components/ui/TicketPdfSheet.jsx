@@ -18,6 +18,7 @@ import { pdfTitleSize } from '../../lib/ticketPdf.js'
  * `seal` es el rótulo de una cortesía ("Invitado especial"): reemplaza a
  * "Entrada oficial" en la portada y es lo mismo que lee Seguridad al escanear.
  * `dayLines` lista cada jornada de un pase de varios días en su renglón.
+ * `validityLines` (ticketValidityLines) la reemplaza por la regla de vigencia.
  *
  * Sin imagen propia del evento, la portada usa la foto de marca del acceso.
  *
@@ -32,6 +33,7 @@ export default function TicketPdfSheet({
   venue = '',
   dayLabel = '',
   dayLines = [],
+  validityLines = [],
   seal = '',
   accessTitle = '',
   zones = '',
@@ -52,20 +54,25 @@ export default function TicketPdfSheet({
   const typeRepeatsDay =
     accessTitle && dayLabel && dayLabel.toLowerCase().includes(accessTitle.toLowerCase())
   const lines = dayLines.filter(Boolean)
+  // «La entrada dice qué vale»: con las frases de vigencia, la celda dice la
+  // regla con los días ("Válida un solo día: sáb 12 o dom 13") en vez de
+  // listarlos sueltos, que se leían como un pase para los dos.
+  const validity = validityLines.filter(Boolean)
+  const dayLinesShown = validity.length ? validity : lines
   // La grilla: solo lo que la entrada trae, nada inventado (sin fila ni asiento).
   const details = [
     {
       key: 'day',
-      label: t('pages.tickets.pdf.day'),
+      label: validity.length ? t('pages.tickets.pdf.validity') : t('pages.tickets.pdf.day'),
       value:
-        lines.length > 1
-          ? lines.map((line) => (
+        dayLinesShown.length > 1 || validity.length
+          ? dayLinesShown.map((line) => (
               <span key={line} className="ticket-pdf__day-line">
                 {line}
               </span>
             ))
           : dayLabel,
-      wide: lines.length > 1,
+      wide: dayLinesShown.length > 1 || validity.length > 0,
     },
     { key: 'venue', label: t('pages.tickets.pdf.venue'), value: venue },
     {

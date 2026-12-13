@@ -77,6 +77,10 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     // Ingreso de ESTA credencial (Mis entradas). En un juego de 2 QRs el día
     // puede estar fijado por la otra sin que esta haya entrado.
     checkedInAt: row.checked_in_at ?? row.checkedInAt ?? null,
+    lastCheckedInAt: row.last_checked_in_at ?? row.lastCheckedInAt ?? null,
+    // Ventana de una excepción de acceso cargada por el staff (si la hay).
+    accessOverrideValidFrom: row.access_override_valid_from ?? row.accessOverrideValidFrom ?? null,
+    accessOverrideValidUntil: row.access_override_valid_until ?? row.accessOverrideValidUntil ?? null,
     passSealed: row.pass_sealed === true || row.passSealed === true,
     revealAt: row.reveal_at ?? row.revealAt ?? null,
     // Vinculada a la cuenta sólo por DNI (que nadie verifica): se ve, pero el
@@ -996,6 +1000,9 @@ export function mapApiTicket(apiTicket, purchaseEvent) {
     accessUsageMode: apiTicket.accessUsageMode ?? 'once_total',
     accessWindowKey: apiTicket.accessWindowKey ?? 'once_total',
     checkedInAt: apiTicket.checkIn?.scannedAt ?? apiTicket.checkedInAt ?? null,
+    lastCheckedInAt: apiTicket.lastCheckedInAt ?? null,
+    accessOverrideValidFrom: apiTicket.accessOverrideValidFrom ?? null,
+    accessOverrideValidUntil: apiTicket.accessOverrideValidUntil ?? null,
     checkedInGate: apiTicket.checkIn?.gate ?? null,
     eventSlug: purchaseEvent?.slug ?? apiTicket.event?.slug ?? apiTicket.eventSlug,
     eventTitle: purchaseEvent?.title ?? apiTicket.event?.title,

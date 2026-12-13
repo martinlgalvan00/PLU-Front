@@ -5325,6 +5325,7 @@ export default {
         ticketNumber: 'N° de entrada',
         venue: 'Sede',
         day: 'Jornada',
+        validity: 'Vigencia',
         access: 'Acceso',
         zones: 'Habilita',
         gateHint: 'Si no se puede escanear el QR, decile este código a seguridad.',
@@ -5360,6 +5361,26 @@ export default {
       attendeesFix_one: 'Completá los datos de la entrada marcada.',
       attendeesFix_other: 'Completá los datos de {{count}} entradas marcadas.',
       rowPrice: 'Precio',
+      // «La entrada dice qué vale» (ticketValidityCopy.js): Mis entradas, PDF y mail.
+      validity: {
+        or: ' o ',
+        and: ' y ',
+        oneDayPick: 'Válida un solo día: {{days}}',
+        singleDay: 'Válida solo el {{date}}',
+        twoDays: 'Válida los dos días: {{days}}',
+        allDays: 'Válida las {{count}} jornadas: {{days}}',
+        lockedDay: 'Día fijado: {{date}}',
+        usedDay: 'Usada el {{date}} a las {{time}}',
+        usedDayOthers: 'Usada el {{date}} a las {{time}}. No vale el {{others}}.',
+        usedToday: 'Usada hoy a las {{time}}',
+        usedTodayOthers: 'Usada hoy a las {{time}}. No vale el {{others}}.',
+        enteredToday: 'Ya ingresó hoy a las {{time}}',
+        enteredTodayNext: 'Ya ingresó hoy a las {{time}}. Vuelve a valer el {{date}}.',
+        override: 'Habilitada por excepción hasta el {{date}} a las {{time}}',
+        pairSameDay:
+          'Mismo pase, mismo día: mostrá uno en la puerta y el otro en la entrada en calor.',
+        pairEachDay: 'Mismo pase: mostrá uno en la puerta y el otro en la entrada en calor.',
+      },
       wallet: {
         filterAria: 'Filtrar por jornada',
         filterAll: 'Todas',
@@ -5380,8 +5401,6 @@ export default {
         statusExpired: 'Venció',
         credentialExpired: 'Credencial vencida',
         credentialUsed: 'Ya ingresaste',
-        firstEntryDay: 'El primer ingreso lo deja válido sólo hasta el final de ese día.',
-        sameQr: 'Un solo QR para estas jornadas.',
         // Juego de QRs de una misma compra (Espectador + ENTRENADOR): una entrada.
         bundle: {
           eyebrow: 'Una entrada · {{count}} QRs',

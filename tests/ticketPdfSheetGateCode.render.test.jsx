@@ -53,3 +53,25 @@ describe('TicketPdfSheet: código para Seguridad', () => {
     expect(en.pages.tickets.pdf.noGateCodeHint).not.toMatch(/code to security/i)
   })
 })
+
+describe('TicketPdfSheet: la entrada dice qué vale', () => {
+  it('con frases de vigencia, la celda dice la regla en vez de los días sueltos', () => {
+    renderSheet({
+      dayLabel: 'Día 1 · sáb, 12 dic o Día 2 · dom, 13 dic',
+      validityLines: [
+        'Válida un solo día: sáb, 12 dic o dom, 13 dic',
+        'Mismo pase, mismo día: mostrá uno en la puerta y el otro en la entrada en calor.',
+      ],
+    })
+    expect(screen.getByText(es.pages.tickets.pdf.validity)).toBeTruthy()
+    expect(screen.getByText('Válida un solo día: sáb, 12 dic o dom, 13 dic')).toBeTruthy()
+    expect(screen.getByText(/^Mismo pase, mismo día/)).toBeTruthy()
+    expect(screen.queryByText('Día 1 · sáb, 12 dic o Día 2 · dom, 13 dic')).toBeNull()
+  })
+
+  it('sin frases (PDFs del panel), queda la jornada como siempre', () => {
+    renderSheet({ dayLabel: 'Día 1 · sáb, 12 dic' })
+    expect(screen.getByText(es.pages.tickets.pdf.day)).toBeTruthy()
+    expect(screen.getByText('Día 1 · sáb, 12 dic')).toBeTruthy()
+  })
+})
