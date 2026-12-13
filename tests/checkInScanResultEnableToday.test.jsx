@@ -51,7 +51,7 @@ function expiredResult(extra = {}) {
 }
 
 function renderResult({ scanResult = expiredResult(), canEnableToday = true, onEnableToday = vi.fn(), ...rest } = {}) {
-  render(
+  const view = render(
     <I18nProvider>
       <CheckInScanResult
         canCheckIn
@@ -69,7 +69,7 @@ function renderResult({ scanResult = expiredResult(), canEnableToday = true, onE
       />
     </I18nProvider>,
   )
-  return { onEnableToday }
+  return { ...view, onEnableToday }
 }
 
 describe('«Habilitar para hoy» en la puerta', () => {
@@ -132,12 +132,41 @@ describe('«Habilitar para hoy» en la puerta', () => {
     expect(screen.queryByRole('button', { name: 'Habilitar para hoy' })).toBeNull()
   })
 
-  it('habilitada: avisa hasta cuándo y deja «Registrar ingreso» con el mismo QR', () => {
-    renderResult({ scanResult: expiredResult({ enabledToday: true, canCheckIn: true }) })
+  it('sin habilitar, el rechazo sigue diciendo que no pasa', () => {
+    const { container } = renderResult()
 
-    expect(screen.getByText(/habilitada hasta las 23:59/i).getAttribute('role')).toBe('status')
+    expect(screen.getByText('Credencial vencida')).toBeTruthy()
+    expect(screen.getByText(/derivá a la mesa/i)).toBeTruthy()
+    expect(container.querySelector('.admin-checkin-result--danger')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: /registrar ingreso/i })).toBeNull()
+  })
+
+  it('habilitada: deja de decir que no pasa y «Registrar ingreso» es la acción principal', () => {
+    const { container } = renderResult({ scanResult: expiredResult({ enabledToday: true, canCheckIn: true }) })
+
+    expect(screen.getByText('Habilitada para hoy')).toBeTruthy()
+    expect(screen.getByText('Vale hasta las 23:59 de hoy, con el mismo QR.')).toBeTruthy()
+    expect(screen.queryByText('Credencial vencida')).toBeNull()
+    expect(screen.queryByText(/derivá a la mesa/i)).toBeNull()
+    expect(screen.queryByText(/venció hace/i)).toBeNull()
+    expect(screen.queryByText(/venció el/i)).toBeNull()
+    // La ventana vieja (ayer) no queda en la ficha al lado de "hasta las 23:59".
+    expect(screen.queryByText('Vence')).toBeNull()
+    expect(screen.queryByText('Válida desde')).toBeNull()
+    // Tono de "habilitado" (el mismo que un QR listo), no el rojo del rechazo.
+    expect(container.querySelector('.admin-checkin-result--action')).not.toBeNull()
+    expect(container.querySelector('.admin-checkin-result--danger')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Habilitar para hoy' })).toBeNull()
-    expect(screen.getByRole('button', { name: /registrar ingreso/i }).disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Forzar ingreso' })).toBeNull()
+    const register = screen.getByRole('button', { name: /registrar ingreso/i })
+    expect(register.className).toContain('btn--primary')
+    expect(register.disabled).toBe(false)
+  })
+
+  it('la marca de habilitada no cambia otro rechazo (ya usada)', () => {
+    renderResult({ scanResult: expiredResult({ outcome: 'already_used', enabledToday: true }) })
+    expect(screen.queryByText('Habilitada para hoy')).toBeNull()
+    expect(screen.getByText('Ya ingresó')).toBeTruthy()
   })
 })
 

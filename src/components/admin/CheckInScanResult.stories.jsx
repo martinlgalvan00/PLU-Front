@@ -222,7 +222,10 @@ export const VencidaHabilitarParaHoy = {
   },
 }
 
-/** Ya habilitada: el paso siguiente es «Registrar ingreso» con el mismo QR. */
+/**
+ * Ya habilitada: la tarjeta deja el rojo de "no pasa" y queda como un QR
+ * listo, con «Registrar ingreso» (el mismo QR) como acción principal.
+ */
 export const HabilitadaParaHoy = {
   args: {
     ...base,
@@ -236,7 +239,11 @@ export const HabilitadaParaHoy = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(/habilitada hasta las 23:59/i)).toHaveAttribute('role', 'status')
+    await expect(canvas.getByText('Habilitada para hoy')).toBeInTheDocument()
+    await expect(canvas.getByText('Vale hasta las 23:59 de hoy, con el mismo QR.')).toBeInTheDocument()
+    await expect(canvas.queryByText('Credencial vencida')).toBeNull()
+    await expect(canvas.queryByText(/derivá a la mesa/i)).toBeNull()
+    await expect(canvasElement.querySelector('.admin-checkin-result--action')).not.toBeNull()
     await expect(canvas.getByRole('button', { name: /registrar ingreso/i })).toBeEnabled()
     await expect(canvas.queryByRole('button', { name: 'Habilitar para hoy' })).toBeNull()
   },

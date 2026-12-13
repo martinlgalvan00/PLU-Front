@@ -2930,7 +2930,7 @@ export default {
     enableToday: 'Habilitar para hoy',
     enableTodayHint: 'Queda en la auditoría con tu usuario. Vale hasta las 23:59 de hoy, con el mismo QR.',
     enableTodayConfirm: 'Habilitar hasta las 23:59',
-    enabledToday: 'Habilitada hasta las 23:59. Tocá «Registrar ingreso»: es el mismo QR.',
+    enabledToday: 'Vale hasta las 23:59 de hoy, con el mismo QR.',
     enableEntry: 'Habilitar entrada',
     rejectEntry: 'Rechazar',
     decisionReason: 'Motivo',
@@ -3055,6 +3055,8 @@ export default {
         not_yet_valid: 'Este QR todavía no está vigente',
         expired: 'Este QR ya venció',
         credential_expired: 'Credencial vencida',
+        // Rechazo por vigencia ya resuelto con «Habilitar para hoy».
+        enabled_today: 'Habilitada para hoy',
         needs_online: 'Esta credencial se confirma con internet. No se puede dejar pasar sin señal.',
         service_unavailable: 'Sin conexión con el servidor: no se pudo validar este QR',
         session_expired: 'La sesión del puesto venció: volvé a ingresar',

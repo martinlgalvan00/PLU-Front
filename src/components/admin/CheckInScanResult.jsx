@@ -158,17 +158,26 @@ export default function CheckInScanResult({
   const timingOverridesReady =
     scanResult.outcome === 'ready' &&
     [TICKET_VALIDITY_STATUS.UPCOMING, TICKET_VALIDITY_STATUS.EXPIRED].includes(timing?.status)
-  const effectiveOutcome = timingOverridesReady
+  const timedOutcome = timingOverridesReady
     ? timing.status === TICKET_VALIDITY_STATUS.EXPIRED
       ? 'expired'
       : 'not_yet_valid'
     : scanResult.outcome
-  const effectiveVerdict = timingOverridesReady
-    ? {
-        Icon: effectiveOutcome === 'expired' ? XCircle : Clock,
-        tone: effectiveOutcome === 'expired' ? 'danger' : 'warning',
-      }
-    : scanVerdict
+  // «Habilitar para hoy» ya grabado: la vigencia que trae la ficha es la de
+  // antes. La tarjeta pasa a "habilitada" (lista para registrar, como un
+  // `ready`) y deja de decir que no pasa. Los demás rechazos no cambian.
+  const enabledToday = Boolean(
+    isTicket && scanResult.enabledToday && (timedOutcome === 'expired' || timedOutcome === 'not_yet_valid'),
+  )
+  const effectiveOutcome = enabledToday ? 'ready' : timedOutcome
+  const effectiveVerdict = enabledToday
+    ? { Icon: ScanLine, tone: 'action' }
+    : timingOverridesReady
+      ? {
+          Icon: effectiveOutcome === 'expired' ? XCircle : Clock,
+          tone: effectiveOutcome === 'expired' ? 'danger' : 'warning',
+        }
+      : scanVerdict
 
   const ScanVerdictIcon = effectiveVerdict.Icon
   const isAthleteScan = scanResult.kind === 'registration' && scanResult.row?.type === 'atleta'
@@ -296,11 +305,16 @@ export default function CheckInScanResult({
         <div>
           <strong>
             {t(
-              scanResult.kind === 'ticket' && effectiveOutcome === 'expired'
-                ? 'admin.checkin.scanner.outcome.credential_expired'
-                : `admin.checkin.scanner.outcome.${effectiveOutcome}`,
+              enabledToday
+                ? 'admin.checkin.scanner.outcome.enabled_today'
+                : scanResult.kind === 'ticket' && effectiveOutcome === 'expired'
+                  ? 'admin.checkin.scanner.outcome.credential_expired'
+                  : `admin.checkin.scanner.outcome.${effectiveOutcome}`,
             )}
           </strong>
+          {enabledToday ? (
+            <span className="admin-checkin-result__reason">{t('admin.checkin.enabledToday')}</span>
+          ) : null}
           {validityReason ? (
             <span className="admin-checkin-result__reason">{validityReason}</span>
           ) : null}
@@ -602,13 +616,14 @@ export default function CheckInScanResult({
               </dd>
             </div>
           ) : null}
-          {scanResult.kind === 'ticket' && scanResult.row?.validFrom && !validityReason ? (
+          {/* Habilitada para hoy: la ventana vieja de la credencial confunde con la de hoy. */}
+          {scanResult.kind === 'ticket' && scanResult.row?.validFrom && !validityReason && !enabledToday ? (
             <div>
               <dt>{t('admin.checkin.validFrom')}</dt>
               <dd>{validityFormatter.format(new Date(scanResult.row.validFrom))}</dd>
             </div>
           ) : null}
-          {scanResult.kind === 'ticket' && scanResult.row?.validUntil && !validityReason ? (
+          {scanResult.kind === 'ticket' && scanResult.row?.validUntil && !validityReason && !enabledToday ? (
             <div>
               <dt>{t('admin.checkin.validUntil')}</dt>
               <dd>{validityFormatter.format(new Date(scanResult.row.validUntil))}</dd>
@@ -625,7 +640,8 @@ export default function CheckInScanResult({
         </dl>
       )}
 
-      {liveValidityLabel ? (
+      {/* Habilitada para hoy: el "venció hace…" de la ficha ya no es lo que vale. */}
+      {liveValidityLabel && !enabledToday ? (
         <p
           className={`admin-checkin-result__live-validity${timing?.isExpiringSoon ? ' is-expiring' : ''}${
             timing?.status === TICKET_VALIDITY_STATUS.EXPIRED ? ' is-expired' : ''
@@ -698,9 +714,9 @@ export default function CheckInScanResult({
               : null
         const showForce = Boolean(canForceCheckIn && isTicket && paid && forceKind && onForceCheckIn)
         const ticketId = scanResult.ticket?.id ?? scanResult.row?.ticketId ?? null
-        const enabledToday = Boolean(isTicket && paid && scanResult.enabledToday)
+        // Ya habilitada, el veredicto es `ready`: sin "Forzar" ni "Habilitar".
         const showToday = Boolean(
-          canEnableToday && !kiosk && isTicket && paid && forceKind === 'validity' && ticketId && onEnableToday && !enabledToday,
+          canEnableToday && !kiosk && isTicket && paid && forceKind === 'validity' && ticketId && onEnableToday,
         )
         const showEnable = Boolean(
           canEnableTickets && isTicket && ticketStatus === 'pendiente_pago' && orderId && onEnableTicket,
@@ -709,15 +725,6 @@ export default function CheckInScanResult({
           !showEnable && onOpenDoorQueue && isTicket && ticketStatus === 'pendiente_pago',
         )
         const queueQuery = String(scanPersonName || scanResult.row?.name || '').trim()
-        if (enabledToday) {
-          // Habilitada: queda un solo paso, «Registrar ingreso» (abajo) con el
-          // mismo QR. Lo decide el servidor con la excepción ya grabada.
-          return (
-            <p className="admin-checkin-result__enabled-today" role="status">
-              {t('admin.checkin.enabledToday')}
-            </p>
-          )
-        }
         if (!showForce && !showToday && !showEnable && !showQueue) return null
         return (
           <>
