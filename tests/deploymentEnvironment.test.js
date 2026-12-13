@@ -3,9 +3,11 @@ import {
   applyDeploymentEnvironmentDefaults,
   buildDirectDatabaseUrl,
   buildRuntimeDatabaseUrl,
+  doorLoginAllowedHere,
   OFFICIAL_APP_URL,
   POOLER_SESSION_CONNECTION_LIMIT,
   resolveDeploymentAppUrl,
+  resolveDoorAccessAppUrl,
 } from '../server/lib/deploymentEnvironment.js'
 
 describe('deployment environment', () => {
@@ -171,5 +173,28 @@ describe('deployment environment', () => {
     applyDeploymentEnvironmentDefaults(env)
 
     expect(env.DATABASE_URL).toBe('no-es-una-url')
+  })
+})
+
+describe('puerta de Seguridad según el deployment', () => {
+  const preview = { VERCEL_ENV: 'preview', VERCEL_BRANCH_URL: 'plu-git-dev.example.vercel.app' }
+
+  it('abre en producción, en local y en vercel dev; cierra en preview salvo el permiso de QA', () => {
+    expect(doorLoginAllowedHere({ VERCEL_ENV: 'production' })).toBe(true)
+    expect(doorLoginAllowedHere({ APP_URL: 'http://localhost:5173' })).toBe(true)
+    expect(doorLoginAllowedHere({ VERCEL_ENV: 'development' })).toBe(true)
+    expect(doorLoginAllowedHere(preview)).toBe(false)
+    expect(doorLoginAllowedHere({ ...preview, ALLOW_PREVIEW_DOOR_LOGIN: 'false' })).toBe(false)
+    expect(doorLoginAllowedHere({ ...preview, ALLOW_PREVIEW_DOOR_LOGIN: 'TRUE' })).toBe(true)
+  })
+
+  it('los links de puerta salen al sitio oficial desde una preview', () => {
+    expect(resolveDoorAccessAppUrl(preview)).toBe(OFFICIAL_APP_URL)
+    expect(resolveDoorAccessAppUrl({ VERCEL_ENV: 'production' })).toBe(OFFICIAL_APP_URL)
+    // QA de la puerta en la preview: el link tiene que abrir esa misma preview.
+    expect(resolveDoorAccessAppUrl({ ...preview, ALLOW_PREVIEW_DOOR_LOGIN: 'true' })).toBe(
+      'https://plu-git-dev.example.vercel.app',
+    )
+    expect(resolveDoorAccessAppUrl({ APP_URL: 'http://localhost:5173' })).toBe('http://localhost:5173')
   })
 })

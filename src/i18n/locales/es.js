@@ -1322,6 +1322,7 @@ export default {
     connectionError: 'No pudimos conectar con el servidor. Probá de nuevo en unos segundos.',
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
+    productionOnly: 'Este acceso funciona solo en www.powerliftingunited.ar. Abrí tu link desde ahí.',
     station: {
       // «Sin pagar» de una entrada: abre Aprobar QRs ya buscando a la persona.
       unpaidApprove: 'Aprobar su compra',

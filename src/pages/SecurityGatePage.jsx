@@ -54,6 +54,8 @@ const CheckInAppPage = lazy(async () => {
 const SecurityStationPage = lazy(() => import('./SecurityStationPage.jsx'))
 
 function gateLoginMessage(error, fallback) {
+  // Preview de Vercel: la puerta solo abre en el sitio oficial.
+  if (error?.body?.code === 'door_login_production_only') return 'securityGate.productionOnly'
   if (securityStationAccessError(error) === 'closed') return 'securityGate.station.closed'
   if (error?.body?.code === 'security_role_unavailable') return 'securityGate.accessUnavailable'
   if (error?.status === 429) return 'securityGate.tooManyAttempts'

@@ -15,7 +15,11 @@ import {
 } from '../../src/lib/schemas/auth.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../src/lib/staffInvitationRoute.js'
 import { HttpError } from '../lib/errors.js'
-import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
+import {
+  doorLoginAllowedHere,
+  OFFICIAL_APP_URL,
+  resolveDoorAccessAppUrl,
+} from '../lib/deploymentEnvironment.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { createSecurityAccessNotificationService } from '../modules/notifications/securityAccessNotificationService.js'
 import { createStaffAccountNotificationService } from '../modules/notifications/staffAccountNotificationService.js'
@@ -199,8 +203,10 @@ export function createAuthRoutes({
     brevo: brevo ?? createBrevoAdapter({ env: env ?? process.env }),
     env: env ?? process.env,
   })
+  // Links y códigos de puerta: siempre al sitio oficial, aunque el panel se
+  // use desde una preview (ver resolveDoorAccessAppUrl).
   const configuredAppUrl = (
-    resolveDeploymentAppUrl(env ?? process.env) ||
+    resolveDoorAccessAppUrl(env ?? process.env) ||
     env?.VITE_APP_URL ||
     process.env.VITE_APP_URL ||
     ''
@@ -288,6 +294,18 @@ export function createAuthRoutes({
     securityZone: {
       select: { id: true, name: true, scope: true, shiftStart: true, shiftEnd: true },
     },
+  }
+
+  // La puerta cerrada en las previews (ver doorLoginAllowedHere). Se corta
+  // antes de mirar credenciales: es una regla del deployment, no de la cuenta,
+  // así que no revela nada y no gasta un bcrypt.
+  function assertDoorLoginDeployment() {
+    if (doorLoginAllowedHere(env ?? process.env)) return
+    const host = new URL(OFFICIAL_APP_URL).host
+    throw new HttpError(403, `Este acceso funciona solo en ${host}`, {
+      code: 'door_login_production_only',
+      appUrl: OFFICIAL_APP_URL,
+    })
   }
 
   async function denyGate(req, entityId, reason) {
@@ -721,6 +739,7 @@ export function createAuthRoutes({
       try {
         const prisma = getPrisma()
         const { email, password, eventSlug, remember = false } = req.validatedBody
+        if (eventSlug) assertDoorLoginDeployment()
         const identity = {
           scope: IDENTITY_SCOPES.staffLogin,
           identity: email,
@@ -1870,6 +1889,7 @@ export function createAuthRoutes({
     async (req, res, next) => {
       res.set('Cache-Control', 'no-store')
       try {
+        assertDoorLoginDeployment()
         const prisma = getPrisma()
         const { token, code, eventSlug } = req.validatedBody
         let user = null

@@ -71,6 +71,40 @@ export function resolveDeploymentAppUrl(env = process.env) {
 }
 
 /**
+ * Deployment de Vercel que no es producción (la preview de `dev` y las de cada
+ * rama). `vercel dev` (VERCEL_ENV=development) corre en la máquina de quien
+ * desarrolla y cuenta como local, igual que no tener VERCEL_ENV.
+ */
+export function isPreviewDeployment(env = process.env) {
+  const target = String(env.VERCEL_ENV ?? '').trim()
+  return Boolean(target) && target !== 'production' && target !== 'development'
+}
+
+/**
+ * ¿Se abre la puerta (link/código de acceso, login del puesto con su evento)
+ * en este deployment? En producción y en local sí. En una preview no: opera
+ * contra la base de producción, y el 12/12 cuatro de los cinco ingresos por
+ * código de puerta fueron en la preview de `dev` — un puesto que nadie veía
+ * desde el panel del sitio oficial. Para QA de la puerta en una preview, se
+ * habilita a propósito con `ALLOW_PREVIEW_DOOR_LOGIN=true`.
+ */
+export function doorLoginAllowedHere(env = process.env) {
+  if (!isPreviewDeployment(env)) return true
+  return String(env.ALLOW_PREVIEW_DOOR_LOGIN ?? '').trim().toLowerCase() === 'true'
+}
+
+/**
+ * Base de los links y códigos de puerta que manda o copia el panel: siempre el
+ * sitio oficial, aunque el admin los genere desde una preview (donde la puerta
+ * está cerrada). Solo una preview con la puerta habilitada para QA, o una
+ * máquina local, arman el link hacia sí mismas.
+ */
+export function resolveDoorAccessAppUrl(env = process.env) {
+  if (isPreviewDeployment(env) && !doorLoginAllowedHere(env)) return OFFICIAL_APP_URL
+  return resolveDeploymentAppUrl(env)
+}
+
+/**
  * En Vercel cada request concurrente puede aterrizar en una instancia nueva, y
  * cada instancia levanta su propio pool de Prisma. Con el default (`num_cpus * 2
  * + 1`, ~9 conexiones) bastan unas pocas decenas de instancias simultáneas para
