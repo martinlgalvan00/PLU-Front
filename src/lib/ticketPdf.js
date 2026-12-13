@@ -82,6 +82,8 @@ export function pdfTitleSize(title) {
  * queda circulando en los chats por donde se reenvía el PDF.
  */
 export function maskDocument(value) {
+  // Ya enmascarado por el servidor (`••••1222`): se imprime tal cual.
+  if (/^•+\d{3,4}$/.test(String(value ?? '').trim())) return String(value).trim()
   const digits = String(value ?? '').replace(/\D/g, '')
   if (digits.length < 5) return ''
   return `••••${digits.slice(-4)}`
