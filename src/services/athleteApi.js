@@ -527,6 +527,19 @@ export function forgotAthletePassword(email) {
   return apiPost('/api/athletes/forgot-password', { email })
 }
 
+/**
+ * «Entrar con un código por mail» (sólo cuentas de atleta). Pedirlo responde
+ * siempre lo mismo, exista o no la cuenta; canjearlo abre la misma sesión que
+ * `loginAthleteSession`.
+ */
+export function requestAthleteLoginCode(email) {
+  return apiPost('/api/athletes/login-code', { email })
+}
+
+export function verifyAthleteLoginCode({ email, code, remember = false }) {
+  return apiPost('/api/athletes/login-code/verify', { email, code, remember })
+}
+
 export function resetAthletePassword({ token, password }) {
   return apiPost('/api/athletes/reset-password', { token, password })
 }

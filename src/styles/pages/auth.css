@@ -1512,6 +1512,23 @@ body:not(:has(.app-shell)) .auth-layout {
   padding-right: 40px;
 }
 
+/* «Entrar con un código por mail»: los seis dígitos se leen y se comparan con
+   el mail de un vistazo (cifras de ancho fijo, aire entre ellas). 20px también
+   evita el zoom de iOS al enfocar. */
+.auth-immersive-glass .login-field__control input.login-field__code {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.32em;
+}
+
+.login-code__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  justify-content: center;
+}
+
 .auth-immersive-glass .login-field__control:focus-within .login-field__icon {
   color: var(--color-accent);
 }
