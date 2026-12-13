@@ -927,14 +927,17 @@ export default function DoorQueueSheet({
             >
               {t('admin.ticketOrders.doorQueue.mismatch')}
             </button>
-            <button
-              type="button"
-              className="door-sale__link door-queue__danger"
-              disabled={busy}
-              onClick={() => openReason(order.id, 'reject')}
-            >
-              {t('admin.ticketOrders.doorQueue.reject')}
-            </button>
+            {/* Con la duplicada, su rechazo ya está arriba con el motivo listo. */}
+            {order.duplicateOf ? null : (
+              <button
+                type="button"
+                className="door-sale__link door-queue__danger"
+                disabled={busy}
+                onClick={() => openReason(order.id, 'reject')}
+              >
+                {t('admin.ticketOrders.doorQueue.reject')}
+              </button>
+            )}
           </div>
         )}
       </>
