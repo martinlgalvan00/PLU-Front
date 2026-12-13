@@ -123,7 +123,9 @@ export const IngresoReconocidoEnElReintento = {
     scanId: 3,
     next: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
     person: { kind: 'ticket', name: 'Lucía Benítez', credential: 'PÚBLICO GENERAL 1 DÍA', detail: null, portraitUrl: null },
-    previous: { at: '2026-12-12T17:40:18.000Z', gate: 'Puerta principal' },
+    // Relativo a ahora, como el ingreso real de "hace 12 s": con una fecha
+    // fija, desde el día siguiente la tarjeta suma el día y el texto cambia.
+    previous: { at: new Date(Date.now() - 12_000).toISOString(), gate: 'Puerta principal' },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

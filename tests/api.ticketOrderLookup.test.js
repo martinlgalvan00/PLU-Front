@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
 import { createPrismaDouble } from './integration/helpers/staffSession.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
@@ -79,6 +79,17 @@ async function withApp(findOrderByReferenceAndEmail, run) {
 }
 
 describe('GET /api/tickets/orders/lookup', () => {
+  // Reloj fijo dentro de la vigencia del pase (sábado 12/12): pasado su
+  // valid_until el servidor ya no entrega el QR y el test caía a medianoche
+  // UTC del 13/12. Solo Date: los timers reales siguen para el servidor.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-12T15:00:00.000Z'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('devuelve las entradas de una orden pagada cuando referencia y mail coinciden', async () => {
     const find = vi.fn().mockResolvedValue({ order: paidOrder(), tickets: ticketRows() })
     await withApp(find, async (server) => {
