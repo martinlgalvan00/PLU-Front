@@ -21,6 +21,16 @@ const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(file
  */
 const BROWSER_API_PORT = Number(process.env.VITEST_BROWSER_PORT ?? 6110);
 
+/*
+ * Zona horaria fija en UTC, la del CI y la del servidor en producción. En la
+ * máquina de desarrollo (hora argentina) los tests con fechas pasaban y en el
+ * CI fallaban de 21:00 a 00:00: el 12/12 eso dejó en rojo main y todos los PRs.
+ * Con la misma zona en todos lados, lo que falla en el CI falla también local.
+ * Se puede pisar con TZ=... para probar otra zona a mano.
+ */
+const TEST_TIMEZONE = process.env.TZ || 'UTC';
+process.env.TZ = TEST_TIMEZONE;
+
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
   plugins: [react()],
@@ -87,7 +97,8 @@ export default defineConfig({
           // Vitest 4 movio los providers de browser a paquetes propios: `provider`
           // ya no acepta el string 'playwright', sino el factory de
           // @vitest/browser-playwright.
-          provider: playwright(),
+          // Las historias también corren en la zona fija (Chromium usa la del sistema).
+          provider: playwright({ contextOptions: { timezoneId: TEST_TIMEZONE } }),
           instances: [{
             browser: 'chromium'
           }]
