@@ -2,7 +2,7 @@
  * Smoke render + interaction for DigitalCredential (plan QA).
  */
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import DigitalCredential from '../src/components/ui/DigitalCredential.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 
@@ -43,8 +43,16 @@ function renderCredential(membership, props = {}) {
   )
 }
 
+// Reloj fijo: las credenciales de prueba vencen el 01/01/2027 y, con la fecha
+// real, desde ese día salían como vencidas.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T12:00:00-03:00'))
+})
+
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   // El rito de emisión se marca en localStorage: sin limpiar, el primer test
   // que monta un código se lo consume a los siguientes.
   window.localStorage.clear()
