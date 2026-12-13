@@ -706,9 +706,11 @@ describe('DoorQueueButton', () => {
   it('muestra cuántas esperan y abre la hoja', async () => {
     const loadQueue = vi.fn(async () => queue([ORDER, { ...ORDER, id: 'o-2' }]))
     renderButton({ enabled: true, loadQueue })
+    // Las dos son fotos de transferencia: el rótulo lo dice (y la cámara lo marca).
     const trigger = await screen.findByRole('button', {
-      name: 'Aprobar QRs: 2 esperando',
+      name: 'Aprobar QRs: 2 esperando · 2 con foto para aprobar',
     })
+    expect(trigger.querySelector('.door-queue-trigger__count svg')).not.toBeNull()
     await act(async () => {
       fireEvent.click(trigger)
     })
@@ -740,10 +742,20 @@ describe('DoorQueueButton', () => {
     expect(screen.queryByRole('button', { name: /Efectivo Pérez/ })).toBeNull()
   })
 
+  it('sólo efectivo: el número sin cámara ni conteo de fotos', async () => {
+    const cash = { ...ORDER, kind: 'cash', proofUploadedAt: null }
+    const loadQueue = vi.fn(async () => queue([cash]))
+    renderButton({ enabled: true, loadQueue })
+    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    expect(trigger.querySelector('.door-queue-trigger__count svg')).toBeNull()
+  })
+
   it('una foto reciente no alarma', async () => {
     const loadQueue = vi.fn(async () => queue([ORDER]))
     renderButton({ enabled: true, loadQueue })
-    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    const trigger = await screen.findByRole('button', {
+      name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar',
+    })
     expect(trigger.className).not.toContain('door-queue-trigger--stale')
   })
 
@@ -803,13 +815,15 @@ describe('DoorQueueButton', () => {
       .mockResolvedValue(queue([ORDER, cash, fresh]))
     renderButton({ enabled: true, loadQueue })
     // Lo que ya estaba al abrir el puesto no es nuevo.
-    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    const trigger = await screen.findByRole('button', {
+      name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar',
+    })
     expect(trigger.className).not.toContain('door-queue-trigger--fresh')
     expect(screen.getByRole('status').textContent).toBe('')
 
     // Un efectivo nuevo no avisa: lo trae la persona, ya está en la puerta.
     returnToTab()
-    await screen.findByRole('button', { name: 'Aprobar QRs: 2 esperando' })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 2 esperando · 1 con foto para aprobar' })
     expect(screen.getByRole('status').textContent).toBe('')
 
     returnToTab()

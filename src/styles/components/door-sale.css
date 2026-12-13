@@ -753,6 +753,7 @@
   color: var(--color-brand-action-text, var(--color-bg-primary));
   display: inline-flex;
   font-size: 11px;
+  gap: 3px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   justify-content: center;
