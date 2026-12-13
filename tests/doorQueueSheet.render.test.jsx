@@ -79,6 +79,44 @@ describe('DoorQueueSheet', () => {
     )
   })
 
+  it('buscando, si hay una sola compra para aprobar la deja abierta con su botón', async () => {
+    const { enableOrder } = renderSheet()
+    await screen.findByRole('button', { name: /^Camila Rearte/ })
+    expect(screen.queryByRole('button', { name: 'Aprobar y enviar QR' })).toBeNull()
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: '30111222' },
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar y enviar QR' }))
+    await waitFor(() => expect(enableOrder).toHaveBeenCalledWith('o-1', {}))
+  })
+
+  it('buscando, con dos compras no abre ninguna sola', async () => {
+    const other = { ...ORDER, id: 'o-2', buyerName: 'Camila Ríos', attendees: [] }
+    renderSheet({ loadQueue: vi.fn(async () => queue([ORDER, other])) })
+    await screen.findByRole('button', { name: /^Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'camila' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(screen.queryByRole('button', { name: 'Aprobar y enviar QR' })).toBeNull()
+    for (const row of screen.getAllByRole('button', { name: /^Camila/ })) {
+      expect(row.getAttribute('aria-expanded')).toBe('false')
+    }
+  })
+
+  it('buscando, una ya aprobada no se abre sola', async () => {
+    const approved = { ...ORDER, kind: 'approved', emailHint: 'ca•••@gmail.com' }
+    renderSheet({ loadQueue: vi.fn(async (_slug, query) => queue(query ? [approved] : [ORDER])) })
+    await screen.findByRole('button', { name: /^Camila Rearte/ })
+    fireEvent.change(screen.getByLabelText('DNI, nombre, mail o código'), {
+      target: { value: 'camila' },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    for (const row of screen.getAllByRole('button', { name: /^Camila Rearte/ })) {
+      expect(row.getAttribute('aria-expanded')).toBe('false')
+    }
+  })
+
   it('al tocarla muestra el comprobante y la habilita', async () => {
     const { enableOrder } = renderSheet()
     fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
@@ -120,8 +158,8 @@ describe('DoorQueueSheet', () => {
         expect.anything(),
       ),
     )
-    fireEvent.click(await screen.findByRole('button', { name: /Camila Rearte/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Aprobar y enviar QR' }))
+    // Una sola compra para ese DNI: queda abierta, sin otro toque.
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar y enviar QR' }))
     await screen.findByText('Camila Rearte: aprobada. El QR le llega por mail; ya puede pasar.')
     expect(search.value).toBe('')
     // La lista sin filtro vuelve con la orden todavía pendiente (salió antes).

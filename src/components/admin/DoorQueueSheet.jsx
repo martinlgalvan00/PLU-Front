@@ -177,7 +177,9 @@ export default function DoorQueueSheet({
   // antes la traiga todavía así.
   const enabledIdsRef = useRef(new Set())
   // Abierta para una persona: si la búsqueda trae una sola compra por
-  // resolver, queda desplegada con su botón. Una vez, no en cada refresco.
+  // resolver, queda desplegada con su botón. Una vez por búsqueda (la que
+  // llega del escaneo o la que tipea el guardia), no en cada refresco: si la
+  // cierra, el refresco de fondo no se la vuelve a abrir.
   const autoOpenRef = useRef(Boolean(initialQuery))
 
   const partialDni = isPartialDni(query)
@@ -210,9 +212,9 @@ export default function DoorQueueSheet({
         setStatus('ready')
         if (autoOpenRef.current) {
           autoOpenRef.current = false
-          const open = next.orders.filter(
-            (order) => order.kind !== 'approved' && order.kind !== 'expired',
-          )
+          // Sólo lo que la puerta resuelve (efectivo, transferencia): en
+          // «Todas» también vienen pagos online y compras cerradas.
+          const open = next.orders.filter((order) => PENDING_KINDS.has(order.kind))
           if (open.length === 1) setOpenId(open[0].id)
         }
       } catch (error) {
@@ -1258,7 +1260,10 @@ export default function DoorQueueSheet({
           autoComplete="off"
           placeholder={t('admin.ticketOrders.doorQueue.searchPlaceholder')}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            autoOpenRef.current = true
+            setQuery(event.target.value)
+          }}
         />
         {partialDni ? (
           <p className="door-queue__hint">{t('admin.ticketOrders.doorQueue.partialDni')}</p>
