@@ -75,6 +75,17 @@ describe('stationReentryVerdict', () => {
     expect(stationReentryVerdict(thisPhone, { zoneScope: 'gate_tickets' }).outcome).toBe('reentry')
   })
 
+  it('entró con otra credencial de su juego: no es un reingreso de ésta', () => {
+    const sibling = {
+      outcome: 'already_used',
+      local: true,
+      usedBy: 'bundle_sibling',
+      siblingCredentialLabel: 'ENTRENADOR',
+      previous: { at: EARLIER_TODAY },
+    }
+    expect(stationReentryVerdict(sibling, { zoneScope: 'gate_tickets' }).outcome).toBe('already_used')
+  })
+
   it('el control de ingreso y el pesaje no cambian', () => {
     const offered = { outcome: 'already_used', reentryOffered: true }
     expect(stationReentryVerdict(offered, { zoneScope: 'gate_tickets', verifiesEntry: true }).outcome).toBe(

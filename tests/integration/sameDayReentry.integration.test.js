@@ -72,7 +72,7 @@ async function createEvent() {
   return { ...created, yesterday: byIndex[0], today: byIndex[1] }
 }
 
-async function createType({ name, mode, usage, scopes = [GATE] }) {
+async function createType({ name, mode, usage, scopes = [GATE], credentials = null }) {
   const type = must(
     await admin
       .from('ticket_types')
@@ -89,7 +89,14 @@ async function createType({ name, mode, usage, scopes = [GATE] }) {
   must(
     await admin
       .from('ticket_type_credentials')
-      .insert({ ticket_type_id: type.id, label: 'Entrada', zone_scopes: scopes, sort_order: 0 })
+      .insert(
+        (credentials ?? [{ label: 'Entrada', zoneScopes: scopes }]).map((credential, index) => ({
+          ticket_type_id: type.id,
+          label: credential.label,
+          zone_scopes: credential.zoneScopes,
+          sort_order: index,
+        })),
+      )
       .select('id'),
   )
   return type.id
@@ -143,6 +150,26 @@ async function issue(typeId) {
       .eq('attendee_dni', guest.dni),
   )
   return row
+}
+
+/** Un juego de dos credenciales (Espectador y ENTRENADOR) a nombre de una persona. */
+async function issuePair(typeId) {
+  dniSeq += 1
+  const guest = { fullName: `Entrenador ${dniSeq}`, dni: String(dniSeq), email: '' }
+  const response = await fetch(`${target.url}/api/tickets/guests/${event.slug}`, {
+    method: 'POST',
+    headers: authHeaders(cookies.admin),
+    body: JSON.stringify({ ticketTypeId: typeId, sendEmail: false, guests: [guest] }),
+  })
+  expect(response.status).toBe(201)
+  const rows = must(
+    await admin
+      .from('tickets')
+      .select('id, qr_token, credential_label')
+      .eq('event_id', event.id)
+      .eq('attendee_dni', guest.dni),
+  )
+  return Object.fromEntries(rows.map((row) => [row.credential_label, row]))
 }
 
 function stationScan(cookie, code, mode) {
@@ -232,6 +259,16 @@ beforeAll(async () => {
   types = {
     twoDays: await createType({ name: 'General 2 días', mode: 'event_days', usage: 'once_per_event_day' }),
     oneDay: await createType({ name: 'General 1 día', mode: 'first_entry_day', usage: 'once_total' }),
+    // Producción del 13/12: las dos credenciales del pase abren puerta y calor.
+    coachPair: await createType({
+      name: 'Entrenador dos QRs',
+      mode: 'event_days',
+      usage: 'once_per_event_day',
+      credentials: [
+        { label: 'Espectador', zoneScopes: [GATE, WARMUP] },
+        { label: 'ENTRENADOR', zoneScopes: [GATE, WARMUP] },
+      ],
+    }),
   }
   cookies = { admin: await staffAccount('admin', { role: 'admin_plu_arg' }) }
   cookies.gateA = await staffAccount('gate-a', { zone: GATE })
@@ -363,6 +400,38 @@ describe('reingreso del día', { retry: 0 }, () => {
     expect(audit).toHaveLength(1)
     const rows = must(await admin.from('check_ins').select('id').eq('registration_id', athlete.registrationId))
     expect(rows).toHaveLength(1)
+  })
+
+  it('el otro QR del juego no reingresa: la persona entró con el ENTRENADOR, el Espectador no pasa', async () => {
+    const pair = await issuePair(types.coachPair)
+    expect((await stationScan(cookies.gateA, pair.ENTRENADOR.qr_token)).body?.outcome).toBe('checked_in')
+
+    const preview = await stationScan(cookies.gateB, pair.Espectador.qr_token, 'preview')
+    expect(preview.body?.outcome, JSON.stringify(preview.body)).toBe('already_used')
+    expect(preview.body?.reentry).toBeUndefined()
+    const reenter = await stationScan(cookies.gateB, pair.Espectador.qr_token, 'reenter')
+    expect(reenter.body?.outcome, JSON.stringify(reenter.body)).toBe('already_used')
+    expect(await reentries(pair.Espectador.id)).toHaveLength(0)
+
+    // La misma credencial sí: es la persona que salió y vuelve.
+    const own = await stationScan(cookies.gateB, pair.ENTRENADOR.qr_token, 'reenter')
+    expect(own.body?.outcome, JSON.stringify(own.body)).toBe('reentered')
+    expect(await checkInCount(pair.ENTRENADOR.id)).toBe(1)
+    expect(await checkInCount(pair.Espectador.id)).toBe(0)
+  })
+
+  it('entró a la entrada en calor con el ENTRENADOR: el Espectador tampoco reingresa por la puerta', async () => {
+    const pair = await issuePair(types.coachPair)
+    expect((await stationScan(cookies.warmup, pair.ENTRENADOR.qr_token)).body?.outcome).toBe('checked_in')
+
+    const reenter = await stationScan(cookies.gateA, pair.Espectador.qr_token, 'reenter')
+    expect(reenter.body?.outcome, JSON.stringify(reenter.body)).toBe('already_used')
+    expect(reenter.body?.reentry).toBeUndefined()
+    // Y el ENTRENADOR no tiene ingreso de puerta hoy: no hay reingreso, tiene que entrar.
+    const coach = await stationScan(cookies.gateA, pair.ENTRENADOR.qr_token, 'reenter')
+    expect(coach.body?.outcome, JSON.stringify(coach.body)).toBe('already_used')
+    expect(await reentries(pair.ENTRENADOR.id)).toHaveLength(0)
+    expect(await reentries(pair.Espectador.id)).toHaveLength(0)
   })
 
   it('las funciones del reingreso no las ejecuta anon', async () => {

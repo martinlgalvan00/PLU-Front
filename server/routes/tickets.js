@@ -44,6 +44,7 @@ import {
   reviewExpiredOfflineScan,
   describeExistingCheckIn,
   describeTicketEntry,
+  lastOwnGateEntry,
   limitCredentialIdentity,
   protectCheckinAllowlist,
   stationCheckinAllowlist,
@@ -5643,8 +5644,23 @@ export function createTicketRoutes({
         const verifiedEntry = verifiesEntry && outcome === 'already_used' && enteredToday(previous?.at)
         // Ya entró HOY por la puerta: el puesto ofrece «Dejar reingresar». Un
         // ingreso de otro día no (el pase de 1 día usado ayer sigue sin pasar).
+        // Sólo la MISMA credencial que entró hoy por la puerta: si la persona
+        // entró con otra del juego, ésta sigue siendo «ya ingresó con su otra
+        // credencial» (el QR que sobra no le sirve a otra persona).
         const reentryOffered =
-          !deny && !verifiedEntry && reentryZone && outcome === 'already_used' && enteredToday(previous?.at)
+          !deny &&
+          !verifiedEntry &&
+          reentryZone &&
+          outcome === 'already_used' &&
+          enteredToday(previous?.at) &&
+          enteredToday(
+            (
+              await lastOwnGateEntry(getSupabaseAdmin?.(), {
+                ticketId: target?.ticketId ?? null,
+                registrationId: target?.ticketId ? null : (target?.registrationId ?? null),
+              })
+            )?.at,
+          )
         const buyerPending = await buyerPendingRead
         res.json({
           ...(buyerPending ? { buyerPending } : {}),

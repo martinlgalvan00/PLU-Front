@@ -21,8 +21,11 @@
 --  - Sólo si el ingreso es de HOY (fecha argentina) y la credencial sigue
 --    vigente: el pase de 1 día usado ayer sigue rechazado (PLU15) y un ingreso
 --    de otro día no habilita nada (PLU18).
---  - Un juego es una persona: vale el ingreso de hoy de otra credencial del
---    juego que abre la puerta general (misma regla que 20280123).
+--  - Reingresa la MISMA credencial que entró hoy por la puerta. El ingreso de
+--    otra credencial del juego no habilita el reingreso de ésta: un juego es
+--    una persona (20280115/20280131), y si la persona entró con el ENTRENADOR,
+--    el Espectador sigue siendo «ya ingresó con su otra credencial» y no un
+--    reingreso. Así el QR que sobra no le sirve a otra persona.
 --  - Dos confirmaciones del mismo reingreso (doble toque, dos teléfonos) en
 --    menos de un minuto quedan en un solo registro: se decide con el lock del
 --    juego (entradas) o de la inscripción (atletas).
@@ -36,21 +39,13 @@ stable
 security definer
 set search_path = public
 as $$
+  -- Sólo los ingresos de ESTA credencial (no los de otra del juego) y por la
+  -- puerta (no las claves 'warmup:' de la entrada en calor).
   select c.id, c.ticket_id, c.scanned_at, c.gate, c.access_window_key
-  from public.tickets t
-  join public.tickets s
-    on s.id = t.id
-    or (
-      t.bundle_id is not null
-      and s.bundle_id = t.bundle_id
-      and s.ticket_type_id = t.ticket_type_id
-      and 'gate_tickets' = any(coalesce(s.credential_scopes, array['gate_tickets']))
-    )
-  join public.check_ins c
-    on c.ticket_id = s.id
-   and c.access_window_key not like 'warmup:%'
-   and (c.scanned_at at time zone 'America/Argentina/Buenos_Aires')::date = plu_private.argentina_today()
-  where t.id = p_ticket_id
+  from public.check_ins c
+  where c.ticket_id = p_ticket_id
+    and c.access_window_key not like 'warmup:%'
+    and (c.scanned_at at time zone 'America/Argentina/Buenos_Aires')::date = plu_private.argentina_today()
   order by c.scanned_at
   limit 1
 $$;
@@ -259,6 +254,9 @@ begin
       raise exception '% no puede registrar un ingreso nuevo.', v_name;
     end if;
   end loop;
+  if position('bundle_id' in pg_get_functiondef('plu_private.ticket_gate_entry_today(uuid)'::regprocedure)) > 0 then
+    raise exception 'ticket_gate_entry_today no puede mirar otras credenciales del juego.';
+  end if;
   if position('lock_ticket_bundle' in pg_get_functiondef('public.staff_reenter_ticket(uuid,text,text,text)'::regprocedure)) = 0 then
     raise exception 'staff_reenter_ticket tiene que decidir con el juego trabado.';
   end if;

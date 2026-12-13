@@ -191,6 +191,8 @@ export function normalizeStationScan(result) {
  */
 export function stationReentryVerdict(result, { zoneScope = null, verifiesEntry = false } = {}) {
   if (result?.outcome !== 'already_used' || verifiesEntry) return result
+  // Entró con OTRA credencial de su juego: no es un reingreso de ésta.
+  if (result.usedBy === 'bundle_sibling') return result
   const offered = result.local
     ? offersSameDayReentry(zoneScope) && (enteredToday(result.previous?.at) || result.byThisPhone === true)
     : result.reentryOffered === true
