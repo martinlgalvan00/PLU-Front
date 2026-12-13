@@ -546,6 +546,36 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     expect(handlers.prepareFiles).not.toHaveBeenCalled()
   })
 
+  // 13/12: 23 de 42 pendientes del Pitbull repetían una compra ya aprobada.
+  it('posible duplicada: lo marca, dice cuál es la aprobada y rechaza con el motivo listo', async () => {
+    const rejectOrder = vi.fn(async () => ({ orderId: 'o-1', status: 'rechazado' }))
+    const duplicate = {
+      ...ORDER,
+      duplicateOf: {
+        reference: 'TORD-0000AAAA1111BBBB',
+        createdAt: new Date().toISOString(),
+        total: 1,
+        entered: 1,
+      },
+    }
+    renderSheet({ rejectOrder, loadQueue: vi.fn(async () => queue([duplicate])) })
+    const row = await screen.findByRole('button', { name: /Camila Rearte/ })
+    expect(row.textContent).toContain('Posible duplicada')
+    fireEvent.click(row)
+    expect(screen.getByRole('note').textContent).toContain('…1111BBBB')
+    expect(screen.getByRole('note').textContent).toContain('Entraron 1 de 1')
+    // Aprobarla sigue a mano: la persona puede haber comprado para otro día.
+    expect(screen.getByRole('button', { name: 'Aprobar y enviar QR' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar como duplicada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar compra' }))
+    await waitFor(() =>
+      expect(rejectOrder).toHaveBeenCalledWith(
+        'o-1',
+        'Compra duplicada: tu entrada ya está aprobada en la compra TORD-0000AAAA1111BBBB.',
+      ),
+    )
+  })
+
   // 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
   it('rechaza una pendiente con motivo y la saca de la lista', async () => {
     const rejectOrder = vi.fn(async () => ({ orderId: 'o-1', status: 'rechazado' }))

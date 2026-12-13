@@ -2678,6 +2678,20 @@ export function createTicketRoutes({
   // guiones, y un número entero (no un pedazo).
   const isDoorDniQuery = (query) => /^[\d.\s-]+$/.test(query) && Boolean(canonicalDni(query))
 
+  async function approvedTwinsFor(eventId, rows) {
+    const pending = (rows ?? []).filter((row) => row.status === 'pendiente')
+    if (!pending.length || typeof repo().listApprovedForBuyers !== 'function') return []
+    try {
+      return await repo().listApprovedForBuyers(eventId, {
+        athleteIds: pending.map((row) => row.buyer_athlete_id),
+        emails: pending.map((row) => row.buyer_email),
+      })
+    } catch (error) {
+      logger.warn('tickets.door_queue_twins_failed', { eventId, err: error })
+      return []
+    }
+  }
+
   router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
     try {
       assertDoorQueueAccess(req, req.params.eventSlug)
@@ -2717,9 +2731,12 @@ export function createTicketRoutes({
         buyerRead,
       ])
       const full = req.auth.user.role !== 'seguridad_plu_arg'
+      // La misma compra ya aprobada: la fila la marca como posible duplicada.
+      // Es una ayuda: si la lectura falla, la fila sale igual, sin la marca.
+      const approvedRows = all ? [] : await approvedTwinsFor(eventId, rows)
       const built = all
         ? buildDoorOrders(rows, query, { buyerAthleteIds, full })
-        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds }) }
+        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds, approvedRows }) }
       const found = dniRead && built.orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({

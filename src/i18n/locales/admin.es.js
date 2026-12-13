@@ -5092,6 +5092,11 @@ export default {
       shareAsImage: 'Mandar como imagen',
       shareClose: 'Cerrar',
       reject: 'Rechazar',
+      duplicateBadge: 'Posible duplicada',
+      duplicateNote:
+        'Ya tiene esta misma compra aprobada ({{reference}}, {{when}}). Entraron {{entered}} de {{total}}. Si es el mismo pago, rechazala como duplicada.',
+      duplicateReject: 'Rechazar como duplicada',
+      duplicateReason: 'Compra duplicada: tu entrada ya está aprobada en la compra {{reference}}.',
       cancelTicket: 'Dar de baja',
       reasonLabel: 'Motivo (le llega por mail a quien compró)',
       rejectConfirm: 'Rechazar compra',

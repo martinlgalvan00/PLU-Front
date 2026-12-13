@@ -916,6 +916,31 @@
   color: var(--color-danger-text);
 }
 
+/* Posible duplicada: neutra, no es un error ni algo que cobrar. */
+.door-queue__kind--duplicate {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px dashed var(--admin-border, var(--color-border-default));
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+}
+
+.door-queue__duplicate {
+  align-items: flex-start;
+  background: var(--color-warning-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-warning-text);
+  display: flex;
+  font-weight: 600;
+  gap: 8px;
+  line-height: 1.4;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.door-queue__duplicate svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .door-queue__kind--approved {
   background: var(--admin-surface-raised, var(--color-bg-surface));
   color: var(--admin-text-secondary, var(--color-text-secondary));
