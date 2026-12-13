@@ -6914,7 +6914,7 @@ export default {
       credentialRemove: 'Remove credential',
       credentialCoachPreset: 'Use coach template',
       credentialCoachPresetHint:
-        'A single purchase issues two credentials (spectator for the stands + COACH for the warm-up area) and takes just one spot in the quota.',
+        'A single COACH QR that opens the stands and the warm-up area: one entry per day to each, and it takes just one spot in the quota.',
       credentialsPerPurchase: 'Each purchase issues {{count}} credentials and takes a single spot.',
       credentialsPerPurchaseQuota:
         'Each purchase issues {{count}} credentials: {{quota}} spots and {{total}} credentials in total.',

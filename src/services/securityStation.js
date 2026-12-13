@@ -12,6 +12,7 @@ import {
 import { prepareCheckinScan } from '../lib/doorSpokenCode.js'
 import { looksLikeSignedTicketCredential } from '../../shared/ticketCredential.js'
 import { buildOfflineScanResult } from './offlineScanVerdict.js'
+import { ticketEntryIsWarmupApart } from '../lib/ticketEntryZone.js'
 import { acceptStationManifest, judgeSignedTicketOffline } from './stationSignedOffline.js'
 
 export function loadSecurityStation(eventSlug) {
@@ -381,7 +382,8 @@ export async function rememberStationAdmission(eventSlug, code, { admitted = nul
       await markCheckedInLocally(eventSlug, {
         qrToken: row.qrToken ?? null,
         qrHash: row.qrHash ?? null,
-        windowKey: ticketLocalWindowKey(row),
+        // Un QR con puerta y calor anota en el calor otro ingreso.
+        windowKey: ticketLocalWindowKey(row, undefined, zoneScope),
       })
     }
     return true
@@ -417,9 +419,12 @@ function offlinePerson(found) {
   }
 }
 
-/** Un ingreso que el servidor ya conocía al bajar la lista (no los de este teléfono). */
-function offlinePrevious(found) {
-  const at = found?.entry?.checkedInAt
+/**
+ * Un ingreso que el servidor ya conocía al bajar la lista (no los de este
+ * teléfono). Un QR con puerta y calor, en el calor: el de ahí.
+ */
+function offlinePrevious(found, warmupApart = false) {
+  const at = warmupApart ? found?.entry?.warmupCheckedInAt : found?.entry?.checkedInAt
   return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? { at, gate: null } : null
 }
 
@@ -484,6 +489,8 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
   // nunca se aprueba: la zona podía cerrarle el paso y sin ella no se sabe.
   const zoneUnknown = zoneScope === STATION_ZONE_UNKNOWN
   const judged = buildOfflineScanResult(found, zoneUnknown ? null : zoneScope)
+  const ticketWarmupApart =
+    found.kind === 'ticket' && !zoneUnknown && ticketEntryIsWarmupApart(found.entry?.credentialScopes, zoneScope)
   const verdict =
     zoneUnknown && judged.outcome === 'ready'
       ? { ...judged, outcome: 'needs_online', canCheckIn: false }
@@ -504,11 +511,13 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
               verdict.warmup.checkedInAt
               ? { at: verdict.warmup.checkedInAt, gate: null }
               : null
-            : offlinePrevious(found),
+            : offlinePrevious(found, ticketWarmupApart),
       local: true,
       // Lo dejó pasar este teléfono (en vivo o a la cola), no lo sabía la lista.
       byThisPhone:
-        verdict.outcome === 'already_used' && !verdict.warmup && Boolean(found?.entry?.checkedInLocally),
+        verdict.outcome === 'already_used' &&
+        !verdict.warmup &&
+        Boolean(ticketWarmupApart ? found?.entry?.warmupCheckedInLocally : found?.entry?.checkedInLocally),
       // Entró con otra credencial del mismo juego (puerta general).
       ...(verdict.usedBy ? { usedBy: verdict.usedBy, siblingCredentialLabel: verdict.siblingCredentialLabel } : {}),
       listAt,
@@ -537,7 +546,11 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
       gate,
       label: row.ticketCode || null,
       ...(ticket
-        ? { accessUsageMode: row.accessUsageMode ?? null, accessWindowKey: row.accessWindowKey ?? null }
+        ? {
+            accessUsageMode: row.accessUsageMode ?? null,
+            accessWindowKey: row.accessWindowKey ?? null,
+            credentialScopes: row.credentialScopes ?? null,
+          }
         : {}),
     })
   } catch {

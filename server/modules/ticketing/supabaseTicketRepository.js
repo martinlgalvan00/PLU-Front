@@ -21,7 +21,8 @@ import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/led
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
-import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { competitorAccessWindowKey, ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { WARMUP_WINDOW_PREFIX, credentialSharesGateAndWarmup } from '../../../src/lib/ticketEntryZone.js'
 import { readOrderCredentialGenerations } from './ticketOpenLink.js'
 import { canonicalDni, dniStorageVariants } from '../../../shared/stationDniCode.js'
 
@@ -204,7 +205,9 @@ const BUYER_TICKET_CORE =
 // ingreso fija el día de las dos (20271203100000), pero sólo la que entró está
 // "usada". Sin esto la billetera escondía el QR de entrenador el mismo día en
 // que el de espectador entraba, justo cuando todavía tenía que mostrarlo.
-const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate)'
+// La clave dice si el ingreso fue a la entrada en calor (`warmup:…`): un QR
+// con puerta y calor no se agota al entrar por la puerta (ticketHolderState).
+const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate, access_window_key)'
 
 // Lo que necesita la credencial firmada (QR PT1). Va en una variante propia y
 // primera: si la migración 20280101100000 todavía no corrió, la lectura cae a
@@ -659,6 +662,18 @@ const ORDER_PASSES_SELECT = `id, status, courtesy_label,
            ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`
 
 /**
+ * ¿Ya no abre nada hoy? Un QR con puerta y calor (20280131) que entró por la
+ * puerta todavía abre la entrada en calor: se agota con el ingreso al calor.
+ */
+function passSpentToday(ticket, now) {
+  if (!ticketEntryUsedToday(ticket, now)) return false
+  if (!credentialSharesGateAndWarmup(ticket.credential_scopes)) return true
+  const today = competitorAccessWindowKey(now)
+  const warmupKeys = [`${WARMUP_WINDOW_PREFIX}once_total`, ...(today ? [`${WARMUP_WINDOW_PREFIX}${today}`] : [])]
+  return (ticket.check_ins ?? []).some((row) => warmupKeys.includes(row?.access_window_key))
+}
+
+/**
  * Pases para el PDF: solo entradas pagas, con QR y sin el ingreso de hoy usado
  * (el uso vive en check_ins, una llave por jornada). Un QR que no abre nada no
  * tiene sentido mandarlo.
@@ -666,9 +681,7 @@ const ORDER_PASSES_SELECT = `id, status, courtesy_label,
 function mapOrderPasses(rows, now) {
   return (rows ?? []).flatMap((order) =>
     (order.tickets ?? [])
-      .filter(
-        (ticket) => ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
-      )
+      .filter((ticket) => ticket.status === 'pagada' && ticket.qr_token && !passSpentToday(ticket, now))
       .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
       .map((ticket) => {
         // Mismas jornadas que ve el comprador en su billetera: la elegida
@@ -742,6 +755,42 @@ export function createSupabaseTicketRepository(client) {
       return null
     }
     return extras
+  }
+
+  /**
+   * Ingresos a la entrada en calor de las entradas del evento (`warmup:…`,
+   * 20280131): un QR que abre la puerta y el calor tiene uno por zona y la RPC
+   * de la lista sólo trae el de la puerta. Clave `<ticketId>|<clave>` → hora.
+   * Si la lectura falla la lista sale igual: sin el dato, el puesto sin señal
+   * no sabe del ingreso al calor que hizo otro teléfono (el servidor lo
+   * rechaza al sincronizar, PLU06).
+   */
+  async function ticketWarmupEntries(eventSlug) {
+    const entries = new Map()
+    const PAGE = 1000
+    try {
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await client
+          .from('check_ins')
+          .select('ticket_id, access_window_key, scanned_at, event:events!inner(slug)')
+          .eq('event.slug', eventSlug)
+          .not('ticket_id', 'is', null)
+          .like('access_window_key', `${WARMUP_WINDOW_PREFIX}%`)
+          .order('id')
+          .range(from, from + PAGE - 1)
+        if (error) throw error
+        for (const row of data ?? []) {
+          if (row?.ticket_id && row.access_window_key) {
+            entries.set(`${row.ticket_id}|${row.access_window_key}`, row.scanned_at ?? null)
+          }
+        }
+        if (!data || data.length < PAGE) break
+      }
+    } catch (error) {
+      console.warn('No se pudieron leer los ingresos a la entrada en calor de la lista:', error?.message)
+      return null
+    }
+    return entries
   }
 
   /**
@@ -1206,24 +1255,29 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo actualizar la excepción de acceso de la entrada.',
       ),
     async allowlist(eventSlug) {
-      const [list, extras] = await Promise.all([
+      const [list, extras, warmupEntries] = await Promise.all([
         rpc(
           'staff_get_event_checkin_allowlist',
           { p_event_slug: eventSlug },
           'No se pudo descargar la lista de ingreso.',
         ),
         ticketListExtras(eventSlug),
+        ticketWarmupEntries(eventSlug),
       ])
-      if (!extras?.size || !Array.isArray(list?.tickets)) return list
+      if ((!extras?.size && !warmupEntries?.size) || !Array.isArray(list?.tickets)) return list
       return {
         ...list,
         tickets: list.tickets.map((ticket) => {
-          const extra = extras.get(ticket?.ticketId)
-          if (!extra) return ticket
+          const extra = extras?.get(ticket?.ticketId)
+          const warmupAt = credentialSharesGateAndWarmup(ticket?.credentialScopes)
+            ? (warmupEntries?.get(`${ticket.ticketId}|${WARMUP_WINDOW_PREFIX}${ticket.accessWindowKey}`) ?? null)
+            : null
+          if (!extra && !warmupAt) return ticket
           return {
             ...ticket,
-            ...(extra.bundleId ? { bundleId: extra.bundleId } : {}),
-            ...(extra.createdAt ? { createdAt: extra.createdAt } : {}),
+            ...(extra?.bundleId ? { bundleId: extra.bundleId } : {}),
+            ...(extra?.createdAt ? { createdAt: extra.createdAt } : {}),
+            ...(warmupAt ? { warmupCheckedInAt: warmupAt } : {}),
           }
         }),
       }

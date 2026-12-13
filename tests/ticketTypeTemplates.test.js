@@ -57,11 +57,10 @@ describe('ticketTemplatePatch', () => {
     expect(patch).toMatchObject({ validityMode: 'event_days', dayIndexes: [1], accessUsageMode: 'once_total' })
   })
 
-  it('entrenador emite las dos credenciales (tribuna + entrada en calor)', () => {
+  it('entrenador emite un solo QR que abre tribuna y entrada en calor', () => {
     const patch = ticketTemplatePatch({ audience: 'coach', scope: 'all' }, TWO_DAYS)
     expect(patch.credentials).toEqual([
-      { label: 'Espectador', zoneScopes: ['gate_tickets'] },
-      { label: 'ENTRENADOR', zoneScopes: ['athletes_coaches'] },
+      { label: 'ENTRENADOR', zoneScopes: ['gate_tickets', 'athletes_coaches'] },
     ])
   })
 
@@ -86,7 +85,7 @@ describe('buildTicketTypeFromTemplate', () => {
       paymentChannels: null,
       validityMode: 'first_entry_day',
     })
-    expect(type.credentials).toHaveLength(2)
+    expect(type.credentials).toHaveLength(1)
   })
 
   it('devuelve null si la plantilla no aplica', () => {

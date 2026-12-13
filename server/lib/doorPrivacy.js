@@ -7,6 +7,7 @@ import {
   normalizeDoorToken,
 } from '../../shared/doorPrivacy.js'
 import { competitorAccessWindowKey } from '../../src/lib/ticketValidityPolicy.js'
+import { isWarmupWindowKey } from '../../src/lib/ticketEntryZone.js'
 import { HttpError } from './errors.js'
 
 /**
@@ -78,7 +79,8 @@ export function stationCheckinAllowlist(protectedList) {
 /** Entra en el ETag: un cambio de forma obliga a los puestos a bajarla de nuevo. */
 // `warmup1`: la lista trae el dato de entrada en calor (20280107100000).
 // `bundle1`: cada entrada trae su juego (`bundleId`) para el freno sin señal.
-export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1-warmup1-bundle1`
+// `zone1`: un QR con puerta y calor trae su ingreso al calor (`warmupCheckedInAt`).
+export const ALLOWLIST_SHAPE_REVISION = `privacy-v${DOOR_PRIVACY_VERSION}-window1-warmup1-bundle1-zone1`
 
 /**
  * La puerta coteja documento, nacimiento y foto sólo de quien tiene
@@ -225,16 +227,21 @@ export async function describeExistingCheckIn(
 ) {
   if (!client?.from || (!ticketId && !registrationId)) return null
   try {
-    let query = client.from('check_ins').select('scanned_at, gate, scanned_by_label')
+    let query = client.from('check_ins').select('scanned_at, gate, scanned_by_label, access_window_key')
     query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
     if (registrationId && !ticketId) {
       query = warmup
         ? query.like('access_window_key', 'warmup:%')
         : query.not('access_window_key', 'like', 'warmup:%')
     }
-    const { data, error } = await query.order('scanned_at', { ascending: false }).limit(1)
+    const { data, error } = await query.order('scanned_at', { ascending: false }).limit(ticketId ? 5 : 1)
     if (error || !Array.isArray(data) || data.length === 0) return null
-    const row = data[0]
+    // Una entrada que abre la puerta y la entrada en calor tiene un ingreso por
+    // zona (20280131): se describe el de la zona que rechazó. Las de una sola
+    // zona no tienen ingresos `warmup:` y quedan como antes.
+    const row = ticketId
+      ? (data.find((item) => isWarmupWindowKey(item?.access_window_key) === Boolean(warmup)) ?? data[0])
+      : data[0]
     const label = String(row.scanned_by_label ?? '')
     const byCurrentAccount = Boolean(userId) && label.startsWith(`${userId}:`)
     // La misma cuenta abierta en dos teléfonos: sin esto, el ingreso del otro

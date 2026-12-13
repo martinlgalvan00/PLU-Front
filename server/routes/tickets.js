@@ -5256,7 +5256,8 @@ export function createTicketRoutes({
         await attachExistingCheckIn(error, req, {
           ticketId: ticket?.ticket?.id ?? null,
           registrationId: body.kind === 'registration' ? body.registrationId : null,
-          warmup: body.kind === 'registration' && zoneScope === WARMUP_ZONE_SCOPE,
+          // Una entrada con puerta y calor tiene un ingreso por zona (20280131).
+          warmup: zoneScope === WARMUP_ZONE_SCOPE,
         })
         if (
           eventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
