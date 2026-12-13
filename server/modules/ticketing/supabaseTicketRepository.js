@@ -1597,6 +1597,24 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo registrar el ingreso.',
       ),
     /**
+     * Reingreso del día (20280201100000): quien ya entró hoy por la puerta
+     * vuelve a pasar. No escribe otro ingreso; audita `ticket.reentered`.
+     * Devuelve `{ reentry: { at, gate, replayed }, checkIn }` (el ingreso de hoy).
+     */
+    reenterTicket: (qrToken, gate, actor, zoneScope = null) =>
+      rpc(
+        'staff_reenter_ticket',
+        { p_qr_token: qrToken, p_gate: gate || 'Puerta', p_actor: actor, p_zone_scope: zoneScope },
+        'No se pudo registrar el reingreso.',
+      ),
+    /** Lo mismo para el competidor: audita `registration.reentered`. */
+    reenterRegistration: (registrationId, gate, actor, zoneScope = null) =>
+      rpc(
+        'staff_reenter_registration',
+        { p_registration_id: registrationId, p_gate: gate || 'Puerta', p_actor: actor, p_zone_scope: zoneScope },
+        'No se pudo registrar el reingreso.',
+      ),
+    /**
      * Un ingreso que saltea solo vigencia o zona. La RPC no reescribe la
      * credencial y audita `ticket.checked_in_override`.
      */

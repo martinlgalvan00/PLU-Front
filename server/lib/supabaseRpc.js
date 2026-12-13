@@ -23,6 +23,9 @@ const STATUS_BY_CODE = {
   PLU14: 409, // QR todavía no vigente
   PLU15: 409, // QR vencido
   PLU16: 409, // credencial no habilita esta zona
+  // Reingreso del día (20280201100000): la credencial no entró hoy por la
+  // puerta, así que no hay a qué reingresar.
+  PLU18: 409,
   // Canje de códigos de descuento/promoción: inválido, sin cupo, ya usado por
   // este atleta, con canjes registrados (no se puede borrar) y sin mejora de
   // precio. Son conflictos de negocio con mensaje propio; sin este mapeo caían

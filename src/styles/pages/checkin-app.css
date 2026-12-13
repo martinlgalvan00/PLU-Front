@@ -174,13 +174,16 @@
   [data-outcome='wrong_zone'],
   /* Ingreso de antes reconocido en el reintento: pasa si es la misma persona,
      pero no es el verde de un ingreso nuevo (auditoría 10/12). */
-  [data-outcome='replayed_admission']
+  [data-outcome='replayed_admission'],
+  /* Ya entró hoy por la puerta: pasa si Seguridad lo deja reingresar, pero
+     no es el verde de un ingreso nuevo ni el rojo de un QR usado. */
+  [data-outcome='reentry']
 ) {
   --station-tone: var(--admin-status-warning);
   --station-nudge: none;
 }
 
-:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline'], [data-outcome='entry_verified']) {
+:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline'], [data-outcome='entry_verified'], [data-outcome='reentered']) {
   --station-tone: var(--admin-status-success);
   --station-nudge: none;
 }

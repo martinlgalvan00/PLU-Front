@@ -304,15 +304,18 @@ function applyLocalAdmits(allowlist, admits, now = doorDate()) {
 }
 
 function targetKey(entry) {
+  // Un reingreso (20280201100000) no es el ingreso: tiene su propia llave, y
+  // hay uno pendiente por credencial y día (el doble toque no se duplica).
+  const reentry = entry.reentry ? ':reentry' : ''
   if (entry.kind === 'registration') {
     const day = entry.windowKey ?? competitorAccessWindowKey(new Date(entry.queuedAt))
-    return `${entry.eventSlug}:r:${entry.registrationId}:${day}`
+    return `${entry.eventSlug}:r:${entry.registrationId}:${day}${reentry}`
   }
   // Una entrada de una sola vez conserva la llave de siempre; la de un pase
   // por jornadas lleva el día, así el pendiente de ayer no se come el de hoy.
   const window = entry.windowKey && entry.windowKey !== 'once_total' ? `:${entry.windowKey}` : ''
   // Las encoladas antes de la lista v2 no tienen `ticketKey`: su token.
-  return `${entry.eventSlug}:t:${entry.ticketKey ?? entry.qrToken}${window}`
+  return `${entry.eventSlug}:t:${entry.ticketKey ?? entry.qrToken}${window}${reentry}`
 }
 
 function rememberMemberCode(map, memberCode, item) {
@@ -1008,6 +1011,9 @@ export function enqueueCheckin({
   credentialScopes = null,
   // Zona del puesto: la entrada en calor es otro ingreso del competidor.
   zoneScope = null,
+  // «Dejar reingresar» sin señal: no consume ingreso, sólo se audita al
+  // sincronizar (20280201100000).
+  reentry = false,
 }) {
   // Una entrada se sincroniza con su token (escaneada) o con su id (fila de la
   // lista v2). Sin ninguno de los dos no hay con qué acreditarla después:
@@ -1032,7 +1038,7 @@ export function enqueueCheckin({
       ? registrationWindowKey(zoneScope, now)
       : ticketLocalWindowKey({ accessUsageMode, accessWindowKey, credentialScopes }, now, zoneScope)
   const ticketKey = kind === 'ticket' ? await ticketLocalKey(eventSlug, { qrToken, qrHash }) : null
-  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey })
+  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey, reentry })
   const exception = forcedEntry(force, reason)
   const existing = queue.find((item) => targetKey(item) === key)
   if (existing) {
@@ -1076,8 +1082,18 @@ export function enqueueCheckin({
     nextAttemptAt: null,
     status: 'pending',
     ...(exception ?? {}),
+    ...(reentry ? { reentry: true } : {}),
   }
   await setPendingQueue([...queue, entry])
+  // El reingreso no es un ingreso: la marca del día ya está (entró antes).
+  if (reentry) {
+    try {
+      await recordSyncJournal({ ...entry, status: 'pending' })
+    } catch {
+      // Bitácora: sólo para mirar.
+    }
+    return entry
+  }
   // Desde acá el ingreso YA está en la cola y se va a sincronizar. Si la
   // marca local o la bitácora fallan, decir "no se pudo guardar" mandaba a la
   // persona a la mesa con un ingreso que igual se registraba (y el reescaneo

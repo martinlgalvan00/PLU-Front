@@ -181,7 +181,12 @@ import { requirePermission } from '../middleware/auth.js'
 import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
-import { checkinZoneScope, enteredToday, verifiesTodaysEntry } from '../../shared/securityZoneScope.js'
+import {
+  checkinZoneScope,
+  enteredToday,
+  offersSameDayReentry,
+  verifiesTodaysEntry,
+} from '../../shared/securityZoneScope.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -411,6 +416,8 @@ const SCAN_OUTCOME_BY_ERROR_CODE = Object.freeze({
   PLU14: 'not_yet_valid',
   PLU15: 'expired',
   PLU16: 'wrong_zone',
+  // Reingreso de alguien que no entró hoy (20280201100000): ya usada otro día.
+  PLU18: 'already_used',
 })
 
 function scanOutcomeFromError(error) {
@@ -4648,7 +4655,9 @@ export function createTicketRoutes({
     // `deny`: Seguridad tocó "No pasa" sobre la ficha. Identifica igual que el
     // preview y deja el rechazo en la auditoría (`denied_by_staff`), sin
     // registrar ingreso.
-    mode: z.enum(['preview', 'commit', 'deny']).optional(),
+    // `reenter`: «Dejar reingresar» sobre quien ya entró hoy por la puerta.
+    // No registra otro ingreso; queda en la auditoría (20280201100000).
+    mode: z.enum(['preview', 'commit', 'deny', 'reenter']).optional(),
     // Un `DNI:<número>` sólo vale tipeado en la pestaña DNI, con el documento
     // en la mano. Leído por la cámara (un QR impreso con el número) el DNI
     // haría de credencial al portador: sin esta marca no se busca a nadie.
@@ -5148,6 +5157,9 @@ export function createTicketRoutes({
       offlineScannedAt: z.string().max(40).optional(),
       deviceId: z.string().trim().min(1).max(120).optional(),
       clientId: z.string().trim().uuid().optional(),
+      // «Dejar reingresar» sin señal: no es un ingreso, es el reingreso de
+      // quien ya entró hoy (20280201100000).
+      reentry: z.literal(true).optional(),
     })
     .refine(
       (body) =>
@@ -5203,6 +5215,10 @@ export function createTicketRoutes({
             throw new HttpError(403, 'Esta credencial es de otro evento.', { code: 'event_scope' })
           }
           eventId = event.id
+          if (body.reentry) {
+            await syncStationReentry(req, res, body, { gate, zoneScope })
+            return
+          }
           if (offlineDayMatters(ticket)) {
             await assertTicketOfflineSameDay(ticket, body.offlineScannedAt, req, `Sin señal ${stationDevice ?? 'puesto'}`)
           }
@@ -5229,6 +5245,10 @@ export function createTicketRoutes({
           throw new HttpError(403, 'Esta credencial es de otro evento.', { code: 'event_scope' })
         }
         eventId = event.id
+        if (body.reentry) {
+          await syncStationReentry(req, res, body, { gate, zoneScope })
+          return
+        }
         if (zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
           throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
         }
@@ -5260,7 +5280,7 @@ export function createTicketRoutes({
           warmup: zoneScope === WARMUP_ZONE_SCOPE,
         })
         if (
-          eventId && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
+          eventId && !body.reentry && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
           && !isOwnLostStationAdmission(error, body)
         ) {
           await recordStationSync(req, body, {
@@ -5276,6 +5296,28 @@ export function createTicketRoutes({
       }
     },
   )
+
+  /**
+   * Reingreso hecho sin señal (20280201100000). Tiene que ser del mismo día en
+   * que se escaneó y por la puerta; la RPC revalida que ya entró hoy y deja la
+   * auditoría. No se anota como escaneo: no es un ingreso nuevo. Responde el
+   * ingreso de hoy (`checkIn`), que es lo que la cola espera para darlo por
+   * enviado.
+   */
+  async function syncStationReentry(req, res, body, { gate, zoneScope }) {
+    if (!offersSameDayReentry(req.auth.user.securityZone?.scope ?? null)) {
+      throw new HttpError(409, 'El reingreso es sólo por la puerta.', { code: 'PLU16' })
+    }
+    assertOfflineScanSameDay(body.offlineScannedAt)
+    const result = body.kind === 'ticket'
+      ? await repo().reenterTicket(body.qrToken, gate, actor(req), zoneScope)
+      : await repo().reenterRegistration(body.registrationId, gate, actor(req), zoneScope)
+    res.json({
+      ...stationSyncBody(result),
+      reentry: { at: result?.reentry?.at ?? null, replayed: result?.reentry?.replayed === true },
+      serverNow: new Date().toISOString(),
+    })
+  }
 
   /**
    * PLU06 que es el mismo ingreso de esta cola: lo registró esta cuenta, y
@@ -5356,6 +5398,9 @@ export function createTicketRoutes({
         const { code, eventSlug, mode } = req.validatedBody
         const deny = mode === 'deny'
         const preview = mode === 'preview' || deny
+        // «Dejar reingresar»: quien ya entró hoy vuelve a pasar sin otro
+        // ingreso (20280201100000). Sólo en la puerta.
+        const reenter = mode === 'reenter'
         const idempotencyKey = readIdempotencyKey(req)
         const timing = serverTiming()
         const user = req.auth.user
@@ -5397,6 +5442,7 @@ export function createTicketRoutes({
         // Segunda puerta (control de ingreso) o pesaje: valida y registra
         // como siempre; sólo cambia el "ya ingresó" de hoy (más abajo).
         const verifiesEntry = verifiesTodaysEntry(req.auth.user.securityZone?.scope)
+        const reentryZone = offersSameDayReentry(req.auth.user.securityZone?.scope ?? null)
         const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
         const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
         const scan = {
@@ -5411,6 +5457,7 @@ export function createTicketRoutes({
         let target = null
         let personRead = null
         let verdict = null
+        let reentry = null
         try {
           const lookup = await lookupRead
           if (lookup?.dniLookup) {
@@ -5502,6 +5549,17 @@ export function createTicketRoutes({
                   scan.errorCode = early.errorCode
                 } else outcome = 'identified'
               }
+            } else if (reenter) {
+              // No pasa por el motor de acreditación: no hay ingreso nuevo. La
+              // RPC revalida todo (pago, vigencia de hoy, zona, ingreso de hoy)
+              // con el juego o la inscripción trabados y deja la auditoría.
+              if (!reentryZone) {
+                throw new HttpError(409, 'El reingreso es sólo por la puerta.', { code: 'PLU16' })
+              }
+              reentry = target.ticketId
+                ? await repo().reenterTicket(target.qrToken, gate, actor(req), zoneScope)
+                : await repo().reenterRegistration(target.registrationId, gate, actor(req), zoneScope)
+              outcome = 'reentered'
             } else if (target.ticketId) {
               // La generación del PT1 verificado: una reemisión que commitea
               // mientras este ingreso espera el lock sale REVOKED, rote o no el token.
@@ -5549,7 +5607,15 @@ export function createTicketRoutes({
                 // respuesta anterior se perdió (ver resolveStationReplay).
                 userId: req.auth.user.id,
                 deviceId: stationDevice,
-              })
+              }).then((found) =>
+                // Entró con la otra credencial de su juego: su ingreso es el
+                // de la persona (la hora que ve la puerta para el reingreso).
+                found ?? (target?.ticketId && zoneScope !== WARMUP_ZONE_SCOPE
+                  ? describeTicketEntry(getSupabaseAdmin?.(), { ticketId: target.ticketId })
+                  : null),
+              )
+            : outcome === 'reentered'
+              ? { at: reentry?.checkIn?.scanned_at ?? null, gate: reentry?.checkIn?.gate ?? null, byCurrentAccount: false }
             : // Pase de 1 día usado otro día: el puesto dice cuándo y por dónde.
               outcome === 'expired' && target?.ticketId
               ? describeTicketEntry(getSupabaseAdmin?.(), { ticketId: target.ticketId })
@@ -5559,7 +5625,9 @@ export function createTicketRoutes({
           // motor ya quedó registrado con el primer intento.
           // El preview que identificó no es un escaneo: lo registra el ingreso
           // confirmado. Sus rechazos (no encontrada, otra zona) sí quedan.
-          verdict?.replayed || outcome === 'identified'
+          // El reingreso no es un escaneo nuevo: queda en la auditoría (la RPC)
+          // y no infla los intentos del centro de comando.
+          verdict?.replayed || outcome === 'identified' || reenter
             ? null
             : recordScanEvent(getSupabaseAdmin?.(), {
                 kind: 'unknown',
@@ -5573,11 +5641,19 @@ export function createTicketRoutes({
         // cualquier puerta) pasa en verde y no se escribe nada. El rastro queda
         // como "ya usada": es lo que pasó. Un ingreso de otro día no pasa.
         const verifiedEntry = verifiesEntry && outcome === 'already_used' && enteredToday(previous?.at)
+        // Ya entró HOY por la puerta: el puesto ofrece «Dejar reingresar». Un
+        // ingreso de otro día no (el pase de 1 día usado ayer sigue sin pasar).
+        const reentryOffered =
+          !deny && !verifiedEntry && reentryZone && outcome === 'already_used' && enteredToday(previous?.at)
         const buyerPending = await buyerPendingRead
         res.json({
           ...(buyerPending ? { buyerPending } : {}),
           outcome: verifiedEntry ? 'entry_verified' : outcome,
           ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
+          ...(reentryOffered ? { reentry: true } : {}),
+          ...(outcome === 'reentered'
+            ? { reentry: { at: reentry?.reentry?.at ?? null, replayed: reentry?.reentry?.replayed === true } }
+            : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
           // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto
           // tiene que enterarse en vez de recibir un 200 mudo.

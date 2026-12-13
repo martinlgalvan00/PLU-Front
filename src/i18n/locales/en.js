@@ -1312,6 +1312,7 @@ export default {
     station: {
       // Unpaid ticket: opens Approve QRs already searching for this person.
       unpaidApprove: 'Approve their purchase',
+      reentryAdmit: 'Let them back in',
       // DNI not found: look it up in Approve QRs, which also explains why.
       unpaidSearch: 'Find their purchase',
       unpaidBuyer: 'See what they bought',
@@ -1360,6 +1361,9 @@ export default {
         athlete_verified: 'Athlete · already in today',
         used_other_day: 'Already used on {{when}}',
         replayed_admission: 'Entry registered {{seconds}} s ago',
+        reentry: 'Re-entry · came in today at {{time}} through {{gate}}',
+        reentry_no_gate: 'Re-entry · came in today at {{time}}',
+        reentered: 'Re-entry recorded',
         offline: 'Offline and no list',
         offline_not_found: 'Not on the list',
         offline_door_code: 'Spoken codes cannot be checked offline',
@@ -1377,6 +1381,9 @@ export default {
         athlete_verified: 'A competitor who already came in today. Check their face against the photo. If they have not weighed in yet, send them to weigh-in; their flight is below.',
         used_other_day: 'A 1-day ticket already used on that day. It is not valid today: they do not pass. If they insist, send them to the desk.',
         replayed_admission: 'It is the entry left pending on this phone. If it is the same person, let them in; if not, do not: send them to the desk.',
+        reentry: 'They left and are coming back. Check their face against the photo, or the name and ID. If it is them, tap “Let them back in”; if not, they do not pass.',
+        reentry_no_gate: 'They left and are coming back. Check their face against the photo, or the name and ID. If it is them, tap “Let them back in”; if not, they do not pass.',
+        reentered: 'Let them through. The re-entry is recorded; today still counts as one entry.',
         offline: 'Send them to the help desk or use the paper list.',
         offline_not_found: 'Do not let in: send them to the help desk.',
         offline_door_code: 'Scan the QR or send them to the help desk.',

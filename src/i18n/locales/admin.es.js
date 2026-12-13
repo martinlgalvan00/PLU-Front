@@ -3139,6 +3139,7 @@ export default {
         otherEvent: 'Es de otro evento',
         notPaid: 'Sin pago acreditado',
         notValidNow: 'Fuera de su vigencia',
+        notEnteredToday: 'Reingreso sin ingreso de ese día',
         wrongZone: 'No habilita esta zona',
       },
       door: {

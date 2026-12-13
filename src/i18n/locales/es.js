@@ -1324,6 +1324,7 @@ export default {
     station: {
       // «Sin pagar» de una entrada: abre Aprobar QRs ya buscando a la persona.
       unpaidApprove: 'Aprobar su compra',
+      reentryAdmit: 'Dejar reingresar',
       // DNI que "no figura": la busca en Aprobar QRs, donde también se explica.
       unpaidSearch: 'Buscar su compra',
       // Buscado por DNI y compró para otros (familia, amigos) sin pagar todavía.
@@ -1373,6 +1374,9 @@ export default {
         athlete_verified: 'Atleta · ya ingresó hoy',
         used_other_day: 'Ya se usó el {{when}}',
         replayed_admission: 'Ingreso registrado hace {{seconds}} s',
+        reentry: 'Reingreso · entró hoy a las {{time}} por {{gate}}',
+        reentry_no_gate: 'Reingreso · entró hoy a las {{time}}',
+        reentered: 'Reingreso registrado',
         offline: 'Sin señal y sin lista',
         offline_not_found: 'No está en la lista',
         offline_door_code: 'Sin señal el código dictado no se valida',
@@ -1390,6 +1394,9 @@ export default {
         athlete_verified: 'Es competidor y ya entró hoy. Cotejá la cara con la foto. Si todavía no se pesó, va al pesaje; mirá su tanda abajo.',
         used_other_day: 'Es una entrada de 1 día y ya se usó ese día. Hoy no vale: no pasa. Si insiste, derivá a la mesa.',
         replayed_admission: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
+        reentry: 'Salió y vuelve a entrar. Cotejá la cara con la foto, o el nombre y el DNI. Si es la persona, tocá «Dejar reingresar»; si no, no pasa.',
+        reentry_no_gate: 'Salió y vuelve a entrar. Cotejá la cara con la foto, o el nombre y el DNI. Si es la persona, tocá «Dejar reingresar»; si no, no pasa.',
+        reentered: 'Pasa. Queda registrado el reingreso; el ingreso del día sigue siendo uno.',
         offline: 'Derivá a la mesa o usá la planilla en papel.',
         offline_not_found: 'No pasa: derivá a la mesa.',
         offline_door_code: 'Escaneá el QR o derivá a la mesa.',
