@@ -18,7 +18,7 @@
  * Opciones: --storybook=http://localhost:6007  --title="Domingo 13"
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -118,6 +118,17 @@ const CLOSING = `
     <li><i class="dot" style="--c:#b45309"></i><b>Dudas</b><span>Nadie pasa sin verde: llamá al coordinador.</span></li>
   </ul>
   ${FOOT}`
+
+// Videos cortos por tema (--topic=vender | aprobar | altas | no-le-llego |
+// buscar | all): las mismas partes, sin la apertura, con su propio cierre.
+const TOPICS = {
+  vender: { parts: [2], end: ['Vender en puerta', 'Si el mail está mal escrito, la hoja te avisa antes de habilitar. El QR también aparece en pantalla: la persona puede entrar ya.'] },
+  aprobar: { parts: [0, 1], end: ['Aprobar QRs', 'Si el comprobante no coincide (monto, fecha o destino), no apruebes: «Rechazar» y explicale qué falta.'] },
+  altas: { parts: [3, 4], end: ['Altas sin cargo', 'Solo entrenadores y atletas del torneo. Ante la duda, llamá al coordinador.'] },
+  'no-le-llego': { parts: [5], end: ['No le llegó el QR', 'Que revise spam. Si el mail está mal, corregilo y reenviá. Si no tiene mail, «Compartir» por WhatsApp a esa persona.'] },
+  buscar: { parts: [6], end: ['Lista de accesos', 'Buscá por nombre, mail o DNI completo. Si no aparece, no compró: vendele desde «Entrada».'] },
+}
+const topicEnd = ([title, text]) => chapterCover('Para recordar', title, text, FOOT)
 
 const sheet = (page) => page.getByRole('dialog').first()
 
@@ -322,7 +333,58 @@ async function recordPart(part, outro, { first }) {
 
 const ffmpeg = (argv) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...argv])
 
+const norm = ['-vf', 'scale=780:1520,fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-an']
+
+/** 1080×1920 para WhatsApp, con pista de audio muda. */
+function finish(joined, out) {
+  ffmpeg([
+    '-i', joined, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100',
+    '-vf', 'scale=-2:1920:flags=lanczos,pad=1080:1920:(ow-iw)/2:0:color=0xf5faff,format=yuv420p',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-c:a', 'aac', '-b:a', '64k', '-shortest',
+    '-movflags', '+faststart', out,
+  ])
+}
+
+function concat(files, workDir, name) {
+  const list = path.join(workDir, `${name}.txt`)
+  writeFileSync(list, files.map((f) => `file '${f.replace(/\\/g, '/')}'`).join('\n'))
+  const joined = path.join(workDir, `${name}.mp4`)
+  ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined])
+  return joined
+}
+
+async function recordTopic(name, workDir) {
+  const topic = TOPICS[name]
+  if (!topic) throw new Error(`Tema desconocido: ${name}`)
+  const parts = topic.parts.map((i) => PARTS[i])
+  const files = []
+  for (const [i, part] of parts.entries()) {
+    const next = parts[i + 1]
+    const outro = next ? { html: next.intro[0][0], hold: 600 } : { html: topicEnd(topic.end), hold: 6500 }
+    const capture = await recordPart(part, outro, { first: false })
+    const webm = path.join(workDir, `${name}-${i}.webm`)
+    encode(joinCaptures([capture]), webm, SIZE, { scale: SCALE })
+    const mp4 = path.join(workDir, `${name}-${i}.mp4`)
+    ffmpeg(['-i', webm, ...norm, mp4])
+    files.push(mp4)
+  }
+  const out = path.join(OUT_DIR, `seguridad-${name}.mp4`)
+  finish(concat(files, workDir, `${name}-joined`), out)
+  console.log(`✓ ${path.relative(ROOT, out)}`)
+}
+
 async function main() {
+  if (args.topic) {
+    mkdirSync(OUT_DIR, { recursive: true })
+    const workDir = mkdtempSync(path.join(tmpdir(), 'reel-seguridad-'))
+    try {
+      const names = args.topic === 'all' ? Object.keys(TOPICS) : args.topic.split(',')
+      for (const name of names) await recordTopic(name, workDir)
+    } finally {
+      rmSync(workDir, { recursive: true, force: true })
+    }
+    return
+  }
   const only = args.only?.split(',').map(Number)
   mkdirSync(OUT_DIR, { recursive: true })
   const workDir = mkdtempSync(path.join(tmpdir(), 'reel-seguridad-'))
@@ -347,7 +409,6 @@ async function main() {
     const OPENING_SECONDS = 8.9
     const opening = path.join(workDir, 'opening.mp4')
     const firstRest = path.join(workDir, 'first-rest.mp4')
-    const norm = ['-vf', 'scale=780:1520,fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-an']
     ffmpeg(['-i', clips[0], '-t', String(OPENING_SECONDS), ...norm, opening])
     ffmpeg(['-ss', String(OPENING_SECONDS), '-i', clips[0], ...norm, firstRest])
     const scan = path.join(workDir, 'scan.mp4')
