@@ -252,3 +252,54 @@ describe('carga del puesto que no termina (12/12)', () => {
     expect(screen.getByLabelText('Código de puerta')).toBeTruthy()
   })
 })
+
+describe('clave rechazada en el link de Seguridad (13/12)', () => {
+  function renderWithLogin(onLogin) {
+    return render(
+      <ThemeProvider>
+        <I18nProvider>
+          <SecurityGatePage
+            adminEvents={[EVENT]}
+            eventSlug={EVENT.slug}
+            session={null}
+            onLogin={onLogin}
+            onLoginWithToken={vi.fn()}
+            onExit={vi.fn()}
+          />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+  }
+
+  async function failWith(error) {
+    const onLogin = vi.fn(async () => {
+      throw error
+    })
+    renderWithLogin(onLogin)
+    fireEvent.click(screen.getByRole('tab', { name: /Con tu cuenta/ }))
+    fireEvent.change(await screen.findByPlaceholderText(/email/i), {
+      target: { value: 'puerta.prueba@plu.test' },
+    })
+    fireEvent.change(screen.getByPlaceholderText('••••••••'), { target: { value: 'mal1234' } })
+    fireEvent.click(screen.getByRole('button', { name: /Entrar a seguridad/ }))
+    await screen.findByRole('alert')
+    return onLogin
+  }
+
+  it('sugiere el código de puerta y lo abre con un toque', async () => {
+    await failWith(Object.assign(new Error('Credenciales inválidas'), { status: 401 }))
+    expect(
+      screen.getByText(
+        '¿Sos del equipo de puerta? Entrá con el código de puerta que te llegó por mail.',
+      ),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar con el código' }))
+    expect(await screen.findByRole('textbox', { name: 'Código de puerta' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('con demasiados intentos (429) no sugiere nada: no es la clave', async () => {
+    await failWith(Object.assign(new Error('Demasiados intentos'), { status: 429 }))
+    expect(screen.queryByRole('button', { name: 'Entrar con el código' })).toBeNull()
+  })
+})

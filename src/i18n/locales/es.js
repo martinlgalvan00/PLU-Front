@@ -1186,6 +1186,7 @@ export default {
     submit: 'Ingresar',
     submitting: 'Ingresando…',
     errorInvalid: 'No pudimos iniciar sesión. Revisá el email y la contraseña.',
+    forgotAfterError: 'Olvidé mi contraseña',
     errorDoorAccount: 'Esta es una cuenta de puerta: se entra desde el link de seguridad del evento.',
     goToDoor: 'Ir a la puerta',
     errorUnavailable:
@@ -1776,6 +1777,8 @@ export default {
     submit: 'Entrar a seguridad',
     demoHint: 'Demo: usuario demo · contraseña 123',
     errorInvalid: 'Email, contraseña o evento incorrectos.',
+    tryDoorCodeHint: '¿Sos del equipo de puerta? Entrá con el código de puerta que te llegó por mail.',
+    tryDoorCodeAction: 'Entrar con el código',
     errorExpired: 'Tu acceso temporal venció. Pedile al organizador que te lo reenvíe.',
     errorOtherDoor: 'Esta cuenta es de la puerta de otro evento.',
     errorEventMismatch: 'Esta cuenta no tiene acceso a este evento.',

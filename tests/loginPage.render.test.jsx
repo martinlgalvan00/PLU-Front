@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import MotionProvider from '../src/motion/MotionProvider.tsx'
@@ -277,5 +277,34 @@ describe('LoginPage: errores accesibles', () => {
     expect(document.activeElement).toBe(password)
     const message = document.getElementById(password.getAttribute('aria-describedby'))
     expect(message.textContent).toMatch(/la contraseña es más larga/i)
+  })
+})
+
+describe('LoginPage · clave incorrecta (13/12)', () => {
+  async function failWith(status) {
+    const onLogin = vi.fn(async () => {
+      const error = new Error('Credenciales inválidas')
+      error.status = status
+      throw error
+    })
+    renderLogin({ onLogin })
+    fireEvent.change(screen.getByPlaceholderText('tu@email.com'), {
+      target: { value: 'atleta.prueba@plu.test' },
+    })
+    fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'secreta123' } })
+    fireEvent.click(screen.getByRole('button', { name: /Ingresar/i }))
+    return screen.findByRole('alert')
+  }
+
+  it('«Olvidé mi contraseña» queda junto al error y abre recuperar acceso', async () => {
+    const alert = await failWith(401)
+    const forgot = within(alert).getByRole('button', { name: 'Olvidé mi contraseña' })
+    fireEvent.click(forgot)
+    await waitFor(() => expect(screen.queryByLabelText('Contraseña')).toBeNull())
+  })
+
+  it('si el servicio no responde no culpa a la clave ni ofrece recuperarla', async () => {
+    const alert = await failWith(503)
+    expect(within(alert).queryByRole('button', { name: 'Olvidé mi contraseña' })).toBeNull()
   })
 })
