@@ -41,7 +41,7 @@ import { createSharedStore } from '../lib/defense/sharedRateLimitStore.js'
  * clave: el limite se volvia global y alcanzaba con que una sola IP lo agotara
  * para dejar sin login a todo el mundo.
  */
-function clientKey(req) {
+export function clientKey(req) {
   const vercelClientIp = String(req.get('x-vercel-forwarded-for') ?? '')
     .split(',')[0]
     .trim()
