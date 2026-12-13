@@ -35,11 +35,25 @@ function headers(cookie) {
   }
 }
 
-function createPrismaDouble(users) {
+function createPrismaDouble(users, grants = null) {
   const sessions = []
   let sequence = users.length
   return {
     users,
+    ...(grants
+      ? {
+          userEventAccess: {
+            findMany: async ({ where }) =>
+              grants
+                .filter((grant) => grant.eventId === where.eventId)
+                .map((grant) => ({
+                  eventSlug: grant.eventSlug,
+                  securityTitle: grant.securityTitle ?? null,
+                  user: users.find((user) => user.id === grant.userId),
+                })),
+          },
+        }
+      : {}),
     accessRole: {
       findUnique: async ({ where }) =>
         where.key === 'seguridad_plu_arg' ? { key: 'seguridad_plu_arg', active: true } : null,
@@ -216,13 +230,51 @@ function mailDouble() {
   }
 }
 
-async function setup({ users = [], endsAt, mail = null } = {}) {
+// Eventos + auditoría operativa en memoria: los ingresos que registra el login
+// son los que después lee el tablero de "¿listo?".
+function eventAndAuditDouble({ endsAt } = {}) {
+  const events = eventDouble({ endsAt })
+  const logs = []
+  let clock = Date.parse('2026-12-12T09:00:00.000Z')
+  return {
+    logs,
+    from(table) {
+      if (table !== 'operational_event_logs') return events.from(table)
+      const filters = []
+      const query = {
+        insert: async (row) => {
+          clock += 1000
+          logs.unshift({ ...row, created_at: new Date(clock).toISOString() })
+          return { error: null }
+        },
+        select: () => query,
+        eq: (column, value) => {
+          filters.push((row) => row[column] === value)
+          return query
+        },
+        in: (column, values) => {
+          filters.push((row) => values.includes(row[column]))
+          return query
+        },
+        order: () => query,
+        limit: async (count) => ({
+          data: logs.filter((row) => filters.every((keep) => keep(row))).slice(0, count),
+          error: null,
+        }),
+      }
+      return query
+    },
+  }
+}
+
+async function setup({ users = [], endsAt, mail = null, grants = null, audit = false } = {}) {
   const admin = await buildAdmin()
-  const prisma = createPrismaDouble([admin, ...users])
+  const prisma = createPrismaDouble([admin, ...users], grants)
+  const supabaseAdmin = audit ? eventAndAuditDouble({ endsAt }) : eventDouble({ endsAt })
   const target = listen(
     createApp({
       prisma,
-      supabaseAdmin: eventDouble({ endsAt }),
+      supabaseAdmin,
       env: ENV,
       ...(mail ? { brevo: mail.brevo, notificationRepository: mail.notificationRepository } : {}),
     }),
@@ -240,7 +292,7 @@ async function setup({ users = [], endsAt, mail = null } = {}) {
       headers: headers(),
       body: JSON.stringify({ code, eventSlug }),
     })
-  return { admin, prisma, target, cookie, bulk, enterWithCode }
+  return { admin, prisma, target, cookie, bulk, enterWithCode, supabaseAdmin }
 }
 
 // El código viaja en el fragmento (#c=): no llega al servidor ni a sus logs.
@@ -905,6 +957,100 @@ describe('actividad de ingreso del equipo de Seguridad', () => {
       expect(body.invitesAvailable).toBe(false)
       expect(body.activity).toHaveLength(1)
       expect(body.activity[0].invite).toBeUndefined()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('dice con qué método entró cada uno, si tiene acceso emitido y hasta cuándo vale', async () => {
+    const { target, cookie, bulk, enterWithCode } = await setup({ audit: true })
+    try {
+      const [uno, dos] = (
+        await (
+          await bulk({
+            users: [
+              { name: 'Puerta Uno', email: 'puerta1@pluarg.test' },
+              { name: 'Puerta Dos', email: 'puerta2@pluarg.test' },
+            ],
+          })
+        ).json()
+      ).created
+      expect((await enterWithCode(codeOf(uno))).status).toBe(200)
+
+      const body = await (await readActivity(target, cookie)).json()
+      const byId = Object.fromEntries(body.activity.map((item) => [item.userId, item]))
+
+      expect(body.loginsAvailable).toBe(true)
+      expect(byId[uno.user.id]).toMatchObject({
+        status: 'active',
+        accessIssued: true,
+        accessExpiresAt: uno.expiresAt,
+        lastLogin: { method: 'security_gate', deployment: 'development' },
+      })
+      // Nunca entró: el registro responde, pero no hay ingreso suyo.
+      expect(byId[dos.user.id].lastLogin).toEqual({ method: null, deployment: null, at: null })
+      // El código de puerta no sale del servidor.
+      expect(JSON.stringify(body)).not.toContain(codeOf(uno))
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('suma a los responsables de Seguridad del evento con su último ingreso', async () => {
+    const coordinator = {
+      id: 'usr-coord',
+      email: 'coordinacion@pluarg.test',
+      passwordHash: await hashPassword('clave-coord-123'),
+      role: 'plu_arg',
+      status: 'active',
+      lastLoginAt: new Date('2026-12-12T10:00:00.000Z'),
+      accessRole: { key: 'coordinador_seguridad', active: true },
+      profile: { firstName: 'Coordinación', lastName: 'Prueba' },
+    }
+    const outsider = {
+      id: 'usr-otro',
+      email: 'otro@pluarg.test',
+      role: 'plu_arg',
+      status: 'active',
+      accessRole: { key: 'organizador_evento', active: true },
+      profile: { firstName: 'Otro', lastName: 'Rol' },
+    }
+    const { target, cookie, supabaseAdmin } = await setup({
+      users: [coordinator, outsider],
+      audit: true,
+      grants: [
+        { userId: 'usr-coord', eventId: 'evt-1', eventSlug: SLUG, securityTitle: 'Jefa de puerta' },
+        { userId: 'usr-otro', eventId: 'evt-1', eventSlug: SLUG },
+        { userId: 'usr-coord', eventId: 'evt-2', eventSlug: 'otro-evento' },
+      ],
+    })
+    try {
+      supabaseAdmin.logs.unshift({
+        organization_id: '00000000-0000-4000-8000-000000000001',
+        entity_type: 'staff_user',
+        entity_id: 'usr-coord',
+        action: 'auth.login_succeeded',
+        metadata: { method: 'athlete_password', deployment: 'production' },
+        created_at: '2026-12-12T10:00:00.000Z',
+      })
+      const body = await (await readActivity(target, cookie)).json()
+      expect(body.coordinators).toEqual([
+        {
+          userId: 'usr-coord',
+          name: 'Coordinación Prueba',
+          email: 'coordinacion@pluarg.test',
+          roleKey: 'coordinador_seguridad',
+          status: 'active',
+          securityTitle: 'Jefa de puerta',
+          lastLoginAt: '2026-12-12T10:00:00.000Z',
+          lastLogin: {
+            method: 'athlete_password',
+            deployment: 'production',
+            at: '2026-12-12T10:00:00.000Z',
+          },
+          gateUrl: `http://localhost:5173/evento/${SLUG}/seguridad`,
+        },
+      ])
     } finally {
       await target.close()
     }

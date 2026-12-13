@@ -15,9 +15,15 @@
  */
 
 import { OFFICIAL_APP_URL } from '../lib/deploymentEnvironment.js'
+import { PRIMARY_ORGANIZATION_ID } from '../lib/organizations.js'
 
 export const ACCESS_ACTIVITY_SESSION_SCAN_LIMIT = 2000
 export const ACCESS_INVITE_TEMPLATE = 'security_access'
+// Ingresos registrados que se leen para saber con qué método entró cada uno.
+export const ACCESS_LOGIN_SCAN_LIMIT = 500
+// Métodos de `auth.login_succeeded` que se publican; cualquier otro, null.
+const LOGIN_METHODS = new Set(['security_gate', 'password', 'athlete_password'])
+const LOGIN_DEPLOYMENTS = new Set(['production', 'preview', 'development'])
 
 export const ACCESS_ACTIVITY_RECENT_SESSIONS = 5
 const USER_AGENT_MAX = 160
@@ -141,4 +147,49 @@ export function summarizeAccessActivity({ users = [], sessions = [], now = new D
       })),
     }
   })
+}
+
+/**
+ * El último ingreso registrado de cada cuenta: con qué método entró (link o
+ * código de puerta, su clave, o su clave de atleta) y en qué despliegue (el
+ * 12/12 la mayoría de los ingresos por código fueron en la preview de dev).
+ * `rows` viene del más nuevo al más viejo.
+ */
+export function summarizeLoginMethods(rows = []) {
+  const byUser = new Map()
+  for (const row of rows) {
+    const userId = row?.entity_id
+    if (!userId || byUser.has(userId)) continue
+    const method = row.metadata?.method
+    const deployment = row.metadata?.deployment
+    byUser.set(userId, {
+      method: LOGIN_METHODS.has(method) ? method : null,
+      deployment: LOGIN_DEPLOYMENTS.has(deployment) ? deployment : null,
+      at: row.created_at ?? null,
+    })
+  }
+  return byUser
+}
+
+/**
+ * Lee de la auditoría operativa el último ingreso de cada cuenta. Null si no
+ * hay cliente o la consulta falla: la pantalla dice "sin dato", no "nunca".
+ */
+export async function readLastLoginMethods(client, userIds) {
+  if (!client || typeof client.from !== 'function' || !userIds.length) return null
+  try {
+    const { data, error } = await client
+      .from('operational_event_logs')
+      .select('entity_id, metadata, created_at')
+      .eq('organization_id', PRIMARY_ORGANIZATION_ID)
+      .eq('entity_type', 'staff_user')
+      .eq('action', 'auth.login_succeeded')
+      .in('entity_id', userIds)
+      .order('created_at', { ascending: false })
+      .limit(ACCESS_LOGIN_SCAN_LIMIT)
+    if (error) return null
+    return summarizeLoginMethods(data ?? [])
+  } catch {
+    return null
+  }
 }

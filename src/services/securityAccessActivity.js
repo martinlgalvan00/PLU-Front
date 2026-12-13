@@ -89,3 +89,48 @@ export function buildOnboardingFunnel({ people = [], byUser, invitesAvailable = 
     mail: invitesAvailable ? mail : null,
   }
 }
+
+/**
+ * Estado resumido de una persona del equipo de puerta, para saber ANTES del
+ * evento a quién hay que destrabar (12/12: dos personas no podían entrar y
+ * nadie lo supo hasta que llegaron a la puerta).
+ *
+ * - `ready`: ya entró al menos una vez en el sitio oficial.
+ * - `waiting`: tiene acceso vigente y todavía no entró (o solo entró en la
+ *   preview de dev, que el día del evento no es la puerta).
+ * - `bounced`: el mail de acceso no llegó y todavía no entró.
+ * - `no_access`: cuenta desactivada, sin acceso emitido o con el acceso vencido.
+ *
+ * Null mientras no hay datos de actividad: la pantalla no inventa un estado.
+ */
+export const DOOR_READINESS_STATES = ['ready', 'waiting', 'bounced', 'no_access']
+
+function enteredOfficialSite(lastLoginAt, lastLogin) {
+  return Boolean(lastLoginAt) && lastLogin?.deployment !== 'preview'
+}
+
+export function doorAccountReadiness(user, activity, now = Date.now()) {
+  if (user?.status !== 'active') return 'no_access'
+  if (!activity) return null
+  if (activity.accessIssued === false) return 'no_access'
+  const expiresAt = activity.accessExpiresAt ? Date.parse(activity.accessExpiresAt) : Number.NaN
+  if (Number.isFinite(expiresAt) && expiresAt <= now) return 'no_access'
+  if (enteredOfficialSite(activity.lastLoginAt ?? activity.firstLoginAt, activity.lastLogin)) return 'ready'
+  if (activity.invite?.status === 'failed') return 'bounced'
+  return 'waiting'
+}
+
+/** Responsable de Seguridad del evento: entra con su clave, sin link propio. */
+export function coordinatorReadiness(coordinator) {
+  if (coordinator?.status !== 'active') return 'no_access'
+  return enteredOfficialSite(coordinator.lastLoginAt, coordinator.lastLogin) ? 'ready' : 'waiting'
+}
+
+/** Cuántas personas hay en cada estado; las que no tienen dato no cuentan. */
+export function countDoorReadiness(states = []) {
+  const counts = Object.fromEntries(DOOR_READINESS_STATES.map((state) => [state, 0]))
+  for (const state of states) {
+    if (state in counts) counts[state] += 1
+  }
+  return counts
+}
