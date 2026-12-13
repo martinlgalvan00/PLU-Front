@@ -72,6 +72,18 @@ export const EMAIL_CATALOG = Object.freeze({
     optOutAllowed: false,
     critical: true,
   },
+  // «Entrar con un código por mail»: el código abre la sesión, así que es tan
+  // crítico como el reset de contraseña y no se manda al outbox en claro.
+  login_code: {
+    category: EMAIL_CATEGORIES.account,
+    templateEnv: 'BREVO_TEMPLATE_LOGIN_CODE',
+    subject: 'Tu código para entrar · PLU ARG',
+    entityType: 'athlete',
+    requiredParams: ['code'],
+    sensitiveParams: ['code'],
+    optOutAllowed: false,
+    critical: true,
+  },
   security_access: {
     category: EMAIL_CATEGORIES.account,
     templateEnv: 'BREVO_TEMPLATE_SECURITY_ACCESS',

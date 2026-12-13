@@ -39,6 +39,11 @@ export const IDENTITY_SCOPES = Object.freeze({
   athleteLogin: 'athlete_login',
   passwordReset: 'password_reset',
   accessCode: 'access_code',
+  // «Entrar con un código por mail». Separados de `athleteLogin` a propósito:
+  // quien se bloqueó probando contraseñas es justo quien tiene que poder
+  // entrar con el código. `loginCodeRequest` cuenta envíos, no fallos.
+  loginCode: 'login_code',
+  loginCodeRequest: 'login_code_request',
 })
 
 /**

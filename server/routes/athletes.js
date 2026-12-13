@@ -53,6 +53,7 @@ import {
   assertIdentityNotLocked,
   clearIdentityFailures,
   IDENTITY_SCOPES,
+  inspectIdentityLock,
   registerIdentityFailure,
 } from '../lib/defense/identityGuard.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
@@ -107,6 +108,13 @@ import {
   EMAIL_OTP_MAX_ATTEMPTS,
   EMAIL_OTP_TTL_MS,
 } from '../services/emailVerificationOtp.js'
+import {
+  createLoginCode,
+  hashLoginCode,
+  LOGIN_CODE_MAX_ATTEMPTS,
+  LOGIN_CODE_TTL_MINUTES,
+  LOGIN_CODE_TTL_MS,
+} from '../services/athleteLoginCode.js'
 import {
   assertAthleteOwnsDocumentPath,
   assertAthleteOwnsPath,
@@ -315,6 +323,15 @@ const loginSchema = z.object({
 })
 const forgotPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email('Ingresá un correo válido.'),
+})
+const loginCodeRequestSchema = forgotPasswordSchema
+const loginCodeVerifySchema = z.object({
+  email: z.string().trim().toLowerCase().email('Ingresá un correo válido.'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Ingresá el código de 6 dígitos del correo.'),
+  remember: z.boolean().optional().default(false),
 })
 const resetPasswordSchema = z.object({
   token: z.string().trim().min(20, 'El enlace de recuperación no es válido.'),
@@ -840,6 +857,15 @@ const adminExportQuerySchema = z.object({
 const FORGOT_OK_MESSAGE =
   'Si existe una cuenta con ese correo, te enviamos un enlace para restablecer la contraseña.'
 
+const LOGIN_CODE_OK_MESSAGE =
+  'Si existe una cuenta con ese correo, te enviamos un código para entrar. Vence en 10 minutos.'
+
+// Un solo mensaje para todo código rechazado (incorrecto, vencido, usado,
+// intentos agotados o mail sin cuenta): distinguirlos le diría a quien prueba
+// qué casillas tienen cuenta. El motivo real queda en la auditoría.
+const LOGIN_CODE_REJECTED_MESSAGE =
+  'El código no es válido o ya venció. Revisalo o pedí uno nuevo.'
+
 const PASSWORD_RESET_TTL_MS = 1000 * 60 * 30
 
 const PASSWORD_RESET_TTL_MINUTES = PASSWORD_RESET_TTL_MS / 60_000
@@ -1136,7 +1162,11 @@ export function createAthleteRoutes({
     }
   }
 
-  function recordFailedLogin(req, email) {
+  function recordFailedLogin(
+    req,
+    email,
+    { method = 'password', reason = 'invalid_credentials' } = {},
+  ) {
     return recordOperationalAuditEvent(auditClient(), {
       source: 'identity',
       action: 'auth.login_failed',
@@ -1145,8 +1175,42 @@ export function createAthleteRoutes({
       actorType: 'anonymous',
       status: 'failed',
       severity: 'warning',
-      metadata: requestAuditMetadata(req, { method: 'password', reason: 'invalid_credentials' }),
+      metadata: requestAuditMetadata(req, { method, reason }),
     })
+  }
+
+  /**
+   * Abre la sesión de atleta y arma la respuesta de /login: la comparten la
+   * contraseña y el código por mail, así las dos entradas devuelven lo mismo.
+   */
+  async function startAthleteSession(req, res, row, remember) {
+    const session = await createAthleteSession({
+      client: client(),
+      athleteId: row.id,
+      req,
+      remember,
+    })
+    res.cookie(
+      ATHLETE_SESSION_COOKIE_NAME,
+      session.token,
+      getAthleteSessionCookieOptions(env, { remember }),
+    )
+    // Recién logueado por /acceder, el menú ya sabe si hay «Panel» y a
+    // qué link de Seguridad lleva: sin esto aparecía recién al recargar.
+    const linked = await linkedStaffForAthlete(prisma, {
+      email: row.email,
+      isEmailVerified: () => Boolean(row.email_verified_at),
+    })
+    return {
+      user: {
+        role: 'athlete_plu',
+        athleteId: row.id,
+        name: row.full_name,
+        email: row.email,
+        ...(linked.staffAvailable ? { staffAvailable: true } : {}),
+        ...(linked.staffDoorEventSlug ? { staffDoorEventSlug: linked.staffDoorEventSlug } : {}),
+      },
+    }
   }
 
   /**
@@ -1983,33 +2047,7 @@ export function createAthleteRoutes({
           await clearIdentityFailures({ ...identity, scope: IDENTITY_SCOPES.staffLogin })
         }
         const remember = req.validatedBody.remember === true
-        const session = await createAthleteSession({
-          client: client(),
-          athleteId: row.id,
-          req,
-          remember,
-        })
-        res.cookie(
-          ATHLETE_SESSION_COOKIE_NAME,
-          session.token,
-          getAthleteSessionCookieOptions(env, { remember }),
-        )
-        // Recién logueado por /acceder, el menú ya sabe si hay «Panel» y a
-        // qué link de Seguridad lleva: sin esto aparecía recién al recargar.
-        const linked = await linkedStaffForAthlete(prisma, {
-          email: row.email,
-          isEmailVerified: () => Boolean(row.email_verified_at),
-        })
-        res.json({
-          user: {
-            role: 'athlete_plu',
-            athleteId: row.id,
-            name: row.full_name,
-            email: row.email,
-            ...(linked.staffAvailable ? { staffAvailable: true } : {}),
-            ...(linked.staffDoorEventSlug ? { staffDoorEventSlug: linked.staffDoorEventSlug } : {}),
-          },
-        })
+        res.json(await startAthleteSession(req, res, row, remember))
       } catch (error) {
         next(error)
       }
@@ -2048,6 +2086,140 @@ export function createAthleteRoutes({
         }
 
         res.json({ ok: true, message: FORGOT_OK_MESSAGE })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * «Entrar con un código por mail» (sólo atletas). Pide el código.
+   *
+   * Anti-enumeración como /forgot-password: siempre 200 con el mismo mensaje,
+   * exista o no la cuenta, y el tope por mail cuenta cada pedido (no sólo los
+   * de cuentas reales) para que el bloqueo tampoco delate nada. Tope: 5 mails
+   * cada 15 minutos por dirección (identityGuard) además de los baldes por IP.
+   */
+  router.post(
+    '/login-code',
+    athleteAuthLimiter,
+    athleteAuthAccountLimiter,
+    validateBody(loginCodeRequestSchema),
+    async (req, res, next) => {
+      try {
+        const { email } = req.validatedBody
+        const throttle = {
+          scope: IDENTITY_SCOPES.loginCodeRequest,
+          identity: email,
+          deps: { supabaseAdmin: client() },
+          env,
+        }
+        const { locked } = await inspectIdentityLock(throttle)
+        if (!locked) {
+          await registerIdentityFailure(throttle)
+          const row = await repo().findLogin(email)
+          if (row && row.status !== 'bloqueado') {
+            await issueAndSendLoginCode(row)
+          }
+        }
+        res.json({ ok: true, message: LOGIN_CODE_OK_MESSAGE })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  // Best-effort: un fallo al guardar o al mandar no puede cambiar la
+  // respuesta (diría qué mails tienen cuenta). Queda en el log.
+  async function issueAndSendLoginCode(row) {
+    try {
+      const code = createLoginCode()
+      const expiresAt = new Date(Date.now() + LOGIN_CODE_TTL_MS)
+      const issued = await repo().issueLoginCode(
+        row.id,
+        hashLoginCode({ athleteId: row.id, code, env }),
+        expiresAt,
+      )
+      // Nunca mandar un código que la base no guardó: no habría cómo canjearlo.
+      if (!issued) {
+        logger.warn('identity.login_code_not_issued', { athleteId: row.id })
+        return
+      }
+      await sendBestEffort('login_code', {
+        to: row.email,
+        toName: row.full_name,
+        entityType: 'athlete',
+        entityId: row.id,
+        // Cada pedido es un código nuevo: la clave lleva el vencimiento.
+        idempotencyKey: `email:login-code:${row.id}:${expiresAt.getTime()}`,
+        params: { name: row.full_name, code, expiresInMinutes: LOGIN_CODE_TTL_MINUTES },
+      })
+    } catch (error) {
+      logger.warn('identity.login_code_issue_failed', { athleteId: row.id, err: error })
+    }
+  }
+
+  /**
+   * Canjea el código y abre la misma sesión que /login. Bloqueo por mail con
+   * su propio alcance (`login_code`): quien quedó bloqueado probando
+   * contraseñas tiene que poder entrar por acá.
+   */
+  router.post(
+    '/login-code/verify',
+    athleteAuthLimiter,
+    athleteAuthAccountLimiter,
+    validateBody(loginCodeVerifySchema),
+    async (req, res, next) => {
+      try {
+        const { email, code, remember } = req.validatedBody
+        const identity = {
+          scope: IDENTITY_SCOPES.loginCode,
+          identity: email,
+          deps: { supabaseAdmin: client() },
+          env,
+        }
+        await assertIdentityNotLocked(identity)
+
+        const row = await repo().findLogin(email)
+        const result =
+          row && row.status !== 'bloqueado'
+            ? await repo().consumeLoginCode(
+                row.id,
+                hashLoginCode({ athleteId: row.id, code, env }),
+                LOGIN_CODE_MAX_ATTEMPTS,
+              )
+            : null
+
+        if (!result?.ok) {
+          await registerIdentityFailure(identity)
+          await recordFailedLogin(req, email, {
+            method: 'email_code',
+            reason: result?.reason ?? 'no_account',
+          })
+          throw new HttpError(400, LOGIN_CODE_REJECTED_MESSAGE, { code: 'LOGIN_CODE_REJECTED' })
+        }
+
+        // La casilla quedó probada: se limpian los contadores del código, de
+        // los pedidos y de la contraseña de atleta (el de staff no se toca:
+        // esta entrada no lo prueba).
+        await Promise.all([
+          clearIdentityFailures(identity),
+          clearIdentityFailures({ ...identity, scope: IDENTITY_SCOPES.loginCodeRequest }),
+          clearIdentityFailures({ ...identity, scope: IDENTITY_SCOPES.athleteLogin }),
+        ])
+        const body = await startAthleteSession(req, res, row, remember === true)
+        await recordOperationalAuditEvent(auditClient(), {
+          source: 'identity',
+          action: 'auth.login_succeeded',
+          entityType: 'athlete',
+          entityId: row.id,
+          actorType: 'athlete',
+          actorId: row.id,
+          status: 'succeeded',
+          severity: 'success',
+          metadata: requestAuditMetadata(req, { method: 'email_code', remember: remember === true }),
+        })
+        res.json(body)
       } catch (error) {
         next(error)
       }
