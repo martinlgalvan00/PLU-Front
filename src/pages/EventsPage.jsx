@@ -20,6 +20,7 @@ import StaggerReveal from '../components/ui/StaggerReveal.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { withPublicEventStatus } from '../lib/publicRegistrationPhase.js'
+import { isEventInProgress } from '../lib/eventInProgress.js'
 import { getStatusMeta } from '../lib/status.js'
 import {
   getFeaturedEvent,
@@ -67,8 +68,9 @@ import { getEventComboAvailability } from '../services/comboOfferService.js'
 import { hasCurrentMembership } from '../services/membershipService.js'
 import SeasonComboOffer from '../components/ui/SeasonComboOffer.jsx'
 
-function EventStatusBadge({ status, t }) {
-  const { label, tone } = getStatusMeta(status, t)
+function EventStatusBadge({ event, t }) {
+  // "En vivo" mientras se disputa; si no, el estado público de siempre.
+  const { label, tone } = getStatusMeta(isEventInProgress(event) ? 'en_vivo' : event.status, t)
   return <span className={`events-status-badge events-status-badge--${tone}`}>{label}</span>
 }
 
@@ -182,7 +184,7 @@ function EventsDetailPanel({
                   <h3 className="events-detail__title">{event.title}</h3>
                 </div>
               )}
-              <EventStatusBadge status={event.status} t={t} />
+              <EventStatusBadge event={event} t={t} />
             </div>
 
             <p className="events-detail__meta-line">
@@ -303,7 +305,7 @@ function EventsDetailPanel({
             <h3 className="events-detail__title">{event.title}</h3>
           </div>
         )}
-        <EventStatusBadge status={event.status} t={t} />
+        <EventStatusBadge event={event} t={t} />
       </div>
 
       <p className="events-detail__meta-line">
@@ -872,6 +874,7 @@ export default function EventsPage({
                       venue={event.venue}
                       location={event.location}
                       status={event.status}
+                      inProgress={isEventInProgress(event)}
                       brand={isPitbullClassicEvent(event) ? 'pitbull' : null}
                       selected={selected?.slug === event.slug}
                       athleteStatus={resolveAthleteEventStatus({

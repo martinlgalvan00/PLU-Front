@@ -1001,6 +1001,7 @@ export default {
     agotado: 'Cupo lleno',
     cerrado: 'Cerrado',
     finalizado: 'Finalizado',
+    en_vivo: 'En vivo',
     usada: 'Ingresó',
     needs_membership: 'Falta la afiliación',
     processed: 'Procesado',

@@ -27,6 +27,7 @@ export const STATUS_LABELS = {
   agotado: 'Cupo lleno',
   cerrado: 'Cerrado',
   finalizado: 'Finalizado',
+  en_vivo: 'En vivo',
   usada: 'Ingresó ✓',
   needs_membership: 'Falta la afiliación',
   processed: 'Procesado',
@@ -42,6 +43,7 @@ const SUCCESS = new Set([
   'pagada',
   'aprobado',
   'inscripcion_abierta',
+  'en_vivo',
   'usada',
   'processed',
 ])
