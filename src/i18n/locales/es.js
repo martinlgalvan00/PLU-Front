@@ -939,6 +939,7 @@ export default {
     switchToEs: 'Cambiar a español',
   },
   common: {
+    emailFix: '¿Quisiste decir {{email}}? Tocá para corregirlo.',
     openInApp: 'Abrir en {{app}} (se abre en otra pestaña)',
     loading: 'Cargando…',
     retry: 'Reintentar',

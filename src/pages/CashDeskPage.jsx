@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Check, Eye, EyeOff, LogOut, MailWarning, RefreshCw, Search, X } from 'lucide-react'
 import Button from '../components/ui/Button.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import EmailFixHint from '../components/ui/EmailFixHint.jsx'
 import {
   CASH_DESK_MIN_OVERRIDE_REASON,
   canUseCashDesk,
@@ -651,6 +652,7 @@ function CashDeskOrder({ formatAmount, order, onPatch, t }) {
               disabled={busy}
             />
           </label>
+          <EmailFixHint value={email} disabled={busy} onAccept={setEmail} />
           <div className="cash-desk-order__actions">
             <Button type="submit" disabled={busy}>
               {busy
