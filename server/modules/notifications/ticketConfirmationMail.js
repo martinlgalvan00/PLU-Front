@@ -105,6 +105,8 @@ export function passValidityLines(ticket, tickets = [], now = new Date()) {
   return ticketValidityLines(describeTicketValidity(ticket, { now, bundle }), {
     t: translateEs,
     locale: 'es',
+    // La regla del primer ingreso ya va en el aviso «Entrada de 1 día a elección».
+    withRule: false,
   }).map((line) => line.text)
 }
 

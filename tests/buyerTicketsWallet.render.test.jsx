@@ -166,6 +166,7 @@ describe('BuyerTicketsWallet', () => {
     // «La entrada dice qué vale»: un solo día, y cuáles son las opciones.
     expect(screen.queryByText(/^Válida los dos días/)).toBeNull()
     expect(screen.getByText(/^Válida un solo día: .+ o .+/)).toBeTruthy()
+    expect(screen.getByText(/El primer ingreso lo deja válido/)).toBeTruthy()
   })
 
   it('un pase de dos jornadas dice que vale los dos días', () => {

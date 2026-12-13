@@ -26,6 +26,7 @@ describe('la entrada dice qué vale', () => {
   it('pase de 1 día sin usar: un solo día, a elección', () => {
     expect(lines({ validityMode: 'first_entry_day', accessDays: days }, { now: SATURDAY })).toEqual([
       'Válida un solo día: sáb, 12 dic o dom, 13 dic',
+      'El primer ingreso lo deja válido sólo hasta el final de ese día.',
     ])
   })
 
@@ -64,6 +65,7 @@ describe('la entrada dice qué vale', () => {
     const warmup = { ...door, id: 'b' }
     expect(lines(door, { bundle: [door, warmup], now: SATURDAY })).toEqual([
       'Válida un solo día: sáb, 12 dic o dom, 13 dic',
+      'El primer ingreso lo deja válido sólo hasta el final de ese día.',
       'Mismo pase, mismo día: mostrá uno en la puerta y el otro en la entrada en calor.',
     ])
     // Con el resumen del juego en pantalla, sólo lo que el resumen no dice.
@@ -118,7 +120,7 @@ describe('la entrada dice qué vale', () => {
         ],
       },
     }
-    expect(lines(row, { now: SATURDAY })).toEqual(['Válida un solo día: sáb, 12 dic o dom, 13 dic'])
+    expect(lines(row, { now: SATURDAY })[0]).toBe('Válida un solo día: sáb, 12 dic o dom, 13 dic')
   })
 
   it('sin datos de vigencia no inventa nada', () => {

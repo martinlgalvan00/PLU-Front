@@ -5366,6 +5366,7 @@ export default {
         or: ' o ',
         and: ' y ',
         oneDayPick: 'Válida un solo día: {{days}}',
+        oneDayRule: 'El primer ingreso lo deja válido sólo hasta el final de ese día.',
         singleDay: 'Válida solo el {{date}}',
         twoDays: 'Válida los dos días: {{days}}',
         allDays: 'Válida las {{count}} jornadas: {{days}}',

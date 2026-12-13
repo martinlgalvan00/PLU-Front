@@ -120,7 +120,10 @@ function joinDays(days, locale, t, joiner) {
  * `withBundleSummary`: la pantalla ya muestra el resumen del juego (día
  * fijado, quién entró), así que acá sólo va lo que ese resumen no dice.
  */
-export function ticketValidityLines(described, { t, locale = 'es', withBundleSummary = false } = {}) {
+export function ticketValidityLines(
+  described,
+  { t, locale = 'es', withBundleSummary = false, withRule = true } = {},
+) {
   if (!described || typeof t !== 'function') return []
   const lines = []
   const push = (key, vars = {}) => lines.push({ key, text: t(`${KEY}.${key}`, vars) })
@@ -152,6 +155,9 @@ export function ticketValidityLines(described, { t, locale = 'es', withBundleSum
       }
     } else if (!withBundleSummary && days.length > 1) {
       push('oneDayPick', { days: joinDays(days, locale, t, 'or') })
+      // La regla, dicha antes de llegar: el primer ingreso fija el día. El
+      // mail ya la trae en su propio aviso y no la repite por QR.
+      if (withRule) push('oneDayRule')
     } else if (!withBundleSummary && days.length === 1) {
       push('singleDay', { date: dayText(days[0], locale) })
     }

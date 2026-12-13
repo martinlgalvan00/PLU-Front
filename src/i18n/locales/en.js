@@ -5304,6 +5304,7 @@ export default {
         or: ' or ',
         and: ' and ',
         oneDayPick: 'Valid for one day only: {{days}}',
+        oneDayRule: 'The first entry keeps it valid only until the end of that day.',
         singleDay: 'Valid only on {{date}}',
         twoDays: 'Valid both days: {{days}}',
         allDays: 'Valid all {{count}} days: {{days}}',
