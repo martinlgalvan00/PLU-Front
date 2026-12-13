@@ -3154,7 +3154,13 @@ export function createTicketRoutes({
           res.json({ orderId, status: result?.order?.status ?? 'rechazado' })
           return
         }
-        const result = await repo().cancel(orderId, reason, actor(req))
+        // cancelOpen, no cancel: si otro guardia la aprobó después de la
+        // lectura de arriba, la cancelación se niega (409) en vez de anular
+        // una entrada cobrada.
+        const result = await repo().cancelOpen(orderId, reason, actor(req))
+        if (result?.reasonSaved === false) {
+          logger.warn('tickets.door_reject_reason_not_saved', { orderId })
+        }
         await notifyTicketCancelled(result, reason).catch((error) =>
           logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
         )

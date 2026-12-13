@@ -2158,6 +2158,39 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo cancelar la orden.',
       )
     },
+    /**
+     * Cancela sólo una compra todavía abierta (creada o pendiente). La RPC sin
+     * motivo se niega a cancelar una aprobada, y lo decide con la fila de la
+     * orden trabada: si otro guardia la aprobó entre la lectura y este paso,
+     * gana la aprobación y no se anula una entrada cobrada (auditoría 13/12).
+     * El motivo se guarda después, sólo sobre la orden que este pedido canceló.
+     */
+    async cancelOpen(orderId, reason, actor) {
+      let result
+      try {
+        result = await rpc(
+          'staff_cancel_ticket_order',
+          { p_order_id: orderId, p_reason: null, p_actor: actor ?? null },
+          'No se pudo cancelar la orden.',
+        )
+      } catch (error) {
+        // PLU01 (aprobada sin motivo) o PLU03 (ya cerrada): cambió de estado.
+        if (![400, 409].includes(Number(error?.status))) throw error
+        throw new HttpError(409, 'Esta compra ya no está pendiente.')
+      }
+      const text = String(reason ?? '').trim()
+      if (!text || result?.duplicate) return { ...result, reasonSaved: !text }
+      const { data, error } = await client
+        .from('ticket_orders')
+        .update({ cancellation_reason: text })
+        .eq('id', orderId)
+        .eq('status', 'cancelado')
+        .is('cancellation_reason', null)
+        .select('cancellation_reason')
+        .maybeSingle()
+      if (error || !data) return { ...result, reasonSaved: false }
+      return { ...result, order: { ...result?.order, cancellation_reason: data.cancellation_reason }, reasonSaved: true }
+    },
     /** Rechazada o cancelada vuelve a `aprobado`, revalidando el cupo. */
     async reinstate(orderId, actor) {
       return rpc(
