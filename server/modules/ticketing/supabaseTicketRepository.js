@@ -2492,6 +2492,22 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo leer la orden.',
       )
     },
+    /** Las compras manuales pendientes del evento, para cancelar gemelas. */
+    async listPendingManualOrders(eventId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, buyer_email, buyer_athlete_id, reference, tickets(attendee_dni, ticket_type_id, status)',
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('status', 'pendiente')
+          .limit(500),
+        'No se pudieron listar las compras pendientes.',
+      )
+      return rows ?? []
+    },
     async findDoorDniCredentials(eventId, dni) {
       const canonical = canonicalDni(dni)
       if (!canonical) return { tickets: [], athlete: null }

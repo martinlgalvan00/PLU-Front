@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
-import { coveredMessage, findCoverage, referenceTail } from '../server/modules/ticketing/orderCoverage.js'
+import {
+  cancelCoveredTwins,
+  coveredMessage,
+  findCoverage,
+  referenceTail,
+  sameBuyer,
+} from '../server/modules/ticketing/orderCoverage.js'
 import {
   authHeaders,
   buildStaffUser,
@@ -59,10 +65,32 @@ describe('findCoverage', () => {
   })
 })
 
-describe('referenceTail', () => {
+describe('sameBuyer y referenceTail', () => {
+  it('mismo mail sin importar mayúsculas ni espacios, o misma cuenta', () => {
+    expect(sameBuyer({ buyer_email: ' A@Example.com' }, { buyer_email: 'a@example.com' })).toBe(true)
+    expect(sameBuyer({ buyer_athlete_id: 'x' }, { buyer_athlete_id: 'x', buyer_email: 'b@example.com' })).toBe(true)
+    expect(sameBuyer({ buyer_email: 'a@example.com' }, { buyer_email: 'b@example.com' })).toBe(false)
+    expect(sameBuyer({ buyer_email: '' }, { buyer_email: '' })).toBe(false)
+  })
+
   it('el final de la referencia', () => {
     expect(referenceTail('TORD-ab12cd')).toBe('…AB12CD')
     expect(referenceTail(null)).toBe('')
+  })
+})
+
+describe('cancelCoveredTwins', () => {
+  it('si la lectura falla, no tira: loguea y no cancela nada', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn() }
+    const repo = {
+      listPendingManualOrders: vi.fn(async () => {
+        throw new Error('caída')
+      }),
+      cancel: vi.fn(),
+    }
+    await expect(cancelCoveredTwins(repo, order([]), 'actor', logger)).resolves.toEqual([])
+    expect(repo.cancel).not.toHaveBeenCalled()
+    expect(logger.warn).toHaveBeenCalledWith('tickets.twin_lookup_failed', expect.any(Object))
   })
 })
 

@@ -14,6 +14,9 @@ import { HttpError } from '../../lib/errors.js'
 
 export const ALREADY_COVERED_CODE = 'attendees_already_covered'
 
+export const TWIN_CANCEL_REASON =
+  'Cancelada sola: las mismas personas ya tienen su entrada pagada en otra compra aprobada del mismo comprador.'
+
 function attendeeKey(dni, ticketTypeId) {
   return `${dni}|${ticketTypeId ?? ''}`
 }
@@ -85,6 +88,19 @@ export function coverageByOrder(orders, paidTickets) {
   return covered
 }
 
+function normalizedEmail(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+}
+
+/** Mismo comprador: el mismo mail (sin mayúsculas ni espacios) o la misma cuenta. */
+export function sameBuyer(a, b) {
+  const email = normalizedEmail(a?.buyer_email)
+  if (email && email === normalizedEmail(b?.buyer_email)) return true
+  return Boolean(a?.buyer_athlete_id) && a.buyer_athlete_id === b?.buyer_athlete_id
+}
+
 export function coveredMessage(coverage) {
   const tail = referenceTail(coverage.reference)
   const where = tail ? `en la compra ${tail}` : 'en otra compra aprobada'
@@ -95,7 +111,8 @@ export function coveredMessage(coverage) {
 
 /**
  * Antes de aprobar: 409 si la compra pendiente sólo duplica entradas ya
- * pagadas. Devuelve la compra leída o null si el repositorio no sabe leerla.
+ * pagadas. Devuelve la compra leída (para cancelar sus gemelas después) o
+ * null si el repositorio no sabe leerla.
  */
 export async function assertOrderNotCovered(repo, orderId) {
   if (typeof repo.findOrderAttendees !== 'function') return null
@@ -107,4 +124,40 @@ export async function assertOrderNotCovered(repo, orderId) {
     throw new HttpError(409, coveredMessage(coverage), { code: ALREADY_COVERED_CODE })
   }
   return order
+}
+
+/**
+ * Después de aprobar: las OTRAS compras pendientes del mismo comprador en el
+ * evento cuyas personas quedaron todas cubiertas se cancelan (con motivo, sin
+ * mail: el comprador ya recibió el QR de la que vale). Best-effort: nunca
+ * rompe la aprobación que ya ocurrió.
+ *
+ * @returns {Promise<string[]>} los ids cancelados
+ */
+export async function cancelCoveredTwins(repo, order, actor, logger) {
+  if (!order?.event_id || typeof repo.listPendingManualOrders !== 'function') return []
+  try {
+    const twins = (await repo.listPendingManualOrders(order.event_id)).filter(
+      (row) => row.id !== order.id && sameBuyer(row, order),
+    )
+    if (!twins.length) return []
+    const paid = await repo.findPaidTicketsByDni(order.event_id, orderDnis(twins))
+    const cancelled = []
+    for (const twin of twins) {
+      if (!findCoverage(twin, paid)) continue
+      try {
+        await repo.cancel(twin.id, TWIN_CANCEL_REASON, actor)
+        cancelled.push(twin.id)
+      } catch (error) {
+        logger?.warn?.('tickets.twin_cancel_failed', { orderId: twin.id, approvedId: order.id, err: error })
+      }
+    }
+    if (cancelled.length) {
+      logger?.info?.('tickets.twins_cancelled', { approvedId: order.id, cancelled, actor })
+    }
+    return cancelled
+  } catch (error) {
+    logger?.warn?.('tickets.twin_lookup_failed', { approvedId: order.id, err: error })
+    return []
+  }
 }

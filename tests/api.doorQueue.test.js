@@ -1295,6 +1295,83 @@ describe('Aprobar QRs: compras que ya tienen entrada pagada', () => {
     )
   })
 
+  it('al aprobar cancela, sin mail, las gemelas pendientes del mismo comprador ya cubiertas', async () => {
+    const twinCovered = pendingAttendees({
+      id: 'gemela-cubierta',
+      buyer_email: ' Comprador.Prueba@Example.com ',
+      reference: 'TORD-EFEC01',
+    })
+    const twinOtherPerson = pendingAttendees({
+      id: 'gemela-otra-persona',
+      reference: 'TORD-EFEC02',
+      tickets: [{ attendee_dni: '42555666', ticket_type_id: 'tt-general', status: 'pendiente_pago' }],
+    })
+    const otherBuyer = pendingAttendees({
+      id: 'otro-comprador',
+      buyer_email: 'alguien.mas@example.com',
+      reference: 'TORD-AJEN01',
+    })
+    // Antes de aprobar nadie tiene entrada; después, la aprobada cubre a 30111222.
+    const findPaidTicketsByDni = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([paidTicket({ order_id: ORDER_ID, ticket_orders: { reference: 'TORD-PEND01' } })])
+    const cancel = vi.fn(async () => ({}))
+    await withQueueApp(
+      async ({ post, repo, send }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
+        expect(cancel).toHaveBeenCalledWith(
+          'gemela-cubierta',
+          expect.stringContaining('ya tienen su entrada pagada'),
+          expect.anything(),
+        )
+        expect(repo.listPendingManualOrders).toHaveBeenCalledWith(EVENT_ID)
+        // Sólo el QR de la aprobada: la cancelación no le manda nada al comprador.
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni,
+          listPendingManualOrders: vi.fn(async () => [
+            pendingAttendees(),
+            twinCovered,
+            twinOtherPerson,
+            otherBuyer,
+          ]),
+          cancel,
+        },
+      },
+    )
+  })
+
+  it('si cancelar la gemela falla, la aprobación igual responde bien', async () => {
+    const findPaidTicketsByDni = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([paidTicket({ order_id: ORDER_ID })])
+    const cancel = vi.fn(async () => {
+      throw new Error('rpc caída')
+    })
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-enable`)
+        expect(response.status).toBe(200)
+        expect((await response.json()).approved).toBe(true)
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni,
+          listPendingManualOrders: vi.fn(async () => [pendingAttendees({ id: 'gemela' })]),
+          cancel,
+        },
+      },
+    )
+  })
+
   it('la fila marca «Ya tiene entrada» con el final de la compra que la cubre', async () => {
     await withQueueApp(
       async ({ get }) => {

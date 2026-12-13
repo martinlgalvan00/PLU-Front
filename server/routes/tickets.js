@@ -216,6 +216,7 @@ import {
 } from '../modules/ticketing/doorQueue.js'
 import {
   assertOrderNotCovered,
+  cancelCoveredTwins,
   coverageByOrder,
   orderDnis,
 } from '../modules/ticketing/orderCoverage.js'
@@ -2989,7 +2990,7 @@ export function createTicketRoutes({
           throw new HttpError(409, 'Esta compra ya no se puede habilitar desde la puerta.')
         }
         // Las personas ya tienen su entrada pagada en otra compra: 409.
-        await assertOrderNotCovered(repo(), orderId)
+        const coverageOrder = await assertOrderNotCovered(repo(), orderId)
         const { cashCollected, proofPath, withoutProof } = req.validatedBody
         const isCash = order.manual_payment_channel === 'cash_pitbull'
         let overrideReason = null
@@ -3024,6 +3025,10 @@ export function createTicketRoutes({
           channel: order.manual_payment_channel,
           proof: registerProofPath ? 'door_photo' : overrideReason ? 'none' : 'existing',
         })
+        await runAfterResponse(
+          () => cancelCoveredTwins(repo(), coverageOrder, actor(req), logger),
+          { logger, label: 'tickets.twin_cancel' },
+        )
         await runAfterResponse(
           () =>
             sendTicketConfirmation(result).catch((error) =>
@@ -3296,10 +3301,16 @@ export function createTicketRoutes({
         if (!parsedOverride.success) {
           throw new HttpError(400, 'El motivo de override tiene que tener al menos 8 caracteres.')
         }
-        await assertOrderNotCovered(repo(), approveOrderId)
+        const coverageOrder = await assertOrderNotCovered(repo(), approveOrderId)
         const result = await repo().approve(approveOrderId, actor(req), {
           overrideReason: parsedOverride.data.overrideReason ?? null,
         })
+        // Las otras compras pendientes del mismo comprador con las mismas
+        // personas ya no hacen falta: se cancelan sin mail.
+        await runAfterResponse(
+          () => cancelCoveredTwins(repo(), coverageOrder, actor(req), logger),
+          { logger, label: 'tickets.twin_cancel' },
+        )
         // El comprador es anónimo: no tiene cuenta, y la orden vive en el
         // `sessionStorage` de la pestaña en la que compró. Si la cerró —y entre
         // la transferencia y la acreditación pueden pasar 48 horas, así que la
