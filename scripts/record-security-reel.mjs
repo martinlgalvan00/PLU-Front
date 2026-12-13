@@ -54,6 +54,8 @@ const OPENING = `
     <li><i class="num">2</i><b>Ya compró</b><span>«Aprobar QRs»: buscalo y aprobá.</span></li>
     <li><i class="num">3</i><b>Vender</b><span>«Entrada»: cobrás y le llega el QR.</span></li>
     <li><i class="num">4</i><b>Dar de alta</b><span>Entrenador sin cargo o atleta.</span></li>
+    <li><i class="num">5</i><b>No le llegó</b><span>Reenviá el mail o pasale la entrada por WhatsApp.</span></li>
+    <li><i class="num">6</i><b>Buscar</b><span>«Entradas»: nombre, mail o DNI, y resolvés desde la fila.</span></li>
   </ul>
   ${FOOT}`
 
@@ -93,12 +95,25 @@ const ATHLETE = chapterCover(
   'En <b>«Entrada»</b>: Atleta. Si está observado, lo habilitás con un motivo y le llega su QR.',
   FOOT,
 )
+const RESEND = chapterCover(
+  '5 · No le llegó el QR',
+  'Reenviar o compartir',
+  'En <b>«Aprobar QRs»</b> abrí su compra aprobada: reenviá el mail o pasale la entrada por WhatsApp.',
+  FOOT,
+)
+const LIST = chapterCover(
+  '6 · Buscar a cualquiera',
+  'Lista de accesos',
+  'Pestaña <b>«Entradas»</b>: buscá por nombre, mail o DNI y resolvé desde la fila.',
+  FOOT,
+)
 const CLOSING = `
   <span class="k">Para el ${DAY.toLowerCase()}</span>
   <h1 class="t is-rule">Lo que no puede fallar</h1>
   <ul class="legend">
     <li><i class="dot" style="--c:#c0392b"></i><b>Pase de 1 día usado el sábado</b><span>Dice «Ya se usó el sáb…». No pasa con ese QR: si quiere entrar, se le vende una entrada nueva.</span></li>
     <li><i class="dot" style="--c:#1f8a4c"></i><b>Pesaje</b><span>«Atleta · ya ingresó hoy» está bien: entró por la puerta y va a pesarse.</span></li>
+    <li><i class="dot" style="--c:#6b46c1"></i><b>No le llegó el mail</b><span>Buscalo en «Entradas», tocá «Compartir» y mandásela por WhatsApp a esa persona.</span></li>
     <li><i class="dot" style="--c:#194f91"></i><b>Sin señal</b><span>El puesto sigue escaneando y sincroniza solo cuando vuelve.</span></li>
     <li><i class="dot" style="--c:#b45309"></i><b>Dudas</b><span>Nadie pasa sin verde: llamá al coordinador.</span></li>
   </ul>
@@ -166,7 +181,7 @@ const PARTS = [
       await type(page, dialog.getByLabel('Nombre y apellido'), 'Juana Pérez')
       await type(page, dialog.getByLabel('Email'), 'juana@gmail.com')
       const cash = dialog.getByRole('radio', { name: /^Efectivo/ })
-      await step(page, chapter, 3, 'Efectivo, o transferencia: mirala en su celular y sacale foto.', dialog.getByRole('region', { name: 'Cobro' }), { hold: 2600 })
+      await step(page, chapter, 3, 'Efectivo, o transferencia: mirala en su celular. La foto es opcional.', dialog.getByRole('region', { name: 'Cobro' }), { hold: 2600 })
       await focus(page, null)
       await choose(page, cash)
       const enable = dialog.getByRole('button', { name: /Habilitar entrada/ })
@@ -211,6 +226,53 @@ const PARTS = [
       await step(page, chapter, 3, 'Escribí el motivo y habilitá: el QR le llega por mail.', enable, { hold: 1500 })
       await focus(page, null)
       await tap(page, enable, { after: 2600 })
+    },
+  },  {
+    story: 'admin-doorqueuesheet--compartir-para-tutorial',
+    ready: '[role="dialog"] li',
+    intro: [[RESEND, 3600]],
+    async run(page) {
+      const dialog = sheet(page)
+      const chapter = { steps: 4, context: 'Aprobar QRs · No le llegó' }
+      const search = dialog.getByRole('searchbox')
+      await step(page, chapter, 1, 'Buscalo y abrí su compra aprobada.', search, { hold: 1500 })
+      await focus(page, null)
+      await type(page, search, 'pablo')
+      await tap(page, dialog.getByRole('button', { name: /Pablo Insaurralde/ }), { after: 900 })
+      await step(page, chapter, 2, '«Reenviar QR» le manda el mail de nuevo. Si el mail está mal, corregilo acá.', dialog.getByRole('button', { name: 'Reenviar QR' }), { hold: 3000 })
+      const share = dialog.getByRole('button', { name: 'Compartir entrada' })
+      await step(page, chapter, 3, '¿Sin mail? «Compartir entrada» la arma para WhatsApp.', share, { hold: 1800 })
+      await focus(page, null)
+      await tap(page, share, { after: 400 })
+      const send = dialog.getByRole('button', { name: 'Enviar por WhatsApp' })
+      await send.waitFor({ state: 'visible', timeout: 20_000 })
+      await step(page, chapter, 4, 'Lista: «Enviar por WhatsApp» y elegí su chat. Sale como imagen.', send, { hold: 2400 })
+      await focus(page, null)
+      await tap(page, send, { after: 1600 })
+    },
+  },
+  {
+    story: 'pages-checkinapppage--resolver-compras-para-tutorial',
+    ready: '.checkin-app__tab',
+    intro: [[LIST, 3600]],
+    async run(page) {
+      const chapter = { steps: 4, context: 'Lista de accesos' }
+      const tab = page.locator('.checkin-app__tab', { hasText: 'Entradas' })
+      await step(page, chapter, 1, 'Tocá la pestaña «Entradas».', tab, { hold: 1500 })
+      await focus(page, null)
+      await tap(page, tab, { after: 900 })
+      const approve = page.getByRole('button', { name: 'Aprobar su compra' }).first()
+      await step(page, chapter, 2, 'Sin pagar: «Aprobar su compra». Mirás el comprobante y habilitás.', approve, { hold: 2800 })
+      const shareRow = page.getByRole('button', { name: /^Compartir la entrada de / }).first()
+      await step(page, chapter, 3, 'Ya pagó: «Reenviar» el mail o «Compartir» por WhatsApp.', shareRow.locator('xpath=..'), { hold: 2800 })
+      await focus(page, null)
+      const search = page.getByRole('searchbox')
+      await search.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await pause(page, 500)
+      await step(page, chapter, 4, 'Buscá por nombre, mail o DNI. Sin acentos y en cualquier orden.', search, { hold: 1600 })
+      await focus(page, null)
+      await type(page, search, 'ferrer lucia')
+      await pause(page, 2200)
     },
   },
 ]

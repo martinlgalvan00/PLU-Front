@@ -242,6 +242,20 @@ export const CompartirEntrada = {
   },
 }
 
+// Para el tutorial grabado de Seguridad: lo mismo que «Compartir entrada»,
+// sin `play` (el grabador hace los toques) y con la espera de armar.
+export const CompartirParaTutorial = {
+  args: {
+    ...CompartirEntrada.args,
+    prepareFiles: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1400))
+      return [{ blob: new Blob(['img'], { type: 'image/png' }), filename: 'entrada-ana-prueba.png' }]
+    },
+    shareReady: async () => true,
+    saveFiles: async () => {},
+  },
+}
+
 // Dar de baja (12/12): el motivo abierto sobre una aprobada.
 export const DarDeBajaMotivo = {
   args: {
