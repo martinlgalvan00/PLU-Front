@@ -202,6 +202,33 @@ activa desde el panel y, para una app Vite, exige además mandar el id del deplo
 (`?dpl=` o la cookie `__vdpl`, que también fijaría la API vieja). Si el
 proyecto pasa a Pro se puede sumar: `Settings > Advanced > Skew Protection`.
 
+### Congelamiento de deploys
+
+Durante un evento, cada merge a `main` cambia la versión de los teléfonos de la
+puerta. Las ventanas en las que no se despliega se declaran en
+`ops/deploy-freeze.json`, en hora de Argentina (UTC-3, `from` incluido, `to`
+excluido):
+
+```json
+{
+  "windows": [
+    { "from": "2027-03-20T06:00", "to": "2027-03-22T02:00", "reason": "Torneo X: la puerta usa la app" }
+  ]
+}
+```
+
+El workflow `Deploy freeze` corre en cada PR a `main` y falla si ahora cae en
+una ventana, salvo que el PR tenga la etiqueta `urgente`. Las ventanas se leen
+de `main`, no del PR: declararlas requiere mergear antes ese cambio. Un archivo
+mal formado también falla. Cuando la ventana termina, re-ejecutar el check.
+
+Para que bloquee el merge (configuración única en GitHub):
+
+1. Crear la etiqueta `urgente` (`Issues > Labels`).
+2. Agregar `deploy-freeze` a los checks requeridos de la regla de `main`.
+
+Un merge directo o un deploy manual desde Vercel no pasan por este check.
+
 ## Limitaciones
 
 - Vercel seguirá guardando historial de versiones; el objetivo es tener sólo dos
