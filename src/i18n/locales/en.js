@@ -993,6 +993,7 @@ export default {
     agotado: 'Full',
     cerrado: 'Closed',
     finalizado: 'Finished',
+    en_vivo: 'Live',
     usada: 'Checked in ✓',
     needs_membership: 'Membership missing',
     processed: 'Processed',
