@@ -1037,6 +1037,37 @@ describe('Aprobar QRs: compras que ya tienen entrada (13/12)', () => {
   })
 })
 
+describe('Aprobar QRs: mail rebotado → compartir (13/12)', () => {
+  const BOUNCED = {
+    ...ORDER,
+    id: 'o-mail',
+    kind: 'approved',
+    status: 'aprobado',
+    buyerName: 'Rebote Prueba',
+    emailHint: 're•••@example.com',
+    mailIssue: { status: 'bounced', at: new Date().toISOString() },
+    attendees: [{ name: 'Rebote Prueba', dniTail: '•••444', ticketType: 'GENERAL' }],
+  }
+
+  it('«Compartir entrada» queda como acción principal y antes que reenviar', async () => {
+    renderSheet({
+      loadQueue: vi.fn(async (_slug, _query, { view } = {}) =>
+        view === 'all' ? { orders: [BOUNCED], dniStatus: null, summary: null } : queue([]),
+      ),
+      initialView: 'all',
+    })
+    const row = await screen.findByRole('button', { name: /Rebote Prueba/ })
+    expect(row.textContent).toContain('Mail rebotó')
+    fireEvent.click(row)
+    expect(screen.getByRole('note').textContent).toContain('WhatsApp')
+    const share = screen.getByRole('button', { name: 'Compartir entrada' })
+    const resend = screen.getByRole('button', { name: 'Reenviar igual' })
+    expect(share.className).not.toContain('btn--secondary')
+    expect(resend.className).toContain('btn--secondary')
+    expect(share.compareDocumentPosition(resend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('DoorQueueButton · foto nueva suena una vez (13/12)', () => {
   function renderButton(props) {
     return render(

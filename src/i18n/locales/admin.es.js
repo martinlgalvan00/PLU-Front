@@ -4973,8 +4973,8 @@ export default {
       },
       entered: 'Entró',
       mailIssueBadge: 'Mail rebotó',
-      mailIssue: 'El último mail a {{email}} no llegó: {{reason}}. Si lo reenviás puede volver a rebotar: corregí el mail o dictale el código de puerta.',
-      mailIssueNoEmail: 'El último mail no llegó: {{reason}}. Corregí el mail o dictale el código de puerta.',
+      mailIssue: 'El último mail a {{email}} no llegó: {{reason}}. Lo más rápido: compartile la entrada por WhatsApp. También podés corregir el mail o dictarle el código de puerta.',
+      mailIssueNoEmail: 'El último mail no llegó: {{reason}}. Lo más rápido: compartile la entrada por WhatsApp. También podés corregir el mail o dictarle el código de puerta.',
       mailReason: {
         bounced: 'rebotó (casilla llena o inexistente)',
         suppressed: 'la casilla está bloqueada para nuestros mails',

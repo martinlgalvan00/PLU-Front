@@ -4903,8 +4903,8 @@ export default {
       },
       entered: 'Entered',
       mailIssueBadge: 'Email bounced',
-      mailIssue: 'The last email to {{email}} did not arrive: {{reason}}. Resending may bounce again: fix the email or read them the door code.',
-      mailIssueNoEmail: 'The last email did not arrive: {{reason}}. Fix the email or read them the door code.',
+      mailIssue: 'The last email to {{email}} did not arrive: {{reason}}. Fastest: share the ticket over WhatsApp. You can also fix the email or read them the door code.',
+      mailIssueNoEmail: 'The last email did not arrive: {{reason}}. Fastest: share the ticket over WhatsApp. You can also fix the email or read them the door code.',
       mailReason: {
         bounced: 'it bounced (full or nonexistent inbox)',
         suppressed: 'the inbox is blocked for our emails',

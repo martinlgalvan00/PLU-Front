@@ -922,6 +922,23 @@ export default function DoorQueueSheet({
         ? suggestEmailFix(order.emailHint)
         : null
     const draftFix = draft ? suggestEmailFix(draft) : null
+    const shareButton = (
+      <Button
+        type="button"
+        variant={order.mailIssue ? 'primary' : 'secondary'}
+        onClick={() => startShare(order.id, displayName(order))}
+        disabled={busy || Boolean(sharingId) || pdf.busy}
+      >
+        {sharingId === order.id ? (
+          <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
+        ) : (
+          <Share2 size={16} aria-hidden />
+        )}
+        {sharingId === order.id
+          ? t('admin.ticketOrders.doorQueue.sharing')
+          : t('admin.ticketOrders.doorQueue.share')}
+      </Button>
+    )
     return (
       <>
         {order.mailIssue ? (
@@ -970,7 +987,15 @@ export default function DoorQueueSheet({
           renderReasonForm(order)
         ) : draft === undefined ? (
           <div className="door-queue__actions">
-            <Button type="button" onClick={() => resend(order)} disabled={busy}>
+            {/* Mail rebotado: compartir por WhatsApp va primero (reenviar puede
+                volver a rebotar). Sin problema de mail, reenviar es lo principal. */}
+            {order.mailIssue ? shareButton : null}
+            <Button
+              type="button"
+              variant={order.mailIssue ? 'secondary' : 'primary'}
+              onClick={() => resend(order)}
+              disabled={busy}
+            >
               {working ? (
                 <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
               ) : (
@@ -984,21 +1009,7 @@ export default function DoorQueueSheet({
                       : 'admin.ticketOrders.doorQueue.resend',
                   )}
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => startShare(order.id, displayName(order))}
-              disabled={busy || Boolean(sharingId) || pdf.busy}
-            >
-              {sharingId === order.id ? (
-                <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
-              ) : (
-                <Share2 size={16} aria-hidden />
-              )}
-              {sharingId === order.id
-                ? t('admin.ticketOrders.doorQueue.sharing')
-                : t('admin.ticketOrders.doorQueue.share')}
-            </Button>
+            {order.mailIssue ? null : shareButton}
             <button
               type="button"
               className="door-sale__link"
