@@ -271,7 +271,10 @@ describe('AdminTicketTypesEditor · plantillas', () => {
       dayIndexes: [0, 1],
       accessUsageMode: 'once_total',
     })
-    expect(type.credentials).toHaveLength(2)
+    // Un solo QR de entrenador que abre la tribuna y la entrada en calor.
+    expect(type.credentials).toEqual([
+      expect.objectContaining({ label: 'ENTRENADOR', zoneScopes: ['gate_tickets', 'athletes_coaches'] }),
+    ])
     // Con el tipo creado el selector se cierra y el foco queda en el precio.
     expect(screen.queryByRole('group', { name: /armar desde una plantilla/i })).toBeNull()
     expect(document.activeElement?.getAttribute('data-field')).toBe('ticketTypes.0.price')

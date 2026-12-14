@@ -248,6 +248,7 @@ async function guardLocalAdmission(result, eventSlug, zoneScope = null) {
       registrationId: result.kind === 'registration' ? (result.registrationId ?? null) : null,
       accessUsageMode: ticket.accessUsageMode ?? result.ticket?.accessUsageMode ?? null,
       accessWindowKey: ticket.accessWindowKey ?? result.ticket?.accessWindowKey ?? null,
+      credentialScopes: ticket.credentialScopes ?? result.ticket?.credentialScopes ?? null,
       zoneScope,
     })
     if (!found) return result
@@ -1189,10 +1190,15 @@ export function useCheckInWorkspace({
       : {
           qrToken: target.qrToken ?? row.qrToken ?? null,
           qrHash: row.qrHash ?? null,
-          windowKey: ticketLocalWindowKey({
-            accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
-            accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
-          }),
+          windowKey: ticketLocalWindowKey(
+            {
+              accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
+              accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+              credentialScopes: row.credentialScopes ?? target.ticket?.credentialScopes ?? null,
+            },
+            undefined,
+            zoneScope,
+          ),
         }
     if (!marker.registrationId && !marker.qrToken && !marker.qrHash) return
     void markCheckedInLocally(eventSlug, marker).catch(() => {})
@@ -1252,6 +1258,7 @@ export function useCheckInWorkspace({
     return {
       accessUsageMode: row?.accessUsageMode ?? null,
       accessWindowKey: row?.accessWindowKey ?? null,
+      credentialScopes: row?.credentialScopes ?? null,
     }
   }
 
@@ -1634,6 +1641,7 @@ export function useCheckInWorkspace({
           ? {
               accessUsageMode: ticket?.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
               accessWindowKey: ticket?.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+              credentialScopes: ticket?.credentialScopes ?? target.ticket?.credentialScopes ?? null,
             }
           : {}),
       })

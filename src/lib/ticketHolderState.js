@@ -1,5 +1,6 @@
 import { firstEntryDayWindow, TICKET_ACCESS_POLICY_MODE } from './ticketValidityPolicy.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from './ticketValidity.js'
+import { credentialSharesGateAndWarmup, isWarmupWindowKey } from './ticketEntryZone.js'
 
 export const HOLDER_CREDENTIAL_STATE = Object.freeze({
   LIVE: 'live',
@@ -60,6 +61,22 @@ export function ticketAccessOverride(ticket) {
 }
 
 /**
+ * Un QR que abre la puerta y la entrada en calor (pase de entrenador de un
+ * solo QR, 20280131) sigue sirviendo después de entrar por la puerta: todavía
+ * le queda el calor. Se agota con los dos ingresos. `null` si la lectura no
+ * trajo los ingresos con su clave: ahí manda la regla de siempre.
+ */
+function sharedCredentialSpent(ticket) {
+  const scopes = ticket?.credential_scopes ?? ticket?.credentialScopes
+  if (!credentialSharesGateAndWarmup(scopes)) return null
+  const rows = ticket?.check_ins ?? ticket?.checkIns
+  if (!Array.isArray(rows)) return null
+  const keys = rows.map((row) => row?.access_window_key ?? row?.accessWindowKey)
+  if (keys.some((key) => key === undefined)) return null
+  return keys.some((key) => !isWarmupWindowKey(key)) && keys.some((key) => isWarmupWindowKey(key))
+}
+
+/**
  * Qué ve el dueño de la credencial.
  * Un día trabado y todavía vigente es "ya la usaste": el QR no se vuelve a mostrar.
  * El día siguiente, aunque no hayan pasado 24 horas, es "credencial vencida".
@@ -89,6 +106,8 @@ export function holderCredentialState(ticket, now = new Date()) {
     const window = firstEntryDayWindow(activatedAt)
     if (!window) return HOLDER_CREDENTIAL_STATE.LIVE
     if (clock.getTime() >= window.validUntil.getTime()) return HOLDER_CREDENTIAL_STATE.EXPIRED
+    const shared = sharedCredentialSpent(ticket)
+    if (shared !== null) return shared ? HOLDER_CREDENTIAL_STATE.USED : HOLDER_CREDENTIAL_STATE.LIVE
     // '' = se leyeron los ingresos y esta credencial no tiene ninguno.
     return credentialEntryAt(ticket) === ''
       ? HOLDER_CREDENTIAL_STATE.LIVE

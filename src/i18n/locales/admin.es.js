@@ -7011,7 +7011,7 @@ export default {
       credentialRemove: 'Quitar credencial',
       credentialCoachPreset: 'Usar plantilla de entrenador',
       credentialCoachPresetHint:
-        'Una sola compra emite dos credenciales (espectador para tribuna + ENTRENADOR para entrada en calor) y ocupa un solo lugar del cupo.',
+        'Un solo QR de ENTRENADOR que abre la tribuna y la entrada en calor: entra una vez por día a cada una y ocupa un solo lugar del cupo.',
       credentialsPerPurchase: 'Cada compra emite {{count}} credenciales, y ocupa un solo lugar.',
       credentialsPerPurchaseQuota:
         'Cada compra emite {{count}} credenciales: {{quota}} lugares y {{total}} credenciales en total.',
