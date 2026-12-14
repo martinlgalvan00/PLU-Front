@@ -30,9 +30,27 @@ export default {
   parameters: { layout: 'centered' },
 }
 
-/** Esperan compras, ninguna foto vieja: el botón de siempre con su número. */
+/**
+ * Esperan compras, ninguna foto vieja: el botón de siempre con su número. La
+ * cámara junto al número dice que entre ellas hay fotos para aprobar.
+ */
 export const Esperando = {
   args: { loadQueue: queueOf([order('a', 'proof', 3), order('b', 'cash', 200)]) },
+  play: async ({ canvasElement }) => {
+    const button = await within(canvasElement).findByRole('button', {
+      name: 'Aprobar QRs: 2 esperando · 1 con foto para aprobar',
+    })
+    await expect(button.querySelector('.door-queue-trigger__count svg')).not.toBeNull()
+  },
+}
+
+/** Sólo efectivo: el número sin cámara (no hay foto que aprobar). */
+export const SoloEfectivo = {
+  args: { loadQueue: queueOf([order('b', 'cash', 200)]) },
+  play: async ({ canvasElement }) => {
+    const button = await within(canvasElement).findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    await expect(button.querySelector('.door-queue-trigger__count svg')).toBeNull()
+  },
 }
 
 /** Una foto lleva más de 10 min sin revisar: ámbar y hace cuánto. */
@@ -72,7 +90,7 @@ export const FotoNueva = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await canvas.findByRole('button', { name: 'Aprobar QRs: 2 esperando' })
+    await canvas.findByRole('button', { name: 'Aprobar QRs: 2 esperando · 1 con foto para aprobar' })
     document.dispatchEvent(new Event('visibilitychange'))
     const button = await canvas.findByRole('button', { name: /llegó una foto de transferencia/ })
     await expect(button.className).toContain('door-queue-trigger--fresh')

@@ -316,6 +316,8 @@ describe('getAdminNavBadges — cobros de entradas', () => {
 
     // 1 pago de atleta + 2 órdenes con comprobante; la que espera el pago no cuenta.
     expect(badges.payments).toBe(3)
+    // Cobros → Entradas lleva su propio número: sólo las fotos de transferencia.
+    expect(badges['payments:tickets']).toBe(2)
   })
 
   it('sin comprobantes por validar, el badge sólo lleva los pagos de atletas', () => {
@@ -326,6 +328,7 @@ describe('getAdminNavBadges — cobros de entradas', () => {
     })
 
     expect(badges.payments).toBe(0)
+    expect(badges['payments:tickets']).toBe(0)
   })
 })
 
