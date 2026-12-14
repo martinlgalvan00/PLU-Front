@@ -1250,6 +1250,9 @@ export function createTicketRoutes({
       enabled: z.boolean(),
       validFrom: z.string().datetime().nullable().optional(),
       validUntil: z.string().datetime().nullable().optional(),
+      // «Habilitar para hoy» de la puerta: por qué se dejó pasar. Va al actor
+      // de la auditoría (la función lo guarda en actor_id, cortado a 200).
+      reason: z.string().trim().min(3).max(120).optional(),
     })
     .superRefine((value, context) => {
       if (!value.enabled) return
@@ -3801,7 +3804,9 @@ export function createTicketRoutes({
         const ticket = await repo().resolveTicketById?.(ticketId)
         if (!ticket) throw new HttpError(404, 'Entrada no encontrada.')
         assertEventScope(req, ticket.event_id ?? ticket.eventId)
-        const result = await repo().setAccessOverride(ticketId, req.validatedBody, actor(req))
+        const { reason, ...override } = req.validatedBody
+        const who = reason ? `${actor(req)} · motivo: ${reason}` : actor(req)
+        const result = await repo().setAccessOverride(ticketId, override, who)
         res.json(result)
       } catch (error) {
         next(error)

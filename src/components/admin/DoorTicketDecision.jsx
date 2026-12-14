@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 
 /**
- * Motivo para habilitar una orden pendiente o forzar este ingreso.
+ * Motivo para habilitar una orden pendiente, forzar este ingreso o dejar la
+ * entrada vigente hasta el final del día (`today`).
  * El comprobante, si hay, se pide al proxy autenticado de esa orden.
  */
 export default function DoorTicketDecision({
@@ -50,7 +51,13 @@ export default function DoorTicketDecision({
         disabled={busy}
         onChange={(event) => setReason(event.target.value)}
       />
-      <p>{kind === 'force' ? t('admin.checkin.forceHint') : t('admin.checkin.decisionReasonHint')}</p>
+      <p>
+        {kind === 'force'
+          ? t('admin.checkin.forceHint')
+          : kind === 'today'
+            ? t('admin.checkin.enableTodayHint')
+            : t('admin.checkin.decisionReasonHint')}
+      </p>
       {proofUrl ? (
         <button
           type="button"
@@ -79,7 +86,11 @@ export default function DoorTicketDecision({
       ) : null}
       <div className="admin-checkin-result__actions">
         <button type="submit" className="btn btn--primary btn--sm" disabled={busy}>
-          {kind === 'force' ? t('admin.checkin.forceConfirm') : t('admin.checkin.enableEntry')}
+          {kind === 'force'
+            ? t('admin.checkin.forceConfirm')
+            : kind === 'today'
+              ? t('admin.checkin.enableTodayConfirm')
+              : t('admin.checkin.enableEntry')}
         </button>
         {kind === 'enable' && onReject ? (
           <button
