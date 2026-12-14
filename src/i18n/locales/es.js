@@ -1339,6 +1339,37 @@ export default {
           mixed: 'Compró {{count}} entradas para otras personas que faltan pagar. Resolvelas acá.',
         },
       },
+      // QR que no llevó a ninguna entrada (services/stationRejection.js): qué
+      // fue y qué hacer. `next` va con el botón de buscar; `nextDesk`, sin
+      // señal o sin la búsqueda. Nunca datos de otra persona.
+      rejection: {
+        search: 'Buscar por DNI o nombre',
+        not_plu: {
+          title: 'Este QR no es una entrada de PLU',
+          next: 'Pedile el QR de su entrada o de su cuenta. Si no lo tiene, buscalo por DNI o nombre.',
+          nextDesk: 'Pedile el QR de su entrada o de su cuenta. Si no lo tiene, no pasa: derivá a la mesa.',
+        },
+        other_event: {
+          title: 'Este QR es de otro evento',
+          next: 'Con ese QR no pasa. Puede tener una entrada de este evento: buscala por DNI o nombre.',
+          nextDesk: 'Con ese QR no pasa: derivá a la mesa.',
+        },
+        unreadable: {
+          title: 'No se leyó bien: acercá la pantalla o subí el brillo',
+          next: 'Volvé a escanear. Si sigue sin leerse, buscalo por DNI o nombre.',
+          nextDesk: 'Volvé a escanear. Si sigue sin leerse, derivá a la mesa.',
+        },
+        not_found: {
+          title: 'Entrada no encontrada',
+          next: 'Con ese QR no pasa. Buscalo por DNI o nombre; si no aparece, derivá a la mesa.',
+          nextDesk: 'Con ese QR no pasa. Sin la búsqueda, derivá a la mesa.',
+        },
+        replaced: {
+          title: 'Este QR fue reemplazado: pedí el último que le llegó por mail',
+          next: 'El QR anterior ya no vale. Si no tiene el nuevo, buscalo por DNI o nombre.',
+          nextDesk: 'El QR anterior ya no vale. Si no tiene el nuevo, derivá a la mesa.',
+        },
+      },
       practice: {
         badge: 'Práctica',
         admitted: 'Práctica: no entró nadie',

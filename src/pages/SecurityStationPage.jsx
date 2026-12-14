@@ -14,6 +14,7 @@ import {
   History,
   QrCode,
   ScanLine,
+  Search,
   ShieldCheck,
   UserCheck,
   WifiOff,
@@ -79,6 +80,7 @@ import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
 import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 import DoorQueueSheet from '../components/admin/DoorQueueSheet.jsx'
+import { stationRejection, stationScanFormat } from '../services/stationRejection.js'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -542,6 +544,8 @@ export default function SecurityStationPage({
         previous: result.previous,
         listAt: result.listAt,
         local: Boolean(result.local),
+        format: stationScanFormat(code),
+        ...(result.replaced ? { replaced: true } : {}),
       })
       playCheckinFeedback(result.outcome, feedback)
       void readOffline()
@@ -637,6 +641,7 @@ export default function SecurityStationPage({
           ...normalizeStationScan(result),
           viaDni,
           dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+          format: stationScanFormat(code),
         })
         playCheckinFeedback(
           result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
@@ -691,7 +696,7 @@ export default function SecurityStationPage({
             pendingScanRef.current = null
             forgetStationPending(eventSlug)
           }
-        } else showScan({ ...NO_SCAN, outcome })
+        } else showScan({ ...NO_SCAN, outcome, format: stationScanFormat(code) })
       } finally {
         scanningRef.current = false
         if (activeRef.current) setBusy(false)
@@ -989,7 +994,9 @@ export default function SecurityStationPage({
           openCandidate(code, feedback, result)
           return
         }
-        showScan(result)
+        // Con la forma de lo escaneado, el rechazo sin ficha dice qué pasó
+        // (no es de PLU, no se leyó bien…): ver stationRejection.
+        showScan({ ...result, format: stationScanFormat(code) })
         playCheckinFeedback(result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome, feedback)
         if (result.local) void readOffline()
       } finally {
@@ -1109,6 +1116,14 @@ export default function SecurityStationPage({
         : STATION_BRIEF.has(status)
           ? status
           : null
+  // QR que no llevó a ninguna entrada: qué fue (no es de PLU, no se leyó,
+  // otro evento, reemplazado, no existe) en vez de un "no encontrada" mudo.
+  const rejection = !candidate && showPerson ? stationRejection(scan) : null
+  // Con señal se ofrece buscar a la persona por DNI o nombre en «Aprobar QRs».
+  // Si el veredicto salió de la lista del teléfono (todo lo que viene de ahí
+  // trae `listAt`), el servidor no respondía: la búsqueda tampoco andaría.
+  const fromList = Boolean(scan.local) || scan.listAt !== undefined
+  const canLookup = Boolean(rejection) && online && !degraded && !fromList && Boolean(onSellAtDoor)
   // Una entrada sin pagar se resuelve acá mismo si la cuenta vende en la
   // puerta: efectivo cobrado o transferencia vista, y el QR sale por mail.
   // Sin conexión no: aprobar necesita al servidor.
@@ -1124,19 +1139,23 @@ export default function SecurityStationPage({
           ? 'search'
           : scan.viaDni && scan.dni && scan.buyerPending
             ? 'buyer'
-            : null
+            : canLookup
+              ? 'lookup'
+              : null
   const unpaidQuery = unpaidAction
     ? String(
         scan.dni ?? scan.purchaseCode ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '',
       ).trim()
     : ''
+  // «Buscar por DNI o nombre» abre la búsqueda vacía, con el foco en el campo.
+  const hasAction = unpaidAction === 'lookup' || Boolean(unpaidQuery)
   // El resultado con acción no se borra a los 8 s: queda 30 s o hasta el
   // próximo escaneo, para que el guardia llegue a tocar el botón.
   useEffect(() => {
-    if (!unpaidQuery) return
+    if (!hasAction) return
     clearTimeout(clearTimerRef.current)
     clearTimerRef.current = setTimeout(() => setScan(NO_SCAN), ACTION_CLEAR_MS)
-  }, [scanId, unpaidQuery])
+  }, [scanId, hasAction])
   const customStatus = [
     'closed',
     'identified',
@@ -1372,6 +1391,8 @@ export default function SecurityStationPage({
             // Práctica confirmada: dice qué pasaría, sin el verde de un ingreso.
             status === 'practice_ok'
               ? t('securityGate.station.practice.admitted')
+              : rejection
+              ? t(`securityGate.station.rejection.${rejection}.title`)
               : t(
                   briefKey
                     ? `securityGate.station.brief.${briefKey}`
@@ -1387,7 +1408,7 @@ export default function SecurityStationPage({
           clearMs={
             candidate
               ? CONFIRM_TIMEOUT_MS
-              : unpaidQuery
+              : hasAction
                 ? ACTION_CLEAR_MS
                 : showPerson
                   ? RESULT_CLEAR_MS
@@ -1403,6 +1424,8 @@ export default function SecurityStationPage({
                       ? money(scan.buyerPending.amount, locale, scan.buyerPending.currency)
                       : '',
                 })
+              : rejection && unpaidAction !== 'search'
+              ? t(`securityGate.station.rejection.${rejection}.${canLookup ? 'next' : 'nextDesk'}`)
               : unpaidAction
               ? t(`securityGate.station.unpaidNext.${unpaidAction}`)
               : !candidate && briefKey
@@ -1417,7 +1440,7 @@ export default function SecurityStationPage({
           }
         />
         )}
-        {unpaidQuery && (
+        {hasAction && (
           <button
             type="button"
             className="btn btn--primary station-unpaid__approve"
@@ -1427,9 +1450,11 @@ export default function SecurityStationPage({
               setApproveQuery(unpaidQuery)
             }}
           >
-            <QrCode size={20} aria-hidden />
+            {unpaidAction === 'lookup' ? <Search size={20} aria-hidden /> : <QrCode size={20} aria-hidden />}
             {t(
-              unpaidAction === 'search'
+              unpaidAction === 'lookup'
+                ? 'securityGate.station.rejection.search'
+                : unpaidAction === 'search'
                 ? 'securityGate.station.unpaidSearch'
                 : unpaidAction === 'buyer'
                   ? 'securityGate.station.unpaidBuyer'
