@@ -297,3 +297,73 @@ export const EntrenadorDiaPasado = {
     }),
   },
 }
+
+/* ── «La entrada dice qué vale» ─────────────────────────────────────────────
+   Fechas relativas al reloj: ayer y hoy en Argentina, como en la billetera. */
+
+const isoDay = (offsetDays) =>
+  new Date(Date.now() + offsetDays * 86_400_000).toLocaleDateString('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+  })
+const yesterdayToday = [
+  { id: 'day-y', label: 'Día 1', date: isoDay(-1), dayIndex: 0 },
+  { id: 'day-t', label: 'Día 2', date: isoDay(0), dayIndex: 1 },
+]
+const usedYesterday = new Date(`${isoDay(-1)}T10:44:00-03:00`).toISOString()
+
+/** Pase de 1 día usado ayer: dice cuándo se usó y que hoy no vale. */
+export const UnDiaUsadoAyer = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [
+      live('one-day', {
+        ticketTypeName: 'PÚBLICO GENERAL 1 DÍA',
+        validityMode: 'first_entry_day',
+        accessDays: yesterdayToday,
+        accessActivatedAt: usedYesterday,
+        checkedInAt: usedYesterday,
+        credentialState: 'expired',
+        qrToken: null,
+      }),
+    ],
+  },
+}
+
+/** El staff lo habilitó por excepción hasta el final de hoy: QR a la vista y la ventana. */
+export const HabilitadaPorExcepcion = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [
+      live('reopened', {
+        ticketTypeName: 'ENTRENADOR 1 DÍA',
+        validityMode: 'first_entry_day',
+        accessDays: yesterdayToday,
+        accessActivatedAt: usedYesterday,
+        checkedInAt: usedYesterday,
+        accessOverrideValidFrom: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        accessOverrideValidUntil: new Date(`${isoDay(0)}T23:59:00-03:00`).toISOString(),
+      }),
+    ],
+  },
+}
+
+/** Pase de 2 días que ya entró hoy: vale los dos y avisa cuándo vuelve a valer. */
+export const DosDiasYaIngresoHoy = {
+  args: {
+    orderStatus: 'aprobado',
+    event: pitbull,
+    tickets: [
+      live('two-days', {
+        ticketTypeName: 'PÚBLICO GENERAL 2 DÍAS',
+        validityMode: 'event_days',
+        accessDays: [
+          { id: 'day-t', label: 'Día 1', date: isoDay(0), dayIndex: 0 },
+          { id: 'day-m', label: 'Día 2', date: isoDay(1), dayIndex: 1 },
+        ],
+        lastCheckedInAt: new Date(Date.now() - 45 * 60_000).toISOString(),
+      }),
+    ],
+  },
+}
