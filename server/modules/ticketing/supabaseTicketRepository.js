@@ -214,7 +214,13 @@ const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate, access_window_key)'
 // las de siempre y la entrada sale con su QR viejo, sin firma.
 const BUYER_TICKET_SIGNING = 'event_id, created_at, credential_generation'
 
+// La excepción de acceso ("Habilitar acceso" del staff): la billetera muestra
+// la ventana habilitada y vuelve a mostrar el QR que la puerta ya acepta.
+const BUYER_TICKET_OVERRIDE =
+  'access_override_enabled, access_override_valid_from, access_override_valid_until'
+
 const BUYER_TICKET_SELECTS = [
+  `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, ${BUYER_TICKET_OVERRIDE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}`,
@@ -2457,6 +2463,34 @@ export function createSupabaseTicketRepository(client) {
         ? assertSupabaseResult(expiredResult, 'No se pudieron buscar las compras vencidas.')
         : []
       return [...(rows ?? []), ...(approvedRows ?? []), ...expiredRows]
+    },
+    /**
+     * Compras aprobadas de estos compradores (por cuenta o por mail), para
+     * marcar en «Aprobar QRs» la pendiente que repite una que ya salió.
+     */
+    async listApprovedForBuyers(eventId, { athleteIds = [], emails = [] } = {}) {
+      const ids = [...new Set(athleteIds.filter(Boolean))].slice(0, 300)
+      const mails = [...new Set(emails.map((mail) => String(mail ?? '').trim()).filter(Boolean))].slice(0, 300)
+      if (!ids.length && !mails.length) return []
+      const select =
+        'id, reference, status, buyer_athlete_id, buyer_email, created_at, tickets(is_primary_credential,access_activated_at,ticket_types(name))'
+      const base = () =>
+        client.from('ticket_orders').select(select).eq('event_id', eventId).eq('status', 'aprobado')
+      const results = await Promise.all([
+        ids.length ? base().in('buyer_athlete_id', ids) : null,
+        mails.length ? base().in('buyer_email', mails) : null,
+      ])
+      const seen = new Set()
+      const rows = []
+      for (const result of results) {
+        if (!result) continue
+        for (const row of assertSupabaseResult(result, 'No se pudieron leer las compras aprobadas.') ?? []) {
+          if (seen.has(row.id)) continue
+          seen.add(row.id)
+          rows.push(row)
+        }
+      }
+      return rows
     },
     /**
      * "Entradas → Todas" (12/12): todas las compras de un evento, de cualquier

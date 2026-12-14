@@ -175,6 +175,8 @@ describe('zonas de seguridad — /api/security-zones', () => {
       const firstBody = await first.json()
 
       expect(first.status).toBe(201)
+      // El segundo control después de la puerta viene armado (12/12, Pitbull).
+      expect(ZONE_PRESET.map((zone) => zone.scope)).toContain('gate_control')
       expect(firstBody.created).toBe(ZONE_PRESET.length)
       expect(firstBody.zones.map((zone) => zone.name)).toEqual(
         ZONE_PRESET.map((zone) => zone.name),

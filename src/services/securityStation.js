@@ -154,12 +154,11 @@ export function normalizeStationScan(result) {
   const previous = text(result?.previous?.at)
     ? { at: result.previous.at, gate: text(result.previous.gate) }
     : null
-  // QR reemplazado por una reemisión: la misma pantalla que sin señal
-  // ("Credencial no válida · Fue reemplazada…"), no "No es un QR de PLU".
-  const outcome =
-    result?.outcome === 'invalid' && result?.reason === 'reissued'
-      ? 'offline_credential_invalid'
-      : (result?.outcome ?? null)
+  // QR reemplazado por una reemisión: el mismo estado que sin señal, y el
+  // puesto dice "fue reemplazado: pedí el último" (stationRejection), no
+  // "No es un QR de PLU".
+  const replaced = result?.outcome === 'invalid' && result?.reason === 'reissued'
+  const outcome = replaced ? 'offline_credential_invalid' : (result?.outcome ?? null)
   const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
   // Mostró la otra credencial de su juego y el servidor tomó la de esta zona.
   const shownCredential = text(result?.shownCredential)
@@ -171,6 +170,7 @@ export function normalizeStationScan(result) {
     ...(agoSeconds != null ? { agoSeconds } : {}),
     ...(shownCredential ? { shownCredential } : {}),
     ...(buyerPending ? { buyerPending } : {}),
+    ...(replaced ? { replaced: true } : {}),
   }
 }
 
@@ -469,7 +469,11 @@ export async function scanStationOffline({ eventSlug, code, zoneScope = null, ga
     const judged = await judgeSignedTicketOffline(eventSlug, code, allowlist).catch(() => ({
       outcome: 'offline_not_found',
     }))
-    if (judged.outcome) return { outcome: judged.outcome, person: null, previous: null, listAt }
+    if (judged.outcome) {
+      // Generación vieja según la lista firmada: lo mismo que dice el servidor.
+      const replaced = judged.reason === 'superseded'
+      return { outcome: judged.outcome, person: null, previous: null, listAt, ...(replaced ? { replaced } : {}) }
+    }
     found = judged.found
     signedCredential = judged.signedCredential
   } else if (prepareCheckinScan(code).kind === 'member') {

@@ -181,8 +181,10 @@ function supabaseDouble() {
     slug: EVENT.eventSlug,
     title: 'Torneo A',
     status: 'published',
-    starts_at: '2026-12-12T12:00:00.000Z',
-    ends_at: '2026-12-13T23:00:00.000Z',
+    // Relativo al reloj: con fechas fijas, el puesto quedaba cerrado al
+    // terminar el evento (410 security_event_closed) y el test fallaba solo.
+    starts_at: new Date(Date.now() - 24 * 3600_000).toISOString(),
+    ends_at: new Date(Date.now() + 7 * 24 * 3600_000).toISOString(),
   }
   const chain = (table) => {
     const q = {

@@ -3,6 +3,7 @@ import {
   buildDoorQueue,
   describeDoorDni,
   doorQueueKind,
+  findApprovedTwin,
   maskDni,
   maskEmail,
   summarizeBuyerPending,
@@ -437,5 +438,76 @@ describe('summarizeBuyerPending', () => {
   it('nada pendiente: null', () => {
     expect(summarizeBuyerPending([])).toBeNull()
     expect(summarizeBuyerPending(null)).toBeNull()
+  })
+})
+
+describe('posible duplicada (13/12)', () => {
+  const approved = (overrides = {}) =>
+    row({
+      id: 'o-aprobada',
+      reference: 'TORD-APROBADA1',
+      status: 'aprobado',
+      buyer_athlete_id: 'ath-1',
+      created_at: '2026-12-11T18:00:00.000Z',
+      tickets: [
+        {
+          is_primary_credential: true,
+          access_activated_at: '2026-12-12T10:00:00.000Z',
+          ticket_types: { name: 'PÚBLICO GENERAL 2 DÍAS' },
+        },
+      ],
+      ...overrides,
+    })
+
+  it('misma cuenta y mismas entradas: la marca con la aprobada y cuántos entraron', () => {
+    const pending = row({ buyer_athlete_id: 'ath-1' })
+    expect(findApprovedTwin(pending, [approved()])).toEqual({
+      reference: 'TORD-APROBADA1',
+      createdAt: '2026-12-11T18:00:00.000Z',
+      total: 1,
+      entered: 1,
+    })
+  })
+
+  it('por mail, sin importar mayúsculas, si no hay cuenta', () => {
+    const pending = row({ buyer_athlete_id: null, buyer_email: 'Camila@Example.com ' })
+    expect(findApprovedTwin(pending, [approved({ buyer_athlete_id: null })])?.reference).toBe(
+      'TORD-APROBADA1',
+    )
+  })
+
+  it('otras entradas u otro comprador: no es duplicada', () => {
+    const pending = row({ buyer_athlete_id: 'ath-1' })
+    const otherType = approved({
+      tickets: [{ is_primary_credential: true, ticket_types: { name: 'ENTRENADOR 2 DÍAS' } }],
+    })
+    const twoTickets = approved({
+      tickets: [
+        { is_primary_credential: true, ticket_types: { name: 'PÚBLICO GENERAL 2 DÍAS' } },
+        { is_primary_credential: true, ticket_types: { name: 'PÚBLICO GENERAL 2 DÍAS' } },
+      ],
+    })
+    const otherBuyer = approved({ buyer_athlete_id: 'ath-2', buyer_email: 'otra@example.com' })
+    expect(findApprovedTwin(pending, [otherType, twoTickets, otherBuyer])).toBeNull()
+    expect(findApprovedTwin(pending, [approved({ status: 'cancelado' })])).toBeNull()
+  })
+
+  it('la fila las manda al final y deja arriba a quien de verdad espera', () => {
+    const duplicate = row({
+      id: 'o-dup',
+      buyer_athlete_id: 'ath-1',
+      payment_proof_uploaded_at: '2026-12-13T12:00:00.000Z',
+    })
+    const waiting = row({
+      id: 'o-real',
+      buyer_name: 'Juan Pérez',
+      buyer_athlete_id: 'ath-9',
+      buyer_email: 'juan@example.com',
+      payment_proof_uploaded_at: '2026-12-13T09:00:00.000Z',
+    })
+    const entries = buildDoorQueue([duplicate, waiting], '', { approvedRows: [approved()] })
+    expect(entries.map((entry) => entry.id)).toEqual(['o-real', 'o-dup'])
+    expect(entries[1].duplicateOf?.reference).toBe('TORD-APROBADA1')
+    expect(entries[0].duplicateOf).toBeUndefined()
   })
 })

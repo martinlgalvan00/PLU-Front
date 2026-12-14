@@ -23,6 +23,7 @@ const FinanceSection = (await import('../src/pages/admin/FinanceSection.jsx')).d
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   fetchFinanceReport.mockReset()
   createEntry.mockReset()
   updateEntry.mockReset()
@@ -152,6 +153,10 @@ describe('Finanzas del panel', () => {
   })
 
   it('al elegir este año fija el rango desde el 1 de enero', async () => {
+    // Reloj fijo a mitad de año: en enero, «este año» coincide con el rango
+    // inicial y no vuelve a pedir el informe.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-08-15T12:00:00-03:00'))
     fetchFinanceReport.mockResolvedValue({
       totals: { income: 0, expense: 0, balance: 0 },
       rows: [],

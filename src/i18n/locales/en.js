@@ -993,6 +993,7 @@ export default {
     agotado: 'Full',
     cerrado: 'Closed',
     finalizado: 'Finished',
+    en_vivo: 'Live',
     usada: 'Checked in ✓',
     needs_membership: 'Membership missing',
     processed: 'Processed',
@@ -1323,6 +1324,37 @@ export default {
           proof: 'They bought {{count}} tickets for other people and uploaded the transfer ({{amount}}). Check it and enable them here.',
           no_proof: 'They bought {{count}} tickets for other people by transfer, with no proof ({{amount}}). Ask for the receipt and enable them here.',
           mixed: 'They bought {{count}} tickets for other people that are still unpaid. Sort them out here.',
+        },
+      },
+      // A QR that led to no ticket (services/stationRejection.js): what it was
+      // and what to do. `next` goes with the search button; `nextDesk`, offline
+      // or without search. Never anyone else's data.
+      rejection: {
+        search: 'Find by ID or name',
+        not_plu: {
+          title: 'This QR is not a PLU ticket',
+          next: 'Ask for the QR of their ticket or account. If they do not have it, find them by ID or name.',
+          nextDesk: 'Ask for the QR of their ticket or account. If they do not have it, they do not get in: send them to the desk.',
+        },
+        other_event: {
+          title: 'This QR is for another event',
+          next: 'That QR does not get them in. They may have a ticket for this event: find it by ID or name.',
+          nextDesk: 'That QR does not get them in: send them to the desk.',
+        },
+        unreadable: {
+          title: 'Not read properly: bring the screen closer or turn up the brightness',
+          next: 'Scan again. If it still does not read, find them by ID or name.',
+          nextDesk: 'Scan again. If it still does not read, send them to the desk.',
+        },
+        not_found: {
+          title: 'Ticket not found',
+          next: 'That QR does not get them in. Find them by ID or name; if nothing comes up, send them to the desk.',
+          nextDesk: 'That QR does not get them in. Without search, send them to the desk.',
+        },
+        replaced: {
+          title: 'This QR was replaced: ask for the latest one they got by email',
+          next: 'The old QR is no longer valid. If they do not have the new one, find them by ID or name.',
+          nextDesk: 'The old QR is no longer valid. If they do not have the new one, send them to the desk.',
         },
       },
       practice: {
@@ -5266,6 +5298,7 @@ export default {
         ticketNumber: 'Ticket no.',
         venue: 'Venue',
         day: 'Day',
+        validity: 'Validity',
         access: 'Access',
         zones: 'Opens',
         gateHint: 'If the QR cannot be scanned, tell this code to security.',
@@ -5298,6 +5331,27 @@ export default {
       attendeesFix_one: 'Complete the highlighted ticket details.',
       attendeesFix_other: 'Complete details for {{count}} highlighted tickets.',
       rowPrice: 'Price',
+      // "The ticket says what it is good for" (ticketValidityCopy.js).
+      validity: {
+        or: ' or ',
+        and: ' and ',
+        oneDayPick: 'Valid for one day only: {{days}}',
+        oneDayRule: 'The first entry keeps it valid only until the end of that day.',
+        singleDay: 'Valid only on {{date}}',
+        twoDays: 'Valid both days: {{days}}',
+        allDays: 'Valid all {{count}} days: {{days}}',
+        lockedDay: 'Day set: {{date}}',
+        usedDay: 'Used on {{date}} at {{time}}',
+        usedDayOthers: 'Used on {{date}} at {{time}}. Not valid on {{others}}.',
+        usedToday: 'Used today at {{time}}',
+        usedTodayOthers: 'Used today at {{time}}. Not valid on {{others}}.',
+        enteredToday: 'Already entered today at {{time}}',
+        enteredTodayNext: 'Already entered today at {{time}}. Valid again on {{date}}.',
+        override: 'Enabled by exception until {{date}} at {{time}}',
+        pairSameDay:
+          'Same pass, same day: show one at the main gate and the other at the warm-up area.',
+        pairEachDay: 'Same pass: show one at the main gate and the other at the warm-up area.',
+      },
       wallet: {
         filterAria: 'Filter by day',
         filterAll: 'All',
@@ -5318,8 +5372,6 @@ export default {
         statusExpired: 'Expired',
         credentialExpired: 'Credential expired',
         credentialUsed: 'You already entered',
-        firstEntryDay: 'The first entry keeps it valid only until the end of that day.',
-        sameQr: 'One QR covers these days.',
         bundle: {
           eyebrow: 'One ticket · {{count}} QR codes',
           and: 'and',

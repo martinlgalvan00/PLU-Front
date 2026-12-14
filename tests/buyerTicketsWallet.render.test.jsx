@@ -163,11 +163,13 @@ describe('BuyerTicketsWallet', () => {
       ],
     })
 
-    expect(screen.queryByText('Un solo QR para estas jornadas.')).toBeNull()
+    // «La entrada dice qué vale»: un solo día, y cuáles son las opciones.
+    expect(screen.queryByText(/^Válida los dos días/)).toBeNull()
+    expect(screen.getByText(/^Válida un solo día: .+ o .+/)).toBeTruthy()
     expect(screen.getByText(/El primer ingreso lo deja válido/)).toBeTruthy()
   })
 
-  it('un pase de dos jornadas sí avisa que es el mismo QR', () => {
+  it('un pase de dos jornadas dice que vale los dos días', () => {
     renderWallet({
       tickets: [
         ticket({
@@ -180,7 +182,7 @@ describe('BuyerTicketsWallet', () => {
       ],
     })
 
-    expect(screen.getByText('Un solo QR para estas jornadas.')).toBeTruthy()
+    expect(screen.getByText(/^Válida los dos días: .+ y .+/)).toBeTruthy()
   })
 
   it('una compra sin pago acreditado no abre el pase', () => {

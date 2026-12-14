@@ -86,6 +86,7 @@ import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE, MOTION_STAGGER, MOTION_VIEWPORT } from '../motion/tokens.ts'
 import { hasFinePointer } from '../motion/useReducedMotion.ts'
 import { staggerContainer, staggerItem } from '../motion/variants.ts'
+import { isEventInProgress } from '../lib/eventInProgress.js'
 
 function scrollToSection(id) {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -1381,7 +1382,12 @@ export default function PitbullPage({
   const registration = resolvePublicRegistrationPhase(pitbullEvent, {
     checkoutEnabled: paidCheckoutOpen,
   })
-  const registrationPresentation = getPublicRegistrationPresentation(registration, t)
+  const basePresentation = getPublicRegistrationPresentation(registration, t)
+  // Mientras se disputa, el estado del meet es "En vivo" (no "Inscripción
+  // cerrada"). Solo cambia el rótulo: CTA, venta e inscripción siguen igual.
+  const registrationPresentation = isEventInProgress(pitbullEvent)
+    ? { ...basePresentation, badgeLabel: t('status.en_vivo'), badgeTone: 'success' }
+    : basePresentation
   const softLaunch = registration.softLaunch
   const closedByWindow = registration.closedByWindow
   const hasActiveMembership =

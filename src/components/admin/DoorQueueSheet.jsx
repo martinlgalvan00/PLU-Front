@@ -86,6 +86,12 @@ function matchesAllFilter(order, key) {
   return true
 }
 
+/** `TORD-4ea011ed6d889547` → `…6d889547`: lo que se lee en voz alta. */
+function shortReference(reference) {
+  const text = String(reference ?? '')
+  return text.length > 12 ? `…${text.slice(-8)}` : text
+}
+
 function uploadQueueProof(orderId, file) {
   return uploadDoorQueueProof(orderId, file, { requestUpload: requestDoorQueueProofUpload })
 }
@@ -512,8 +518,8 @@ export default function DoorQueueSheet({
     })
   }
 
-  function openReason(orderId, action) {
-    setReasonDrafts((current) => ({ ...current, [orderId]: { action, reason: '' } }))
+  function openReason(orderId, action, reason = '') {
+    setReasonDrafts((current) => ({ ...current, [orderId]: { action, reason } }))
   }
 
   function closeReason(orderId) {
@@ -690,7 +696,11 @@ export default function DoorQueueSheet({
         <span className="door-queue__gate-code">{code}</span>
         <span className="door-queue__code-action" aria-live="polite">
           {done ? <CheckCircle2 size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-          {t(done ? 'admin.ticketOrders.doorQueue.codeCopied' : 'admin.ticketOrders.doorQueue.codeCopy')}
+          {t(
+            done
+              ? 'admin.ticketOrders.doorQueue.codeCopied'
+              : 'admin.ticketOrders.doorQueue.codeCopy',
+          )}
         </span>
       </button>
     )
@@ -845,12 +855,52 @@ export default function DoorQueueSheet({
             <p className="door-queue__hint">{t('admin.ticketOrders.doorQueue.photoOptional')}</p>
           </div>
         ) : null}
+        {order.duplicateOf ? (
+          <p className="door-queue__duplicate" role="note">
+            <Copy size={16} aria-hidden />
+            <span>
+              {t('admin.ticketOrders.doorQueue.duplicateNote', {
+                reference: shortReference(order.duplicateOf.reference),
+                when: order.duplicateOf.createdAt
+                  ? formatRelativeTime(order.duplicateOf.createdAt, locale)
+                  : '—',
+                entered: order.duplicateOf.entered ?? 0,
+                total: order.duplicateOf.total ?? 0,
+              })}
+            </span>
+          </p>
+        ) : null}
         {renderFailure(order.id)}
         {reasonDrafts[order.id] ? (
           renderReasonForm(order)
         ) : (
           <div className="door-queue__actions">
-            <Button type="button" onClick={() => approve(order)} disabled={busy}>
+            {order.duplicateOf ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="door-queue__danger-btn"
+                disabled={busy}
+                onClick={() =>
+                  openReason(
+                    order.id,
+                    'reject',
+                    t('admin.ticketOrders.doorQueue.duplicateReason', {
+                      reference: order.duplicateOf.reference ?? '',
+                    }),
+                  )
+                }
+              >
+                <Ban size={16} aria-hidden />
+                {t('admin.ticketOrders.doorQueue.duplicateReject')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant={order.duplicateOf ? 'secondary' : undefined}
+              onClick={() => approve(order)}
+              disabled={busy}
+            >
               {working ? (
                 <LoaderCircle size={16} className="door-queue__spin" aria-hidden />
               ) : (
@@ -877,14 +927,17 @@ export default function DoorQueueSheet({
             >
               {t('admin.ticketOrders.doorQueue.mismatch')}
             </button>
-            <button
-              type="button"
-              className="door-sale__link door-queue__danger"
-              disabled={busy}
-              onClick={() => openReason(order.id, 'reject')}
-            >
-              {t('admin.ticketOrders.doorQueue.reject')}
-            </button>
+            {/* Con la duplicada, su rechazo ya está arriba con el motivo listo. */}
+            {order.duplicateOf ? null : (
+              <button
+                type="button"
+                className="door-sale__link door-queue__danger"
+                disabled={busy}
+                onClick={() => openReason(order.id, 'reject')}
+              >
+                {t('admin.ticketOrders.doorQueue.reject')}
+              </button>
+            )}
           </div>
         )}
       </>
@@ -1019,9 +1072,7 @@ export default function DoorQueueSheet({
                 type="button"
                 className="door-sale__email-fix"
                 disabled={busy}
-                onClick={() =>
-                  setEmailDrafts((current) => ({ ...current, [order.id]: draftFix }))
-                }
+                onClick={() => setEmailDrafts((current) => ({ ...current, [order.id]: draftFix }))}
               >
                 {t('admin.ticketOrders.doorSale.emailFix', { email: draftFix })}
               </button>
@@ -1126,9 +1177,11 @@ export default function DoorQueueSheet({
               several ? ` ${enteredCount}/${order.attendees.length}` : ''
             }`,
           }
-        : allView && allFilter === order.kind
-          ? null
-          : { tone: order.kind, label: t(`admin.ticketOrders.doorQueue.kind.${order.kind}`) }
+        : order.duplicateOf
+          ? { tone: 'duplicate', label: t('admin.ticketOrders.doorQueue.duplicateBadge') }
+          : allView && allFilter === order.kind
+            ? null
+            : { tone: order.kind, label: t(`admin.ticketOrders.doorQueue.kind.${order.kind}`) }
     // El monto es para cobrar: en la fila sólo si falta cobrarlo.
     const collect = PENDING_KINDS.has(order.kind)
     return (
@@ -1154,7 +1207,9 @@ export default function DoorQueueSheet({
           </span>
           <span className="door-queue__meta">
             {badge ? (
-              <span className={`door-queue__kind door-queue__kind--${badge.tone}`}>{badge.label}</span>
+              <span className={`door-queue__kind door-queue__kind--${badge.tone}`}>
+                {badge.label}
+              </span>
             ) : null}
             {amount && collect ? <strong>{amount}</strong> : null}
             {when ? <small>{formatRelativeTime(when, locale)}</small> : null}
@@ -1222,8 +1277,12 @@ export default function DoorQueueSheet({
       className="door-sale door-queue"
       eyebrow={eventTitle || null}
       icon={QrCode}
-      title={t(allView ? 'admin.ticketOrders.doorQueue.allTitle' : 'admin.ticketOrders.doorQueue.title')}
-      description={t(allView ? 'admin.ticketOrders.doorQueue.allLead' : 'admin.ticketOrders.doorQueue.lead')}
+      title={t(
+        allView ? 'admin.ticketOrders.doorQueue.allTitle' : 'admin.ticketOrders.doorQueue.title',
+      )}
+      description={t(
+        allView ? 'admin.ticketOrders.doorQueue.allLead' : 'admin.ticketOrders.doorQueue.lead',
+      )}
       busy={busy}
       onClose={onClose}
       initialFocusRef={searchRef}

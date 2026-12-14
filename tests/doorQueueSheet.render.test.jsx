@@ -546,6 +546,36 @@ describe('Aprobar QRs: efectivo, sin comprobante y aprobadas', () => {
     expect(handlers.prepareFiles).not.toHaveBeenCalled()
   })
 
+  // 13/12: 23 de 42 pendientes del Pitbull repetían una compra ya aprobada.
+  it('posible duplicada: lo marca, dice cuál es la aprobada y rechaza con el motivo listo', async () => {
+    const rejectOrder = vi.fn(async () => ({ orderId: 'o-1', status: 'rechazado' }))
+    const duplicate = {
+      ...ORDER,
+      duplicateOf: {
+        reference: 'TORD-0000AAAA1111BBBB',
+        createdAt: new Date().toISOString(),
+        total: 1,
+        entered: 1,
+      },
+    }
+    renderSheet({ rejectOrder, loadQueue: vi.fn(async () => queue([duplicate])) })
+    const row = await screen.findByRole('button', { name: /Camila Rearte/ })
+    expect(row.textContent).toContain('Posible duplicada')
+    fireEvent.click(row)
+    expect(screen.getByRole('note').textContent).toContain('…1111BBBB')
+    expect(screen.getByRole('note').textContent).toContain('Entraron 1 de 1')
+    // Aprobarla sigue a mano: la persona puede haber comprado para otro día.
+    expect(screen.getByRole('button', { name: 'Aprobar y enviar QR' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar como duplicada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar compra' }))
+    await waitFor(() =>
+      expect(rejectOrder).toHaveBeenCalledWith(
+        'o-1',
+        'Compra duplicada: tu entrada ya está aprobada en la compra TORD-0000AAAA1111BBBB.',
+      ),
+    )
+  })
+
   // 12/12, pedido del usuario: todo el staff de Seguridad da de alta y de baja.
   it('rechaza una pendiente con motivo y la saca de la lista', async () => {
     const rejectOrder = vi.fn(async () => ({ orderId: 'o-1', status: 'rechazado' }))
@@ -706,9 +736,11 @@ describe('DoorQueueButton', () => {
   it('muestra cuántas esperan y abre la hoja', async () => {
     const loadQueue = vi.fn(async () => queue([ORDER, { ...ORDER, id: 'o-2' }]))
     renderButton({ enabled: true, loadQueue })
+    // Las dos son fotos de transferencia: el rótulo lo dice (y la cámara lo marca).
     const trigger = await screen.findByRole('button', {
-      name: 'Aprobar QRs: 2 esperando',
+      name: 'Aprobar QRs: 2 esperando · 2 con foto para aprobar',
     })
+    expect(trigger.querySelector('.door-queue-trigger__count svg')).not.toBeNull()
     await act(async () => {
       fireEvent.click(trigger)
     })
@@ -740,10 +772,20 @@ describe('DoorQueueButton', () => {
     expect(screen.queryByRole('button', { name: /Efectivo Pérez/ })).toBeNull()
   })
 
+  it('sólo efectivo: el número sin cámara ni conteo de fotos', async () => {
+    const cash = { ...ORDER, kind: 'cash', proofUploadedAt: null }
+    const loadQueue = vi.fn(async () => queue([cash]))
+    renderButton({ enabled: true, loadQueue })
+    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    expect(trigger.querySelector('.door-queue-trigger__count svg')).toBeNull()
+  })
+
   it('una foto reciente no alarma', async () => {
     const loadQueue = vi.fn(async () => queue([ORDER]))
     renderButton({ enabled: true, loadQueue })
-    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    const trigger = await screen.findByRole('button', {
+      name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar',
+    })
     expect(trigger.className).not.toContain('door-queue-trigger--stale')
   })
 
@@ -803,13 +845,15 @@ describe('DoorQueueButton', () => {
       .mockResolvedValue(queue([ORDER, cash, fresh]))
     renderButton({ enabled: true, loadQueue })
     // Lo que ya estaba al abrir el puesto no es nuevo.
-    const trigger = await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando' })
+    const trigger = await screen.findByRole('button', {
+      name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar',
+    })
     expect(trigger.className).not.toContain('door-queue-trigger--fresh')
     expect(screen.getByRole('status').textContent).toBe('')
 
     // Un efectivo nuevo no avisa: lo trae la persona, ya está en la puerta.
     returnToTab()
-    await screen.findByRole('button', { name: 'Aprobar QRs: 2 esperando' })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 2 esperando · 1 con foto para aprobar' })
     expect(screen.getByRole('status').textContent).toBe('')
 
     returnToTab()

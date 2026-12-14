@@ -1250,6 +1250,9 @@ export function createTicketRoutes({
       enabled: z.boolean(),
       validFrom: z.string().datetime().nullable().optional(),
       validUntil: z.string().datetime().nullable().optional(),
+      // «Habilitar para hoy» de la puerta: por qué se dejó pasar. Va al actor
+      // de la auditoría (la función lo guarda en actor_id, cortado a 200).
+      reason: z.string().trim().min(3).max(120).optional(),
     })
     .superRefine((value, context) => {
       if (!value.enabled) return
@@ -2678,6 +2681,20 @@ export function createTicketRoutes({
   // guiones, y un número entero (no un pedazo).
   const isDoorDniQuery = (query) => /^[\d.\s-]+$/.test(query) && Boolean(canonicalDni(query))
 
+  async function approvedTwinsFor(eventId, rows) {
+    const pending = (rows ?? []).filter((row) => row.status === 'pendiente')
+    if (!pending.length || typeof repo().listApprovedForBuyers !== 'function') return []
+    try {
+      return await repo().listApprovedForBuyers(eventId, {
+        athleteIds: pending.map((row) => row.buyer_athlete_id),
+        emails: pending.map((row) => row.buyer_email),
+      })
+    } catch (error) {
+      logger.warn('tickets.door_queue_twins_failed', { eventId, err: error })
+      return []
+    }
+  }
+
   router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
     try {
       assertDoorQueueAccess(req, req.params.eventSlug)
@@ -2717,9 +2734,12 @@ export function createTicketRoutes({
         buyerRead,
       ])
       const full = req.auth.user.role !== 'seguridad_plu_arg'
+      // La misma compra ya aprobada: la fila la marca como posible duplicada.
+      // Es una ayuda: si la lectura falla, la fila sale igual, sin la marca.
+      const approvedRows = all ? [] : await approvedTwinsFor(eventId, rows)
       const built = all
         ? buildDoorOrders(rows, query, { buyerAthleteIds, full })
-        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds }) }
+        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds, approvedRows }) }
       const found = dniRead && built.orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({
@@ -3784,7 +3804,9 @@ export function createTicketRoutes({
         const ticket = await repo().resolveTicketById?.(ticketId)
         if (!ticket) throw new HttpError(404, 'Entrada no encontrada.')
         assertEventScope(req, ticket.event_id ?? ticket.eventId)
-        const result = await repo().setAccessOverride(ticketId, req.validatedBody, actor(req))
+        const { reason, ...override } = req.validatedBody
+        const who = reason ? `${actor(req)} · motivo: ${reason}` : actor(req)
+        const result = await repo().setAccessOverride(ticketId, override, who)
         res.json(result)
       } catch (error) {
         next(error)

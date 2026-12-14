@@ -3,6 +3,7 @@ import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { useMeetCountdown } from '../../hooks/useMeetCountdown.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { isEventInProgress } from '../../lib/eventInProgress.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import CueIcon from './CueIcon.jsx'
 import { hasFinePointer } from '../../motion/useReducedMotion.ts'
@@ -204,7 +205,12 @@ function SeasonLane({ action, onActivate, t, locale, lineMotion = null }) {
   const title =
     event?.title ??
     (kind === 'tickets' ? t('hero.seasonTicketsFallback') : t('hero.seasonRegisterFallback'))
-  const copy = laneCopy(kind, title, t)
+  const baseCopy = laneCopy(kind, title, t)
+  // Mientras se disputa, el estado es "En vivo": la acción (comprar, ver la
+  // ficha) no cambia.
+  const copy = isEventInProgress(event)
+    ? { ...baseCopy, status: t('status.en_vivo'), live: true }
+    : baseCopy
   // Cuánto falta es el dato que hace actuar: va entre la sede y el estado.
   const countText = useMeetCountdown(event)
   const footMotion = lineMotion?.(4) ?? null
