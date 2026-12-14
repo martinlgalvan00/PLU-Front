@@ -24,6 +24,7 @@ export default function EventCard({
   onSelect,
   actionLabel = 'Inscribirme',
   actionLive = null,
+  inProgress = false,
   variant = 'default',
 }) {
   const { t } = useI18n()
@@ -33,8 +34,14 @@ export default function EventCard({
   // Inscripción cerrada + entradas en venta: el público no debe leer solo "Cerrado".
   const showTicketsCue = ticketsAvailable && !registrationLive && status !== 'finalizado'
   const { label: rawStatusLabel, tone: rawTone } = getStatusMeta(status, t)
-  const statusLabel = showTicketsCue ? t('pages.events.ticketsOnSaleStatus') : rawStatusLabel
-  const tone = showTicketsCue ? 'success' : rawTone
+  // Se está disputando: "En vivo" gana a "Entradas a la venta" y a "Cerrado".
+  // La acción (comprar, ver la ficha) no cambia.
+  const statusLabel = inProgress
+    ? t('status.en_vivo')
+    : showTicketsCue
+      ? t('pages.events.ticketsOnSaleStatus')
+      : rawStatusLabel
+  const tone = inProgress || showTicketsCue ? 'success' : rawTone
   const isLive = actionLive == null ? registrationLive : Boolean(actionLive)
   const secondaryLabel = t('pages.events.listViewEvent')
   const isMinimal = variant === 'minimal'

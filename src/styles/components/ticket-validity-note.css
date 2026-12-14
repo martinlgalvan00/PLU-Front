@@ -1,0 +1,25 @@
+/*
+ * «La entrada dice qué vale» (TicketValidityNote). Texto abierto, sin caja:
+ * la vigencia en tinta, el estado y la instrucción del par un paso abajo.
+ */
+.ticket-validity-note {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-width: 52ch;
+  padding: 0;
+}
+
+.ticket-validity-note__line {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.ticket-validity-note__line:first-child {
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}

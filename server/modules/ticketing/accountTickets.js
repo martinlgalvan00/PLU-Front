@@ -1,8 +1,10 @@
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
 import {
   credentialEntryAt,
+  credentialLastEntryAt,
   holderCredentialState,
   holderMayShowQr,
+  ticketAccessOverride,
 } from '../../../src/lib/ticketHolderState.js'
 import { resolveTicketDayChange } from '../../../src/lib/ticketDayChange.js'
 import { resolveTicketRevealPolicy, ticketRevealState } from '../../../src/lib/ticketReveal.js'
@@ -136,6 +138,16 @@ function withTypeValidityMode(ticket) {
   return typeMode && typeMode !== ticket.qr_validity_mode ? { ...ticket, qr_validity_mode: typeMode } : ticket
 }
 
+function presentAccessOverride(ticket, paid) {
+  const override = paid ? ticketAccessOverride(ticket) : null
+  return override
+    ? {
+        access_override_valid_from: override.validFrom,
+        access_override_valid_until: override.validUntil,
+      }
+    : {}
+}
+
 export function presentTicket(rawTicket, paid, revealPolicy, now = new Date(), signingKeys = getTicketSigningKeys()) {
   const ticket = withTypeValidityMode(rawTicket)
   const reveal = paid ? ticketRevealState(ticket, revealPolicy, now) : { sealed: false, revealAt: null }
@@ -162,6 +174,10 @@ export function presentTicket(rawTicket, paid, revealPolicy, now = new Date(), s
     access_activated_at: ticket.access_activated_at ?? ticket.accessActivatedAt ?? null,
     // Cuándo entró ESTA credencial (no el juego): null si no entró o no se sabe.
     checked_in_at: paid ? credentialEntryAt(ticket) || null : null,
+    // El último (el de hoy, en un pase de varios días): "Ya ingresó hoy a las…".
+    last_checked_in_at: paid ? credentialLastEntryAt(ticket) || null : null,
+    // La ventana de una excepción de acceso, sólo si está cargada.
+    ...presentAccessOverride(ticket, paid),
     pass_sealed: Boolean(paid && reveal.sealed),
     reveal_at: paid ? reveal.revealAt : null,
     attendee_name: ticket.attendee_name ?? ticket.attendeeName ?? null,

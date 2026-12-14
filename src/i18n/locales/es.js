@@ -1001,6 +1001,7 @@ export default {
     agotado: 'Cupo lleno',
     cerrado: 'Cerrado',
     finalizado: 'Finalizado',
+    en_vivo: 'En vivo',
     usada: 'Ingresó',
     needs_membership: 'Falta la afiliación',
     processed: 'Procesado',
@@ -1337,6 +1338,37 @@ export default {
           proof: 'Compró {{count}} entradas para otras personas y subió la transferencia ({{amount}}). Revisala y habilitalas acá.',
           no_proof: 'Compró {{count}} entradas para otras personas, por transferencia sin foto ({{amount}}). Pedile el comprobante y habilitalas acá.',
           mixed: 'Compró {{count}} entradas para otras personas que faltan pagar. Resolvelas acá.',
+        },
+      },
+      // QR que no llevó a ninguna entrada (services/stationRejection.js): qué
+      // fue y qué hacer. `next` va con el botón de buscar; `nextDesk`, sin
+      // señal o sin la búsqueda. Nunca datos de otra persona.
+      rejection: {
+        search: 'Buscar por DNI o nombre',
+        not_plu: {
+          title: 'Este QR no es una entrada de PLU',
+          next: 'Pedile el QR de su entrada o de su cuenta. Si no lo tiene, buscalo por DNI o nombre.',
+          nextDesk: 'Pedile el QR de su entrada o de su cuenta. Si no lo tiene, no pasa: derivá a la mesa.',
+        },
+        other_event: {
+          title: 'Este QR es de otro evento',
+          next: 'Con ese QR no pasa. Puede tener una entrada de este evento: buscala por DNI o nombre.',
+          nextDesk: 'Con ese QR no pasa: derivá a la mesa.',
+        },
+        unreadable: {
+          title: 'No se leyó bien: acercá la pantalla o subí el brillo',
+          next: 'Volvé a escanear. Si sigue sin leerse, buscalo por DNI o nombre.',
+          nextDesk: 'Volvé a escanear. Si sigue sin leerse, derivá a la mesa.',
+        },
+        not_found: {
+          title: 'Entrada no encontrada',
+          next: 'Con ese QR no pasa. Buscalo por DNI o nombre; si no aparece, derivá a la mesa.',
+          nextDesk: 'Con ese QR no pasa. Sin la búsqueda, derivá a la mesa.',
+        },
+        replaced: {
+          title: 'Este QR fue reemplazado: pedí el último que le llegó por mail',
+          next: 'El QR anterior ya no vale. Si no tiene el nuevo, buscalo por DNI o nombre.',
+          nextDesk: 'El QR anterior ya no vale. Si no tiene el nuevo, derivá a la mesa.',
         },
       },
       practice: {
@@ -5332,6 +5364,7 @@ export default {
         ticketNumber: 'N° de entrada',
         venue: 'Sede',
         day: 'Jornada',
+        validity: 'Vigencia',
         access: 'Acceso',
         zones: 'Habilita',
         gateHint: 'Si no se puede escanear el QR, decile este código a seguridad.',
@@ -5367,6 +5400,27 @@ export default {
       attendeesFix_one: 'Completá los datos de la entrada marcada.',
       attendeesFix_other: 'Completá los datos de {{count}} entradas marcadas.',
       rowPrice: 'Precio',
+      // «La entrada dice qué vale» (ticketValidityCopy.js): Mis entradas, PDF y mail.
+      validity: {
+        or: ' o ',
+        and: ' y ',
+        oneDayPick: 'Válida un solo día: {{days}}',
+        oneDayRule: 'El primer ingreso lo deja válido sólo hasta el final de ese día.',
+        singleDay: 'Válida solo el {{date}}',
+        twoDays: 'Válida los dos días: {{days}}',
+        allDays: 'Válida las {{count}} jornadas: {{days}}',
+        lockedDay: 'Día fijado: {{date}}',
+        usedDay: 'Usada el {{date}} a las {{time}}',
+        usedDayOthers: 'Usada el {{date}} a las {{time}}. No vale el {{others}}.',
+        usedToday: 'Usada hoy a las {{time}}',
+        usedTodayOthers: 'Usada hoy a las {{time}}. No vale el {{others}}.',
+        enteredToday: 'Ya ingresó hoy a las {{time}}',
+        enteredTodayNext: 'Ya ingresó hoy a las {{time}}. Vuelve a valer el {{date}}.',
+        override: 'Habilitada por excepción hasta el {{date}} a las {{time}}',
+        pairSameDay:
+          'Mismo pase, mismo día: mostrá uno en la puerta y el otro en la entrada en calor.',
+        pairEachDay: 'Mismo pase: mostrá uno en la puerta y el otro en la entrada en calor.',
+      },
       wallet: {
         filterAria: 'Filtrar por jornada',
         filterAll: 'Todas',
@@ -5387,8 +5441,6 @@ export default {
         statusExpired: 'Venció',
         credentialExpired: 'Credencial vencida',
         credentialUsed: 'Ya ingresaste',
-        firstEntryDay: 'El primer ingreso lo deja válido sólo hasta el final de ese día.',
-        sameQr: 'Un solo QR para estas jornadas.',
         // Juego de QRs de una misma compra (Espectador + ENTRENADOR): una entrada.
         bundle: {
           eyebrow: 'Una entrada · {{count}} QRs',

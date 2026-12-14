@@ -11,6 +11,7 @@ import MotionContentSwap from '../../motion/MotionContentSwap.tsx'
 import { useActiveIndicator } from '../../motion/useActiveIndicator.ts'
 import TicketPassPreview from './TicketPassPreview.jsx'
 import TicketPdfSheet from './TicketPdfSheet.jsx'
+import TicketValidityNote from './TicketValidityNote.jsx'
 import TicketHandoutList from './TicketHandoutList.jsx'
 import TicketDoorPass from './TicketDoorPass.jsx'
 import TicketPerks from './TicketPerks.jsx'
@@ -22,6 +23,7 @@ import {
   collectBuyerTicketDayFilters,
   compactAccessDaysLabel,
   describeBuyerTicketDays,
+  formatAccessDayDate,
 } from '../../lib/buyerTicketDays.js'
 import { ticketKindLabel, ticketSwitcherLabels } from '../../lib/buyerTicketLabels.js'
 import { ticketTypeNameParts } from '../../lib/eventPricing.js'
@@ -33,7 +35,7 @@ import { generateCredentialQr } from '../../lib/credentialQr.js'
 import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { canSharePdf } from '../../services/ticketPdfService.js'
 import { HOLDER_CREDENTIAL_STATE, holderCredentialState } from '../../lib/ticketHolderState.js'
-import { TICKET_ACCESS_POLICY_MODE } from '../../lib/ticketValidityPolicy.js'
+import { describeTicketValidity, ticketValidityLines } from '../../lib/ticketValidityCopy.js'
 import {
   buildCardFilename,
   downloadCard,
@@ -139,9 +141,10 @@ export default function BuyerTicketsWallet({
     : { title: '', note: '' }
   // Los QRs de la misma compra son UNA entrada: qué día vale y qué pasó con
   // cada uno se dice una vez para el juego, no QR por QR.
-  const selectedBundle = describeBuyerBundle(
-    bundles.find((bundle) => bundle.credentials.some((item) => item.id === selected?.id))?.credentials,
-  )
+  const selectedBundleCredentials =
+    bundles.find((bundle) => bundle.credentials.some((item) => item.id === selected?.id))
+      ?.credentials ?? []
+  const selectedBundle = describeBuyerBundle(selectedBundleCredentials)
 
   // Qué puerta o zona abre esta credencial. Con una sola entrada común es
   // obvio (la puerta) y no se dice; con varias, o una zona propia, sí.
@@ -181,11 +184,20 @@ export default function BuyerTicketsWallet({
   const selectedRevealWhen = selectedSealed
     ? formatTicketRevealShort(selected.revealAt, locale)
     : ''
-  const firstEntryHint =
-    qrLive &&
-    !selectedBundle &&
-    selected?.validityMode === TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY &&
-    !selected?.accessActivatedAt
+  // «La entrada dice qué vale»: días, estado y, en un par, para qué es cada QR.
+  const selectedValidity = selected
+    ? describeTicketValidity(selected, { bundle: selectedBundleCredentials })
+    : null
+  // Un par de QRs que abren los dos puestos: "cada QR abre su puesto" ya no
+  // es cierto, y la línea del par lo dice mejor.
+  const showBundleSummary = Boolean(
+    selectedBundle && !(selectedBundle.state === 'shared' && selectedValidity?.pair),
+  )
+  const validityLines = ticketValidityLines(selectedValidity, {
+    t,
+    locale,
+    withBundleSummary: showBundleSummary,
+  })
 
   const switcherLabels = ticketSwitcherLabels(visibleTickets, { locale })
   const selectedIndex = Math.max(
@@ -323,9 +335,10 @@ export default function BuyerTicketsWallet({
   const exportableTickets = visibleTickets.filter((ticket) => isPdfExportable(ticket))
 
   function pdfSheetProps(ticket, position) {
-    const multi =
-      (bundles.find((bundle) => bundle.credentials.some((item) => item.id === ticket.id))
-        ?.credentials.length ?? 0) > 1
+    const bundleCredentials =
+      bundles.find((bundle) => bundle.credentials.some((item) => item.id === ticket.id))
+        ?.credentials ?? []
+    const multi = bundleCredentials.length > 1
     const access = ticketTypeNameParts(ticketKindLabel(ticket, multi), locale)
     const scopes = ticket.credentialScopes ?? []
     const zones =
@@ -337,6 +350,11 @@ export default function BuyerTicketsWallet({
       date: displayEventDate(ticket, event, locale),
       venue: ticket.eventVenue || event?.venue || '',
       dayLabel: allDaysById.get(ticket.id)?.label ?? '',
+      // El papel circula por chats: dice qué días vale y, en un par, que es el mismo día.
+      validityLines: ticketValidityLines(
+        describeTicketValidity(ticket, { bundle: bundleCredentials }),
+        { t, locale },
+      ).map((line) => line.text),
       accessTitle: access.title,
       zones,
       holder: ticket.attendeeName,
@@ -649,7 +667,8 @@ export default function BuyerTicketsWallet({
           <div className="buyer-tickets-wallet__sheet">
             <div className="buyer-tickets-wallet__sheet-main">
               {renderIdentity({ showHolder: true })}
-              <TicketBundleSummary bundle={selectedBundle} />
+              <TicketValidityNote lines={validityLines} />
+              {showBundleSummary ? <TicketBundleSummary bundle={selectedBundle} /> : null}
               {dayControl}
             </div>
           </div>
@@ -686,7 +705,13 @@ export default function BuyerTicketsWallet({
                 attendeeName={selected.attendeeName}
                 credentialLabel={selectedMulti ? selectedAccess.title : ''}
                 date={displayEventDate(selected, event, locale)}
-                dayPassLabel={selectedDays?.label ?? ''}
+                dayPassLabel={
+                  // Habilitada por excepción: el pase muestra el día que abre hoy,
+                  // no el día que fijó el primer ingreso.
+                  selectedValidity?.override?.day
+                    ? formatAccessDayDate(selectedValidity.override.day, locale)
+                    : (selectedDays?.label ?? '')
+                }
                 eventSlug={selected.eventSlug || event?.slug || ''}
                 eventTitle={selected.eventTitle || event?.title || ''}
                 displayCode={selected.gateCode || selected.ticketCode || ''}
@@ -707,19 +732,11 @@ export default function BuyerTicketsWallet({
           <div className="buyer-tickets-wallet__sheet">
             <div className="buyer-tickets-wallet__sheet-main">
               {renderIdentity({ showHolder: !qrLive })}
-              <TicketBundleSummary bundle={selectedBundle} />
+              {/* Qué días vale y qué pasó con este QR (reemplaza "Un solo QR
+                  para estas jornadas" y la regla del primer ingreso). */}
+              <TicketValidityNote lines={validityLines} />
+              {showBundleSummary ? <TicketBundleSummary bundle={selectedBundle} /> : null}
               {dayControl}
-              {/* "Un solo QR para estas jornadas" es de un pase que entra todos
-                  esos días. El de 1 día a elección entra uno solo: decirlo ahí
-                  hacía creer que valía los dos. Ya usado, no aplica. */}
-              {(selectedDays?.days.length ?? 0) > 1 &&
-              !qrSpent &&
-              selected?.validityMode !== TICKET_ACCESS_POLICY_MODE.FIRST_ENTRY_DAY ? (
-                <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.sameQr')}</p>
-              ) : null}
-              {firstEntryHint ? (
-                <p className="buyer-tickets-wallet__note">{t('pages.tickets.wallet.firstEntryDay')}</p>
-              ) : null}
               <TicketPerks addons={selected.addons} spent={qrSpent} />
             </div>
 

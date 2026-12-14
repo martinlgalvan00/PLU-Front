@@ -21,6 +21,7 @@ import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { isPaidCheckoutOpen, resolveLaunchOpenAt } from '../../lib/registrationSchedule.js'
 import { getPublicEventStatus } from '../../lib/publicRegistrationPhase.js'
+import { isEventInProgress } from '../../lib/eventInProgress.js'
 import { getStatusMeta, isRegistrationOpen } from '../../lib/status.js'
 import EventDatePlate from '../../motion/EventDatePlate.tsx'
 import MaskReveal from '../../motion/MaskReveal.tsx'
@@ -123,7 +124,10 @@ export default function PitbullSpotlight({
     const location = event?.location ?? PITBULL_CLASSIC.location
     const displayDate = event?.displayDate ?? PITBULL_CLASSIC.dateShort
     const status = getPublicEventStatus(event)
-    const { label: statusLabel, tone: statusTone } = getStatusMeta(status, t)
+    const { label: statusLabel, tone: statusTone } = getStatusMeta(
+      isEventInProgress(event) ? 'en_vivo' : status,
+      t,
+    )
 
     // Mismo criterio que PitbullHero: el CTA principal sigue el estado real
     // del evento — antes esta ficha ofrecía "Registrarme" aunque la
@@ -233,7 +237,9 @@ export default function PitbullSpotlight({
     const isClosed = eventStatus === 'cerrado'
     // "Cerrado" a secas, al lado de "Comprar entradas", se leía como evento
     // cerrado: lo cerrado es la inscripción de atletas (igual que en la ficha).
-    const statusLabel = isClosed
+    const statusLabel = isEventInProgress(event)
+      ? t('status.en_vivo')
+      : isClosed
       ? t('pages.pitbull.badgeClosed')
       : getStatusMeta(eventStatus, t).label
     const checkoutOpen =

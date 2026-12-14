@@ -285,9 +285,11 @@ async function openCobrosEntradas(page) {
       .first()
       .click()
   }
+  // Por el rótulo exacto, no por todo el texto del ítem: «Entradas» puede
+  // llevar al lado el contador de fotos por validar (como en admin-helpers).
   const entradas = page
     .locator('.ant-menu-item')
-    .filter({ hasText: /^Entradas$/ })
+    .filter({ has: page.getByText('Entradas', { exact: true }) })
     .filter({ visible: true })
     .first()
   if (!(await entradas.isVisible())) {

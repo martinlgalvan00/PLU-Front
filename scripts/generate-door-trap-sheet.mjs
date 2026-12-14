@@ -22,6 +22,7 @@ import { chromium } from '@playwright/test'
 import QRCode from 'qrcode'
 import es from '../src/i18n/locales/es.js'
 import adminEs from '../src/i18n/locales/admin.es.js'
+import { stationRejection, stationScanFormat } from '../src/services/stationRejection.js'
 import { DOOR_TRAPS } from './door-traps.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -56,15 +57,21 @@ async function qrSvg(text) {
   return QRCode.toString(text, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#05070a', light: '#ffffff' } })
 }
 
-function screenLine(key) {
-  const [tone, text] = SCREEN[key] ?? ['', key]
+// Sin ficha, el puesto dice qué fue según lo escaneado (services/stationRejection.js):
+// con señal ofrece buscar por DNI o nombre; sin señal, deriva a la mesa.
+function screenLine(key, trap, { online }) {
+  const [tone, fallback] = SCREEN[key] ?? ['', key]
+  const rejection = stationRejection({ outcome: key, format: stationScanFormat(trap.text) })
+  const copy = rejection ? station.rejection[rejection] : null
+  const text = copy ? `${copy.title}. ${online ? copy.next : copy.nextDesk}` : fallback
   return `<span class="tone tone--${tone === 'Rojo' ? 'red' : 'amber'}">${tone}</span> ${escape(text)}`
 }
 
-function offlineLines(value) {
-  const keys = [value].flat()
-  if (keys.length === 1) return screenLine(keys[0])
-  return keys.map((key, index) => `${index ? '<br /><em>o, sin la lista firmada:</em> ' : ''}${screenLine(key)}`).join('')
+function offlineLines(trap) {
+  const keys = [trap.offline].flat()
+  const line = (key) => screenLine(key, trap, { online: false })
+  if (keys.length === 1) return line(keys[0])
+  return keys.map((key, index) => `${index ? '<br /><em>o, sin la lista firmada:</em> ' : ''}${line(key)}`).join('')
 }
 
 async function cell(trap, index) {
@@ -79,8 +86,8 @@ async function cell(trap, index) {
         <h2>${escape(trap.title)}</h2>
         <p class="why">${escape(trap.why)}</p>
         <dl>
-          <div><dt>Con señal</dt><dd>${screenLine(trap.online)}</dd></div>
-          <div><dt>Sin señal</dt><dd>${offlineLines(trap.offline)}</dd></div>
+          <div><dt>Con señal</dt><dd>${screenLine(trap.online, trap, { online: true })}</dd></div>
+          <div><dt>Sin señal</dt><dd>${offlineLines(trap)}</dd></div>
         </dl>
       </div>
     </article>`
