@@ -103,10 +103,11 @@ export function createApp(deps = {}) {
     })
   app.use(healthRoutes())
   app.use('/api', healthRoutes())
-  // Errores del navegador -> logs (`client.error`). Sin base, siempre 204.
+  // Errores del navegador -> logs y, la primera vez de cada uno, la base
+  // (`client.error`). Siempre 204.
   app.use(
     '/api/client-errors',
-    createClientErrorRoutes(),
+    createClientErrorRoutes({ getClient: resolveSupabaseAdmin }),
   )
   app.use(
     '/api/internal',
@@ -231,6 +232,7 @@ export function createApp(deps = {}) {
       athleteRepository: deps.athleteRepository,
       platformSettingsRepository: deps.platformSettingsRepository,
       notificationRepository: deps.notificationRepository,
+      eventCredentialRepository: deps.eventCredentialRepository,
       env: deps.env ?? process.env,
       brevo: deps.brevo,
       ticketSigningKeys: deps.ticketSigningKeys,

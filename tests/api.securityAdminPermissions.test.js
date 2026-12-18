@@ -10,10 +10,11 @@ vi.mock('../server/services/sessionService.js', () => ({
 
 /**
  * "Administrador de Seguridad" (coordinador_seguridad) tal como quedó en la
- * base real el 10/12/2026: auditoría de la puerta sí, plata no. Ve el tablero,
- * el informe de escaneos y la planilla de SU evento; no acredita órdenes ni
- * ve comprobantes de pago. Los permisos son los de la fila del rol en la base
- * (src/lib/permissions.js los alinea desde qa/contrato-puerta).
+ * base real el 12/12/2026: auditoría de la puerta y habilitar entradas de SU
+ * evento, como el puesto (todo Seguridad aprueba QRs, decisión del usuario).
+ * Sigue sin Finanzas: no lista órdenes ni ve su traza en Cobros. Los permisos
+ * son los de la fila del rol en la base (src/lib/permissions.js los alinea;
+ * migración 20280126120000).
  */
 const ROLE_PERMISSIONS_IN_PRODUCTION = [
   'admin.checkin.audit',
@@ -21,6 +22,7 @@ const ROLE_PERMISSIONS_IN_PRODUCTION = [
   'admin.checkin.override',
   'admin.event_team.write',
   'admin.events.read',
+  'admin.tickets.enable',
 ]
 
 const EVENT_ID = 'e1111111-1111-4111-8111-111111111111'
@@ -88,7 +90,7 @@ async function request(method, path, body) {
 
 afterEach(() => vi.clearAllMocks())
 
-describe('Administrador de Seguridad: auditoría de su evento sí, plata no', () => {
+describe('Administrador de Seguridad: puerta y entradas de su evento sí, Finanzas no', () => {
   it.each([
     ['tablero', '/api/tickets/checkin/command-center/pitbull'],
     ['informe de escaneos', '/api/tickets/checkin/scan-report/pitbull'],
@@ -113,15 +115,27 @@ describe('Administrador de Seguridad: auditoría de su evento sí, plata no', ()
     ['acreditar una orden', 'POST', `/api/tickets/orders/${ORDER_ID}/approve`, {}],
     ['ver el comprobante', 'GET', `/api/tickets/orders/${ORDER_ID}/proof`],
     ['abrir el link del comprobante', 'GET', `/api/tickets/orders/${ORDER_ID}/proof-url`],
-  ])('no puede %s', async (_name, method, path, body) => {
+  ])('puede %s, como el puesto', async (_name, method, path, body) => {
     readSessionFromRequest.mockResolvedValue(securityAdmin())
-    expect(await request(method, path, body)).toBe(403)
+    const status = await request(method, path, body)
+    expect(status).not.toBe(401)
+    expect(status).not.toBe(403)
   })
 
-  it('si alguien le vuelve a dar admin.tickets.enable, llega a acreditar: el 403 depende de ese permiso', async () => {
+  it.each([
+    ['listar las órdenes de Cobros', '/api/tickets/orders'],
+    ['ver la traza de una orden', `/api/tickets/orders/${ORDER_ID}/trace`],
+  ])('no puede %s: Finanzas sigue cerrada', async (_name, path) => {
+    readSessionFromRequest.mockResolvedValue(securityAdmin())
+    expect(await request('GET', path)).toBe(403)
+  })
+
+  it('sin admin.tickets.enable no acredita: el permiso es lo que lo abre', async () => {
     const session = securityAdmin()
-    session.user.permissions = [...ROLE_PERMISSIONS_IN_PRODUCTION, 'admin.tickets.enable']
+    session.user.permissions = ROLE_PERMISSIONS_IN_PRODUCTION.filter(
+      (key) => key !== 'admin.tickets.enable',
+    )
     readSessionFromRequest.mockResolvedValue(session)
-    expect(await request('POST', `/api/tickets/orders/${ORDER_ID}/approve`, {})).not.toBe(403)
+    expect(await request('POST', `/api/tickets/orders/${ORDER_ID}/approve`, {})).toBe(403)
   })
 })

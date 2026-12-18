@@ -265,6 +265,26 @@ describe('GET /api/tickets/checkin/station/:slug/door-list', () => {
     }
   })
 
+  // 12/12, Pitbull: la lista se cuenta antes de cargarla, así que una base
+  // lenta (503) gastaba una de las seis bajadas sin entregar nada.
+  it('una bajada que falla no gasta una de las seis', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession())
+    const server = listen(appWith(supabaseDouble()))
+    try {
+      loadDoorSheet.mockRejectedValueOnce({ status: 503, message: 'base ocupada' })
+      loadDoorSheet.mockRejectedValueOnce({ status: 503, message: 'base ocupada' })
+      expect((await download(server)).status).toBe(503)
+      expect((await download(server)).status).toBe(503)
+      sheet()
+      for (let index = 0; index < 6; index += 1) {
+        expect((await download(server)).status).toBe(200)
+      }
+      expect((await download(server)).status).toBe(429)
+    } finally {
+      server.close()
+    }
+  })
+
   it('no baja la lista de otro evento ni la baja una cuenta que no es de puerta', async () => {
     readSessionFromRequest.mockResolvedValue(securitySession())
     sheet()

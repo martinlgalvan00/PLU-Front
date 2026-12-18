@@ -31,7 +31,10 @@ function PulseRequestPanel({ eventSlug, lastRequest, now, timeFormatter, onReque
     try {
       const result = await onRequest(eventSlug, note.trim())
       setNote('')
-      setMessage({ tone: 'ok', text: t(result?.recent ? 'admin.pulseBoard.requestRecent' : 'admin.pulseBoard.requestSent') })
+      setMessage({
+        tone: 'ok',
+        text: t(result?.recent ? 'admin.pulseBoard.requestRecent' : 'admin.pulseBoard.requestSent'),
+      })
       await onDone()
     } catch (requestError) {
       setMessage({
@@ -66,7 +69,10 @@ function PulseRequestPanel({ eventSlug, lastRequest, now, timeFormatter, onReque
           </Button>
         </div>
         {message ? (
-          <p className={`security-pulse__request-msg security-pulse__request-msg--${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
+          <p
+            className={`security-pulse__request-msg security-pulse__request-msg--${message.tone}`}
+            role={message.tone === 'error' ? 'alert' : 'status'}
+          >
             {message.text}
           </p>
         ) : null}
@@ -88,7 +94,9 @@ function PulseRequestPanel({ eventSlug, lastRequest, now, timeFormatter, onReque
                 expected: lastRequest.expected,
               })}
             </strong>
-            {lastRequest.issues ? ` · ${t('admin.pulseBoard.issuesCount', { count: lastRequest.issues })}` : ''}
+            {lastRequest.issues
+              ? ` · ${t('admin.pulseBoard.issuesCount', { count: lastRequest.issues })}`
+              : ''}
           </p>
           {lastRequest.missing?.length ? (
             <p className="security-pulse__request-missing">
@@ -120,7 +128,9 @@ function OpenIssue({ issue, now, timeFormatter, onResolve, t }) {
   const [error, setError] = useState(null)
   const noteId = useId()
   const minutes = minutesSince(issue.answeredAt, now)
-  const topicsText = (issue.topics ?? []).map((topic) => t(`staffPulse.topics.${topic}`)).join(' · ')
+  const topicsText = (issue.topics ?? [])
+    .map((topic) => t(`staffPulse.topics.${topic}`))
+    .join(' · ')
 
   const confirm = async (event) => {
     event.preventDefault()
@@ -130,36 +140,45 @@ function OpenIssue({ issue, now, timeFormatter, onResolve, t }) {
       await onResolve(issue.id, note.trim())
     } catch (resolveError) {
       setError(resolveError?.message || t('admin.pulseBoard.resolveError'))
+    } finally {
+      // Si se resolvió pero la relectura falló, el problema sigue a la vista:
+      // el botón no puede quedar trabado.
       setBusy(false)
     }
   }
 
   return (
     <li className="security-pulse__issue">
-      <div className="security-pulse__issue-head">
-        <strong>{issue.name}</strong>
-        <span>
-          {[issue.gate, timeFormatter.format(new Date(issue.answeredAt))].filter(Boolean).join(' · ')}
-          {minutes !== null ? ` · ${t('admin.pulseBoard.minutesAgo', { count: minutes })}` : ''}
-        </span>
+      <div className="security-pulse__issue-body">
+        <div className="security-pulse__issue-head">
+          <strong>{issue.name}</strong>
+          <span>
+            {[issue.gate, timeFormatter.format(new Date(issue.answeredAt))]
+              .filter(Boolean)
+              .join(' · ')}
+            {minutes !== null ? ` · ${t('admin.pulseBoard.minutesAgo', { count: minutes })}` : ''}
+          </span>
+        </div>
+        {issue.topics?.length ? (
+          <ul className="security-pulse__topics" aria-label={t('admin.pulseBoard.topicsLabel')}>
+            {issue.topics.map((topic) => (
+              <li key={topic}>{t(`staffPulse.topics.${topic}`)}</li>
+            ))}
+          </ul>
+        ) : null}
+        {/* Un aviso mandado solo con temas lleva los temas como texto: no repetirlos. */}
+        {issue.note && issue.note !== topicsText ? (
+          <p className="security-pulse__issue-note">{issue.note}</p>
+        ) : null}
+        {issue.pendingOffline > 0 || issue.online === false ? (
+          <p className="security-pulse__issue-meta">
+            <WifiOff size={14} aria-hidden />
+            {issue.online === false
+              ? t('admin.pulseBoard.answeredOffline', { count: issue.pendingOffline ?? 0 })
+              : t('admin.pulseBoard.pendingOffline', { count: issue.pendingOffline })}
+          </p>
+        ) : null}
       </div>
-      {issue.topics?.length ? (
-        <ul className="security-pulse__topics" aria-label={t('admin.pulseBoard.topicsLabel')}>
-          {issue.topics.map((topic) => (
-            <li key={topic}>{t(`staffPulse.topics.${topic}`)}</li>
-          ))}
-        </ul>
-      ) : null}
-      {/* Un aviso mandado solo con temas lleva los temas como texto: no repetirlos. */}
-      {issue.note && issue.note !== topicsText ? <p className="security-pulse__issue-note">{issue.note}</p> : null}
-      {issue.pendingOffline > 0 || issue.online === false ? (
-        <p className="security-pulse__issue-meta">
-          <WifiOff size={14} aria-hidden />
-          {issue.online === false
-            ? t('admin.pulseBoard.answeredOffline', { count: issue.pendingOffline ?? 0 })
-            : t('admin.pulseBoard.pendingOffline', { count: issue.pendingOffline })}
-        </p>
-      ) : null}
       {resolving ? (
         <form className="security-pulse__resolve" onSubmit={confirm}>
           <label htmlFor={noteId}>{t('admin.pulseBoard.resolutionLabel')}</label>
@@ -192,7 +211,12 @@ function OpenIssue({ issue, now, timeFormatter, onResolve, t }) {
           </div>
         </form>
       ) : (
-        <Button type="button" variant="outline" className="btn--small" onClick={() => setResolving(true)}>
+        <Button
+          type="button"
+          variant="outline"
+          className="btn--small security-pulse__issue-action"
+          onClick={() => setResolving(true)}
+        >
           <CheckCircle2 size={14} aria-hidden />
           {t('admin.pulseBoard.resolve')}
         </Button>
@@ -221,18 +245,27 @@ function PulseAreas({ areas, timeFormatter, t }) {
           {areas.map((area) => {
             const counts = [
               area.assigned
-                ? t('admin.pulseBoard.areaAnswered', { active: area.active, assigned: area.assigned })
+                ? t('admin.pulseBoard.areaAnswered', {
+                    active: area.active,
+                    assigned: area.assigned,
+                  })
                 : area.zone
                   ? t('admin.pulseBoard.areaNobody')
                   : t('admin.pulseBoard.areaActive', { active: area.active }),
               area.late ? t('admin.pulseBoard.areaLate', { count: area.late }) : null,
               area.openIssues ? t('admin.pulseBoard.areaOpen', { count: area.openIssues }) : null,
               area.lastAnsweredAt
-                ? t('admin.pulseBoard.areaLast', { time: timeFormatter.format(new Date(area.lastAnsweredAt)) })
+                ? t('admin.pulseBoard.areaLast', {
+                    time: timeFormatter.format(new Date(area.lastAnsweredAt)),
+                  })
                 : null,
             ].filter(Boolean)
             return (
-              <li key={`${area.zone ? 'z' : 'g'}:${area.name ?? ''}`} className="security-pulse__area" data-state={area.state}>
+              <li
+                key={`${area.zone ? 'z' : 'g'}:${area.name ?? ''}`}
+                className="security-pulse__area"
+                data-state={area.state}
+              >
                 <div className="security-pulse__area-head">
                   <strong>{area.name ?? t('admin.pulseBoard.areaLoose')}</strong>
                   <span className="security-pulse__area-state">
@@ -264,10 +297,8 @@ export default function SecurityPulseBoard({
   onRequest = requestStaffPulse,
 }) {
   const { t, locale } = useI18n()
-  const { data, error, loading, loadedAt, connected, reload, serverNow, stale } = useStaffPulseBoard(
-    eventSlug,
-    onLoad,
-  )
+  const { data, error, loading, loadedAt, connected, reload, serverNow, stale } =
+    useStaffPulseBoard(eventSlug, onLoad)
   const [announcement, setAnnouncement] = useState('')
   const seenIssuesRef = useRef(null)
 
@@ -363,7 +394,9 @@ export default function SecurityPulseBoard({
               {verdict.tone === 'ok' ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
             </span>
             <div>
-              <p className="security-pulse__verdict-title">{t(`admin.pulseBoard.verdict.${verdict.tone}`)}</p>
+              <p className="security-pulse__verdict-title">
+                {t(`admin.pulseBoard.verdict.${verdict.tone}`)}
+              </p>
               {verdict.reasons.length ? (
                 <ul className="security-pulse__verdict-reasons">
                   {verdict.reasons.map((reason) => (
@@ -382,6 +415,46 @@ export default function SecurityPulseBoard({
             </div>
           </div>
 
+          <div className="security-pulse__issues">
+            <div className="security-pulse__issues-head">
+              <h4>{t('admin.pulseBoard.openIssuesTitle')}</h4>
+              {Number.isFinite(totals.oldestOpenMinutes) ||
+              Number.isFinite(totals.resolveMedianMinutes) ? (
+                <p>
+                  {[
+                    Number.isFinite(totals.oldestOpenMinutes)
+                      ? t('admin.pulseBoard.oldestOpen', { minutes: totals.oldestOpenMinutes })
+                      : null,
+                    Number.isFinite(totals.resolveMedianMinutes)
+                      ? t('admin.pulseBoard.resolveMedian', {
+                          minutes: totals.resolveMedianMinutes,
+                          count: totals.resolvedInWindow,
+                        })
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              ) : null}
+            </div>
+            {openIssues.length ? (
+              <ul>
+                {openIssues.map((issue) => (
+                  <OpenIssue
+                    key={issue.id}
+                    issue={issue}
+                    now={serverNow}
+                    timeFormatter={timeFormatter}
+                    onResolve={resolve}
+                    t={t}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <p className="admin-event-security__empty">{t('admin.pulseBoard.noIssues')}</p>
+            )}
+          </div>
+
           <PulseRequestPanel
             eventSlug={eventSlug}
             lastRequest={data.lastRequest ?? null}
@@ -394,7 +467,11 @@ export default function SecurityPulseBoard({
 
           <PulseAreas areas={data.areas ?? []} timeFormatter={timeFormatter} t={t} />
 
-          <div className="admin-command-center__kpis security-pulse__kpis" role="group" aria-label={t('admin.pulseBoard.kpisLabel')}>
+          <div
+            className="admin-command-center__kpis security-pulse__kpis"
+            role="group"
+            aria-label={t('admin.pulseBoard.kpisLabel')}
+          >
             <AnalyticsStatTile
               label={t('admin.pulseBoard.okRate')}
               value={Number.isFinite(totals.okRateLastHour) ? `${totals.okRateLastHour} %` : '—'}
@@ -435,45 +512,6 @@ export default function SecurityPulseBoard({
             />
           </div>
 
-          <div className="security-pulse__issues">
-            <div className="security-pulse__issues-head">
-              <h4>{t('admin.pulseBoard.openIssuesTitle')}</h4>
-              {Number.isFinite(totals.oldestOpenMinutes) || Number.isFinite(totals.resolveMedianMinutes) ? (
-                <p>
-                  {[
-                    Number.isFinite(totals.oldestOpenMinutes)
-                      ? t('admin.pulseBoard.oldestOpen', { minutes: totals.oldestOpenMinutes })
-                      : null,
-                    Number.isFinite(totals.resolveMedianMinutes)
-                      ? t('admin.pulseBoard.resolveMedian', {
-                          minutes: totals.resolveMedianMinutes,
-                          count: totals.resolvedInWindow,
-                        })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              ) : null}
-            </div>
-            {openIssues.length ? (
-              <ul>
-                {openIssues.map((issue) => (
-                  <OpenIssue
-                    key={issue.id}
-                    issue={issue}
-                    now={serverNow}
-                    timeFormatter={timeFormatter}
-                    onResolve={resolve}
-                    t={t}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className="admin-event-security__empty">{t('admin.pulseBoard.noIssues')}</p>
-            )}
-          </div>
-
           <figure className="admin-command-center__rate security-pulse__chart">
             <figcaption>
               <span>
@@ -506,7 +544,9 @@ export default function SecurityPulseBoard({
             {series.length ? (
               <div className="admin-command-center__axis" aria-hidden>
                 <span>{timeFormatter.format(new Date(series[0].start))}</span>
-                <span>{timeFormatter.format(new Date(series[Math.floor(series.length / 2)].start))}</span>
+                <span>
+                  {timeFormatter.format(new Date(series[Math.floor(series.length / 2)].start))}
+                </span>
                 <span>{t('admin.pulseBoard.now')}</span>
               </div>
             ) : null}
@@ -522,51 +562,57 @@ export default function SecurityPulseBoard({
           <div className="admin-command-center__stations security-pulse__people">
             <h4>{t('admin.pulseBoard.peopleTitle')}</h4>
             {people.length ? (
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">{t('admin.pulseBoard.person')}</th>
-                    <th scope="col">{t('admin.pulseBoard.gate')}</th>
-                    <th scope="col">{t('admin.pulseBoard.lastAnswer')}</th>
-                    <th scope="col">{t('admin.pulseBoard.pendingColumn')}</th>
-                    <th scope="col">{t('admin.pulseBoard.errorsColumn')}</th>
-                    <th scope="col">{t('admin.pulseBoard.answers')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {people.map((person) => {
-                    const minutes = minutesSince(person.lastAnsweredAt, serverNow)
-                    return (
-                      <tr key={person.accountId} data-state={person.state}>
-                        <th scope="row">
-                          {person.name}
-                          {person.role ? <small>{person.role}</small> : null}
-                        </th>
-                        <td>{person.gate || '—'}</td>
-                        <td>
-                          <Pill tone={STATE_TONE[person.state]}>
-                            {t(`admin.pulseBoard.state.${person.state}`, {
-                              time: timeFormatter.format(new Date(person.lastAnsweredAt)),
-                              count: minutes ?? 0,
-                            })}
-                          </Pill>
-                        </td>
-                        <td>
-                          {person.pendingOffline ?? '—'}
-                          {person.online === false ? ` · ${t('admin.pulseBoard.offlineShort')}` : ''}
-                        </td>
-                        <td data-warn={person.errorsLastHour > 0 || undefined}>{person.errorsLastHour ?? 0}</td>
-                        <td>
-                          {person.answers}
-                          {person.issues
-                            ? ` · ${t('admin.pulseBoard.issuesCount', { count: person.issues })}`
-                            : ''}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
+              <div className="security-pulse__table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('admin.pulseBoard.person')}</th>
+                      <th scope="col">{t('admin.pulseBoard.gate')}</th>
+                      <th scope="col">{t('admin.pulseBoard.lastAnswer')}</th>
+                      <th scope="col">{t('admin.pulseBoard.pendingColumn')}</th>
+                      <th scope="col">{t('admin.pulseBoard.errorsColumn')}</th>
+                      <th scope="col">{t('admin.pulseBoard.answers')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {people.map((person) => {
+                      const minutes = minutesSince(person.lastAnsweredAt, serverNow)
+                      return (
+                        <tr key={person.accountId} data-state={person.state}>
+                          <th scope="row">
+                            {person.name}
+                            {person.role ? <small>{person.role}</small> : null}
+                          </th>
+                          <td>{person.gate || '—'}</td>
+                          <td>
+                            <Pill tone={STATE_TONE[person.state]}>
+                              {t(`admin.pulseBoard.state.${person.state}`, {
+                                time: timeFormatter.format(new Date(person.lastAnsweredAt)),
+                                count: minutes ?? 0,
+                              })}
+                            </Pill>
+                          </td>
+                          <td>
+                            {person.pendingOffline ?? '—'}
+                            {person.online === false
+                              ? ` · ${t('admin.pulseBoard.offlineShort')}`
+                              : ''}
+                          </td>
+                          <td data-warn={person.errorsLastHour > 0 || undefined}>
+                            {person.errorsLastHour ?? 0}
+                          </td>
+                          <td>
+                            {person.answers}
+                            {person.issues
+                              ? ` · ${t('admin.pulseBoard.issuesCount', { count: person.issues })}`
+                              : ''}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
             ) : (
               <p className="admin-event-security__empty">{t('admin.pulseBoard.peopleEmpty')}</p>
             )}
@@ -575,7 +621,9 @@ export default function SecurityPulseBoard({
 
           {resolvedIssues.length ? (
             <details className="security-pulse__resolved">
-              <summary>{t('admin.pulseBoard.resolvedTitle', { count: resolvedIssues.length })}</summary>
+              <summary>
+                {t('admin.pulseBoard.resolvedTitle', { count: resolvedIssues.length })}
+              </summary>
               <ul>
                 {resolvedIssues.map((issue) => (
                   <li key={issue.id}>
@@ -586,7 +634,9 @@ export default function SecurityPulseBoard({
                     <em>
                       {t('admin.pulseBoard.resolvedBy', {
                         name: issue.resolvedBy ?? '—',
-                        time: issue.resolvedAt ? timeFormatter.format(new Date(issue.resolvedAt)) : '—',
+                        time: issue.resolvedAt
+                          ? timeFormatter.format(new Date(issue.resolvedAt))
+                          : '—',
                       })}
                       {issue.resolutionNote ? ` · ${issue.resolutionNote}` : ''}
                     </em>

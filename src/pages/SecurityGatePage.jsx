@@ -1,6 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
-import { lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
 import authVisualPhotoAvif from '../assets/DSC00286-display.avif'
@@ -21,9 +21,14 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
 import { canCheckIn, canViewScanReport, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
-import { buildSecurityGatePath, parseSecurityGateLink } from '../lib/securityGateRoute.js'
+import {
+  buildSecurityGatePath,
+  clearDoorSaleIntentFromUrl,
+  parseSecurityGateLink,
+  wantsDoorSale,
+} from '../lib/securityGateRoute.js'
 import { normalizeGateCode } from '../lib/ticketGateCode.js'
-import { isRetryableCheckinFailure } from '../services/checkinFailure.js'
+import { classifyCheckinFailure, isRetryableCheckinFailure } from '../services/checkinFailure.js'
 import { runDoorAttempts } from '../services/doorRetry.js'
 import { securityStationAccessError } from '../services/securityStation.js'
 import { sessionStationZone } from '../lib/stationZone.js'
@@ -56,10 +61,38 @@ function gateLoginMessage(error, fallback) {
   return fallback
 }
 
+/**
+ * Un corte de red o un 5xx en el login se reintenta una vez sola antes de
+ * mostrar el error (12/12: un pico en la base dejaba a la puerta afuera). Un
+ * 429 no: reintentar sólo agrava el límite.
+ */
+async function loginWithOneRetry(login, values, delayMs = 900) {
+  try {
+    return await login(values)
+  } catch (error) {
+    const kind = classifyCheckinFailure(error)
+    if (kind !== 'network' && kind !== 'server') throw error
+    await new Promise((resolve) => setTimeout(resolve, delayMs))
+    return login(values)
+  }
+}
+
 function resolveGateEvent(adminEvents, eventSlug) {
   const fromAdmin = adminEvents?.find((item) => item.slug === eventSlug)
   if (fromAdmin) return fromAdmin
   return UPCOMING_EVENTS.find((item) => item.slug === eventSlug) ?? null
+}
+
+/**
+ * Tipos de entrada para vender en la puerta. Solo de datos reales: el panel
+ * (si la cuenta lo lee) o el catálogo público, que el puesto sí recibe y trae
+ * el precio de puerta. Nunca del contenido estático: sus ids no existen en la
+ * base y la venta fallaría.
+ */
+function resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug) {
+  const withTypes = (events) =>
+    events?.find((item) => item.slug === eventSlug && (item.ticketTypes?.length ?? 0) > 0)
+  return (withTypes(adminEvents) ?? withTypes(catalogEvents))?.ticketTypes ?? []
 }
 
 /**
@@ -105,6 +138,8 @@ function stripGateCredentialFromUrl() {
  */
 export default function SecurityGatePage({
   adminEvents,
+  /** Catálogo público: de ahí salen las entradas a vender en el puesto. */
+  catalogEvents = [],
   athletes,
   canEnableTickets = false,
   canForceCheckIn = false,
@@ -124,9 +159,32 @@ export default function SecurityGatePage({
   session,
   sessionPending = false,
   tickets,
+  /** Venta en puerta: sin `onSellAtDoor` la cuenta no vende. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { t } = useI18n()
   const event = resolveGateEvent(adminEvents, eventSlug)
+  const doorSaleTicketTypes = resolveDoorSaleTicketTypes(adminEvents, catalogEvents, eventSlug)
+  // Link del grupo de seguridad (`?venta=1`): se lee al montar, así sobrevive
+  // al login, y se borra de la URL recién cuando la hoja se abre. Se apaga
+  // también acá: el puesto desmonta el botón mientras confirma un escaneo y,
+  // al volver a montarlo, la hoja no tiene que abrirse sola otra vez.
+  const [openDoorSale, setOpenDoorSale] = useState(wantsDoorSale)
+  const onDoorSaleAutoOpen = useCallback(() => {
+    setOpenDoorSale(false)
+    clearDoorSaleIntentFromUrl()
+  }, [])
+  const doorSaleProps = {
+    onSellAtDoor,
+    onDiscardDoorSale,
+    getDoorSaleDraft,
+    openDoorSale,
+    onDoorSaleAutoOpen,
+    onGrantDoorCourtesy,
+  }
   const isAuthorized = canAccessSecurityEvent(session, eventSlug)
   // Sólo cuando ESTE link acepta su clave de atleta: el servidor manda el slug
   // únicamente con la casilla probada y para la puerta de ese evento. Sin eso
@@ -149,6 +207,21 @@ export default function SecurityGatePage({
   const [retryCode, setRetryCode] = useState('')
   const attemptedRef = useRef(false)
   const chooseAccount = hasInvite && Boolean(session) && !switchConfirmed
+  // Con mala señal en la sede, la sesión o el código pueden no contestar
+  // nunca: a los SLOW_GATE_LOADING_MS la rueda deja paso a «Reintentar» y a
+  // entrar con el código de puerta. Si la sesión llega después, el puesto se
+  // abre solo igual (12/12: "en seguridad no carga nada").
+  const loading = sessionPending || tokenPhase === 'loading'
+  const [slowLoading, setSlowLoading] = useState(false)
+  const [skipWait, setSkipWait] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false)
+      return undefined
+    }
+    const timer = setTimeout(() => setSlowLoading(true), SLOW_GATE_LOADING_MS)
+    return () => clearTimeout(timer)
+  }, [loading])
   const inviteFailed = tokenPhase.startsWith('securityGate.')
 
   function keepCurrentSession() {
@@ -219,6 +292,9 @@ export default function SecurityGatePage({
           kiosk={kiosk}
           onExit={onExit}
           onReauthenticate={onReauthenticate}
+          eventTitle={event?.title ?? ''}
+          ticketTypes={doorSaleTicketTypes}
+          {...doorSaleProps}
         />
       )
     }
@@ -249,11 +325,12 @@ export default function SecurityGatePage({
         securityZone={session?.securityZone ?? null}
         ticketTypes={event?.ticketTypes ?? []}
         tickets={tickets}
+        {...doorSaleProps}
       />
     )
   }
 
-  if (sessionPending || tokenPhase === 'loading') {
+  if (loading && !skipWait) {
     return (
       <main className="page auth-layout auth-layout--solo auth-layout--security-gate">
         <section className="auth-layout__content">
@@ -265,16 +342,41 @@ export default function SecurityGatePage({
               <span className="security-gate-loading__icon" aria-hidden>
                 <ShieldCheck size={24} />
               </span>
-              <h1 className="auth-immersive-glass__title">{t('securityGate.tokenLoadingTitle')}</h1>
+              <h1 className="auth-immersive-glass__title">
+                {slowLoading
+                  ? t('securityGate.slowLoadingTitle')
+                  : t('securityGate.tokenLoadingTitle')}
+              </h1>
               <p className="auth-immersive-glass__lead">
-                {event
-                  ? t('securityGate.tokenLoadingLeadWithEvent', { event: event.title })
-                  : t('securityGate.tokenLoadingLead')}
+                {slowLoading
+                  ? t('securityGate.slowLoadingLead')
+                  : event
+                    ? t('securityGate.tokenLoadingLeadWithEvent', { event: event.title })
+                    : t('securityGate.tokenLoadingLead')}
               </p>
-              <span
-                className="plu-spinner plu-spinner--lg security-gate-loading__spinner"
-                aria-hidden
-              />
+              {slowLoading ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    onClick={() => window.location.reload()}
+                  >
+                    {t('securityGate.slowLoadingRetry')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => setSkipWait(true)}
+                  >
+                    {t('securityGate.slowLoadingUseCode')}
+                  </button>
+                </>
+              ) : (
+                <span
+                  className="plu-spinner plu-spinner--lg security-gate-loading__spinner"
+                  aria-hidden
+                />
+              )}
             </div>
           </div>
         </section>
@@ -292,7 +394,7 @@ export default function SecurityGatePage({
       hadSession={Boolean(session) && !athleteBridge}
       athleteEmail={athleteBridge ? session.email : ''}
       onLogin={async (values) => {
-        await onLogin(values)
+        await loginWithOneRetry(onLogin, values)
         setTokenPhase('idle')
       }}
       onLoginWithToken={onLoginWithToken && (async (values) => {
@@ -306,6 +408,10 @@ export default function SecurityGatePage({
     />
   )
 }
+
+// Lo que puede tardar abrir la sesión con buena señal, con margen: pasado
+// esto, quien está en la puerta tiene que poder hacer algo.
+const SLOW_GATE_LOADING_MS = 8000
 
 function SecurityGateLogin({
   event,
@@ -430,7 +536,7 @@ function SecurityGateLogin({
       autoSubmitDoorCode(link.code)
       return
     }
-    const next = formatManualScanInput(value)
+    const next = formatManualScanInput(value, doorCode)
     setDoorCode(next)
     const complete = normalizeGateCode(next)
     if (complete) {

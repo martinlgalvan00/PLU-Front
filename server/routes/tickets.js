@@ -18,7 +18,7 @@ import {
   signCheckinManifest,
 } from '../modules/ticketCredentials/ticketCredentialService.js'
 import { getTicketSigningKeys } from '../modules/ticketCredentials/ticketSigningKeys.js'
-import { canZoneScanCredential } from '../../src/services/securityZoneService.js'
+import { canZoneScanCredential, credentialOpensZone } from '../../src/services/securityZoneService.js'
 import { requireOpenSecurityEvent } from '../services/securityEventService.js'
 import {
   attachStaffBuyerOpenKeys,
@@ -42,6 +42,7 @@ import {
   assertOfflineScanSameDay,
   reviewExpiredOfflineScan,
   describeExistingCheckIn,
+  describeTicketEntry,
   limitCredentialIdentity,
   protectCheckinAllowlist,
   stationCheckinAllowlist,
@@ -178,7 +179,8 @@ import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
 import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
-import { parseStationDniCode } from '../../shared/stationDniCode.js'
+import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
+import { checkinZoneScope, enteredToday, verifiesTodaysEntry } from '../../shared/securityZoneScope.js'
 import {
   doorCodeLookupLimiter,
   publicReadLimiter,
@@ -204,9 +206,32 @@ import { assertTicketOrderInScope } from '../modules/events/orderEventScope.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { fetchScanTrail } from '../modules/checkin/scanTrail.js'
 import { fetchTicketOrderTrace } from '../modules/ticketing/ticketOrderTrace.js'
+import {
+  buildDoorOrders,
+  buildDoorQueue,
+  describeDoorDni,
+  maskEmail,
+  summarizeBuyerPending,
+} from '../modules/ticketing/doorQueue.js'
+import {
+  buildDoorAthletes,
+  canEnableAtDoor,
+  parseDoorAthleteQuery,
+  toDoorAthlete,
+} from '../modules/ticketing/doorAthletes.js'
+import {
+  createEventCredentialNotificationService,
+  createEventCredentialRepository,
+} from '../modules/notifications/eventCredentialNotificationService.js'
 import { INCIDENT_KINDS, createCheckinIncidentRepository } from '../modules/checkin/incidents.js'
-import { PULSE_TOPICS, createStaffPulseRepository, summarizePulseAreas } from '../modules/checkin/staffPulse.js'
+import {
+  PULSE_TOPICS,
+  applyZoneShifts,
+  createStaffPulseRepository,
+  summarizePulseAreas,
+} from '../modules/checkin/staffPulse.js'
 import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
+import { sendDoorProofAlert } from '../modules/notifications/doorProofAlert.js'
 import {
   buildTicketConfirmationDelivery,
   ticketRevealMailSettled,
@@ -266,6 +291,7 @@ import {
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
 import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
+import { findBundleSiblingForZone } from '../modules/checkin/stationBundleSibling.js'
 import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
 import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
 import { loadDoorSheet } from '../modules/events/doorSheet.js'
@@ -470,6 +496,14 @@ export const createOrderSchema = z
   })
   .superRefine(assertDniLimits)
 const accessSchema = z.object({ accessToken: z.string().trim().min(32) })
+// Link firmado del mail de la compra (ticketOpenLink.js): referencia + firma.
+const buyerLinkSchema = z.object({
+  reference: z.string().trim().min(1).max(60),
+  openKey: z.string().trim().min(16).max(200),
+})
+// Por el link sólo se manda la foto de una transferencia: el efectivo se paga
+// en la sede y Mercado Pago no lleva comprobante.
+const BUYER_LINK_PROOF_CHANNELS = new Set(['bank_transfer', 'wise_transfer'])
 const rejectOrderSchema = z.object({ reason: z.string().trim().min(3).max(500) })
 // Mismo piso que la RPC: reabrir una cancelación del cron no es un clic
 // vacío. Un motivo corto no explica por qué la orden vuelve a la cola.
@@ -483,6 +517,9 @@ const reopenOrderSchema = z.object({
 // Mismo piso que afiliaciones: acreditar transferencia o Wise sin archivo
 // exige un motivo. La RPC lo vuelve a chequear. Un POST vacío sigue valiendo
 // para efectivo y para órdenes que ya tienen comprobante.
+const buyerEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Ingresá un mail válido.').max(254),
+})
 const approveOrderSchema = z.object({
   overrideReason: z.string().trim().min(8).max(500).optional(),
 })
@@ -668,8 +705,66 @@ export const createManualOrderSchema = z
       .string()
       .uuid()
       .default(() => randomUUID()),
+    // Venta en puerta: la foto del comprobante se sube después de crear la
+    // orden (la RPC exige que la carpeta sea el id de la orden). Con esto la
+    // respuesta trae la URL firmada para subirla.
+    proof: z
+      .object({
+        fileName: z.string().trim().min(1).max(120),
+        contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+        size: z
+          .number()
+          .int()
+          .positive()
+          .max(2 * 1024 * 1024),
+      })
+      .optional(),
+    // Venta en puerta por transferencia sin foto (12/12, decisión del usuario):
+    // seguridad vio la transferencia en el celular de la persona. Se habilita
+    // en el mismo pedido y la RPC deja en la bitácora que fue sin comprobante.
+    withoutProof: z.boolean().optional(),
   })
   .superRefine(assertDniLimits)
+  .superRefine((value, ctx) => {
+    if (value.proof && value.manualPaymentChannel !== 'bank_transfer') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['proof'],
+        message: 'El comprobante sólo acompaña una transferencia.',
+      })
+    }
+    if (value.withoutProof && (value.proof || value.manualPaymentChannel !== 'bank_transfer')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['withoutProof'],
+        message: 'Sin comprobante sólo vale para una transferencia sin foto.',
+      })
+    }
+  })
+
+/** Motivo que la RPC exige (8+ caracteres) para aprobar una transferencia sin archivo. */
+export const DOOR_SALE_WITHOUT_PROOF_REASON =
+  'Venta en puerta: transferencia vista en el celular, sin foto del comprobante.'
+
+/**
+ * Alta sin cargo en la puerta: una persona, un tipo (el de entrenador emite
+ * Espectador + ENTRENADOR; el de público, la de espectador). Mismas reglas que
+ * la lista de invitados: nombre, DNI y mail opcional.
+ */
+const doorCourtesySchema = z.object({
+  eventSlug: z.string().trim().min(1).max(200),
+  ticketTypeId: z.string().uuid(),
+  guest: guestSchema,
+})
+
+const doorApproveSchema = z.object({
+  proofPath: z
+    .string()
+    .trim()
+    .min(3)
+    .max(300)
+    .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
+})
 
 // Outcomes que puede resolver el navegador para un escaneo (checkinScanService.js
 // / useCheckInWorkspace.js). Cerrado a propósito: un dispositivo de puerta no
@@ -792,6 +887,7 @@ export function createTicketRoutes({
   staffPulseRepository,
   platformSettingsRepository,
   notificationRepository = null,
+  eventCredentialRepository = null,
   env = process.env,
   brevo,
   ticketSigningKeys = null,
@@ -863,8 +959,9 @@ export function createTicketRoutes({
     { eventScoped: true },
   )
   const financeReadGuard = requirePermission('admin.payments.read', { prisma })
-  // Reenviar la credencial sigue siendo de Finanzas. Antes de actuar se verifica
-  // que la orden sea de un evento asignado (`assertTicketOrderInScope`).
+  // Corregir el mail o dar de baja desde el panel sigue siendo de Finanzas.
+  // Antes de actuar se verifica que la orden sea de un evento asignado
+  // (`assertTicketOrderInScope`).
   const scopedFinanceWriteGuard = requirePermission(
     'admin.payments.approve',
     { prisma },
@@ -876,6 +973,15 @@ export function createTicketRoutes({
   const ticketDoorFinanceGuard = requirePermission(
     ['admin.payments.approve', 'admin.tickets.enable'],
     { prisma },
+    { mode: 'any', eventScoped: true },
+  )
+  // Venta en puerta (12/12): la carga cualquiera que opere la puerta del
+  // evento -- el puesto compartido (`seguridad_plu_arg`, que sólo conserva
+  // `admin.checkin.execute`), el Administrador de Seguridad -- además de
+  // Finanzas. El evento lo controla `assertDoorSaleEvent` en cada handler.
+  const doorSaleGuard = requirePermission(
+    ['admin.payments.approve', 'admin.tickets.enable', 'admin.checkin.execute'],
+    { prisma, allowSecurityStation: true },
     { mode: 'any', eventScoped: true },
   )
   const ticketDoorProofGuard = requirePermission(
@@ -943,6 +1049,30 @@ export function createTicketRoutes({
    * Sólo avisa cuando la orden estaba acreditada: una pendiente que se cierra
    * nunca tuvo un QR que funcionara, y el comprador no necesita otro mail.
    */
+  /** Mail al comprador con el motivo del rechazo. Best effort: no frena la respuesta. */
+  async function notifyTicketRejected(order, reason) {
+    if (!order?.buyer_email) return
+    const event = await athleteRepo()
+      .findEventSummary(order.event_id)
+      .catch(() => null)
+    await sendBestEffort('payment_rejected', {
+      to: order.buyer_email,
+      toName: order.buyer_name,
+      entityType: 'ticket_order',
+      entityId: order.id,
+      idempotencyKey: `email:payment-rejected:manual:${order.id}:${order.updated_at}`,
+      params: {
+        name: order.buyer_name,
+        amount: order.amount,
+        concept: displayPaymentConcept('tickets'),
+        reason,
+        retryUrl: event?.slug ? `${appUrl}${buildEventPagePath(event.slug)}` : appUrl,
+      },
+    }).catch((error) =>
+      logger.warn('payment.manual_rejection_email_failed', { orderId: order.id, err: error }),
+    )
+  }
+
   async function notifyTicketCancelled(result, reason) {
     const order = result?.order
     if (!order || result?.duplicate || result?.previousStatus !== 'aprobado') return
@@ -986,6 +1116,30 @@ export function createTicketRoutes({
     if (!orderId || typeof repo().orderCredentialGenerations !== 'function') return 0
     const generations = await repo().orderCredentialGenerations([orderId])
     return generations.get(orderId) ?? 0
+  }
+
+  const PROOF_ALERT_TIMEOUT_MS = 4000
+
+  // Aviso a los Administradores de Seguridad del evento (doorProofAlert). Nunca
+  // tira: la foto ya quedó registrada y eso es lo que importa al comprador.
+  async function alertSecurityOfProof(orderId) {
+    if (typeof repo().findOrderForProofAlert !== 'function') return
+    let timer
+    try {
+      await Promise.race([
+        (async () => {
+          const order = await repo().findOrderForProofAlert(orderId)
+          await sendDoorProofAlert({ prisma: getPrisma(), send: sendBestEffort, appUrl }, order)
+        })(),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, PROOF_ALERT_TIMEOUT_MS)
+        }),
+      ])
+    } catch (error) {
+      logger.warn('ticket.proof_alert_failed', { orderId, err: error })
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   async function sendTicketConfirmation(result, { resend = false, now = new Date() } = {}) {
@@ -1125,6 +1279,22 @@ export function createTicketRoutes({
     if (req.eventScope) return assertEventAccess(req, { slug: targetEventSlug })
     if (hasEventScopeAccess(req.auth.user, { eventSlug: targetEventSlug })) return
     throw new HttpError(403, 'Esta cuenta no tiene acceso a este evento.', { code: 'event_scope' })
+  }
+
+  /**
+   * Evento de una venta en puerta. La cuenta por evento usa sus grants; la
+   * que tiene un evento asignado (el puesto) sólo vende en ese; el puesto sin
+   * evento no vende en ninguno. Una cuenta global (Finanzas, Administración)
+   * pasa, aunque no tenga `admin.checkin.execute`: `hasEventScopeAccess` lo
+   * exige y le cortaba la venta de mostrador que ya hacía.
+   */
+  function assertDoorSaleEvent(req, targetEventSlug) {
+    if (req.eventScope) return assertEventAccess(req, { slug: targetEventSlug })
+    const user = req.auth.user
+    if (user.eventId || user.eventSlug) return assertEventSlugScope(req, targetEventSlug)
+    if (user.role === 'seguridad_plu_arg') {
+      throw new HttpError(403, 'Esta cuenta no tiene un evento asignado.', { code: 'event_scope' })
+    }
   }
 
   const scannerEventSlugSchema = z.string().trim().min(1).max(200).optional()
@@ -1403,6 +1573,87 @@ export function createTicketRoutes({
       }
     },
   )
+  /**
+   * Comprobante desde el link del mail (12/12). El token del checkout vive
+   * sólo en la pestaña de la compra: quien la cerraba no tenía por dónde
+   * mandar la foto y la transferencia vencía. El link firmado del mail
+   * (`ref` + `k`, ticketOpenLink.js) hace de credencial, igual que para ver
+   * la compra en `/orders/lookup`. El id de la orden no sale del servidor.
+   */
+  async function requireBuyerLinkOrder({ reference, openKey }) {
+    const found = await repo().findOrderByReference(reference)
+    const generation = found ? await orderOpenKeyGeneration(found.order?.id) : 0
+    if (!found?.order?.id || !ticketOpenKeyMatches(reference, openKey, { generation })) {
+      throw new HttpError(404, 'No encontramos una compra con esos datos.')
+    }
+    const { order } = found
+    if (!['creado', 'pendiente'].includes(order.status)) {
+      throw new HttpError(409, 'Esta compra ya no espera comprobante.')
+    }
+    if (!BUYER_LINK_PROOF_CHANNELS.has(order.manual_payment_channel)) {
+      throw new HttpError(409, 'Esta compra no se paga con transferencia.')
+    }
+    if (order.payment_proof_uploaded_at) {
+      throw new HttpError(409, 'Ya recibimos el comprobante de esta compra.')
+    }
+    return order
+  }
+
+  router.post(
+    '/buyer-link/proof-upload',
+    ticketPublicWriteLimiter,
+    validateBody(
+      buyerLinkSchema.extend({
+        fileName: z.string().trim().min(1).max(120),
+        contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+        size: z
+          .number()
+          .int()
+          .positive()
+          .max(2 * 1024 * 1024),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const order = await requireBuyerLinkOrder(req.validatedBody)
+        const upload = await repo().createStaffProofUpload(order.id, req.validatedBody.fileName)
+        res.json({ proofUpload: upload })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/buyer-link/proof',
+    ticketPublicWriteLimiter,
+    validateBody(
+      buyerLinkSchema.extend({
+        proofPath: z
+          .string()
+          .trim()
+          .min(3)
+          .max(300)
+          .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.'),
+      }),
+    ),
+    async (req, res, next) => {
+      try {
+        const order = await requireBuyerLinkOrder(req.validatedBody)
+        // La carpeta es la de ESTA orden: el link no sube a la de otra.
+        if (!req.validatedBody.proofPath.startsWith(`${order.id}/`)) {
+          throw new HttpError(400, 'Ruta de comprobante inválida.')
+        }
+        await repo().registerStaffProof(order.id, req.validatedBody.proofPath)
+        const found = await repo().findOrderByReference(req.validatedBody.reference)
+        logger.info('tickets.buyer_link_proof', { orderId: order.id })
+        res.json(serializeBuyerOrder(found))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.post(
     '/orders/:orderId/proof-upload',
     ticketPublicWriteLimiter,
@@ -1446,13 +1697,17 @@ export function createTicketRoutes({
     ),
     async (req, res, next) => {
       try {
-        res.json(
-          await repo().registerProof(
-            parseOrderId(req),
-            req.validatedBody.accessToken,
-            req.validatedBody.proofPath,
-          ),
+        const orderId = parseOrderId(req)
+        const registered = await repo().registerProof(
+          orderId,
+          req.validatedBody.accessToken,
+          req.validatedBody.proofPath,
         )
+        // Antes de responder: en Vercel la función se congela al salir la
+        // respuesta y el mail no saldría. Con tope, para no hacer esperar al
+        // comprador si el proveedor de mail tarda.
+        await alertSecurityOfProof(orderId)
+        res.json(registered)
       } catch (error) {
         next(error)
       }
@@ -1479,6 +1734,10 @@ export function createTicketRoutes({
         status: found.order.status,
         amount: Number.isFinite(Number(found.order.amount)) ? Number(found.order.amount) : null,
         currency: found.order.currency ?? null,
+        // Medio de pago y fecha de la foto: la compra sin pagar muestra el
+        // código para la puerta (ticketDoorCode). La ruta del archivo, nunca.
+        manualPaymentChannel: found.order.manual_payment_channel ?? null,
+        paymentProofUploadedAt: found.order.payment_proof_uploaded_at ?? null,
         eventTitle: found.order.event?.title ?? null,
         eventSlug: found.order.event?.slug ?? null,
         eventStartsAt: found.order.event?.starts_at ?? null,
@@ -1741,13 +2000,36 @@ export function createTicketRoutes({
     }
   })
 
+  /**
+   * Cambiar el medio de pago desde la pestaña de la compra: la orden de
+   * transferencia o efectivo sin comprobante se cancela y el formulario vuelve
+   * con los datos cargados. Lo autoriza el mismo token que lee el pase.
+   */
+  router.post('/orders/:orderId/abandon', ticketPassLimiter, async (req, res, next) => {
+    try {
+      const orderIdResult = z.string().uuid().safeParse(req.params.orderId)
+      const token = String(req.get('x-order-access-token') ?? '').trim()
+      if (!orderIdResult.success) throw new HttpError(400, 'Orden invalida.')
+      if (token.length < 32) throw new HttpError(401, 'Falta el token de acceso de la orden.')
+      const repository = repo()
+      if (typeof repository.abandonOrderForBuyer !== 'function') {
+        throw new HttpError(503, 'No se pudo cambiar el medio de pago.')
+      }
+      const result = await repository.abandonOrderForBuyer(orderIdResult.data, token)
+      logger.info('ticket.order_abandoned_by_buyer', { orderId: orderIdResult.data })
+      res.json(result)
+    } catch (error) {
+      next(error)
+    }
+  })
+
   const resendByBuyerSchema = z.object({
     reference: z.string().trim().min(1).max(60),
     email: z.string().trim().email().optional(),
     k: z.string().trim().min(1).max(200).optional(),
   })
 
-  async function resendFoundOrder(found, missingMessage) {
+  async function resendFoundOrder(found, missingMessage, { resend = true } = {}) {
     if (!found?.order) throw new HttpError(404, missingMessage)
     if (found.order.status !== 'aprobado') {
       throw new HttpError(409, 'La entrada todavía no está acreditada.')
@@ -1759,7 +2041,7 @@ export function createTicketRoutes({
         event: found.event ?? found.order.event ?? null,
         duplicate: false,
       },
-      { resend: true },
+      { resend },
     )
     return { status: confirmationMailStatus(result) }
   }
@@ -1847,16 +2129,58 @@ export function createTicketRoutes({
     },
   )
 
+  /**
+   * Corrige el mail del comprador. Si la orden no tiene dueño y el mail nuevo
+   * es el verificado de una cuenta, la compra pasa a su Mis entradas. Con la
+   * orden acreditada, reenvía las entradas al mail nuevo en el mismo paso.
+   */
+  router.post(
+    '/orders/:orderId/buyer-email',
+    ...scopedFinanceWriteGuard,
+    staffLimiter,
+    validateBody(buyerEmailSchema),
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
+        const changed = await repo().changeBuyerEmail(orderId, req.validatedBody.email, actor(req))
+        let mail = null
+        if (changed.order?.status === 'aprobado') {
+          const found = await repo().findOrderForConfirmation({ orderId })
+          mail = found?.order
+            ? await resendFoundOrder(found, 'Orden no encontrada.')
+                .then((result) => result.status)
+                .catch((error) => {
+                  logger.warn('email.ticket_buyer_email_resend_failed', { orderId, err: error })
+                  return 'failed'
+                })
+            : null
+        }
+        res.json({
+          email: changed.order?.buyer_email ?? req.validatedBody.email,
+          linkedAccount: changed.linkedAccount,
+          keptOwner: changed.keptOwner,
+          mail,
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  // Reenviar el QR (12/12, pedido del usuario): también Seguridad, que habilita
+  // entradas de su evento (`admin.tickets.enable`), desde «Vendidas» del panel.
   router.post(
     '/orders/:orderId/resend',
-    ...scopedFinanceWriteGuard,
+    ...ticketDoorFinanceGuard,
     staffLimiter,
     async (req, res, next) => {
       try {
         const orderId = parseOrderId(req)
         await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
         const found = await repo().findOrderForConfirmation({ orderId })
-        res.json(await resendFoundOrder(found, 'Orden no encontrada.'))
+        // Reenvío del staff: no lo bloquea el autoservicio del comprador del día.
+        res.json(await resendFoundOrder(found, 'Orden no encontrada.', { resend: 'staff' }))
       } catch (error) {
         next(error)
       }
@@ -2041,24 +2365,48 @@ export function createTicketRoutes({
    */
   router.post(
     '/orders/manual',
-    // Finanzas, también la de un evento (el Organizador): el panel le muestra
-    // "Venta manual" con `admin.payments.approve` y el guard global le daba
-    // 403. Con alcance, sólo vende en los eventos que tiene asignados.
-    ...scopedFinanceWriteGuard,
+    // Finanzas (también la de un evento, el Organizador) y, desde el 12/12,
+    // la puerta del evento: venta en puerta. Con alcance, sólo vende en los
+    // eventos que tiene asignados.
+    ...doorSaleGuard,
     staffLimiter,
     validateBody(createManualOrderSchema),
     async (req, res, next) => {
       try {
-        if (req.eventScope) assertEventAccess(req, { slug: req.validatedBody.eventSlug })
+        assertDoorSaleEvent(req, req.validatedBody.eventSlug)
+        // La puerta vende en un paso: transferencia con foto. El flujo de dos
+        // pasos (orden pendiente que valida Finanzas después) queda para
+        // Finanzas; desde la puerta retenía cupo 24 h en la cola de Cobros.
+        if (
+          req.validatedBody.manualPaymentChannel === 'bank_transfer' &&
+          !req.validatedBody.proof &&
+          !req.validatedBody.withoutProof &&
+          !hasPermission(req.auth.user, 'admin.payments.approve')
+        ) {
+          throw new HttpError(400, 'Falta el comprobante de la transferencia.')
+        }
+        // Configuración y perfil de cobro del evento se leen a la vez: son
+        // independientes y en la puerta cada ida y vuelta se nota. El perfil
+        // se usa recién después de los controles de la configuración.
+        const pricingP = Promise.resolve()
+          .then(() => loadEventPaymentProfile(req.validatedBody.eventSlug))
+          .then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
         const toggles = await platformSettingsRepo().get()
         assertCheckoutEnabled(toggles)
         assertTicketCheckoutEnabled(toggles, env)
-        const { manualPaymentChannel } = req.validatedBody
-        // El efectivo se acredita en el mismo pedido: con la validación pausada
-        // se corta ANTES de crear la orden. Si no, quedaba una orden pendiente
-        // con la plata ya cobrada en mano y el reintento volvía a fallar igual.
-        if (manualPaymentChannel === 'cash_pitbull') assertValidationEnabled(toggles, 'ticket')
-        const eventPricing = await loadEventPaymentProfile(req.validatedBody.eventSlug)
+        const { manualPaymentChannel, withoutProof = false } = req.validatedBody
+        // El efectivo (y la transferencia sin foto) se acreditan en el mismo
+        // pedido: con la validación pausada se corta ANTES de crear la orden.
+        // Si no, quedaba una orden pendiente con la plata ya cobrada y el
+        // reintento volvía a fallar igual.
+        const approvesNow = manualPaymentChannel === 'cash_pitbull' || withoutProof
+        if (approvesNow) assertValidationEnabled(toggles, 'ticket')
+        const pricing = await pricingP
+        if (pricing.error) throw pricing.error
+        const eventPricing = pricing.value
         if (getSupabaseAdmin?.() && !eventPricing) {
           throw new HttpError(404, 'Evento no encontrado.')
         }
@@ -2070,17 +2418,38 @@ export function createTicketRoutes({
           manualPaymentChannel,
           eventPricing?.payment_channel_overrides ?? null,
         )
+        const { proof, withoutProof: _withoutProof, ...orderData } = req.validatedBody
         const created = await repo().createOrder({
-          ...req.validatedBody,
+          ...orderData,
           provider: 'manual',
           staffActor: actor(req),
         })
-        if (manualPaymentChannel !== 'cash_pitbull') {
-          res.status(201).json({ ...created, approved: false })
+        if (proof) {
+          logger.info('tickets.door_sale', {
+            orderId: created?.order?.id,
+            channel: manualPaymentChannel,
+            actor: actor(req),
+          })
+        }
+        if (!approvesNow) {
+          const proofUpload = proof
+            ? await repo().createStaffProofUpload(created.order.id, proof.fileName)
+            : undefined
+          res.status(201).json({ ...created, approved: false, ...(proofUpload ? { proofUpload } : {}) })
           return
         }
         assertValidationEnabled(toggles, 'ticket')
-        const approveResult = await repo().approve(created.order.id, actor(req))
+        const approveResult = withoutProof
+          ? await repo().approve(created.order.id, actor(req), {
+              overrideReason: DOOR_SALE_WITHOUT_PROOF_REASON,
+            })
+          : await repo().approve(created.order.id, actor(req))
+        if (withoutProof) {
+          logger.info('tickets.door_sale_without_proof', {
+            orderId: created?.order?.id,
+            actor: actor(req),
+          })
+        }
         // La persona espera en la mesa: el QR sale ya y el mail, detrás
         // (waitUntil en Vercel; sin él, antes de responder como siempre).
         await runAfterResponse(
@@ -2094,6 +2463,788 @@ export function createTicketRoutes({
           { logger, label: 'email.ticket_confirmation' },
         )
         res.status(201).json({ ...approveResult, approved: true })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Venta en puerta por transferencia: con la foto ya subida (`proofUpload` de
+   * `/orders/manual`), registra el comprobante y habilita la orden en el
+   * mismo pedido. Sólo para ventas manuales por transferencia sin otro
+   * comprobante: no es una vía para que la puerta apruebe compras públicas.
+   * Un reintento sobre una orden ya aprobada devuelve sus entradas sin mail
+   * (la RPC de aprobación es idempotente y marca `duplicate`).
+   */
+  router.post(
+    '/orders/:orderId/door-approve',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorApproveSchema),
+    async (req, res, next) => {
+      try {
+        const startedAt = Date.now()
+        const orderId = parseOrderId(req)
+        const { proofPath } = req.validatedBody
+        if (proofPath.split('/')[0] !== orderId) {
+          throw new HttpError(400, 'Ruta de comprobante inválida.')
+        }
+        // La persona espera en la mesa: el archivo y la configuración se leen
+        // a la vez que la orden. Los resultados se usan recién después de los
+        // controles de alcance y de orden, así una falla de Storage no tapa un
+        // 403/409.
+        const settled = (promise) =>
+          promise.then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
+        const proofExistsP = settled(Promise.resolve().then(() => repo().proofObjectExists(proofPath)))
+        const settingsP = settled(Promise.resolve().then(() => platformSettingsRepo().get()))
+        const order = await repo().findOrderForDoorApproval(orderId)
+        if (!order) throw new HttpError(404, 'Orden no encontrada.')
+        assertDoorSaleEvent(req, order.event_slug)
+        if (!order.staff_sale) {
+          throw new HttpError(409, 'Esta orden no es una venta de la puerta.')
+        }
+        if (order.provider !== 'manual' || order.manual_payment_channel !== 'bank_transfer') {
+          throw new HttpError(409, 'Esta orden no es una venta en puerta por transferencia.')
+        }
+        if (order.status === 'aprobado') {
+          const result = await repo().approve(orderId, actor(req))
+          res.json({ ...result, approved: true })
+          return
+        }
+        if (order.status !== 'pendiente') {
+          throw new HttpError(409, 'Esta orden ya no se puede habilitar.')
+        }
+        if (order.payment_proof_path && order.payment_proof_path !== proofPath) {
+          throw new HttpError(409, 'Esta orden ya tiene otro comprobante: revisala en Cobros.')
+        }
+        const proofExists = await proofExistsP
+        if (proofExists.error) throw proofExists.error
+        if (!proofExists.value) {
+          throw new HttpError(400, 'No encontramos el comprobante. Volvé a subirlo.')
+        }
+        const settings = await settingsP
+        if (settings.error) throw settings.error
+        assertValidationEnabled(settings.value, 'ticket')
+        await repo().registerStaffProof(orderId, proofPath)
+        const result = await repo().approve(orderId, actor(req))
+        logger.info('tickets.door_sale_approved', {
+          orderId,
+          actor: actor(req),
+          ms: Date.now() - startedAt,
+        })
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(result).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: result?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
+        )
+        res.json({ ...result, approved: true })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * Descartar una venta en puerta que quedó a mitad (sin comprobante): libera
+   * el cupo ya, en vez de retenerlo 24 h hasta que venza. Sin mail: la persona
+   * nunca recibió nada. `staff_cancel_ticket_order` también cancela órdenes
+   * aprobadas, así que el estado se controla acá antes. Queda una carrera con
+   * un `door-approve` simultáneo, pero sólo el dispositivo que creó la venta
+   * conoce el id y la hoja serializa las dos acciones.
+   */
+  router.post(
+    '/orders/:orderId/door-discard',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const orderId = parseOrderId(req)
+        const order = await repo().findOrderForDoorApproval(orderId)
+        if (!order) throw new HttpError(404, 'Orden no encontrada.')
+        assertDoorSaleEvent(req, order.event_slug)
+        // Una compra pública por transferencia también es `manual` y queda
+        // pendiente sin comprobante hasta que la persona lo sube: no se toca.
+        if (!order.staff_sale) {
+          throw new HttpError(409, 'Esta orden no es una venta de la puerta.')
+        }
+        if (order.provider !== 'manual' || order.status !== 'pendiente' || order.payment_proof_path) {
+          throw new HttpError(409, 'Esta venta ya no se puede descartar desde la puerta.')
+        }
+        const result = await repo().cancel(orderId, 'Venta en puerta descartada', actor(req))
+        res.json({ order: result?.order ?? null })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+  /**
+   * "Cargadas desde el celular" (12/12): quien está en la fila compra por
+   * transferencia desde el link del grupo (`/entradas?puerta=1`) y sube la
+   * foto. La puerta del evento las ve acá, mira el comprobante y las habilita
+   * con un toque: el mismo permiso que la venta en puerta (`doorSaleGuard`),
+   * acotado a transferencias pendientes CON comprobante de su evento. Lo que no
+   * coincide no se rechaza desde la puerta: queda pendiente para Finanzas.
+   */
+  /**
+   * La fila habilita compras públicas (plata ajena a la puerta): una cuenta con
+   * evento asignado sólo en el suyo (`assertDoorSaleEvent`); una global sin
+   * evento, sólo si ya podía habilitar entradas o aprobar cobros. Un rol global
+   * con sólo `admin.checkin.execute` vende en mostrador, pero no aprueba
+   * transferencias de cualquier evento.
+   */
+  function assertDoorQueueAccess(req, targetEventSlug) {
+    assertDoorSaleEvent(req, targetEventSlug)
+    const user = req.auth.user
+    if (req.eventScope || user.eventId || user.eventSlug) return
+    if (
+      hasPermission(user, 'admin.tickets.enable') ||
+      hasPermission(user, 'admin.payments.approve')
+    ) {
+      return
+    }
+    throw new HttpError(403, 'Esta cuenta no tiene un evento asignado.', { code: 'event_scope' })
+  }
+
+  // Sin búsqueda alcanza con lo último; buscando por DNI tiene que aparecer
+  // aunque haya muchas pendientes más nuevas (preventa que Finanzas no aprobó).
+  const DOOR_QUEUE_LIMIT = 200
+  const DOOR_QUEUE_SEARCH_LIMIT = 2000
+  // Sin foto, la aprobación de una transferencia exige un motivo: este queda
+  // en la RPC y en la bitácora con el actor del puesto.
+  const DOOR_QUEUE_WITHOUT_PROOF_REASON =
+    'Aprobado en la puerta: transferencia vista en el celular, sin foto del comprobante.'
+
+  // El puesto es compartido: la respuesta no lleva mail, DNI ni QR de la
+  // compra (la RPC devuelve la orden y las entradas enteras). El QR va por mail.
+  const doorEnableResponse = (orderId, duplicate) => ({
+    order: { id: orderId, status: 'aprobado' },
+    tickets: [],
+    approved: true,
+    duplicate,
+  })
+
+  const isDoorQueueManualPending = (order) =>
+    order.provider === 'manual' &&
+    order.status === 'pendiente' &&
+    ['bank_transfer', 'cash_pitbull'].includes(order.manual_payment_channel)
+
+  const doorQueueHasProof = (order) =>
+    typeof order.payment_proof_path === 'string' && order.payment_proof_path.trim() !== ''
+
+  const doorEnableSchema = z
+    .object({
+      // Efectivo: el guardia confirma que cobró. Sin esto no se aprueba.
+      cashCollected: z.literal(true).optional(),
+      // Transferencia sin comprobante: la foto que se sacó en la puerta…
+      proofPath: z
+        .string()
+        .trim()
+        .min(3)
+        .max(300)
+        .refine(isSafeStorageObjectPath, 'Ruta de comprobante inválida.')
+        .optional(),
+      // …o la transferencia vista en el celular, sin foto.
+      withoutProof: z.literal(true).optional(),
+    })
+    .strict()
+
+  const doorProofUploadSchema = z.object({
+    fileName: z.string().trim().min(1).max(120),
+    contentType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']),
+    size: z
+      .number()
+      .int()
+      .positive()
+      .max(2 * 1024 * 1024),
+  })
+
+  async function loadDoorQueueOrder(req) {
+    const orderId = parseOrderId(req)
+    const order = await repo().findOrderForDoorApproval(orderId)
+    if (!order) throw new HttpError(404, 'Orden no encontrada.')
+    assertDoorQueueAccess(req, order.event_slug)
+    return { orderId, order }
+  }
+
+  // Lo mismo que `buildDoorQueue` toma por DNI: sólo dígitos, puntos, espacios o
+  // guiones, y un número entero (no un pedazo).
+  const isDoorDniQuery = (query) => /^[\d.\s-]+$/.test(query) && Boolean(canonicalDni(query))
+
+  router.get('/door-queue/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+      if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+      const query = typeof req.query.q === 'string' ? req.query.q.slice(0, 80).trim() : ''
+      const limit = query ? DOOR_QUEUE_SEARCH_LIMIT : DOOR_QUEUE_LIMIT
+      // Un DNI entero que no está en la fila se explica (competidor, compra de
+      // Mercado Pago sin pagar, ya no vale…) en vez de "no hay una compra".
+      // Sale en paralelo con la fila; si falla, la fila responde igual.
+      const dniRead = isDoorDniQuery(query)
+        ? Promise.resolve()
+            .then(() => repo().findDoorDniCredentials(eventId, query))
+            .catch((error) => {
+              logger.warn('tickets.door_queue_dni_failed', { eventId, err: error })
+              return null
+            })
+        : null
+      // Las aprobadas sólo aparecen buscando a alguien: sin búsqueda serían
+      // cientos de filas que nadie en la puerta necesita ver.
+      const buyerRead = isDoorDniQuery(query)
+        ? Promise.resolve()
+            .then(() => repo().athleteIdsByDni?.(query) ?? [])
+            .catch((error) => {
+              logger.warn('tickets.door_queue_buyer_dni_failed', { eventId, err: error })
+              return []
+            })
+        : Promise.resolve([])
+      // «Todas» (12/12): todo lo vendido del evento, con quién ya entró y a
+      // quién le rebotó el mail. El puesto compartido (`seguridad_plu_arg`)
+      // lo ve enmascarado; el Administrador de Seguridad, con mail y código.
+      const all = req.query.view === 'all'
+      const [rows, buyerAthleteIds] = await Promise.all([
+        all
+          ? repo().listDoorOrders(eventId)
+          : repo().listDoorQueue(eventId, { limit, includeApproved: Boolean(query) }),
+        buyerRead,
+      ])
+      const full = req.auth.user.role !== 'seguridad_plu_arg'
+      const built = all
+        ? buildDoorOrders(rows, query, { buyerAthleteIds, full })
+        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds }) }
+      const found = dniRead && built.orders.length === 0 ? await dniRead : null
+      res.set('Cache-Control', 'private, no-store')
+      res.json({
+        orders: built.orders,
+        ...(built.summary ? { summary: built.summary } : {}),
+        ...(found ? { dniStatus: describeDoorDni(found.tickets, { athlete: found.athlete }) } : {}),
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Venta en puerta (12/12): con el DNI tipeado, si esa persona ya figura en
+  // el evento la hoja completa el nombre y avisa qué pasa (ya tiene entrada,
+  // compra sin aprobar, competidor) antes de venderle otra. Mismo permiso,
+  // alcance y reglas de datos que la fila: el mail sale enmascarado y el DNI
+  // completo no vuelve.
+  router.get('/door-person/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      res.set('Cache-Control', 'private, no-store')
+      const dni = typeof req.query.dni === 'string' ? req.query.dni.slice(0, 20).trim() : ''
+      if (!isDoorDniQuery(dni)) return res.json({ person: null })
+      const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
+      if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
+      const found = await repo().findDoorDniCredentials(eventId, dni)
+      const described = describeDoorDni(found?.tickets, { athlete: found?.athlete ?? null })
+      if (described.status === 'none') return res.json({ person: null })
+      const sameName = (found?.tickets ?? []).find(
+        (ticket) => ticket.attendee_name === described.name && ticket.ticket_orders?.buyer_email,
+      )
+      res.json({
+        person: {
+          status: described.status,
+          name: described.name ?? null,
+          emailHint: sameName ? maskEmail(sameName.ticket_orders.buyer_email) : null,
+        },
+      })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // "Entrada → Atleta" (12/12): el atleta pasa con el QR de su inscripción.
+  // Seguridad lo busca, le reenvía el QR o, si quedó pendiente u observada,
+  // la confirma con un motivo. Mismo permiso y alcance que la fila.
+  const credentialRepo = () =>
+    eventCredentialRepository ?? createEventCredentialRepository(getSupabaseAdmin?.())
+  const credentialService = () =>
+    createEventCredentialNotificationService({
+      repository: credentialRepo(),
+      dispatcher: mailDispatcher(),
+      env,
+    })
+  const doorAthleteEnableSchema = z.object({
+    reason: z.string().trim().min(3).max(300).optional(),
+  })
+
+  router.get('/door-athletes/:eventSlug', ...doorSaleGuard, staffLimiter, async (req, res, next) => {
+    try {
+      assertDoorQueueAccess(req, req.params.eventSlug)
+      res.set('Cache-Control', 'private, no-store')
+      const parsed = parseDoorAthleteQuery(req.query.q)
+      if (parsed.kind === 'short') return res.json({ athletes: [] })
+      const repository = credentialRepo()
+      const event = await repository.findEventBySlug(req.params.eventSlug)
+      if (!event) throw new HttpError(404, 'Evento no encontrado.')
+      const registrations = await repository.searchEventRegistrations(event.id, parsed)
+      const described = await credentialService().describeForDoor(event, registrations)
+      res.json({ athletes: buildDoorAthletes(described, parsed) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post(
+    '/door-athletes/:eventSlug/:registrationId/enable',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorAthleteEnableSchema),
+    async (req, res, next) => {
+      try {
+        const { eventSlug } = req.params
+        assertDoorQueueAccess(req, eventSlug)
+        const registrationId = z.string().uuid().safeParse(req.params.registrationId)
+        if (!registrationId.success) throw new HttpError(400, 'Inscripción inválida.')
+        const registration = await credentialRepo().findDoorRegistration(registrationId.data)
+        if (!registration || registration.event?.slug !== eventSlug) {
+          throw new HttpError(404, 'El atleta no está inscripto en este evento.')
+        }
+        const service = credentialService()
+        const [current] = await service.describeForDoor(registration.event, [registration])
+        if (registration.status === 'cancelada') {
+          throw new HttpError(409, 'La inscripción está cancelada: se revisa desde el panel.', {
+            code: 'registration_cancelled',
+          })
+        }
+        // La puerta lo rechazaría igual: confirmarla no lo hace entrar.
+        if (!current.membershipOk) {
+          throw new HttpError(
+            409,
+            'No tiene la afiliación vigente: no entra hasta que se acredite. Se resuelve desde el panel.',
+            { code: 'membership_required' },
+          )
+        }
+        const wasConfirmed = registration.status === 'confirmada'
+        if (!wasConfirmed) {
+          if (!canEnableAtDoor(registration.status)) {
+            throw new HttpError(409, 'Esta inscripción no se puede habilitar desde la puerta.')
+          }
+          const reason = req.validatedBody.reason
+          if (!reason) {
+            throw new HttpError(400, 'Contá por qué la habilitás.', { code: 'reason_required' })
+          }
+          // La RPC deja motivo y responsable en la inscripción (auditoría).
+          await athleteRepo().setRegistrationStatus(
+            registrationId.data,
+            'confirmada',
+            `Habilitada en la puerta: ${reason}`,
+            scanActor(req),
+          )
+        }
+        // El QR va por mail; "Reenviar" abre uno por día (idempotencia).
+        const mail = current.hasEmail
+          ? await service
+              .sendForRegistration(registrationId.data, { resend: wasConfirmed })
+              .catch((error) => {
+                logger.warn('email.door_athlete_credential_failed', {
+                  registrationId: registrationId.data,
+                  err: error,
+                })
+                return 'failed'
+              })
+          : 'skipped'
+        logger.info('tickets.door_athlete_enabled', {
+          registrationId: registrationId.data,
+          eventSlug,
+          confirmedNow: !wasConfirmed,
+          mail,
+          actorId: req.auth.user.id,
+        })
+        res.json({ athlete: toDoorAthlete({ ...current, status: 'confirmada' }), mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.get(
+    '/orders/:orderId/door-proof',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (
+          !isDoorQueueManualPending(order) ||
+          order.manual_payment_channel !== 'bank_transfer' ||
+          !doorQueueHasProof(order)
+        ) {
+          throw new HttpError(409, 'Esta compra ya no espera en la puerta.')
+        }
+        const supabase = getSupabaseAdmin?.()
+        if (!supabase) {
+          throw new HttpError(503, 'Supabase no está configurado en el servidor.')
+        }
+        void touchProofAccessed(supabase, { table: 'ticket_orders', orderId }).catch(() => {})
+        await sendPortraitBinary({
+          req,
+          res,
+          client: supabase,
+          path: order.payment_proof_path,
+          bucket: PROOF_BUCKET,
+          cacheControl: 'private, max-age=300, stale-while-revalidate=60',
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Foto del comprobante sacada en la puerta para una transferencia que llegó
+   * sin él. La carpeta es el id de la orden, como exige la RPC; después
+   * `door-enable` con `proofPath` la registra y aprueba.
+   */
+  router.post(
+    '/orders/:orderId/door-proof-upload',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorProofUploadSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (
+          !isDoorQueueManualPending(order) ||
+          order.manual_payment_channel !== 'bank_transfer' ||
+          doorQueueHasProof(order)
+        ) {
+          throw new HttpError(409, 'Esta compra no espera un comprobante.')
+        }
+        const proofUpload = await repo().createStaffProofUpload(
+          orderId,
+          req.validatedBody.fileName,
+        )
+        res.status(201).json({ proofUpload })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * "Aprobar QRs": la puerta aprueba una compra manual pendiente de su evento
+   * y le manda el QR por mail.
+   * - Transferencia con comprobante: como siempre.
+   * - Transferencia sin comprobante: con la foto que se sacó en la puerta
+   *   (`proofPath`) o vista en el celular (`withoutProof`, con motivo auditado).
+   * - Efectivo en el lugar: `cashCollected` confirma que el guardia cobró.
+   * Lo que no coincide no se rechaza desde la puerta: queda para Finanzas.
+   */
+  router.post(
+    '/orders/:orderId/door-enable',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorEnableSchema),
+    async (req, res, next) => {
+      try {
+        const settingsP = Promise.resolve()
+          .then(() => platformSettingsRepo().get())
+          .then(
+            (value) => ({ value }),
+            (error) => ({ error }),
+          )
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        // Otro guardia la habilitó un segundo antes (o Finanzas): ya vale, y el
+        // mail ya salió. Sin entradas en la respuesta: el puesto no necesita
+        // los QR de una compra que no habilitó.
+        if (order.status === 'aprobado') {
+          res.json(doorEnableResponse(order.id, true))
+          return
+        }
+        if (!isDoorQueueManualPending(order)) {
+          throw new HttpError(409, 'Esta compra ya no se puede habilitar desde la puerta.')
+        }
+        const { cashCollected, proofPath, withoutProof } = req.validatedBody
+        const isCash = order.manual_payment_channel === 'cash_pitbull'
+        let overrideReason = null
+        let registerProofPath = null
+        if (isCash) {
+          if (!cashCollected) {
+            throw new HttpError(400, 'Confirmá que cobraste el efectivo.')
+          }
+        } else if (!doorQueueHasProof(order)) {
+          if (proofPath) {
+            if (proofPath.split('/')[0] !== orderId) {
+              throw new HttpError(400, 'Ruta de comprobante inválida.')
+            }
+            if (!(await repo().proofObjectExists(proofPath))) {
+              throw new HttpError(400, 'No encontramos el comprobante. Volvé a subirlo.')
+            }
+            registerProofPath = proofPath
+          } else if (withoutProof) {
+            overrideReason = DOOR_QUEUE_WITHOUT_PROOF_REASON
+          } else {
+            throw new HttpError(409, 'Falta el comprobante de la transferencia.')
+          }
+        }
+        const settings = await settingsP
+        if (settings.error) throw settings.error
+        assertValidationEnabled(settings.value, 'ticket')
+        if (registerProofPath) await repo().registerStaffProof(orderId, registerProofPath)
+        const result = await repo().approve(orderId, actor(req), { overrideReason })
+        logger.info('tickets.door_queue_approved', {
+          orderId,
+          actor: actor(req),
+          channel: order.manual_payment_channel,
+          proof: registerProofPath ? 'door_photo' : overrideReason ? 'none' : 'existing',
+        })
+        await runAfterResponse(
+          () =>
+            sendTicketConfirmation(result).catch((error) =>
+              logger.warn('email.ticket_confirmation_failed', {
+                orderId: result?.order?.id,
+                err: error,
+              }),
+            ),
+          { logger, label: 'email.ticket_confirmation' },
+        )
+        res.json(doorEnableResponse(orderId, Boolean(result?.duplicate)))
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * "No me llegó el mail": la puerta reenvía el QR de una compra aprobada de
+   * su evento al mail que ya tiene. Se espera el envío antes de responder
+   * (en Vercel la función puede congelarse apenas sale la respuesta).
+   */
+  router.post(
+    '/orders/:orderId/door-resend',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado') {
+          throw new HttpError(409, 'La entrada todavía no está aprobada.')
+        }
+        const found = await repo().findOrderForConfirmation({ orderId })
+        const { status } = await resendFoundOrder(found, 'Orden no encontrada.')
+        logger.info('tickets.door_queue_resent', { orderId, actor: actor(req), status })
+        res.json({ mail: status, emailHint: maskEmail(found?.order?.buyer_email) })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Compartir entrada (12/12): los QR de una compra aprobada, para que la
+   * puerta baje el PDF y se lo pase a la persona por WhatsApp cuando el mail no
+   * llega. Mismo permiso que reenviar el QR, sólo sobre su evento, y cada
+   * entrega queda auditada; sin rastro no se entregan.
+   */
+  router.post(
+    '/orders/:orderId/door-passes',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado') {
+          throw new HttpError(409, 'La entrada todavía no está aprobada.')
+        }
+        const passes = await repo().listOrderPasses(orderId)
+        await repo().recordAudit({
+          action: 'ticket.door_passes_shared',
+          entityType: 'ticket_order',
+          entityId: orderId,
+          actorId: actor(req),
+          metadata: { eventSlug: order.event_slug, tickets: passes.length },
+        })
+        res.set('Cache-Control', 'private, no-store')
+        res.json({ passes })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Mail mal tipeado (`carsoso` por `cardoso`): la puerta lo corrige con el
+   * mismo cambio auditado que el panel y, si la compra ya está aprobada,
+   * reenvía el QR al mail nuevo.
+   */
+  router.post(
+    '/orders/:orderId/door-email',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(buyerEmailSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.status !== 'aprobado' && !isDoorQueueManualPending(order)) {
+          throw new HttpError(409, 'A esta compra no se le puede cambiar el mail desde la puerta.')
+        }
+        const changed = await repo().changeBuyerEmail(orderId, req.validatedBody.email, actor(req))
+        let mail = null
+        if (changed.order?.status === 'aprobado') {
+          const found = await repo().findOrderForConfirmation({ orderId })
+          mail = await resendFoundOrder(found, 'Orden no encontrada.')
+            .then((result) => result.status)
+            .catch((error) => {
+              logger.warn('email.ticket_buyer_email_resend_failed', { orderId, err: error })
+              return 'failed'
+            })
+        }
+        res.json({ emailHint: maskEmail(changed.order?.buyer_email), mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  /**
+   * Alta sin cargo (cortesía) desde la puerta: Seguridad o administración
+   * habilita a un entrenador o a un espectador con su propio QR, sin cobro.
+   * Reusa `staff_issue_guest_tickets` (cupo, DNI único por evento, auditoría
+   * con la cuenta que la emitió) con el rótulo de su credencial: la puerta lee
+   * "ENTRENADOR" o el de espectador, no "Invitado especial".
+   */
+  /**
+   * Dar de baja desde la puerta (12/12, pedido del usuario: todo el staff de
+   * Seguridad da de alta y de baja). Mismas RPC y mails que el panel, sobre una
+   * orden del evento de la cuenta (`loadDoorQueueOrder`). Mercado Pago no pasa
+   * por acá: se da de baja reembolsando, y el webhook revoca los QR.
+   * - door-reject: compra pendiente, con motivo. Con comprobante se rechaza
+   *   (la RPC de rechazo lo exige); sin comprobante (efectivo, transferencia
+   *   sin foto) se cancela la compra abierta, que libera el cupo.
+   * - door-cancel: entrada aprobada que deja de abrir la puerta, con motivo.
+   * - door-reinstate: deshace door-cancel hecho por error; revalida el cupo.
+   *   Sólo lo que estaba aprobado: reactivar un rechazo lo acreditaría sin cobro.
+   */
+  const doorReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) })
+
+  router.post(
+    '/orders/:orderId/door-reject',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorReasonSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (!isDoorQueueManualPending(order)) {
+          throw new HttpError(409, 'Esta compra ya no está pendiente.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const { reason } = req.validatedBody
+        if (doorQueueHasProof(order)) {
+          const result = await repo().reject(orderId, reason, actor(req))
+          await notifyTicketRejected(result?.order, reason)
+          logger.info('tickets.door_rejected', { orderId, actor: actor(req) })
+          res.json({ orderId, status: result?.order?.status ?? 'rechazado' })
+          return
+        }
+        const result = await repo().cancel(orderId, reason, actor(req))
+        await notifyTicketCancelled(result, reason).catch((error) =>
+          logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
+        )
+        logger.info('tickets.door_rejected', { orderId, actor: actor(req), via: 'cancel' })
+        res.json({ orderId, status: result?.order?.status ?? 'cancelado' })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/orders/:orderId/door-cancel',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorReasonSchema),
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (order.provider !== 'manual' || order.status !== 'aprobado') {
+          throw new HttpError(409, 'Desde la puerta se da de baja una entrada aprobada que no se pagó con Mercado Pago.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const result = await repo().cancel(orderId, req.validatedBody.reason, actor(req))
+        await notifyTicketCancelled(result, req.validatedBody.reason).catch((error) =>
+          logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
+        )
+        logger.info('tickets.door_cancelled', { orderId, actor: actor(req) })
+        res.json({ orderId, status: result?.order?.status ?? 'cancelado' })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/orders/:orderId/door-reinstate',
+    ...doorSaleGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const { orderId, order } = await loadDoorQueueOrder(req)
+        if (
+          order.provider !== 'manual' ||
+          order.status !== 'cancelado' ||
+          order.cancelled_from_status !== 'aprobado'
+        ) {
+          throw new HttpError(409, 'Sólo se vuelve a activar una entrada aprobada que se dio de baja.')
+        }
+        assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
+        const result = await repo().reinstate(orderId, actor(req))
+        const sent = await sendTicketConfirmation(result).catch((error) => {
+          logger.warn('email.ticket_confirmation_failed', { orderId, err: error })
+          return { status: 'failed' }
+        })
+        const mail = sent?.status === 'suppressed' ? 'suppressed' : confirmationMailStatus(sent)
+        logger.info('tickets.door_reinstated', { orderId, actor: actor(req) })
+        res.json({ orderId, status: result?.order?.status ?? 'aprobado', mail })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  router.post(
+    '/orders/door-courtesy',
+    ...doorSaleGuard,
+    staffLimiter,
+    validateBody(doorCourtesySchema),
+    async (req, res, next) => {
+      try {
+        const { eventSlug, ticketTypeId, guest } = req.validatedBody
+        assertDoorSaleEvent(req, eventSlug)
+        const result = await repo().issueGuestTickets(
+          { eventSlug, ticketTypeId, guests: [guest], label: null },
+          actor(req),
+        )
+        const issued = Array.isArray(result?.issued) ? result.issued[0] : null
+        if (!issued?.order) {
+          const reason = Array.isArray(result?.skipped) ? result.skipped[0]?.reason : null
+          if (reason === 'already_has_ticket') {
+            throw new HttpError(409, 'Esta persona ya tiene una entrada para este evento: buscala por DNI.', {
+              code: 'already_has_ticket',
+            })
+          }
+          throw new HttpError(409, 'No se pudo habilitar la entrada sin cargo.')
+        }
+        if (issued.order.buyer_email) {
+          await runAfterResponse(
+            () =>
+              sendTicketConfirmation({ ...issued, duplicate: false }).catch((error) =>
+                logger.warn('email.door_courtesy_failed', { orderId: issued.order.id, err: error }),
+              ),
+            { logger, label: 'email.door_courtesy' },
+          )
+        }
+        res.status(201).json({ order: issued.order, tickets: issued.tickets ?? [], approved: true })
       } catch (error) {
         next(error)
       }
@@ -2158,28 +3309,7 @@ export function createTicketRoutes({
         await assertTicketOrderInScope(req, getSupabaseAdmin?.(), orderId)
         assertValidationEnabled(await platformSettingsRepo().get(), 'ticket')
         const result = await repo().reject(orderId, req.validatedBody.reason, actor(req))
-        const order = result?.order
-        if (order?.buyer_email) {
-          const event = await athleteRepo()
-            .findEventSummary(order.event_id)
-            .catch(() => null)
-          await sendBestEffort('payment_rejected', {
-            to: order.buyer_email,
-            toName: order.buyer_name,
-            entityType: 'ticket_order',
-            entityId: order.id,
-            idempotencyKey: `email:payment-rejected:manual:${order.id}:${order.updated_at}`,
-            params: {
-              name: order.buyer_name,
-              amount: order.amount,
-              concept: displayPaymentConcept('tickets'),
-              reason: req.validatedBody.reason,
-              retryUrl: event?.slug ? `${appUrl}${buildEventPagePath(event.slug)}` : appUrl,
-            },
-          }).catch((error) =>
-            logger.warn('payment.manual_rejection_email_failed', { orderId, err: error }),
-          )
-        }
+        await notifyTicketRejected(result?.order, req.validatedBody.reason)
         res.json(result)
       } catch (error) {
         next(error)
@@ -2942,7 +4072,8 @@ export function createTicketRoutes({
       where: { id: zoneId },
       select: { scope: true },
     })
-    return zone?.scope ?? null
+    // El control de ingreso (segunda puerta) valida como la puerta general.
+    return checkinZoneScope(zone?.scope ?? null)
   }
 
   /**
@@ -3237,16 +4368,18 @@ export function createTicketRoutes({
         }
         const eventId = await repo().resolveEventIdBySlug(req.params.eventSlug)
         if (!eventId) throw new HttpError(404, 'Evento no encontrado.')
-        const [summary, zones] = await Promise.all([
-          pulseRepo().summary(eventId, { windowHours: hours }),
+        const [rawSummary, zones] = await Promise.all([
+          // La versión vigente es la de este deploy: el front y la API salen
+          // del mismo commit (el teléfono manda el suyo, VITE_PLU_BUILD_ID).
+          pulseRepo().summary(eventId, {
+            windowHours: hours,
+            currentRelease: process.env.VERCEL_GIT_COMMIT_SHA || null,
+          }),
           pulseZones(req.params.eventSlug),
         ])
-        const areas = summarizePulseAreas(
-          summary.people,
-          summary.openIssues,
-          zones,
-          Date.parse(summary.serverNow) || Date.now(),
-        )
+        const now = Date.parse(rawSummary.serverNow) || Date.now()
+        const summary = applyZoneShifts(rawSummary, zones, now)
+        const areas = summarizePulseAreas(summary.people, summary.openIssues, zones, now)
         res.set('Cache-Control', 'private, no-store')
         res.json({
           ...summary,
@@ -3563,15 +4696,19 @@ export function createTicketRoutes({
     }
     const eventId = await repo().resolveEventIdBySlug(eventSlug)
     const matches = eventId ? await repo().lookupCheckinCredentials(eventId, { dni }) : []
-    const candidates = []
-    for (const match of matches) {
-      if (!match?.code || match.status === 'cancelada') continue
-      const found = await lookupStationCredential(req, eventSlug, match.code).catch((error) => {
-        if (error.status === 400 || error.status === 404) return null
-        throw error
-      })
-      if (found) candidates.push(found)
-    }
+    // En paralelo y en el orden de la búsqueda (12/12): la fila de la puerta
+    // esperaba una lectura por credencial, una detrás de otra.
+    const resolved = await Promise.all(
+      matches
+        .filter((match) => match?.code && match.status !== 'cancelada')
+        .map((match) =>
+          lookupStationCredential(req, eventSlug, match.code).catch((error) => {
+            if (error.status === 400 || error.status === 404) return null
+            throw error
+          }),
+        ),
+    )
+    const candidates = resolved.filter(Boolean)
     return { dniLookup: { via, fingerprint: dniFingerprint(dni) }, candidates }
   }
 
@@ -3593,31 +4730,38 @@ export function createTicketRoutes({
     // tuviera otra entrada que sí sirve hoy. Es un orden, no un rechazo: si
     // es la única, decide la confirmación como siempre.
     let outOfWindow = null
-    const targets = []
-    for (const found of located.candidates) {
-      try {
-        const target = await matchStationCredential(req, event, found)
-        if (target) targets.push(target)
-      } catch (error) {
-        if (!error?.status || error.status >= 500) throw error
-      }
-    }
+    // Las lecturas van en paralelo; la elección, en el orden de la búsqueda.
+    const targets = (
+      await Promise.all(
+        located.candidates.map((found) =>
+          matchStationCredential(req, event, found).catch((error) => {
+            if (!error?.status || error.status >= 500) throw error
+            return null
+          }),
+        ),
+      )
+    ).filter(Boolean)
+    const verdicts = await Promise.all(
+      targets.map(async (target) => {
+        const person = target.registrationId
+          ? await stationPerson(req, event, target).catch(() => null)
+          : null
+        const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
+          target,
+          ticket: { status: target.ticketStatus ?? null },
+          zoneScope,
+          person,
+        })
+        return { target, person, early }
+      }),
+    )
     let chosen = null
     let chosenRank = Infinity
     // Las que pasan, con el nombre de su titular: si son de personas
     // distintas (un DNI usado para otro, o mal cargado), no se elige ninguna.
     const usable = []
     const usableOutOfWindow = []
-    for (const target of targets) {
-      const person = target.registrationId
-        ? await stationPerson(req, event, target).catch(() => null)
-        : null
-      const early = await stationPreviewVerdict(getSupabaseAdmin?.(), {
-        target,
-        ticket: { status: target.ticketStatus ?? null },
-        zoneScope,
-        person,
-      })
+    for (const { target, person, early } of verdicts) {
       if (!early) {
         const name = target.registrationId ? person?.name : target.holder?.attendee_name
         if (target.ticketWindow && ticketOutsideWindow(target.ticketWindow)) {
@@ -3728,6 +4872,27 @@ export function createTicketRoutes({
     return found.eventId === event.id
       ? { registrationId: found.registrationId, credential: found.credential }
       : null
+  }
+
+  /**
+   * El QR mostrado no abre la zona del puesto, pero otra credencial de su
+   * juego sí (el entrenador muestra ENTRENADOR en la puerta principal, o
+   * Espectador en la entrada en calor): se escanea esa. Lo demás (pago, ya
+   * ingresó) se decide sobre la elegida, igual que siempre. Sin hermana
+   * vigente que sirva, queda el QR mostrado y sale "otra zona" como antes.
+   */
+  async function preferZoneSibling(req, event, eventSlug, zoneScope, target) {
+    if (!target?.ticketId || !zoneScope) return target
+    if (credentialOpensZone(target.holder?.credential_scopes ?? null, zoneScope)) return target
+    const sibling = await findBundleSiblingForZone(getSupabaseAdmin?.(), target.ticketId, zoneScope)
+    if (!sibling) return target
+    const found = await lookupStationCredential(req, eventSlug, sibling.qrToken).catch(() => null)
+    const chosen = found ? await matchStationCredential(req, event, found).catch(() => null) : null
+    if (!chosen?.ticketId) return target
+    // Fuera de su ventana (un juego que ya venció) no se cambia: la ficha
+    // abriría "Cotejá y confirmá" para un rechazo seguro al confirmar.
+    if (chosen.ticketWindow && ticketOutsideWindow(chosen.ticketWindow)) return target
+    return { ...chosen, shownCredential: target.holder?.credential_label ?? null }
   }
 
   const shortText = (value, max = 120) => {
@@ -3914,8 +5079,9 @@ export function createTicketRoutes({
    * sistema no anda. Recortada a propósito (stationDoorList.js): sólo
    * habilitados de la zona de la cuenta y los últimos cuatro del DNI. Cada
    * descarga queda auditada antes de responder; si la auditoría falla, no hay
-   * lista. Seis descargas cada 10 minutos por cuenta: alcanza para bajarla al
-   * empezar el turno y repetirla si se perdió, no para recorrer eventos.
+   * lista. Seis descargas cada 10 minutos por cuenta (sólo las que entregaron
+   * la lista): alcanza para bajarla al empezar el turno y repetirla si se
+   * perdió, no para recorrer eventos.
    */
   router.get('/checkin/station/:eventSlug/door-list', ...stationGuard, staffLimiter, async (req, res, next) => {
     try {
@@ -3929,10 +5095,9 @@ export function createTicketRoutes({
           code: 'door_list_throttled',
         })
       }
-      await stationDoorListAttempts.record(attemptKey, false)
       const client = getSupabaseAdmin?.()
       if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
-      const zoneScope = user.securityZone?.scope ?? null
+      const zoneScope = checkinZoneScope(user.securityZone?.scope ?? null)
       const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
       const list = projectStationDoorList(rows, { zoneScope })
       const audit = await client.from('domain_audit_logs').insert({
@@ -3944,6 +5109,10 @@ export function createTicketRoutes({
         metadata: { eventSlug, rows: list.length, zoneScope },
       })
       if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
+      // Cuenta recién acá, con la lista entregada: una base lenta (503) gastaba
+      // una de las seis bajadas sin dar nada, y la cuenta de la puerta la
+      // comparten varios teléfonos.
+      await stationDoorListAttempts.record(attemptKey, false)
       res.set('Cache-Control', 'private, no-store')
       res.json({
         event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },
@@ -4003,7 +5172,7 @@ export function createTicketRoutes({
     async (req, res, next) => {
       const body = req.validatedBody
       const gate = resolveGateLabel(req)
-      const zoneScope = req.auth.user.securityZone?.scope ?? null
+      const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
       // El id local del ingreso en la cola del puesto es su clave: el mismo en
       // cada reenvío. Una cola vieja sin id válido sigue por el camino previo.
       const stationDevice = body.deviceId ? `station:${body.deviceId}` : null
@@ -4198,10 +5367,30 @@ export function createTicketRoutes({
             : Promise.resolve(null)
         // Si el evento rechaza primero, la búsqueda no queda como rechazo suelto.
         lookupRead.catch(() => {})
+        // Buscado por DNI: lo que esa persona compró para otros y falta cobrar
+        // (la compra de la familia no lleva su DNI). En paralelo; si falla, el
+        // escaneo responde igual.
+        const typedDni = !dniWithoutTyping && !deny ? parseStationDniCode(code) : null
+        const buyerPendingRead =
+          typedDni && user.role === 'seguridad_plu_arg' && user.eventSlug === eventSlug
+            ? Promise.resolve()
+                .then(() =>
+                  Promise.all([repo().resolveEventIdBySlug(eventSlug), repo().athleteIdsByDni?.(typedDni.dni) ?? []]),
+                )
+                .then(([eventId, ids]) => (ids.length ? repo().findBuyerPendingOrders?.(eventId, ids) : []))
+                .then(summarizeBuyerPending)
+                .catch((error) => {
+                  logger.warn('tickets.station_buyer_pending_failed', { err: error })
+                  return null
+                })
+            : Promise.resolve(null)
         const { event, closesAt } = await eventRead
         timing.mark('event')
         const gate = resolveGateLabel(req)
-        const zoneScope = req.auth.user.securityZone?.scope ?? null
+        // Segunda puerta (control de ingreso) o pesaje: valida y registra
+        // como siempre; sólo cambia el "ya ingresó" de hoy (más abajo).
+        const verifiesEntry = verifiesTodaysEntry(req.auth.user.securityZone?.scope)
+        const zoneScope = checkinZoneScope(req.auth.user.securityZone?.scope ?? null)
         const stationDevice = req.validatedBody.deviceId ? `station:${req.validatedBody.deviceId}` : null
         const scan = {
           eventId: event.id,
@@ -4236,7 +5425,13 @@ export function createTicketRoutes({
               fingerprint: lookup.dniLookup.fingerprint,
             })
           } else {
-            target = await matchStationCredential(req, event, lookup)
+            target = await preferZoneSibling(
+              req,
+              event,
+              eventSlug,
+              zoneScope,
+              await matchStationCredential(req, event, lookup),
+            )
           }
           timing.mark('locate')
           if (closesAt && closesAt.getTime() <= Date.now()) {
@@ -4258,6 +5453,7 @@ export function createTicketRoutes({
               holder: _holder,
               ticketStatus: _ticketStatus,
               ticketWindow: _ticketWindow,
+              shownCredential: _shownCredential,
               signedGeneration,
               ...located
             } = target
@@ -4347,7 +5543,10 @@ export function createTicketRoutes({
                 userId: req.auth.user.id,
                 deviceId: stationDevice,
               })
-            : null,
+            : // Pase de 1 día usado otro día: el puesto dice cuándo y por dónde.
+              outcome === 'expired' && target?.ticketId
+              ? describeTicketEntry(getSupabaseAdmin?.(), { ticketId: target.ticketId })
+              : null,
           // El registro de escaneos no tiene "otro evento": queda como inválido
           // con su código, en vez de descartarse sin rastro. Un replay del
           // motor ya quedó registrado con el primer intento.
@@ -4363,8 +5562,14 @@ export function createTicketRoutes({
         ])
         timing.mark('finish')
         res.set('Server-Timing', timing.header())
+        // En el control de ingreso y en el pesaje, quien ya entró hoy (por
+        // cualquier puerta) pasa en verde y no se escribe nada. El rastro queda
+        // como "ya usada": es lo que pasó. Un ingreso de otro día no pasa.
+        const verifiedEntry = verifiesEntry && outcome === 'already_used' && enteredToday(previous?.at)
+        const buyerPending = await buyerPendingRead
         res.json({
-          outcome,
+          ...(buyerPending ? { buyerPending } : {}),
+          outcome: verifiedEntry ? 'entry_verified' : outcome,
           ...(scan.errorCode === 'credential_reissued' ? { reason: 'reissued' } : {}),
           // "No pasa" vale por su rastro: si la auditoría no lo pudo guardar
           // (base caída, o el CHECK de 20280108 todavía sin aplicar) el puesto
@@ -4386,7 +5591,10 @@ export function createTicketRoutes({
           // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
           // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
           // token ni el documento.
-          ...(outcome === 'checked_in' && scan.metadata?.lookup && target
+          // Se tomó la otra credencial de su juego (ver preferZoneSibling): el
+          // puesto avisa cuál mostró, y su lista sin señal marca la que entró.
+          ...(target && 'shownCredential' in target ? { shownCredential: target.shownCredential } : {}),
+          ...(outcome === 'checked_in' && (scan.metadata?.lookup || (target && 'shownCredential' in target)) && target
             ? {
                 admitted: target.ticketId
                   ? { ticketId: target.ticketId }

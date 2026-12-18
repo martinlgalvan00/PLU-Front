@@ -24,3 +24,17 @@ export function ticketPassWatchMode(order) {
 export function ticketOrderAwaitingPayment(status) {
   return status !== 'aprobado' && !TICKET_PASS_CLOSED_STATUSES.has(status)
 }
+
+/**
+ * La compra en curso se puede cambiar de medio de pago desde la pestaña:
+ * transferencia o efectivo, sin comprobante y con el token de la compra. El
+ * servidor vuelve a validar todo (POST /orders/:id/abandon).
+ */
+export function canSwitchTicketPaymentMethod(order) {
+  return Boolean(
+    order?.orderAccessToken &&
+      ['creado', 'pendiente'].includes(order.status) &&
+      ['bank_transfer', 'cash_pitbull'].includes(order.manualPaymentChannel) &&
+      !order.paymentProofUploadedAt,
+  )
+}

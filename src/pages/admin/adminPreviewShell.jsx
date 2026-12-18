@@ -38,6 +38,7 @@ const ALLOWED_SECTIONS = [
   'payments',
   'audit',
   'analytics',
+  'system-status',
   'users',
   'roles',
 ]
@@ -105,6 +106,9 @@ export function installAdminMockApi(overrides = {}) {
           entity: auditRows.slice(5, 7),
         },
       })
+    }
+    if (url.includes('/api/admin-maintenance/health') && overrides.systemHealth) {
+      return json(overrides.systemHealth)
     }
     if (url.includes('/api/audit/facets')) return json(PREVIEW_AUDIT_FACETS)
     if (url.includes('/api/audit/overview')) return json(auditOverview)

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  * Una versión nueva desplegada tiene que llegar sin F5, pero sin llevarse lo
  * que el usuario estaba haciendo:
  * - la puerta recarga sola, con el puesto libre y señal hasta el servidor;
- * - una página recién abierta y sin nada escrito, también;
+ * - una página sin nada escrito ni elegido desde que abrió, también;
  * - el resto recibe un aviso y decide.
  */
 const registerSW = vi.fn()
@@ -79,17 +79,16 @@ describe('actualización de la app sin F5', () => {
     window.removeEventListener(notice.APP_UPDATE_READY_EVENT, shown)
   })
 
-  it('una pestaña abierta hace rato (sin escribir) avisa en vez de recargar', async () => {
+  it('una pestaña abierta hace rato en la que no se escribió nada también recarga sola', async () => {
     globalThis.fetch = vi.fn(async () => ({ ok: true }))
     let t = 0
     const { options, reload, notice } = await setup({ clock: () => t })
 
-    t = 10 * 60_000
+    t = 10 * 60 * 60_000
     options.onNeedReload()
-    await vi.advanceTimersByTimeAsync(100)
 
-    expect(reload).not.toHaveBeenCalled()
-    expect(notice.isAppUpdateReady()).toBe(true)
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(notice.isAppUpdateReady()).toBe(false)
   })
 
   it('si escribe mientras se esperaba la señal, no recarga: avisa', async () => {

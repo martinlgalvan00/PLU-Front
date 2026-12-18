@@ -446,6 +446,8 @@ export default function EventsSection({
   // Cierre del evento (caja y resultado): lectura de Finanzas de toda la
   // organización. Una cuenta por evento nunca lo ve.
   canViewEventClosing = false,
+  // Tablero en Excel del evento: mismo permiso que «Exportar participantes».
+  canExportDashboard = false,
   canSeeRevenue = false,
   canManageUsers,
   // Equipo de puerta del evento: lo gestionan quienes administran usuarios Y el
@@ -511,6 +513,7 @@ export default function EventsSection({
   onClearEventPriceSchedule,
   onSetEventState,
   onUpdateSecurityUserStatus,
+  onUpdateSecurityUserProfile,
   onUpdateSecurityZone,
   payments = [],
   pendingTicketOrders = [],
@@ -1965,6 +1968,7 @@ export default function EventsSection({
           canSetTicketWindow={canSetTicketWindow}
           canReadResults={canReadResults}
           canViewEventClosing={canViewEventClosing && !eventScoped}
+          canExportDashboard={canExportDashboard && !eventScoped}
           canSeeRevenue={canSeeRevenue}
           canWriteResults={canWriteResults}
           editor={
@@ -2204,6 +2208,7 @@ export default function EventsSection({
                                       onListZones={onListSecurityZones}
                                       onTeamChange={() => setZonesReloadToken((current) => current + 1)}
                                       onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
+                                      onUpdateSecurityUserProfile={onUpdateSecurityUserProfile}
                                       reloadToken={zonesReloadToken}
                                     />
                                   </>

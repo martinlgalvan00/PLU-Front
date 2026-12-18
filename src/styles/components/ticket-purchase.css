@@ -460,6 +460,44 @@ a.ticket-purchase__submit-error-help {
   padding: 0;
 }
 
+/* El mail y su "¿Quisiste decir…?" van juntos, sin el hueco entre campos. */
+.ticket-purchase__email {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.ticket-purchase__email-fix {
+  background: transparent;
+  border: 1px dashed var(--color-brand-celeste);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  text-align: left;
+  transition: border-color var(--transition-fast);
+}
+
+.ticket-purchase__email-fix:hover {
+  border-style: solid;
+}
+
+.ticket-purchase__email-fix:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-purchase__email-fix {
+    transition: none;
+  }
+}
+
 .ticket-purchase__buyer-lead {
   color: var(--color-text-muted);
   font-size: 12px;
@@ -508,12 +546,18 @@ a.ticket-purchase__submit-error-help {
   grid-column: 2;
 }
 
+/* El radio real queda invisible pero en el CENTRO de la tarjeta: sin offsets
+   caía en la esquina superior izquierda, que con el borde redondeado está
+   fuera del área de clic de la tarjeta, y un clic sobre el radio (Playwright,
+   lectores que hacen clic en el control) caía en el fieldset y no elegía nada. */
 .ticket-purchase--editorial .ticket-purchase__payment-option input {
   height: 1px;
+  left: 50%;
   margin: 0;
   opacity: 0;
   pointer-events: none;
   position: absolute;
+  top: 50%;
   width: 1px;
 }
 
@@ -625,38 +669,6 @@ a.ticket-purchase__submit-error-help {
   color: var(--color-brand-action);
   flex: 0 0 auto;
   margin-top: 2px;
-}
-
-/* Wise cerrado: se anuncia sin competir. Sin borde ni marca, alineado con
-   los nombres de arriba. */
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon,
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon:hover {
-  background: transparent;
-  border-color: transparent;
-  cursor: default;
-  min-height: 0;
-  padding-bottom: 4px;
-  padding-top: 6px;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-mark {
-  visibility: hidden;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-name {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-hint {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled:not(.ticket-purchase__payment-option--soon) {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
 
 @media (max-width: 480px) {
@@ -1219,4 +1231,43 @@ a.ticket-purchase__submit-error-help {
 .ticket-purchase__copyable > span {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+/* Modo puerta: con el comprobante subido, lo próximo es mostrar el DNI. */
+.ticket-purchase__door-done {
+  background: var(--color-success-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+}
+
+.ticket-purchase__door-done h3 {
+  color: var(--color-success-text);
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ticket-purchase__door-done p {
+  margin: 0;
+}
+
+.ticket-purchase__door-code {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+.ticket-purchase__door-code span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.ticket-purchase__door-code strong {
+  font-size: 18px;
+  letter-spacing: 0.04em;
 }

@@ -171,3 +171,17 @@ export function formatSecurityAccessList(created) {
     })
     .join('\n\n')
 }
+
+// Búsqueda del equipo de Seguridad: nombre, mail o zona, sin tildes.
+export function matchesSecurityMember(user, query) {
+  const fold = (value) =>
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+  const text = fold(query).trim()
+  if (!text) return true
+  return [user?.name, user?.email, user?.securityZone?.name].some((value) =>
+    fold(value).includes(text),
+  )
+}

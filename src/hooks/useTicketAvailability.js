@@ -65,6 +65,11 @@ export function usePublicTicketOffer(event, { catalogSettled = true, checkoutOpe
  * los confirma): un 429 o un corte de red en la primera lectura dejaba la
  * compra trabada hasta recargar. Con un dato ya cargado no se reintenta: el
  * store conserva el último bueno.
+ *
+ * Después del último escalón sigue cada 60 s mientras la pantalla esté
+ * abierta, y vuelve a intentar enseguida cuando vuelve la señal o la pestaña:
+ * en la sede, con mala señal, cortar a los ~2 minutos dejaba "Cargando medios
+ * de pago…" para siempre aunque la conexión volviera.
  */
 export const AVAILABILITY_RETRY_MS = [2000, 5000, 10000, 20000, 30000, 60000]
 
@@ -109,17 +114,30 @@ function useAvailabilitySlice(eventSlug, select, fallback) {
     const loadWithRetry = () => {
       ticketAvailabilityStore.load(eventSlug).catch(() => {
         if (cancelled || ticketAvailabilityStore.read(eventSlug)?.data) return
-        const delay = AVAILABILITY_RETRY_MS[attempt]
-        if (delay == null) return
+        const delay = AVAILABILITY_RETRY_MS[Math.min(attempt, AVAILABILITY_RETRY_MS.length - 1)]
         attempt += 1
         retryTimer = setTimeout(loadWithRetry, delay)
       })
     }
     loadWithRetry()
 
+    // Volvió la red o la persona volvió a la pestaña: sin dato, se intenta ya.
+    const retryNow = () => {
+      if (cancelled || ticketAvailabilityStore.read(eventSlug)?.data) return
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (retryTimer) clearTimeout(retryTimer)
+      retryTimer = null
+      attempt = 0
+      loadWithRetry()
+    }
+    window.addEventListener('online', retryNow)
+    document.addEventListener('visibilitychange', retryNow)
+
     return () => {
       cancelled = true
       if (retryTimer) clearTimeout(retryTimer)
+      window.removeEventListener('online', retryNow)
+      document.removeEventListener('visibilitychange', retryNow)
       unsubscribe()
     }
   }, [eventSlug, fallback, select])

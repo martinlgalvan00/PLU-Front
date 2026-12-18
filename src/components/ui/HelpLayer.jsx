@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import OptionalChunkBoundary from '../layout/OptionalChunkBoundary.jsx'
 import HelpDock from './HelpDock.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useHelp } from '../../providers/HelpProvider.jsx'
@@ -109,41 +110,45 @@ export default function HelpLayer({
   return (
     <>
       {helpMounted ? (
-        <Suspense fallback={null}>
-          <HelpPanelPresence
-            open={open}
-            journey={journey}
-            view={view}
-            atDestination={isJourneyActionRedundant(journey.next, view)}
-            tourKind={tour?.kind ?? null}
-            resume={resume}
-            onClose={closeHelp}
-            onNavigate={onNavigate}
-            onRunNext={runJourneyAction}
-            onLogin={() => onNavigate?.('login')}
-            onStartTour={tour ? runTour : null}
-            onTickets={
-              canBuyEventTickets(event)
-                ? () => onNavigate?.('tickets', { eventSlug: event?.slug ?? event?.id })
-                : null
-            }
-          />
-        </Suspense>
+        <OptionalChunkBoundary>
+          <Suspense fallback={null}>
+            <HelpPanelPresence
+              open={open}
+              journey={journey}
+              view={view}
+              atDestination={isJourneyActionRedundant(journey.next, view)}
+              tourKind={tour?.kind ?? null}
+              resume={resume}
+              onClose={closeHelp}
+              onNavigate={onNavigate}
+              onRunNext={runJourneyAction}
+              onLogin={() => onNavigate?.('login')}
+              onStartTour={tour ? runTour : null}
+              onTickets={
+                canBuyEventTickets(event)
+                  ? () => onNavigate?.('tickets', { eventSlug: event?.slug ?? event?.id })
+                  : null
+              }
+            />
+          </Suspense>
+        </OptionalChunkBoundary>
       ) : null}
 
       {assist ? (
-        <Suspense fallback={null}>
-          <AssistNavBar
-            view={view}
-            actionKey={journey.next.actionKey}
-            hasAccount={hasAccount}
-            pending={pending}
-            helpOpen={open}
-            onNavigate={onNavigate}
-            onRunAction={runJourneyAction}
-            onOpenHelp={() => toggleHelp('assist-nav')}
-          />
-        </Suspense>
+        <OptionalChunkBoundary>
+          <Suspense fallback={null}>
+            <AssistNavBar
+              view={view}
+              actionKey={journey.next.actionKey}
+              hasAccount={hasAccount}
+              pending={pending}
+              helpOpen={open}
+              onNavigate={onNavigate}
+              onRunAction={runJourneyAction}
+              onOpenHelp={() => toggleHelp('assist-nav')}
+            />
+          </Suspense>
+        </OptionalChunkBoundary>
       ) : (
         <HelpDock open={open} pending={pending} onToggle={() => toggleHelp('dock')} />
       )}

@@ -121,3 +121,12 @@
   font-size: 12px;
   max-width: 40ch;
 }
+
+/* PDF de una versión anterior: el aviso y «Actualizar» juntos, el botón
+   debajo del texto en el teléfono. */
+.security-pdf-action__stale {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+}

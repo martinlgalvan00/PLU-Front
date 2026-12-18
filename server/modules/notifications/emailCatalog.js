@@ -308,6 +308,38 @@ export const EMAIL_CATALOG = Object.freeze({
     optOutAllowed: false,
     critical: false,
   },
+  // Recordatorios de una compra de entradas sin terminar (ticketOrderReminderJob).
+  // El link firmado de la compra (`?ref=&k=`) abre la compra y deja subir la
+  // foto: se redacta en el outbox, como el de ticket_confirmation.
+  ticket_proof_reminder: {
+    category: EMAIL_CATEGORIES.event,
+    templateEnv: 'BREVO_TEMPLATE_TICKET_PROOF_REMINDER',
+    subject: 'Falta el comprobante de tu entrada · PLU ARG',
+    entityType: 'ticket_order',
+    requiredParams: ['eventTitle', 'reference', 'orderUrl'],
+    sensitiveParams: ['orderUrl'],
+    optOutAllowed: false,
+    critical: true,
+  },
+  ticket_cash_reminder: {
+    category: EMAIL_CATEGORIES.event,
+    templateEnv: 'BREVO_TEMPLATE_TICKET_CASH_REMINDER',
+    subject: 'Tu entrada se paga en la sede · PLU ARG',
+    entityType: 'ticket_order',
+    requiredParams: ['eventTitle', 'reference', 'orderUrl'],
+    sensitiveParams: ['orderUrl'],
+    optOutAllowed: false,
+    critical: true,
+  },
+  ticket_reservation_expired: {
+    category: EMAIL_CATEGORIES.event,
+    templateEnv: 'BREVO_TEMPLATE_TICKET_RESERVATION_EXPIRED',
+    subject: 'Tu reserva de entrada venció · PLU ARG',
+    entityType: 'ticket_order',
+    requiredParams: ['eventTitle', 'reference'],
+    optOutAllowed: false,
+    critical: false,
+  },
   event_announcement: {
     category: EMAIL_CATEGORIES.event,
     templateEnv: 'BREVO_TEMPLATE_EVENT_ANNOUNCEMENT',

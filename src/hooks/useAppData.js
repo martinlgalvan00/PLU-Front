@@ -12,6 +12,8 @@ import {
   createStaffUserRequest,
   requestEmailChangeRequest,
   resetStaffPasswordRequest,
+  updateStaffUserProfileRequest,
+  updateSecurityUserProfileRequest,
   deleteStaffUserRequest,
   deactivateAllSecurityUsersRequest,
   listAccessRolesRequest,
@@ -147,10 +149,14 @@ import {
   ticketPassWatchMode,
 } from '../services/ticketPassWatch.js'
 import {
+  abandonTicketOrder as abandonTicketOrderRequest,
+  approveDoorSale as approveDoorSaleRequest,
   approveTicketOrder as approveTicketOrderRequest,
   checkInTicket as checkInTicketRequest,
   createManualTicketOrder as createManualTicketOrderRequest,
   createTicketOrder as createTicketOrderRequest,
+  discardDoorSale as discardDoorSaleRequest,
+  issueDoorCourtesy as issueDoorCourtesyRequest,
   getEventScanReport,
   listPendingTicketOrders as listPendingTicketOrdersRequest,
   listTicketsForEvent as listTicketsForEventRequest,
@@ -164,7 +170,17 @@ import {
   settleCancelledTicketOrder as settleCancelledTicketOrderRequest,
   setTicketAccessOverride as setTicketAccessOverrideRequest,
 } from '../services/ticketApi.js'
-import { uploadTicketPaymentProof } from '../services/ticketProofService.js'
+import {
+  prepareDoorSaleProof,
+  uploadDoorSaleProof,
+  uploadTicketPaymentProof,
+  uploadTicketPaymentProofByLink,
+} from '../services/ticketProofService.js'
+import {
+  discardDoorSale as discardDoorSaleFlow,
+  getDoorSaleDraft as readDoorSaleDraft,
+  runDoorSale,
+} from '../services/doorSaleService.js'
 import {
   bulkUpdateUserRole,
   deleteUser,
@@ -175,7 +191,13 @@ import {
 } from '../services/userService.js'
 import { matchPublicViewPath } from '../lib/publicViewPaths.js'
 import { resolveRestoredSession } from '../lib/sessionRestore.js'
-import { canDeleteAthletes, canDeleteEvents, canDeleteUsers, isStaffSession } from '../lib/roles.js'
+import {
+  canDeleteAthletes,
+  canDeleteEvents,
+  canDeleteUsers,
+  canSellAtDoor,
+  isStaffSession,
+} from '../lib/roles.js'
 import {
   buildAdminExportRows,
   buildPluUsaExportRows,
@@ -712,7 +734,7 @@ export function useAppData() {
       }, CATALOG_NOTICE_DEBOUNCE_MS)
     }
 
-    void getSupabaseClient()
+    void getSupabaseClient({ whenIdle: true })
       .then((supabase) => {
         if (disposed || !supabase) return
         client = supabase
@@ -2081,10 +2103,19 @@ export function useAppData() {
           idempotencyKey: ticketAttemptRef.current.idempotencyKey,
           accessToken: ticketAttemptRef.current.accessToken,
         })
-        const checkout =
-          provider === 'mercado_pago'
-            ? await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
-            : null
+        // La orden ya existe y ocupa cupo: si falla la preferencia, no es un
+        // error de compra. El checkout embebido la vuelve a pedir (con
+        // reintento) y, sin ella, igual cobra con tarjeta. Antes este error
+        // caía en el catch general: el comprador veía "No se pudo…", cambiaba
+        // de medio y quedaba una segunda orden con la primera colgada.
+        let checkout = null
+        if (provider === 'mercado_pago') {
+          try {
+            checkout = await createPreferenceRequest({ paymentId: order.id, orderAccessToken })
+          } catch {
+            checkout = null
+          }
+        }
         // La clave sirve para que un reintento del MISMO intento no cree dos
         // órdenes. Con la orden ya creada, una compra nueva (otra entrada para
         // la misma persona, o volver a comprar después de un rechazo) tiene que
@@ -2149,6 +2180,28 @@ export function useAppData() {
     setCreatedOrder(null)
     writeCurrentOrder(null)
   }, [])
+
+  /**
+   * Cambiar el medio de pago de la compra de entradas en curso: el servidor
+   * cancela la orden (libera el cupo) y el formulario vuelve con los datos.
+   */
+  const abandonTicketOrderAction = useCallback(
+    async (order) => {
+      if (!order?.orderId || !order.orderAccessToken) {
+        return { error: 'No se pudo cambiar el medio de pago.' }
+      }
+      try {
+        await abandonTicketOrderRequest(order.orderId, order.orderAccessToken)
+      } catch (error) {
+        return { error: error.message ?? 'No se pudo cambiar el medio de pago.' }
+      }
+      setTickets((current) => current.filter((ticket) => ticket.orderId !== order.orderId))
+      if (order.eventSlug) invalidateTicketAvailability(order.eventSlug)
+      clearCreatedOrder()
+      return { ok: true }
+    },
+    [clearCreatedOrder],
+  )
 
   // Mercado Pago puede figurar acreditado antes de que el QR esté listo.
   // Transferencia y efectivo se quedan en pendiente hasta que Finanzas acredita:
@@ -2451,27 +2504,111 @@ export function useAppData() {
     [createdOrder],
   )
 
-  const refreshPendingTicketOrders = useCallback(async () => {
-    // El listado pendiente es de todos los eventos: el organizador usa el de su evento.
-    if (
-      !hasPermission(session, 'admin.payments.read') ||
-      isDemoSession(session) ||
-      isEventScopedSession(session)
-    ) {
-      return
-    }
-    setPendingTicketOrdersLoading(true)
-    setPendingTicketOrdersError(null)
-    try {
-      const { orders } = await listPendingTicketOrdersRequest()
-      setPendingTicketOrders(orders)
-    } catch (error) {
-      console.error('refreshPendingTicketOrders:', error)
-      setPendingTicketOrdersError(error.message ?? 'No se pudieron cargar las órdenes pendientes.')
-    } finally {
-      setPendingTicketOrdersLoading(false)
-    }
-  }, [session])
+  const watchesPendingTicketOrders =
+    hasPermission(session, 'admin.payments.read') &&
+    !isDemoSession(session) &&
+    !isEventScopedSession(session)
+
+  /**
+   * `silent`: relectura de fondo (aviso en vivo). No pasa por el estado de
+   * carga, así Cobros no parpadea a esqueleto cada vez que alguien sube una
+   * foto, y un error transitorio no tapa la lista que ya se ve.
+   */
+  const refreshPendingTicketOrders = useCallback(
+    async (options) => {
+      // El listado pendiente es de todos los eventos: el organizador usa el de su evento.
+      if (!watchesPendingTicketOrders) return
+      // Llega también como `onRefresh` de botones: un evento de click no es silencioso.
+      const quiet = options?.silent === true
+      if (!quiet) {
+        setPendingTicketOrdersLoading(true)
+        setPendingTicketOrdersError(null)
+      }
+      try {
+        const { orders } = await listPendingTicketOrdersRequest()
+        setPendingTicketOrders(orders)
+        if (quiet) setPendingTicketOrdersError(null)
+      } catch (error) {
+        console.error('refreshPendingTicketOrders:', error)
+        if (!quiet) {
+          setPendingTicketOrdersError(error.message ?? 'No se pudieron cargar las órdenes pendientes.')
+        }
+      } finally {
+        if (!quiet) setPendingTicketOrdersLoading(false)
+      }
+    },
+    [watchesPendingTicketOrders],
+  )
+
+  // 12/12: un comprobante subido esperaba 97 min de mediana (p90 7 h) a que
+  // alguien abriera Cobros; aprobar en sí lleva ~13 s. La base ya avisa por
+  // `ticket-orders` (20271124110000) y solo Cobros escuchaba: ahora el
+  // contador del menú y el título de la pestaña se enteran desde cualquier
+  // sección. Al volver a la pestaña también relee (el socket se frena en
+  // segundo plano).
+  const refreshPendingTicketOrdersLive = useCallback(
+    () => refreshPendingTicketOrders({ silent: true }),
+    [refreshPendingTicketOrders],
+  )
+  useBroadcastTopic(
+    watchesPendingTicketOrders ? 'ticket-orders' : null,
+    ['orders-changed'],
+    refreshPendingTicketOrdersLive,
+    { debounceMs: 1500, maxWaitMs: 5000 },
+  )
+
+  /**
+   * Venta en puerta de un toque (puesto, Seguridad, Finanzas): crear → subir
+   * la foto → habilitar. El intento vive en sessionStorage: un corte o una
+   * recarga del puesto retoma sin duplicar. Ver doorSaleService.js.
+   */
+  const sellAtDoor = useCallback(
+    async (payload, proofFile = null, { onStage } = {}) => {
+      if (!canSellAtDoor(session) || isDemoSession(session)) {
+        return { error: 'Sin permisos para vender en la puerta.', stage: 'validate', canDiscard: false }
+      }
+      const result = await runDoorSale(
+        {
+          create: createManualTicketOrderRequest,
+          prepare: prepareDoorSaleProof,
+          upload: uploadDoorSaleProof,
+          approve: approveDoorSaleRequest,
+        },
+        payload,
+        proofFile,
+        { storage: globalThis.sessionStorage, onStage },
+      )
+      if (result.approved) void refreshPendingTicketOrders()
+      return result
+    },
+    [session, refreshPendingTicketOrders],
+  )
+
+  const discardDoorSale = useCallback(
+    () => discardDoorSaleFlow({ discard: discardDoorSaleRequest }, { storage: globalThis.sessionStorage }),
+    [],
+  )
+
+  const getDoorSaleDraft = useCallback(() => readDoorSaleDraft(globalThis.sessionStorage), [])
+
+  /**
+   * Alta sin cargo en la puerta (entrenador o espectador): un solo pedido, sin
+   * comprobante ni borrador. Un reintento tras un corte no duplica: el
+   * servidor rechaza un segundo alta para el mismo DNI.
+   */
+  const grantDoorCourtesy = useCallback(
+    async (payload) => {
+      if (!canSellAtDoor(session) || isDemoSession(session)) {
+        return { error: 'Sin permisos para dar altas en la puerta.' }
+      }
+      try {
+        return await issueDoorCourtesyRequest(payload)
+      } catch (error) {
+        return { error: error?.message || 'No se pudo habilitar la entrada sin cargo.', code: error?.code }
+      }
+    },
+    [session],
+  )
 
   /**
    * Venta de mostrador cargada por un operador (efectivo en la puerta o
@@ -2723,6 +2860,14 @@ export function useAppData() {
   const resetStaffPasswordAction = useCallback(async (userId, sendEmail = true) => {
     const { user, emailed, invitationUrl, invitationExpiresAt } =
       await resetStaffPasswordRequest(userId, sendEmail)
+    setUsers((current) => current.map((item) => (item.id === user.id ? user : item)))
+    return { user, emailed, invitationUrl, invitationExpiresAt }
+  }, [])
+
+  // Corregir nombre o mail. Cambiar el mail emite una invitación nueva.
+  const updateStaffUserProfileAction = useCallback(async (userId, changes, sendEmail = true) => {
+    const { user, emailed, invitationUrl, invitationExpiresAt } =
+      await updateStaffUserProfileRequest(userId, changes, sendEmail)
     setUsers((current) => current.map((item) => (item.id === user.id ? user : item)))
     return { user, emailed, invitationUrl, invitationExpiresAt }
   }, [])
@@ -3247,6 +3392,11 @@ export function useAppData() {
   const updateSecurityUserStatusAction = useCallback(async (userId, status) => {
     const { user } = await updateSecurityUserStatusRequest(userId, status)
     return user
+  }, [])
+
+  const updateSecurityUserProfileAction = useCallback(async (userId, changes) => {
+    const { user, emailChanged } = await updateSecurityUserProfileRequest(userId, changes)
+    return { user, emailChanged }
   }, [])
 
   const createSecurityAccessLinkAction = useCallback(
@@ -4927,6 +5077,7 @@ export function useAppData() {
     pendingTicketOrdersError,
     createdOrder,
     clearCreatedOrder,
+    abandonTicketOrderAction,
     lookupTicketOrderAction,
     form,
     filters,
@@ -5003,12 +5154,18 @@ export function useAppData() {
     saveMyCoachAction,
     submitTicketPurchase,
     uploadTicketPaymentProofAction,
+    // Comprobante desde el link del mail: la firma del link es la credencial.
+    uploadTicketProofByLink: uploadTicketPaymentProofByLink,
     approveTicketPurchase,
     rejectTicketPurchase,
     reopenTicketPurchase,
     settleCancelledTicketPurchase,
     refreshPendingTicketOrders,
     createManualTicketSale,
+    sellAtDoor,
+    discardDoorSale,
+    getDoorSaleDraft,
+    grantDoorCourtesy,
     checkInTicketAction,
     redeemTicketAddonAction,
     refreshTickets,
@@ -5027,6 +5184,7 @@ export function useAppData() {
     changeOwnPasswordAction,
     requestEmailChangeAction,
     resetStaffPasswordAction,
+    updateStaffUserProfileAction,
     deleteUserAction,
     deleteAthleteAction,
     bulkUpdateAthletesAction,
@@ -5055,6 +5213,7 @@ export function useAppData() {
     getEventScanReportAction,
     setTicketAccessOverrideAction,
     updateSecurityUserStatusAction,
+    updateSecurityUserProfileAction,
     loginWithGateToken,
     handleApprovePayment,
     handleForceSettlePayment,

@@ -15,7 +15,11 @@ import { describeUserAgent } from '../modules/analytics/visitorIdentity.js'
  * -- no dejaba ningún rastro: solo un `console.error` que nadie ve.
  *
  * Reglas:
- * - No toca la base: si el incidente ES la base, reportar no suma carga.
+ * - La base, apenas: la primera vez de cada error (la misma huella que el
+ *   log) queda también en domain_audit_logs (`client.error`), para que el
+ *   monitoreo vea el teléfono de la puerta sin entrar a Vercel. Es un insert
+ *   suelto que no se espera, con tope de 30 por minuto por instancia: si el
+ *   incidente ES la base, reportar casi no suma carga y nunca demora el 204.
  * - Lista cerrada de campos y todo texto libre pasa por `scrub`: sin emails,
  *   DNI, UUID/tokens, códigos de puerta ni querystrings (los QR van en la URL).
  * - Sin IP: el navegador y el sistema salen del User-Agent, agrupados.
@@ -23,7 +27,8 @@ import { describeUserAgent } from '../modules/analytics/visitorIdentity.js'
  * - Deduplica por huella: el mismo error en 200 teléfonos es UNA línea
  *   `client.error` y después cuentas en `client.error.repeat`.
  *
- * Dónde mirarlo: Vercel -> Logs, buscar `client.error`.
+ * Dónde mirarlo: Vercel -> Logs, buscar `client.error`; o en la base,
+ * domain_audit_logs con action = 'client.error'.
  */
 
 const KINDS = ['render', 'unhandled', 'rejection', 'chunk', 'api5xx', 'action']
@@ -81,11 +86,49 @@ const SAFE_ID = /^[A-Za-z0-9._:-]{8,120}$/
 const DEDUPE_TTL_MS = 10 * 60 * 1000
 const DEDUPE_MAX_ENTRIES = 500
 const REPEAT_LOG_EVERY = 50
+const DB_WRITES_PER_MINUTE = 30
 
-export function createClientErrorRoutes({ now = () => Date.now(), log = logger } = {}) {
+export function createClientErrorRoutes({ now = () => Date.now(), log = logger, getClient = () => null } = {}) {
   const router = Router()
   /** huella -> { firstAt, suppressed } */
   const seen = new Map()
+  let dbMinute = -1
+  let dbWrites = 0
+
+  /** Sin esperar ni propagar: el reporte responde 204 pase lo que pase. */
+  function persist(fingerprint, report, current) {
+    const minute = Math.floor(current / 60_000)
+    if (minute !== dbMinute) {
+      dbMinute = minute
+      dbWrites = 0
+    }
+    if (dbWrites >= DB_WRITES_PER_MINUTE) return
+    let client = null
+    try {
+      client = getClient()
+    } catch {
+      return
+    }
+    if (!client || typeof client.from !== 'function') return
+    dbWrites += 1
+    Promise.resolve()
+      .then(() =>
+        client.from('domain_audit_logs').insert({
+          action: 'client.error',
+          entity_type: 'client_error',
+          entity_id: fingerprint,
+          actor_type: 'browser',
+          actor_id: null,
+          metadata: report,
+        }),
+      )
+      .then(
+        (result) => {
+          if (result?.error) log.warn('client.error.persist_failed', { fingerprint, message: result.error.message })
+        },
+        (error) => log.warn('client.error.persist_failed', { fingerprint, message: error?.message ?? String(error) }),
+      )
+  }
 
   function flushExpired(current) {
     for (const [fingerprint, entry] of seen) {
@@ -150,6 +193,7 @@ export function createClientErrorRoutes({ now = () => Date.now(), log = logger }
       if (seen.size >= DEDUPE_MAX_ENTRIES) seen.delete(seen.keys().next().value)
       seen.set(fingerprint, { firstAt: current, suppressed: 0 })
       log.error('client.error', { fingerprint, ...report })
+      persist(fingerprint, report, current)
     }
 
     res.status(204).end()

@@ -1,6 +1,7 @@
 import { env } from '../config/env.js'
 import { announceAppUpdate } from './appUpdateNotice.js'
-import { isDoorSurfaceActive, subscribeDoorSurface, whenDoorIdle } from './doorActivity.js'
+import { canReloadUnasked, trackPageEdits } from './appUpdatePolicy.js'
+import { subscribeDoorSurface, whenDoorIdle } from './doorActivity.js'
 
 // La app es una SPA que no navega: el navegador no vuelve a mirar sw.js por su
 // cuenta y un deploy nunca llegaría a una pestaña abierta. Se pregunta cada
@@ -9,9 +10,6 @@ const UPDATE_CHECK_INTERVAL_MS = 15 * 60_000
 // Al volver del banco, de WhatsApp o del mail (#261): con un mínimo para no
 // repetirlo al ir y venir rápido.
 const VISIBLE_RECHECK_MIN_GAP_MS = 60_000
-// Recién abierta y sin nada escrito: la versión vieja salió del precache del
-// worker y la nueva se instaló por detrás. Recargar ahí no le quita nada a nadie.
-const FRESH_LOAD_WINDOW_MS = 30_000
 // Reintento de aplicar la versión nueva cuando no se pudo por falta de señal.
 const APPLY_RETRY_MS = 60_000
 const REACHABILITY_TIMEOUT_MS = 4_000
@@ -44,10 +42,13 @@ async function serverReachable() {
  *   sola, recién con el puesto libre (sin un ingreso en pantalla ni en vuelo)
  *   y con señal hasta el servidor. Recargar sin señal deja la puerta sin
  *   sesión ni lista hasta que vuelva la red.
- * - Página recién abierta en la que todavía no se escribió nada: se recarga
- *   sola, con la misma condición de señal.
- * - Cualquier otro caso: no se recarga. Un aviso ofrece actualizar, para no
+ * - Fuera de la puerta, si no se escribió ni eligió nada en la página desde
+ *   que abrió: se recarga sola, con la misma condición de señal. Cubre también
+ *   la página que abrió con el index viejo del precache.
+ * - Si había algo cargado: no se recarga. Un aviso ofrece actualizar, para no
  *   perder un formulario o un checkout a medio completar.
+ *
+ * La regla es la misma que usa appVersionWatch.js (appUpdatePolicy.js).
  *
  * El worker se activa solo apenas se instala (skipWaiting en vite.config.js),
  * así que la señal es `onNeedReload` del modo autoUpdate. Recibe `registerSW`
@@ -56,19 +57,8 @@ async function serverReachable() {
 export function setupCheckinServiceWorker(registerSW, options = {}) {
   const reload = options.reload ?? (() => window.location.reload())
   const now = options.now ?? (() => Date.now())
-  const startedAt = now()
-  let edited = false
   let stage = 'idle' // 'idle' | 'applying' | 'announced'
-
-  const markEdited = () => {
-    edited = true
-  }
-  document.addEventListener('input', markEdited, true)
-  document.addEventListener('change', markEdited, true)
-
-  function safeToReloadUnasked() {
-    return isDoorSurfaceActive() || !edited
-  }
+  trackPageEdits()
 
   function announce() {
     stage = 'announced'
@@ -87,7 +77,7 @@ export function setupCheckinServiceWorker(registerSW, options = {}) {
       void serverReachable().then((reachable) => {
         if (reachable) {
           // Mientras se esperaba la señal pudo empezar a escribir.
-          if (safeToReloadUnasked()) reload()
+          if (canReloadUnasked()) reload()
           else announce()
           return
         }
@@ -104,8 +94,7 @@ export function setupCheckinServiceWorker(registerSW, options = {}) {
 
   function onNewVersion() {
     if (stage !== 'idle') return
-    const fresh = !edited && now() - startedAt < FRESH_LOAD_WINDOW_MS
-    if (isDoorSurfaceActive() || fresh) apply()
+    if (canReloadUnasked()) apply()
     else announce()
   }
 

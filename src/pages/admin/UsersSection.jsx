@@ -5,6 +5,7 @@ import {
   CircleCheck,
   ChevronDown,
   KeyRound,
+  Pencil,
   Link2,
   CirclePause,
   Search,
@@ -18,6 +19,7 @@ import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmD
 import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import StaffInvitationNotice from '../../components/admin/StaffInvitationNotice.jsx'
+import StaffProfileSheet from '../../components/admin/StaffProfileSheet.jsx'
 import UserEventAccessDialog from '../../components/admin/UserEventAccessDialog.jsx'
 import UsersBulkRoleBar from '../../components/admin/UsersBulkRoleBar.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -30,6 +32,7 @@ import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../lib/staffInvita
 import {
   indexAthletesByEmail,
   listAssignableStaffRoles,
+  matchesStaffQuery,
   normalizeEmail,
 } from '../../services/staffAccessService.js'
 import { isBulkRoleTarget, summarizeBulkRoleResults } from '../../services/userService.js'
@@ -112,6 +115,7 @@ export default function UsersSection({
   onOpenAthlete,
   onResetPassword,
   onSetEventAccess,
+  onUpdateProfile,
   onUpdateRole,
   onUpdateStatus,
   permissionCatalog,
@@ -142,6 +146,8 @@ export default function UsersSection({
   const [pendingOrganizerRole, setPendingOrganizerRole] = useState(null)
   const [deleteError, setDeleteError] = useState('')
   const [deleteNotice, setDeleteNotice] = useState('')
+  const [editingUser, setEditingUser] = useState(null)
+  const [editNotice, setEditNotice] = useState('')
 
   const isSecurityRole = draft.role === 'seguridad_plu_arg'
   const isOrganizerRole = isEventScopedRole(draft.role)
@@ -218,12 +224,9 @@ export default function UsersSection({
       if (statusFilter !== 'all' && status !== statusFilter) return false
       if (roleFilter !== 'all' && (user.roleKey ?? user.role) !== roleFilter) return false
       if (!normalizedQuery) return true
-      return (
-        user.name.toLowerCase().includes(normalizedQuery) ||
-        user.email.toLowerCase().includes(normalizedQuery)
-      )
+      return matchesStaffQuery(user, athleteByEmail.get(normalizeEmail(user.email)), normalizedQuery)
     })
-  }, [users, query, statusFilter, roleFilter])
+  }, [users, query, statusFilter, roleFilter, athleteByEmail])
 
   function clearFilters() {
     setQuery('')
@@ -444,6 +447,32 @@ export default function UsersSection({
     }
   }
 
+  // Corregir nombre o mail. Si cambió el mail, el servidor emitió una
+  // invitación nueva: se muestra como el reenvío, con el enlace para copiar.
+  async function handleSaveProfile(changes) {
+    const user = editingUser
+    const result = await onUpdateProfile(user.id, changes, true)
+    setEditingUser(null)
+    setFormError('')
+    if (changes.email) {
+      setEditNotice('')
+      setTempPassword({
+        name: result.user?.name ?? user.name,
+        email: result.user?.email ?? changes.email,
+        open: false,
+        roleName: getRoleLabel(user),
+        password: null,
+        emailed: result.emailed,
+        emailRequested: true,
+        invitationUrl: result.invitationUrl ?? null,
+        expiresAt: result.invitationExpiresAt ?? null,
+        mode: 'reset',
+      })
+      return
+    }
+    setEditNotice(t('admin.users.edit.saved', { name: result.user?.name ?? changes.name }))
+  }
+
   async function handleStatusChange(userId, nextStatus) {
     if (!onUpdateStatus) return
     setFormError('')
@@ -575,6 +604,17 @@ export default function UsersSection({
     const items = []
     const athlete = athleteByEmail.get(normalizeEmail(row.email))
 
+    if (canManageUsers && onUpdateProfile && row.role !== 'admin_maximal') {
+      items.push({
+        key: 'edit',
+        label: t('admin.users.edit.action'),
+        icon: Pencil,
+        onSelect: () => {
+          setEditNotice('')
+          setEditingUser(row)
+        },
+      })
+    }
     if (athlete && onOpenAthlete) {
       items.push({
         key: 'athlete',
@@ -979,6 +1019,20 @@ export default function UsersSection({
         <p className="admin-users__notice" role="status">
           {deleteNotice}
         </p>
+      ) : null}
+      {editNotice ? (
+        <p className="admin-users__notice" role="status">
+          {editNotice}
+        </p>
+      ) : null}
+      {editingUser ? (
+        <StaffProfileSheet
+          key={editingUser.id}
+          user={editingUser}
+          emailNote={t('admin.users.edit.emailNote')}
+          onSubmit={handleSaveProfile}
+          onClose={() => setEditingUser(null)}
+        />
       ) : null}
       {tempPassword ? (
         <StaffInvitationNotice

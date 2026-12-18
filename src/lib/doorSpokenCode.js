@@ -151,19 +151,38 @@ function preparePhrase(value) {
 /**
  * Mientras se tipea un código corto, lo muestra como XXX-XXX.
  * Una URL, una frase o un TCK- se dejan como vienen.
+ *
+ * Con `previous` (lo que mostraba el campo antes de esta tecla), el guion
+ * aparece ya en la tercera: «phu» → «PHU-». Borrando no se vuelve a poner.
  */
-export function formatManualScanInput(value) {
-  const raw = stripInvisibles(value)
-  if (raw.includes('://') || /credencial=/i.test(raw)) return raw
-  if (/[a-z]{2,}/i.test(raw) && !normalizeGateCode(raw)) return raw
+export function formatManualScanInput(value, previous = '') {
+  const typed = stripInvisibles(value)
+  if (typed.includes('://') || /credencial=/i.test(typed)) return typed
+  // El guion que pone el campo más el que tipea la persona: uno solo.
+  const raw = typed.replace(/-{2,}/g, '-')
+  // Un código a medio tipear (hasta seis letras y números, con un guion o un
+  // espacio en el medio) ya se muestra en mayúscula y con guion: si no, en
+  // minúscula quedaba «Phus» hasta la sexta tecla y parecía que no andaba.
+  const codeInProgress = /^[a-z0-9]{0,3}[\s.\-·]?[a-z0-9]{0,3}$/i.test(raw.trim())
+  if (/[a-z]{2,}/i.test(raw) && !codeInProgress && !normalizeGateCode(raw)) return raw
   const digitsOnly = raw.replace(/[\s.\-·]/g, '')
   if (/^\d+$/.test(digitsOnly) && digitsOnly.length !== 6) {
     const digits = digitsOnly.slice(0, 10)
     if (digits.length <= 2) return digits
     return `${digits.slice(0, 2)} ${digits.slice(2)}`
   }
-  const compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+  // El código de una compra sin pagar (hex de la referencia) puede tener 7 u 8:
+  // ese no se corta en 6, se busca entero en «Aprobar QRs».
+  const full = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (full.length > 6 && full.length <= 8 && /^[0-9A-F]+$/.test(full) && /[A-F]/.test(full)) return full
+  const compact = full.slice(0, 6)
   if (!compact) return raw.trim()
+  if (compact.length === 3) {
+    const before = stripInvisibles(previous)
+    const deleting = before.length > typed.length
+    const grew = before !== '' && before.toUpperCase().replace(/[^A-Z0-9]/g, '').length < 3
+    if (!deleting && (grew || /[\s.\-·]$/.test(raw))) return `${compact}-`
+  }
   if (compact.length <= 3) return compact
   return `${compact.slice(0, 3)}-${compact.slice(3)}`
 }

@@ -46,7 +46,7 @@ import {
   revokeAthletePaymentApproval,
 } from '../../services/athleteApi.js'
 import { fetchAdminEvents } from '../../services/eventAdminService.js'
-import { createSpreadsheet } from '../../services/exportService.js'
+import { createXlsx } from '../../services/exportService.js'
 import { publishAthleteSnapshotInvalidation } from '../../services/liveSyncService.js'
 import {
   OPEN_ORDER_STATUSES,
@@ -394,7 +394,7 @@ export default function AthletePaymentOrdersSection({
         [col('colReference')]: order.reference ?? '',
       }))
       const stamp = [recount.from, recount.to].filter(Boolean).join('_') || 'todo'
-      createSpreadsheet(`cobros-${stamp}.xls`, body, col('sheetName'))
+      await createXlsx(`cobros-${stamp}.xlsx`, body, col('sheetName'))
     } catch {
       notifyError(t('admin.athletePayments.recount.exportError'))
     } finally {

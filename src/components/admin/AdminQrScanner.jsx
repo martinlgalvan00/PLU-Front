@@ -29,6 +29,8 @@ import {
   doorZoomRange,
   readDoorZoomPref,
   writeDoorZoomPref,
+  CAMERA_AUTO_RETRY_MS,
+  CAMERA_STALL_MS,
 } from '../../lib/cameraTuning.js'
 import { DOOR_CODE_LENGTH, doorCodeProgress } from '../../lib/doorCodeField.js'
 import { buildStationDniCode, formatDni, normalizeDni } from '../../../shared/stationDniCode.js'
@@ -122,6 +124,9 @@ export default function AdminQrScanner({
   const [cameraReady, setCameraReady] = useState(false)
   // Cambia para volver a pedir la cámara sin recargar la página.
   const [cameraAttempt, setCameraAttempt] = useState(0)
+  // El puesto pasó al código porque la cámara no abrió (no porque el guardia
+  // lo eligiera): sólo en ese caso la vuelve a probar sola.
+  const [cameraFellBack, setCameraFellBack] = useState(false)
   const [torchSupported, setTorchSupported] = useState(false)
   const [torchOn, setTorchOn] = useState(false)
   // Cámaras de video del equipo (después del primer permiso: antes el
@@ -283,8 +288,28 @@ export default function AdminQrScanner({
     if (cameraError === 'busy' || cameraError === 'unknown') {
       setMode('manual')
       setSpeechNote('camera')
+      setCameraFellBack(true)
     }
   }, [cameraError])
+
+  // Vuelve a probar la cámara sola mientras nadie está tipeando. Si abre, el
+  // puesto vuelve a escanear; si no, el error la deja otra vez en el código.
+  useEffect(() => {
+    if (!cameraFellBack || mode !== 'manual' || disabled || halted || manualValue) return undefined
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === 'hidden') return
+      if (document.activeElement === manualInputRef.current && manualInputRef.current?.value) return
+      setMode('camera')
+      setCameraAttempt((attempt) => attempt + 1)
+    }, CAMERA_AUTO_RETRY_MS)
+    return () => window.clearTimeout(timer)
+  }, [cameraFellBack, disabled, halted, manualValue, mode])
+
+  // Lo que elige el guardia manda: si pasa al código, la cámara no vuelve sola.
+  function chooseMode(next) {
+    setCameraFellBack(false)
+    setMode(next)
+  }
 
   useEffect(() => {
     if (mode === 'manual' && !disabled) return undefined
@@ -380,6 +405,12 @@ export default function AdminQrScanner({
     // tiran en cada `detect()` (sin modelo de QR instalado): sin este corte la
     // cámara quedaba abierta sin leer nada y la puerta pasaba a mano.
     let detectorFailures = 0
+    // Visor congelado: cuándo avanzó el video por última vez. Sólo se vigila
+    // después de verlo avanzar una vez, así un navegador que no mueve el reloj
+    // del video nunca entra en un bucle de reinicios.
+    let lastVideoTime = -1
+    let videoAdvancedAt = 0
+    let videoEverAdvanced = false
 
     function scheduleDecode(startedAt = 0) {
       const spent = startedAt ? performance.now() - startedAt : 0
@@ -414,7 +445,19 @@ export default function AdminQrScanner({
       // puerta no puede gastar la CPU en frames que igual se van a descartar.
       if (busyRef.current || document.visibilityState === 'hidden' ||
           !videoRef.current || videoRef.current.readyState < 2) {
+        // Pausa legítima (validando, en segundo plano): no cuenta como congelado.
+        videoAdvancedAt = performance.now()
         scheduleDecode()
+        return
+      }
+
+      const videoTime = videoRef.current.currentTime
+      if (videoTime !== lastVideoTime) {
+        if (lastVideoTime !== -1) videoEverAdvanced = true
+        lastVideoTime = videoTime
+        videoAdvancedAt = performance.now()
+      } else if (videoEverAdvanced && performance.now() - videoAdvancedAt > CAMERA_STALL_MS) {
+        restartCamera()
         return
       }
 
@@ -578,11 +621,15 @@ export default function AdminQrScanner({
 
     startCamera()
     document.addEventListener('visibilitychange', handleVisibility)
+    // Volver a la pestaña desde la caché del navegador no siempre dispara
+    // visibilitychange: el visor quedaba negro hasta tocar «Reintentar».
+    window.addEventListener('pageshow', handleVisibility)
 
     const currentVideo = videoRef.current
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('pageshow', handleVisibility)
       window.clearTimeout(decodeTimer)
       decoder?.dispose()
       focusContinuousRef.current = false
@@ -765,7 +812,7 @@ export default function AdminQrScanner({
               active={mode}
               ariaLabel={t('admin.checkin.scanner.modeLabel')}
               className="segmented-switch--checkin"
-              onChange={setMode}
+              onChange={chooseMode}
               options={modeOptions}
             />
           </div>
@@ -934,7 +981,7 @@ export default function AdminQrScanner({
                   <button
                     type="button"
                     className="admin-checkin-scanner__fallback-link admin-checkin-scanner__fallback-link--primary"
-                    onClick={() => setMode('manual')}
+                    onClick={() => chooseMode('manual')}
                   >
                     {t(privateStation ? 'securityGate.station.useManual' : 'admin.checkin.scanner.useManual')}
                   </button>
@@ -973,7 +1020,7 @@ export default function AdminQrScanner({
               <button
                 type="button"
                 className="admin-checkin-scanner__aim-action"
-                onClick={() => setMode('manual')}
+                onClick={() => chooseMode('manual')}
               >
                 {t('admin.checkin.scanner.aimManual')}
               </button>
@@ -1037,7 +1084,7 @@ export default function AdminQrScanner({
               id="admin-checkin-manual"
               ref={manualInputRef}
               className="admin-checkin-scanner__manual-input"
-              autoCapitalize="none"
+              autoCapitalize="characters"
               autoComplete="off"
               autoCorrect="off"
               disabled={disabled || halted}
@@ -1050,7 +1097,7 @@ export default function AdminQrScanner({
               value={manualValue}
               onChange={(event) => {
                 setSpeechNote('')
-                setManualValue(formatManualScanInput(event.target.value))
+                setManualValue(formatManualScanInput(event.target.value, manualValue))
               }}
             />
               {manualValue ? (

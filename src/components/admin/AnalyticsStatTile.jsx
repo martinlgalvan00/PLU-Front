@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import '../../styles/components/analytics-stat-tile.css'
 import { I18nContext } from '../../i18n/context.js'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 

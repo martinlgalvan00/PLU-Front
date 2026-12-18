@@ -8393,7 +8393,8 @@
   font-weight: 650;
 }
 
-.admin-status-dialog__field textarea {
+.admin-status-dialog__field textarea,
+.admin-status-dialog__field input {
   background: var(--color-bg-surface, var(--color-bg-elevated));
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--border-radius-md);
@@ -8405,7 +8406,12 @@
   resize: vertical;
 }
 
-.admin-status-dialog__field textarea:focus-visible {
+.admin-status-dialog__field input[aria-invalid='true'] {
+  border-color: var(--color-danger-text);
+}
+
+.admin-status-dialog__field textarea:focus-visible,
+.admin-status-dialog__field input:focus-visible {
   border-color: var(--color-brand-gold);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-gold) 18%, transparent);
   outline: none;
@@ -13284,6 +13290,11 @@ button.action-queue__proof:focus-visible {
 .athlete-detail__edit-field input:focus-visible {
   outline: 2px solid var(--color-brand-celeste);
   outline-offset: 1px;
+}
+
+/* «Es entrenador/a»: el switch ocupa su propia fila del panel de edición. */
+.athlete-detail__edit-coach {
+  flex: 1 1 100%;
 }
 
 .athlete-detail__edit-actions {

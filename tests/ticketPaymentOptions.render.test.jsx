@@ -58,13 +58,10 @@ describe('TicketPaymentOptions', () => {
     expect(screen.queryByText('Adjuntás el comprobante al finalizar. El QR se habilita al aprobarse.')).toBeNull()
   })
 
-  it('Wise cerrado sigue anunciado y no se puede elegir', () => {
+  it('Wise cerrado no se ofrece', () => {
     renderChooser()
 
-    const wise = screen.getByRole('radio', { name: /Wise/ })
-    expect(wise.disabled).toBe(true)
-    expect(wise.getAttribute('value')).toBe('wise_transfer')
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /Wise/ })).toBeNull()
   })
 
   it('transferencia dice que se adjunta el comprobante y el QR llega al aprobarse', () => {
@@ -106,7 +103,7 @@ describe('TicketPaymentOptions', () => {
     renderChooser()
 
     const marks = document.querySelectorAll('.ticket-purchase__payment-mark')
-    expect(marks.length).toBe(3)
+    expect(marks.length).toBe(2)
     const selected = document.querySelector('.ticket-purchase__payment-option.is-selected')
     expect(selected.querySelector('input').value).toBe('mercado_pago')
   })

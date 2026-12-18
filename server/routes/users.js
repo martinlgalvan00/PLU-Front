@@ -14,6 +14,7 @@ import {
 import {
   createStaffUserSchema,
   resetStaffPasswordSchema,
+  updateStaffUserProfileSchema,
   updateStaffUserStatusSchema,
 } from '../../src/lib/schemas/auth.js'
 import { z } from 'zod'
@@ -819,6 +820,138 @@ export function createUserRoutes({
   // Reenvío de invitación / reseteo de credencial. Rota la credencial interna,
   // vuelve a exigir la activación y corta las sesiones abiertas. La persona
   // recibe un enlace nuevo; el anterior queda inválido por versión.
+  // Corregir nombre o mail. El mail es con lo que se entra: cambiarlo es como
+  // reenviar la invitación (credencial nueva al mail corregido, sesiones y
+  // logins de Google/Auth0 del mail viejo cortados). Sólo el nombre no toca el
+  // acceso.
+  router.patch(
+    '/:userId/profile',
+    ...writeGuard,
+    staffLimiter,
+    validateBody(updateStaffUserProfileSchema),
+    async (req, res, next) => {
+      try {
+        const prismaClient = getPrisma()
+        if (req.params.userId === req.auth.user.id) {
+          throw new HttpError(400, 'Tus datos se cambian desde Mi cuenta.')
+        }
+        const target = await prismaClient.user.findUnique({
+          where: { id: req.params.userId },
+          include: userInclude(),
+        })
+        if (!target) throw new HttpError(404, 'El usuario no existe.')
+        if (!STAFF_LIST_ROLES.includes(target.role)) {
+          throw new HttpError(400, 'Esa cuenta no se administra desde Usuarios.')
+        }
+        assertOutranks(req.auth.user, target)
+
+        const { name, sendEmail, returnLink } = req.validatedBody
+        const email = req.validatedBody.email
+        const emailChanged = email !== undefined && email !== target.email
+        if (emailChanged && isPendingInviteEmail(email)) {
+          throw new HttpError(400, 'Ingresá un correo válido.')
+        }
+        if (emailChanged) {
+          const taken = await prismaClient.user.findUnique({ where: { email } })
+          if (taken) throw new HttpError(409, 'Ya existe un usuario con ese email.')
+        }
+
+        const previous = {
+          name: serializeUser(target).name,
+          email: target.email,
+          role: target.accessRole?.key ?? target.role,
+        }
+        const profile = name !== undefined ? splitName(name) : null
+        const credential = emailChanged ? await issueInvitationCredential() : null
+        const updated = await prismaClient.user.update({
+          where: { id: target.id },
+          data: {
+            ...(emailChanged
+              ? {
+                  email,
+                  passwordHash: credential.passwordHash,
+                  mustChangePassword: true,
+                  passwordExpiresAt: credential.passwordExpiresAt,
+                  identities: { deleteMany: {} },
+                }
+              : {}),
+            ...(profile
+              ? {
+                  profile: {
+                    upsert: {
+                      create: { ...profile, displayName: name },
+                      update: { ...profile, displayName: name },
+                    },
+                  },
+                }
+              : {}),
+          },
+          include: userInclude(),
+        })
+
+        if (prismaClient.auditLog?.create) {
+          await prismaClient.auditLog.create({
+            data: {
+              action: 'user.profile_updated',
+              entityType: 'user',
+              entityId: target.id,
+              actorId: req.auth.user.id,
+              before: {
+                ...(profile ? { name: previous.name } : {}),
+                ...(emailChanged ? { email: previous.email } : {}),
+              },
+              after: {
+                ...(profile ? { name } : {}),
+                ...(emailChanged ? { email } : {}),
+              },
+            },
+          })
+        }
+
+        const user = serializeUser(updated)
+        if (!emailChanged) {
+          res.json({ user, emailed: false })
+          return
+        }
+
+        await auditCredentialIssued(prismaClient, {
+          actorId: req.auth.user.id,
+          userId: target.id,
+          reason: 'email_change',
+        })
+        await revokeSessionsForUser({ prisma: prismaClient, userId: target.id })
+        await revokeSupabaseBridge({
+          email: previous.email,
+          role: previous.role,
+          admin: getSupabaseAdmin?.() ?? null,
+        })
+        const invitation = buildInvitation({
+          userId: updated.id,
+          passwordHash: credential.passwordHash,
+          passwordExpiresAt: credential.passwordExpiresAt,
+          req,
+        })
+        const emailed = sendEmail
+          ? await dispatchInvitation({
+              user,
+              invitationUrl: invitation.invitationUrl,
+              idempotencyKey: invitation.idempotencyKey,
+              roleName: updated.accessRole?.name ?? null,
+              expiresInDays: TEMP_PASSWORD_TTL_DAYS,
+            })
+          : false
+
+        res.json({
+          user,
+          emailed,
+          ...(returnLink ? invitationLinkPayload(invitation, credential.passwordExpiresAt) : {}),
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.post(
     '/:userId/reset-password',
     ...writeGuard,

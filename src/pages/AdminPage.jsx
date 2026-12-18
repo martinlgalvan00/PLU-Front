@@ -19,6 +19,7 @@ import PageLoadFallback from '../components/ui/PageLoadFallback.jsx'
 import PageSkeleton from '../components/ui/PageSkeleton.jsx'
 import ErrorState from '../components/ui/ErrorState.jsx'
 import lazyWithRetry from '../lib/lazyWithRetry.js'
+import { withPendingCount } from '../lib/documentMeta.js'
 // `DashboardSection` es la vista de entrada para casi todos los roles, así
 // que queda eager -- lazy-cargarla solo agregaría un flash de Suspense sin
 // bajar bytes reales. El resto de las secciones se cargan bajo demanda: un
@@ -45,6 +46,7 @@ const AthletesSection = lazyWithRetry(() => import('./admin/AthletesSection.jsx'
 const PeopleSection = lazyWithRetry(() => import('./admin/PeopleSection.jsx'))
 const AuditSection = lazyWithRetry(() => import('./admin/AuditSection.jsx'))
 const StaffApplicationsSection = lazyWithRetry(() => import('./admin/StaffApplicationsSection.jsx'))
+const SystemStatusSection = lazyWithRetry(() => import('./admin/SystemStatusSection.jsx'))
 const AnalyticsSection = lazyWithRetry(() => import('./admin/AnalyticsSection.jsx'))
 const EventsSection = lazyWithRetry(() => import('./admin/EventsSection.jsx'))
 const MembershipsSection = lazyWithRetry(() => import('./admin/MembershipsSection.jsx'))
@@ -108,6 +110,11 @@ export default function AdminPage({
   onReopenTicketOrder,
   onSettleTicketOrder,
   onRejectTicketOrder,
+  /** Venta en puerta (App decide con `canSellAtDoor`): llega solo si se puede. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
+  onGrantDoorCourtesy = null,
   onCreateManualTicketOrder,
   onRefreshPendingTicketOrders,
   canCheckIn = false,
@@ -142,6 +149,7 @@ export default function AdminPage({
   onGetEventScanReport,
   onSetTicketAccessOverride,
   onUpdateSecurityUserStatus,
+  onUpdateSecurityUserProfile,
   onListSecurityZones,
   onCreateSecurityZone,
   onUpdateSecurityZone,
@@ -201,6 +209,7 @@ export default function AdminPage({
   isCheckinOnly = false,
   onRequestEmailChange,
   onResetStaffPassword,
+  onUpdateStaffProfile,
   onExit,
   onOpenProfile,
   onReauthenticate,
@@ -224,6 +233,16 @@ export default function AdminPage({
   const [peopleTab, setPeopleTab] = useState('athletes')
   // Vista de Cobros y de Shop: la elige el submenú de la barra lateral.
   const [paymentsTab, setPaymentsTab] = useState('athletes')
+
+  // Lo que espera en Cobros (el mismo número del menú) también en la pestaña.
+  const pendingInCobros = Number(adminNavBadges?.payments) || 0
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined
+    document.title = withPendingCount(document.title, pendingInCobros)
+    return () => {
+      document.title = withPendingCount(document.title, 0)
+    }
+  }, [pendingInCobros])
   const [shopTab, setShopTab] = useState('catalog')
   const [paymentEventScope, setPaymentEventScope] = useState('')
   const [paymentFocusId, setPaymentFocusId] = useState(null)
@@ -624,6 +643,7 @@ export default function AdminPage({
           canEdit={hasPermission(authorization, 'admin.events.write')}
           canReadResults={hasPermission(authorization, 'admin.results.read')}
           canViewEventClosing={hasPermission(authorization, 'admin.payments.read')}
+          canExportDashboard={hasPermission(authorization, 'admin.exports.admin')}
           canSeeRevenue={hasPermission(authorization, 'admin.payments.read')}
           canWriteResults={hasPermission(authorization, 'admin.results.write')}
           canManageUsers={canManageUsers}
@@ -681,6 +701,7 @@ export default function AdminPage({
           onSetEventState={isEventScopedSession(authorization) ? undefined : onSetEventState}
           onSetEventLogo={onSetEventLogo}
           onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
+          onUpdateSecurityUserProfile={onUpdateSecurityUserProfile}
           gatePendingIds={gatePendingIds}
           payments={payments}
           pendingTicketOrders={pendingTicketOrders}
@@ -709,6 +730,7 @@ export default function AdminPage({
           }
           onOpenAthlete={allowedSections.includes('athletes') ? handleSelectAthlete : undefined}
           onResetPassword={onResetStaffPassword}
+          onUpdateProfile={onUpdateStaffProfile}
           onUpdateRole={onUpdateUserRole}
           onUpdateStatus={onUpdateUserStatus}
           onSetEventAccess={onSetUserEventAccess}
@@ -853,6 +875,10 @@ export default function AdminPage({
       )
     }
 
+    if (section === 'system-status') {
+      return <SystemStatusSection />
+    }
+
     if (section === 'analytics') {
       // `athletes` habilita el recorrido identificado: el buscador necesita la
       // lista para resolver un nombre a su id. El acceso real lo decide el
@@ -897,6 +923,10 @@ export default function AdminPage({
           registrations={registrations}
           ticketTypes={checkinEvent?.ticketTypes ?? []}
           tickets={tickets}
+          onSellAtDoor={onSellAtDoor}
+          onDiscardDoorSale={onDiscardDoorSale}
+          getDoorSaleDraft={getDoorSaleDraft}
+          onGrantDoorCourtesy={onGrantDoorCourtesy}
         />
       )
     }

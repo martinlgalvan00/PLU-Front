@@ -100,7 +100,7 @@ export function useEventRegistrationCapacity(
     let client = null
     let channel = null
 
-    void getSupabaseClient()
+    void getSupabaseClient({ whenIdle: true })
       .then((supabase) => {
         if (disposed || !supabase) return
         client = supabase

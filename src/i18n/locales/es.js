@@ -1321,6 +1321,22 @@ export default {
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
     station: {
+      // «Sin pagar» de una entrada: abre Aprobar QRs ya buscando a la persona.
+      unpaidApprove: 'Aprobar su compra',
+      // DNI que "no figura": la busca en Aprobar QRs, donde también se explica.
+      unpaidSearch: 'Buscar su compra',
+      // Buscado por DNI y compró para otros (familia, amigos) sin pagar todavía.
+      unpaidBuyer: 'Ver lo que compró',
+      unpaidNext: {
+        approve: 'Todavía no pasa. Si pagó en efectivo o te muestra la transferencia, aprobalo acá y después registrá su ingreso.',
+        search: 'Puede tener la compra con otro DNI cargado: buscala acá antes de mandarlo a comprar.',
+        buyer: {
+          cash: 'Compró {{count}} entradas para otras personas, en efectivo y sin pagar: {{amount}}. Cobrale y habilitalas acá.',
+          proof: 'Compró {{count}} entradas para otras personas y subió la transferencia ({{amount}}). Revisala y habilitalas acá.',
+          no_proof: 'Compró {{count}} entradas para otras personas, por transferencia sin foto ({{amount}}). Pedile el comprobante y habilitalas acá.',
+          mixed: 'Compró {{count}} entradas para otras personas que faltan pagar. Resolvelas acá.',
+        },
+      },
       practice: {
         badge: 'Práctica',
         admitted: 'Práctica: no entró nadie',
@@ -1352,6 +1368,9 @@ export default {
       // Estados propios del puesto con el mismo dibujo que "Ya ingresó":
       // un título corto en la banda de color y la indicación debajo.
       brief: {
+        entry_verified: 'Ya ingresó hoy · puede pasar',
+        athlete_verified: 'Atleta · ya ingresó hoy',
+        used_other_day: 'Ya se usó el {{when}}',
         replayed_admission: 'Ingreso registrado hace {{seconds}} s',
         offline: 'Sin señal y sin lista',
         offline_not_found: 'No está en la lista',
@@ -1362,8 +1381,13 @@ export default {
         member_code: 'No se busca por número de socio',
         dni_qr: 'Es un DNI, no una entrada',
         dni_throttled: 'Búsquedas por DNI en pausa',
+        purchase_offline: 'Sin señal: aprobá con conexión',
+        purchase_no_access: 'Es una compra sin aprobar',
       },
       briefNext: {
+        entry_verified: 'Entró antes por otra puerta. Cotejá que sea la persona y que pase.',
+        athlete_verified: 'Es competidor y ya entró hoy. Cotejá la cara con la foto. Si todavía no se pesó, va al pesaje; mirá su tanda abajo.',
+        used_other_day: 'Es una entrada de 1 día y ya se usó ese día. Hoy no vale: no pasa. Si insiste, derivá a la mesa.',
         replayed_admission: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
         offline: 'Derivá a la mesa o usá la planilla en papel.',
         offline_not_found: 'No pasa: derivá a la mesa.',
@@ -1374,6 +1398,8 @@ export default {
         member_code: 'Pedí el QR, el código XXX-XXX o el DNI. Si no tiene nada, derivá a la mesa.',
         dni_qr: 'No pasa. Pedí el QR de la entrada, o el DNI en mano y buscalo en la pestaña DNI.',
         dni_throttled: 'Se frena unos minutos. Pedí el QR o el código XXX-XXX; si no lo tiene, usá la planilla o derivá a la mesa.',
+        purchase_offline: 'Es el QR de una compra, no una entrada. Aprobarla necesita señal: cuando vuelva, escaneala de nuevo.',
+        purchase_no_access: 'Es el QR de una compra, no una entrada. Este puesto no aprueba compras: mandalo al que aprueba QRs.',
       },
       list: {
         heading: 'Respaldo sin sistema',
@@ -1437,6 +1463,8 @@ export default {
       },
       offline_no_list: 'Sin lista guardada en este teléfono. Derivá a la mesa o usá la planilla en papel.',
       offline_credential_invalid: 'Credencial no válida o reemplazada. No pasa: derivá a la mesa.',
+      shownCredential: 'Mostró el QR de {{shown}}: entra con su credencial {{credential}}.',
+      otherCredential: 'de esta puerta',
       offlineNote: {
         queued: 'Validado con la lista de las {{time}}. Se confirma cuando vuelva internet.',
         local: 'Según la lista de las {{time}}. Sin confirmar con el servidor.',
@@ -1471,8 +1499,20 @@ export default {
       },
       guide: {
         title: 'Cómo funciona el puesto',
-        lead: 'Nueve videos cortos sobre la pantalla real, con los sonidos del puesto. Empezá por el primero: en un minuto, todo tu turno. Los demás explican cada tipo de QR, qué significa cada pantalla y qué hacer cuando algo no sale. Abajo: cada color con cuándo aparece y qué hacés, qué hacer si pasa algo raro y cómo se ve cada credencial.',
+        lead: 'Diez videos cortos sobre la pantalla real. Empezá por el primero: en dos minutos, todo lo que hacés desde el puesto. El segundo es tu turno entero, con los sonidos del puesto. Los demás explican cada tipo de QR, qué significa cada pantalla y qué hacer cuando algo no sale. Abajo: cada color con cuándo aparece y qué hacés, qué hacer si pasa algo raro y cómo se ve cada credencial.',
         chapters: {
+          overview: {
+            title: 'Todo lo que hacés desde el puesto',
+            summary: 'Escanear, aprobar a quien ya compró, vender en puerta y dar de alta a entrenadores y atletas.',
+            steps: [
+              'Escanear: azul, cotejá. Si coincide, Confirmar ingreso. Verde: entró.',
+              'Ya compró por la página: Aprobar QRs. Buscalo por DNI, nombre, mail o código, mirá el comprobante y aprobá. El QR le llega por mail.',
+              'Reservó en efectivo: en Aprobar QRs, filtro Efectivo. Cobrás el monto exacto y tocás Cobré · aprobar.',
+              'No tiene entrada: Entrada. Elegís 1 o 2 días, cargás DNI, nombre y mail, cobrás y tocás Habilitar entrada.',
+              'Entrenador sin cargo: Entrada, Entrenador y Sin cargo. Recibe dos QR: Espectador y ENTRENADOR.',
+              'Atleta: Entrada, Atleta. Buscalo por DNI o nombre; si está observado, lo habilitás con un motivo.',
+            ],
+          },
           shift: {
             title: 'Tu turno, de principio a fin',
             summary: 'Todo lo que hacés en el puesto, en orden: entrar, revisar, escanear y confirmar, y cerrar.',
@@ -1594,7 +1634,7 @@ export default {
           identified: ['Azul · cotejá y confirmá', 'Se leyó el QR. Todavía no entró nadie.', 'Mirá la cara o el nombre. Si coincide, Confirmar ingreso; si no, No pasa.'],
           checkin_ok: ['Verde · ingreso registrado', 'Confirmaste y quedó registrado.', 'Pasa. Ya podés escanear al siguiente.'],
           queued_offline: ['Verde punteado · guardado sin señal', 'Confirmaste sin internet: quedó guardado en el teléfono.', 'Pasa. Se envía solo cuando vuelve la señal.'],
-          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir, o pedile el otro QR si tiene dos.'],
+          wrong_zone: ['Ámbar · no abre esta zona', 'La credencial es válida, pero para otra puerta. Por ejemplo, una entrada general en la entrada en calor.', 'No pasa por acá: indicale a qué puerta ir. Si es entrenador, pedile el QR «Espectador» de su entrada.'],
           already_used: ['Rojo · ya ingresó', 'Ese QR ya entró hoy. Suele ser la captura de una entrada que ya usó otra persona.', 'No pasa. Si dice que no entró, derivá a la mesa.'],
           not_ready: ['Rojo · no habilitado', 'La entrada o la inscripción existe, pero todavía no está habilitada (pago sin acreditar, inscripción sin confirmar o afiliación vencida).', 'No pasa: derivá a la mesa.'],
           expired: ['Rojo · QR vencido', 'La entrada ya no vale: por ejemplo, era para otro día. Aparece al tocar Confirmar.', 'No pasa: derivá a la mesa.'],
@@ -1683,9 +1723,13 @@ export default {
       unnamed: 'Sin nombre cargado',
       // Rótulo sobre la puerta asignada, en el encabezado del puesto.
       zoneLabel: 'Tu puesto',
+      // Menú del encabezado del puesto en el teléfono: manual, idioma, tema y salir.
+      moreTools: 'Más opciones',
       portraitAlt: 'Foto de {{name}} para cotejar',
       previous: 'Ingresó a las {{time}} por {{gate}}',
       previousNoGate: 'Ingresó a las {{time}}',
+      previousDay: 'Ingresó el {{when}} por {{gate}}',
+      previousDayNoGate: 'Ingresó el {{when}}',
       schedule: {
         label: 'Compite',
         today: 'Hoy',
@@ -1737,6 +1781,10 @@ export default {
     athleteAccountHint: 'Entrá con la contraseña de tu cuenta de PLU.',
     tokenLoadingTitle: 'Validando tu credencial',
     tokenLoadingLead: 'Estamos verificando tu acceso a la puerta…',
+    slowLoadingTitle: 'Está tardando',
+    slowLoadingLead: 'Más de lo normal: puede ser la señal del lugar. Probá de nuevo o entrá con tu código de puerta.',
+    slowLoadingRetry: 'Reintentar',
+    slowLoadingUseCode: 'Entrar con código de puerta',
     tokenLoadingLeadWithEvent: 'Verificando tu acceso a la puerta de {{event}}…',
     tokenError: 'El código o el enlace no es válido o venció. Revisalo o pedile al organizador que te lo reenvíe.',
     doorCodeLabel: 'Código de puerta',
@@ -5033,9 +5081,10 @@ export default {
       },
       account: {
         linkedAll:
-          'Estás comprando con tu cuenta: toda esta compra va a quedar en tu perfil, en Mis entradas, cuando se acredite el pago.',
-        linkedDni:
-          'Las entradas a tu DNI van a quedar en tu perfil, en Mis entradas. Con el mail verificado de tu cuenta queda guardada toda la compra.',
+          'Estás comprando con tu cuenta: toda esta compra queda en tu perfil, en Mis entradas.',
+        emailDiffers:
+          'La compra queda en tu cuenta, pero las entradas y el aviso del pago van a ir a {{typed}}, no a {{account}}.',
+        useAccountEmail: 'Usar {{email}}',
         savedMine: 'Esta compra ya está en tu perfil: tu QR te espera en Mis entradas.',
         pendingMine: 'Cuando se acredite el pago, también la vas a encontrar en tu perfil, en Mis entradas.',
         viewMine: 'Ver en Mis entradas',
@@ -5094,6 +5143,7 @@ export default {
       bundleNote_other:
         'Esta compra emite {{count}} credenciales, una por zona, y ocupa un solo lugar del cupo.',
       credentialOpens: 'Abre: {{zones}}',
+      showAtMainGate: 'Mostrá este en la puerta principal',
       credentialsFor: 'Credenciales de {{name}}',
       paymentMethod: 'Método de pago',
       paymentTransfer: 'Transferencia bancaria',
@@ -5111,16 +5161,16 @@ export default {
       buyerNamePlaceholder: 'Quien compra',
       buyerEmail: 'Email',
       buyerEmailPlaceholder: 'nombre@mail.com',
+      buyerEmailFix: '¿Quisiste decir {{email}}? Tocá para corregirlo.',
       buyerPhone: 'Teléfono (opcional)',
       buyerPhonePlaceholder: '11 5555 5555',
       paymentCash: 'Efectivo en el lugar',
       paymentCashHint: 'Pagás en la sede del evento · sin comprobante para subir',
       paymentCashAssurance: 'QR habilitado cuando acreditamos el pago en caja',
-      paymentWiseSoon: 'No disponible para esta compra',
       paymentWiseHint: 'Transferencia internacional · QR al acreditarse',
       paymentWiseAssurance: 'QR de ingreso al acreditarse la transferencia',
       cashNote:
-        'Pagá en efectivo en la sede del evento mostrando este código. Administración acredita la compra en el momento y tu QR queda habilitado.',
+        'Pagá en efectivo en la sede del evento: en la puerta mostrá el código de tu compra y te habilitan el QR en el momento.',
       cashWhereLabel: 'Dónde pagar',
       cashWhereFallback: 'En la sede del evento',
       paymentMpCheckout: 'Pagás, Mercado Pago acredita solo y tu QR abre la puerta.',
@@ -5138,9 +5188,45 @@ export default {
       proofTooLarge: 'El archivo supera el máximo de 2 MB.',
       proofSubmit: 'Enviar comprobante',
       proofSubmitting: 'Enviando…',
+      // Compra sin pagar todavía: el código corto que la persona muestra en la puerta.
+      doorCode: {
+        eyebrow: 'En la puerta',
+        title: 'Mostrale este código a seguridad',
+        codeAria: 'Código {{code}}',
+        qrAlt: 'QR de tu compra para seguridad',
+        hint: {
+          cash: 'Pagás {{amount}} en efectivo ahí y te habilitan la entrada al momento.',
+          proof:
+            'Si llegás antes de que te llegue la entrada, en la puerta revisan tu comprobante y te la habilitan al momento.',
+        },
+        meta: 'Compra {{reference}} · También te encuentran por el DNI de quien entra',
+      },
+      door: {
+        noteTitle: 'Estás en la puerta',
+        noteLead:
+          'Elegí la entrada, cargá tus datos y pagá por transferencia. Subí la foto del comprobante y mostrale tu DNI a seguridad: te habilitan ahí mismo y el QR te llega por mail.',
+        doneTitle: 'Listo: mostrale tu DNI a seguridad',
+        doneLead: 'Te habilitan la entrada en la puerta y el QR te llega por mail.',
+        doneCode: 'Código de tu compra',
+        manualNote:
+          'Transferí el monto a estos datos y subí la foto del comprobante acá abajo. Después mostrale tu DNI a seguridad: te habilitan en la puerta.',
+      },
       proofUploaded:
         'Comprobante enviado. Administración lo revisa en hasta 48 horas para habilitar tu QR.',
       proofUploadError: 'No se pudo enviar el comprobante. Intentá de nuevo.',
+      switchMethod: {
+        lead: '¿Preferís pagar de otra forma?',
+        cta: 'Cambiar medio de pago',
+        confirmTitle: '¿Cambiar el medio de pago?',
+        confirmLead: 'Cancelamos esta compra y volvés al pago con tus entradas y datos cargados.',
+        confirm: 'Sí, cambiar',
+        keep: 'Seguir con este',
+        busy: 'Cambiando…',
+      },
+      newPurchase: {
+        lead: '¿Necesitás más entradas?',
+        cta: 'Comprar otra entrada',
+      },
       total: 'Total',
       buy_one: 'Pagar',
       buy_other: 'Pagar · {{count}} entradas',
@@ -5370,6 +5456,17 @@ export default {
         recoverSent:
           'Listo. Si ese mail tiene entradas acreditadas, te llegan en unos minutos: revisá la bandeja y el spam. Si no llega nada, probá con otro mail que puedas haber usado. Creando tu cuenta con ese mail también las ves en Mi cuenta.',
         recoverFailed: 'No pudimos hacer el pedido. Intentá de nuevo en un momento.',
+        proof: {
+          title: 'Falta el comprobante de tu transferencia',
+          lead: 'Subí la foto o la captura del comprobante. Lo revisamos y te llega el QR por mail apenas lo aprobemos.',
+          pick: 'Elegir foto o PDF',
+          change: 'Cambiar archivo',
+          hint: 'JPG, PNG, WEBP o PDF.',
+          submit: 'Mandar comprobante',
+          submitting: 'Mandando…',
+          sent: 'Recibimos tu comprobante. Te avisamos por mail apenas lo aprobemos.',
+          failed: 'No pudimos mandar el comprobante. Intentá de nuevo en un momento.',
+        },
       },
     },
     register: {

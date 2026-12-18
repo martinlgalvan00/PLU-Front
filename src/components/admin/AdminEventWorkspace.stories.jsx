@@ -177,6 +177,8 @@ export const Resumen = {
   args: {
     ...baseArgs,
     activeSection: 'dashboard',
+    // Bloque «Tablero en Excel» del rail (permiso admin.exports.admin).
+    canExportDashboard: true,
     tickets: [
       { id: 'tk-1', amountPaid: 12000, checkedInAt: '2026-11-14T09:03:00Z' },
       { id: 'tk-2', amountPaid: 12000, checkedInAt: null },

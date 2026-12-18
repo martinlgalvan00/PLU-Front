@@ -52,7 +52,7 @@ function open(topic) {
   /** @type {Entry} */
   const entry = { listeners: new Set(), status: null, client: null, channel: null, releaseTimer: null, disposed: false }
   topics.set(topic, entry)
-  void getSupabaseClient()
+  void getSupabaseClient({ whenIdle: true })
     .then((client) => {
       if (entry.disposed) return
       if (!client) {

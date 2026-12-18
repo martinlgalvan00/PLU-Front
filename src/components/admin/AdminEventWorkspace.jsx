@@ -26,6 +26,7 @@ import AdminEventLogoControl from './AdminEventLogoControl.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
 import { AdminEventLivePreview } from './AdminEventEditor.jsx'
 import AdminEventDashboard from './AdminEventDashboard.jsx'
+import AdminEventDashboardExport from './AdminEventDashboardExport.jsx'
 import EventClosingSummary from './EventClosingSummary.jsx'
 import AdminEventGuestList from './AdminEventGuestList.jsx'
 import AdminEventQuickActions from './AdminEventQuickActions.jsx'
@@ -144,6 +145,7 @@ export default function AdminEventWorkspace({
   canReadResults = false,
   canWriteResults = false,
   canViewEventClosing = false,
+  canExportDashboard = false,
   canSeeRevenue = false,
   editor = null,
   event,
@@ -741,7 +743,7 @@ export default function AdminEventWorkspace({
           <AdminEventTicketsSoldSection
             canEnableTickets={canEnableTickets}
             canOverride={canSetTicketWindow}
-            canResendCredentials={false}
+            canResendCredentials={canEnableTickets}
             event={event}
             onApproveTicketOrder={onApproveTicketOrder}
             onRejectTicketOrder={onRejectTicketOrder}
@@ -909,6 +911,9 @@ export default function AdminEventWorkspace({
             aria-label={t('admin.sections.events.publicPreviewLabel')}
           >
             {gotoCard}
+            {canExportDashboard && event?.slug ? (
+              <AdminEventDashboardExport eventSlug={event.slug} />
+            ) : null}
             {modulesCard}
             <AdminEventLivePreview
               compact
