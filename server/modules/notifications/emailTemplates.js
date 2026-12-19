@@ -597,6 +597,24 @@ const BODIES = {
     ].join(''),
   }),
 
+  login_code: (p) => ({
+    title: 'Tu código para entrar',
+    preheader: `Vence en ${p.expiresInMinutes ?? 10} minutos y sirve una sola vez.`,
+    body: [
+      paragraph(
+        `${greeting(p.name)} pediste entrar a tu cuenta de PLU Argentina sin contraseña. Escribí este código en la pantalla de ingreso:`,
+      ),
+      credentialPanel({
+        label: 'Código de ingreso',
+        value: p.code,
+        caption: `Vence en ${escapeHtml(p.expiresInMinutes ?? 10)} minutos y sirve una sola vez.`,
+      }),
+      noticePanel(
+        'Si no lo pediste, ignorá este correo: nadie puede entrar sin este código y tu contraseña no cambia. No se lo pases a nadie: PLU nunca te lo va a pedir.',
+      ),
+    ].join(''),
+  }),
+
   security_access: (p) => {
     const title = p.eventTitle
       ? `Bienvenido al sector de seguridad en ${p.eventTitle}`

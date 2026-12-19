@@ -91,6 +91,7 @@ import {
   forceSettleAthletePaymentOrder as forceSettleAthletePaymentOrderRequest,
   logoutAthleteSession,
   loginAthleteSession,
+  verifyAthleteLoginCode,
   registerAthlete as registerAthleteRequest,
   registerAthletePhoto as registerAthletePhotoRequest,
   rejectAthletePaymentOrder as rejectAthletePaymentOrderRequest,
@@ -3566,6 +3567,15 @@ export function useAppData() {
         // La cuenta de seguridad SÃ pasa por el backend real (mÃ¡s abajo, loginRequest):
         // necesita una sesión de verdad porque el check-in muta datos reales en Postgres,
         // a diferencia del resto de la demo que vive en localStorage.
+      }
+
+      // «Entrar con un código por mail»: sólo cuentas de atleta, así que va
+      // directo a su ruta sin probar antes el login de staff.
+      if (typeof credentialsOrAccountType === 'object' && credentialsOrAccountType?.code) {
+        const { user } = await verifyAthleteLoginCode(credentialsOrAccountType)
+        setSession(user)
+        markSignedIn(sessionDisplayName(user ?? {}, { short: true }))
+        return user
       }
 
       try {
