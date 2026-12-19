@@ -217,6 +217,11 @@ begin
         published_by = null
   where event_id = p_event_id;
 
+  -- Quién la retiró: antes el parámetro llegaba y no se usaba.
+  insert into public.domain_audit_logs(action, entity_type, entity_id, actor_type, actor_id, metadata)
+  values ('event_meet_sheet.unpublished', 'event', p_event_id::text, 'staff', nullif(btrim(p_actor), ''),
+    jsonb_build_object('previousStatus', current_status));
+
   return 'draft';
 end;
 $$;
