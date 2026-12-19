@@ -1576,9 +1576,6 @@ export default function NavbarPublic({
                 <footer className="plu-drawer__footer">
                   <div className="plu-drawer__preferences" aria-label={t('nav.preferences')}>
                     <ThemeToggle compact />
-                    <span className="plu-drawer__utility-sep" aria-hidden>
-                      ·
-                    </span>
                     <LanguageToggle compact />
                   </div>
 

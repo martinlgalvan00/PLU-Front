@@ -413,7 +413,7 @@ export default function MembersPage({
               >
                 {MEMBERSHIP_BENEFITS.map((benefit) => (
                   <RailItem key={benefit.id} className="members-plu-offer__item" {...railItemProps}>
-                    <Check size={16} strokeWidth={2} aria-hidden className="members-plu-offer__check" />
+                    <Check size={18} strokeWidth={2.25} aria-hidden className="members-plu-offer__check" />
                     <span className="members-plu-offer__item-copy">
                       <span className="members-plu-offer__item-title">{benefit.title}</span>
                       <span className="members-plu-offer__item-text">{benefit.text}</span>

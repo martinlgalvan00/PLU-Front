@@ -99,7 +99,7 @@ const USERS_WITH_ACTIVITY = [
   },
 ]
 
-function Screen({ athletes, users, onCreateUser = async () => ({}) }) {
+function Screen({ athletes, users, onCreateUser = async () => ({}), onUpdateProfile }) {
   return (
     <AdminPreviewShell section="users">
       <UsersSection
@@ -114,6 +114,7 @@ function Screen({ athletes, users, onCreateUser = async () => ({}) }) {
         onNavigateRoles={() => {}}
         onOpenAthlete={() => {}}
         onResetPassword={async () => ({ emailed: true })}
+        onUpdateProfile={onUpdateProfile}
         onUpdateRole={async () => ({})}
         onUpdateStatus={async () => ({})}
         permissionCatalog={PERMISSION_CATALOG}
@@ -211,5 +212,43 @@ export const ConUltimoAccesoYAtletas = {
     const canvas = within(canvasElement)
     await expect(await canvas.findByText('Gonzalo Taraborrelli')).toBeTruthy()
     await expect(await canvas.findByText('Atleta')).toBeTruthy()
+  },
+}
+
+/**
+ * Corregir el mail de un empleado: la hoja avisa que se manda una invitación
+ * nueva porque con el mail se entra al panel.
+ */
+export const EditarEmpleado = {
+  render: () => (
+    <Screen
+      users={USERS}
+      onUpdateProfile={async (_id, changes) => ({
+        user: { ...USERS[1], ...changes },
+        emailed: true,
+        invitationUrl: 'https://powerliftingunited.ar/accept-staff-invitation?token=demo',
+        invitationExpiresAt: '2026-12-19T12:00:00.000Z',
+      })}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await canvas.findAllByText(USERS[1].email)
+    // En mobile la tabla pasa a tarjetas: se busca el menú cuya fila o tarjeta
+    // tiene el mail, sin depender de <tr>.
+    const menu = canvas
+      .getAllByRole('button', { name: 'Más acciones' })
+      .find((button) => {
+        let node = button.parentElement
+        while (node && !node.textContent.includes(USERS[1].email)) node = node.parentElement
+        return node && node.querySelectorAll('[aria-label="Más acciones"]').length === 1
+      })
+    await userEvent.click(menu)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Editar nombre o mail' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Editar empleado' })
+    const email = within(sheet).getByLabelText('Email')
+    await userEvent.clear(email)
+    await userEvent.type(email, 'nuevo.mail@pluarg.com.ar')
+    await expect(within(sheet).getByRole('note')).toBeVisible()
   },
 }

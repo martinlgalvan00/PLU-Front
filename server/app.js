@@ -16,6 +16,7 @@ import { createAthleteRoutes } from './routes/athletes.js'
 import { createAnalyticsRoutes } from './routes/analytics.js'
 import { createAuditRoutes } from './routes/audit.js'
 import { createEventRoutes } from './routes/events.js'
+import { createRecordRoutes } from './routes/records.js'
 import { createPaymentProfileRoutes } from './routes/paymentProfiles.js'
 import { createPricingRoutes } from './routes/pricing.js'
 import { createRegistrationAccessRoutes } from './routes/registrationAccess.js'
@@ -103,10 +104,11 @@ export function createApp(deps = {}) {
     })
   app.use(healthRoutes())
   app.use('/api', healthRoutes())
-  // Errores del navegador -> logs (`client.error`). Sin base, siempre 204.
+  // Errores del navegador -> logs y, la primera vez de cada uno, la base
+  // (`client.error`). Siempre 204.
   app.use(
     '/api/client-errors',
-    createClientErrorRoutes(),
+    createClientErrorRoutes({ getClient: resolveSupabaseAdmin }),
   )
   app.use(
     '/api/internal',
@@ -231,6 +233,7 @@ export function createApp(deps = {}) {
       athleteRepository: deps.athleteRepository,
       platformSettingsRepository: deps.platformSettingsRepository,
       notificationRepository: deps.notificationRepository,
+      eventCredentialRepository: deps.eventCredentialRepository,
       env: deps.env ?? process.env,
       brevo: deps.brevo,
       ticketSigningKeys: deps.ticketSigningKeys,
@@ -256,6 +259,13 @@ export function createApp(deps = {}) {
   app.use(
     '/api/events',
     createEventRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+    }),
+  )
+  app.use(
+    '/api/records',
+    createRecordRoutes({
       getPrisma: () => deps.prisma ?? getPrisma(),
       getSupabaseAdmin: resolveSupabaseAdmin,
     }),

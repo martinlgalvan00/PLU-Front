@@ -27,6 +27,11 @@ const visible = {
   landing: { templateId: 'submission', publicVisible: true, phase: 'published', slots: {} },
 }
 const hidden = { ...BASE, landing: { templateId: 'submission', publicVisible: false, slots: {} } }
+const preparing = {
+  ...BASE,
+  status: 'inscripcion_abierta',
+  landing: { templateId: 'submission', publicVisible: true, phase: 'coming_soon', slots: {} },
+}
 
 // El panel pasa `t` desde el provider de i18n del admin.
 function Harness({ event, onClose = () => {} }) {
@@ -63,6 +68,22 @@ describe('EventLandingPreviewDialog', { timeout: 30000 }, () => {
 
     fireEvent.click(screen.getByRole('button', { name: /como la ve el público/i }))
     expect(await inFrame().findByText(/preparando la página oficial/i, {}, SLOW)).toBeTruthy()
+  })
+
+  it('en preparación muestra la landing propia y deja ver la versión publicada', async () => {
+    render(<Harness event={preparing} />)
+
+    expect(
+      await inFrame().findByText('La inscripción ya está abierta.', {}, SLOW),
+    ).toBeTruthy()
+    expect(inFrame().queryByText(/preparando la página oficial/i)).toBeNull()
+    expect(
+      screen.getByText(/La landing está en preparación: así la ve el público/i),
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /con la landing publicada/i }))
+    expect(await inFrame().findByText('Evento oficial', {}, SLOW)).toBeTruthy()
+    expect(inFrame().queryByText('La inscripción ya está abierta.')).toBeNull()
   })
 
   it('cierra con Escape y con el botón, y devuelve el foco', async () => {

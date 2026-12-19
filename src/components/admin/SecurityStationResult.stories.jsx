@@ -73,6 +73,11 @@ export const CompetidorCompiteHoy = {
 }
 
 /** Ya entró: dice cuándo y por qué puerta, para la discusión en la fila. */
+// Hoy a las 10:20 en Argentina: un ingreso de OTRO día ya no dice «a las
+// 10:20» sino «el sáb 15 ago 10:20» (12/12, pase de 1 día).
+const TODAY_AR = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+const ENTERED_TODAY_AT = `${TODAY_AR}T13:20:00.000Z`
+
 export const CompetidorYaIngreso = {
   args: {
     status: 'already_used',
@@ -95,7 +100,7 @@ export const CompetidorYaIngreso = {
       },
       portraitUrl: null,
     },
-    previous: { at: '2026-08-15T13:20:00.000Z', gate: 'Puerta principal' },
+    previous: { at: ENTERED_TODAY_AT, gate: 'Puerta principal' },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)

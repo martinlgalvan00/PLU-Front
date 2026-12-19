@@ -51,6 +51,11 @@ describe('SubmissionLandingPage', () => {
     expect(screen.getByRole('button', { name: 'Ver calendario' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
     expect(screen.getByText('Estamos armando esta página.')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'El formato oficial, las divisiones y los requisitos de inscripción se publican en esta página a medida que se confirman.',
+      ),
+    ).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Armando la página' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Sumar discos' })).toBeNull()
     expect(document.querySelector('[data-submission-logo-cover]')).toBeNull()
@@ -175,7 +180,9 @@ describe('SubmissionLandingPage', () => {
     const main = view.container.querySelector('main')
     expect(main.getAttribute('data-skip-route-morph')).toBe('')
     expect(main.classList.contains('submission-landing--logo-cover')).toBe(true)
+    expect(main.classList.contains('submission-landing--hero-enter')).toBe(false)
     expect(screen.getAllByRole('img', { name: 'Logo de Barbell Submission' })).toHaveLength(2)
+    expect(main.querySelector('.submission-landing__hero .hero-word')).toBeTruthy()
   })
 
   it('el clic o Escape salta la portada y deja el logo del hero', () => {
@@ -185,6 +192,7 @@ describe('SubmissionLandingPage', () => {
     expect(document.querySelector('[data-submission-logo-cover]')).toBeNull()
     expect(main.hasAttribute('data-skip-route-morph')).toBe(false)
     expect(main.classList.contains('submission-landing--logo-cover')).toBe(false)
+    expect(main.classList.contains('submission-landing--hero-enter')).toBe(true)
     expect(document.documentElement.style.overflow).toBe('')
     view.unmount()
 

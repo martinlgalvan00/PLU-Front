@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowLeftRight, CalendarDays, Flame, GraduationCap, History, Ticket, UserRound, Users } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { formatScheduleDate, formatScheduleTime } from '../../lib/eventSchedule.js'
+import { formatScheduleDate, formatScheduleTime, formatStampTime } from '../../lib/eventSchedule.js'
+import { enteredToday } from '../../../shared/securityZoneScope.js'
 
 const ZERO_WIDTH = String.fromCharCode(0x200b)
 
@@ -161,6 +162,10 @@ export default function SecurityStationResult({
   const KindIcon = person?.kind === 'ticket' ? Ticket : UserRound
   const meta = person?.detail ?? ''
   const time = previous ? formatScheduleTime(previous.at, locale) : ''
+  // Un ingreso de otro día lleva el día: "Ingresó a las 10:32" de ayer se
+  // leía como de hoy (12/12, pase de 1 día que volvía el día 2).
+  const previousOtherDay = Boolean(time) && !enteredToday(previous.at)
+  const previousWhen = previousOtherDay ? formatStampTime(previous.at, locale) : ''
   // La franja de práctica se anuncia antes del veredicto, salvo que el título
   // ya lo diga ("Práctica: no entró nadie"): no repetir la palabra.
   const practiceBadge = t('securityGate.station.practice.badge')
@@ -266,9 +271,13 @@ export default function SecurityStationResult({
             <p className="station-result__fact">
               <History size={18} aria-hidden />
               <strong>
-                {previous.gate
-                  ? t('securityGate.station.previous', { time, gate: previous.gate })
-                  : t('securityGate.station.previousNoGate', { time })}
+                {previousOtherDay
+                  ? previous.gate
+                    ? t('securityGate.station.previousDay', { when: previousWhen, gate: previous.gate })
+                    : t('securityGate.station.previousDayNoGate', { when: previousWhen })
+                  : previous.gate
+                    ? t('securityGate.station.previous', { time, gate: previous.gate })
+                    : t('securityGate.station.previousNoGate', { time })}
               </strong>
             </p>
           )}

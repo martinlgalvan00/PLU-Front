@@ -88,6 +88,20 @@ function setCanonical(url) {
   link.setAttribute('href', url)
 }
 
+const COUNT_PREFIX = /^\(\d+\+?\) /
+
+/**
+ * Antepone "(N) " al título, como un contador de no leídos: se ve en la
+ * pestaña aunque el panel esté detrás de otra ventana. Sin pendientes devuelve
+ * el título limpio, y nunca acumula prefijos.
+ */
+export function withPendingCount(title, count) {
+  const base = String(title ?? '').replace(COUNT_PREFIX, '')
+  const n = Math.floor(Number(count) || 0)
+  if (n <= 0) return base
+  return `(${n > 99 ? '99+' : n}) ${base}`
+}
+
 /**
  * @param {{ title: string, description: string, url: string, image: string }} meta
  */

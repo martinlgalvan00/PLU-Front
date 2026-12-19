@@ -108,6 +108,33 @@ export default {
 export const Listo = {}
 
 /**
+ * Cuenta que vende en la puerta: "Entrada" en la cabecera abre la hoja de
+ * venta en puerta (DoorSaleSheet tiene sus propios estados).
+ */
+export const ConVentaEnPuerta = {
+  args: {
+    eventTitle: 'Pitbull Classic 2026',
+    ticketTypes: [
+      {
+        id: 'tt-pg-2d',
+        name: 'PÚBLICO GENERAL 2 DÍAS (Incluye el ingreso los dos días del evento)',
+        price: 24000,
+        manualPrice: 20000,
+        active: true,
+      },
+    ],
+    onSellAtDoor: async () => ({ error: 'Demo: sin servidor.', stage: 'create', canDiscard: false }),
+    onDiscardDoorSale: async () => ({ ok: true }),
+    getDoorSaleDraft: () => null,
+    onGrantDoorCourtesy: async () => ({ error: 'Demo: sin servidor.' }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('button', { name: 'Entrada en puerta' })).toBeVisible()
+  },
+}
+
+/**
  * Tutorial: primera vez, el aviso lo ofrece; abierto, la cámara se apaga y
  * están los capítulos, los colores y las credenciales. Volver deja el puesto
  * como estaba.
@@ -121,12 +148,13 @@ export const Tutorial = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Ver tutorial' }))
     await expect(await canvas.findByRole('heading', { name: 'Cómo funciona el puesto' })).toBeInTheDocument()
     await expect(canvasElement.querySelector('.admin-checkin-scanner')).toBeNull()
-    // Primero lo único imprescindible para abrir la puerta; después un
-    // capítulo por tipo de QR y uno por cada cosa que puede salir mal.
+    // Primero el resumen de todo el puesto y el turno; después un capítulo
+    // por tipo de QR y uno por cada cosa que puede salir mal.
     const chapters = within(canvas.getByRole('navigation', { name: 'Cómo funciona el puesto' }))
     await expect(chapters
         .getAllByRole('button')
         .map((button) => button.querySelector('.door-guide__chapter-title').textContent)).toEqual([
+      'Todo lo que hacés desde el puesto',
       'Tu turno, de principio a fin',
       'Escanear y confirmar',
       'QR de atleta',
@@ -178,6 +206,11 @@ export const EscaneoCompetidor = {
   },
 }
 
+// Hoy a las 10:20 en Argentina: un ingreso de OTRO día ya no dice «a las
+// 10:20» sino «el sáb 15 ago 10:20» (12/12, pase de 1 día).
+const TODAY_AR = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+const ENTERED_TODAY_AT = `${TODAY_AR}T13:20:00.000Z`
+
 /** Ingreso repetido: a qué hora y por qué puerta entró la primera vez. */
 export const EscaneoYaIngreso = {
   beforeEach: mockStation({
@@ -189,7 +222,7 @@ export const EscaneoYaIngreso = {
       detail: 'Entrenadores',
       warmup: { allowed: true, reason: 'credential' },
     },
-    previous: { at: '2026-08-15T13:20:00.000Z', gate: 'Puerta principal' },
+    previous: { at: ENTERED_TODAY_AT, gate: 'Puerta principal' },
   }),
   play: async ({ canvasElement }) => {
     const canvas = await confirmEntry(await scanByCode(canvasElement))

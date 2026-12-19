@@ -35,9 +35,16 @@ export async function fetchAnalyticsReport(range, { signal } = {}) {
     previousOverview: report?.previousOverview ?? null,
     pages: report?.pages ?? [],
     funnel: report?.funnel ?? [],
+    formFunnels: {
+      registrationForm: report?.formFunnels?.registrationForm ?? [],
+      registrationCheckout: report?.formFunnels?.registrationCheckout ?? [],
+      ticketsForm: report?.formFunnels?.ticketsForm ?? [],
+      ticketsCheckout: report?.formFunnels?.ticketsCheckout ?? [],
+    },
     access: report?.access ?? null,
     operational: report?.operational ?? null,
     alerts: report?.alerts ?? [],
+    settledMemberships: report?.settledMemberships ?? null,
     timeseries: report?.timeseries ?? null,
     unavailable: report?.unavailable ?? [],
   }
@@ -66,6 +73,10 @@ export async function fetchAnalyticsDashboardSummary() {
 export async function fetchAnalyticsOperationalSummary(range) {
   return apiGet(`/api/analytics/operational-summary?${rangeQuery(range)}`)
 }
+export async function fetchEventAnalyticsReport(eventSlug) {
+  return apiGet(`/api/analytics/events/${encodeURIComponent(eventSlug)}/report`)
+}
+
 export async function fetchAnalyticsOperationalAlerts() {
   const result = await apiGet('/api/analytics/operational-alerts')
   return result?.alerts ?? []

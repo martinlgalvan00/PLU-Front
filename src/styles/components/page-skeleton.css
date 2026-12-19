@@ -4,7 +4,8 @@
    padding del hero de página, gutter, columna del sitio) para que al llegar
    la página el contenido ocupe el mismo lugar: relleno, no salto.
 
-   - Entra con demora (160 ms): una sección precargada no lo muestra nunca.
+   - Visible desde el primer frame: si la sección tarda, no queda un hueco.
+     Una sección ya precargada no monta el esqueleto.
    - El pulso es opacidad, no color de fondo: corre en el compositor.
    - Bajo reduced motion quedan barras quietas.
    ============================================= */
@@ -13,7 +14,6 @@
   --skeleton-bar: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
   --skeleton-bar-strong: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
 
-  animation: page-skeleton-in var(--motion-base, 240ms) var(--ease-out, ease-out) 160ms both;
   /* Alto de pantalla en el sitio público: el footer no asoma y salta al
      llegar la página (mismo criterio que .loading-state--page). */
   min-height: 100vh;
@@ -22,12 +22,6 @@
 
 :root[data-surface='admin'] .page-skeleton {
   min-height: 70vh;
-}
-
-@keyframes page-skeleton-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .page-skeleton__column {
@@ -217,7 +211,6 @@
   --skeleton-bar: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
   --skeleton-bar-strong: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
 
-  animation: page-skeleton-in var(--motion-base, 240ms) var(--ease-out, ease-out) 160ms both;
   /* Reserva el alto de unas filas: el footer no sube y vuelve a bajar. */
   min-height: 22rem;
 }

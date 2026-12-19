@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import QRCode from 'qrcode'
 import { formatTicketRevealWhen, partitionTicketsByReveal } from '../../../src/lib/ticketReveal.js'
 import { SHORT_TICKETS_PATH } from '../../../src/lib/ticketsRoute.js'
@@ -23,10 +24,23 @@ export function ticketRevealMailSettled(result) {
   return status === 'sent' || status === 'duplicate' || status === 'suppressed' || status === 'already'
 }
 
+/** Huella corta del destinatario: la clave no guarda el mail en claro. */
+function recipientTag(email) {
+  const normalized = String(email ?? '').trim().toLowerCase()
+  return normalized ? createHash('sha256').update(normalized).digest('hex').slice(0, 12) : 'none'
+}
+
+/**
+ * `resend: true` es el autoservicio del comprador: uno por compra, por día y
+ * por destinatario (corregir el mail desde el panel tiene que poder reenviar
+ * a la dirección nueva el mismo día). `resend: 'staff'` es el reenvío del
+ * panel: no lo frena el del comprador, solo un doble clic en el mismo minuto.
+ */
 export function ticketConfirmationIdempotencyKey(order, { resend = false, now = new Date() } = {}) {
   if (resend) {
     const day = now.toISOString().slice(0, 10)
-    return `email:ticket-confirmation:${order.id}:resend:${day}`
+    const base = `email:ticket-confirmation:${order.id}:resend:${day}:${recipientTag(order.buyer_email)}`
+    return resend === 'staff' ? `${base}:staff:${now.toISOString().slice(11, 16)}` : base
   }
   return `email:ticket-confirmation:${order.id}:${order.updated_at}`
 }

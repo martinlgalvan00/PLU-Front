@@ -196,6 +196,35 @@ async function admittedByDevice(client, { ticketId, registrationId, scanTicketId
   }
 }
 
+/**
+ * Último ingreso de una entrada o de cualquier credencial de su juego (una
+ * persona = un juego: el ENTRENADOR de 1 día queda trabado al día en que entró
+ * su Espectador). Es lo que el puesto muestra cuando la base rechaza un pase
+ * de 1 día por vencido: "se usó el sáb 12/12 a las 10:32 por Puerta". Sin
+ * ingresos, o si la lectura falla, devuelve null y el rechazo sale igual.
+ */
+export async function describeTicketEntry(client, { ticketId = null } = {}) {
+  if (!client?.from || !ticketId) return null
+  try {
+    let ids = [ticketId]
+    const { data: ticket } = await client.from('tickets').select('bundle_id').eq('id', ticketId).maybeSingle()
+    if (ticket?.bundle_id) {
+      const { data: mates } = await client.from('tickets').select('id').eq('bundle_id', ticket.bundle_id)
+      if (Array.isArray(mates) && mates.length) ids = mates.map((mate) => mate.id)
+    }
+    const { data, error } = await client
+      .from('check_ins')
+      .select('scanned_at, gate')
+      .in('ticket_id', ids)
+      .order('scanned_at', { ascending: false })
+      .limit(1)
+    if (error || !Array.isArray(data) || data.length === 0) return null
+    return { at: data[0].scanned_at ?? null, gate: data[0].gate ?? null, byCurrentAccount: false }
+  } catch {
+    return null
+  }
+}
+
 export async function describeExistingCheckIn(
   client,
   { ticketId = null, registrationId = null, warmup = false, userId = null, deviceId = null, scanTicketId = null },

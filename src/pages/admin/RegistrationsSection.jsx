@@ -54,7 +54,7 @@ import {
   formatScheduleSummary,
   hasScheduledDay,
 } from '../../lib/eventSchedule.js'
-import { money } from '../../lib/format.js'
+import { money, tidyPersonName } from '../../lib/format.js'
 import {
   createRegistrationPaymentIndex,
   matchesRegistrationStatusFilter,
@@ -671,7 +671,7 @@ export default function RegistrationsSection({
         const meet = registrationMeet(reg)
         return {
           id: reg.id,
-          athlete: reg.athlete?.fullName,
+          athlete: tidyPersonName(reg.athlete?.fullName),
           athleteId: reg.athleteId,
           document: reg.athlete?.documentId,
           gym: reg.athlete?.gym ?? '',
@@ -2172,7 +2172,7 @@ export default function RegistrationsSection({
                   mobile: 'badge',
                   sortable: true,
                   render: (row) => (
-                    <EntitlementStateCell backing={row.stateBacking} status={row.status} />
+                    <EntitlementStateCell sale backing={row.stateBacking} status={row.status} />
                   ),
                 },
                 {

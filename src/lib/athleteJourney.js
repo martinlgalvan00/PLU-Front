@@ -43,6 +43,7 @@ const { DONE, TODO, BLOCKED, PENDING, CLOSED, UNAVAILABLE } = JOURNEY_STATES
 const REGISTRATION_STATE_BY_EVENT_STATUS = Object.freeze({
   registered: DONE,
   pending_payment: PENDING,
+  observed: PENDING,
   closed: CLOSED,
   needs_membership: BLOCKED,
   guest: BLOCKED,

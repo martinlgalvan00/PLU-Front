@@ -239,40 +239,35 @@
 
 /* ── Sin resultados publicados todavía ───────────────────────────────── */
 
-/* Aviso, no portada: el hero ya dice "Resultados" a escala display y debajo
-   sigue el archivo con los meets. Un titular display-md acá competía con los
-   dos; en desktop va en dos columnas (aviso | qué hacer mientras tanto). */
+/* Aviso a todo el ancho del archivo: el titular usa la medida completa para
+   leerse en una o dos líneas. El texto y la acción quedan debajo, con ancho
+   de lectura. El hero ya nombra la página; acá el estado vacío es el aviso. */
 .results-awaiting {
   border-block: 1px solid var(--color-border);
   display: grid;
-  gap: 14px;
+  gap: clamp(16px, 2vw, 22px);
   justify-items: start;
-  padding-block: clamp(32px, 4.5vw, 56px);
-}
-
-@media (min-width: 900px) {
-  .results-awaiting {
-    align-items: start;
-    column-gap: clamp(32px, 5vw, 72px);
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .results-awaiting__title {
-    grid-row: 1 / span 2;
-  }
-
-  .results-awaiting__actions {
-    grid-column: 2;
-  }
+  padding-block: clamp(36px, 5vw, 68px);
+  width: 100%;
 }
 
 .results-awaiting__title {
   color: var(--color-text-primary);
-  font-size: var(--type-display-sm);
-  line-height: var(--font-headline-leading);
+  font-size: clamp(36px, 4.6vw, 64px);
+  line-height: 0.94;
   margin: 0;
-  max-width: 18ch;
+  max-width: none;
   text-wrap: balance;
+  width: 100%;
+}
+
+.results-awaiting__title::after {
+  background: var(--color-accent);
+  content: '';
+  display: block;
+  height: 2px;
+  margin-top: 18px;
+  width: 48px;
 }
 
 .results-awaiting__text {
@@ -280,7 +275,7 @@
   font-size: clamp(15px, 1.15vw, 17px);
   line-height: 1.6;
   margin: 0;
-  max-width: 52ch;
+  max-width: 46ch;
   text-wrap: pretty;
 }
 
@@ -289,7 +284,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px 28px;
-  margin-top: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 719px) {
+  .results-awaiting__actions,
+  .results-awaiting__actions .btn {
+    width: 100%;
+  }
+
+  .results-awaiting__actions .btn {
+    justify-content: center;
+  }
 }
 
 .results-text-link {
@@ -339,17 +345,20 @@
 
 .results-toolbar__search-field {
   align-items: center;
-  border-bottom: 1px solid var(--color-border-strong);
+  background: var(--color-bg-surface);
+  border: 1px solid color-mix(in oklab, var(--color-text-primary) 22%, transparent);
+  border-radius: var(--border-radius-sm);
   color: var(--color-text-muted);
   display: flex;
   gap: 12px;
   min-height: 48px;
+  padding: 0 14px;
   transition: border-color var(--motion-fast) var(--ease-out);
 }
 
 .results-toolbar__search-field:focus-within {
-  border-bottom-color: var(--color-accent);
-  box-shadow: 0 1px 0 var(--color-accent);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
   color: var(--color-accent);
 }
 
@@ -370,34 +379,45 @@
   opacity: 1;
 }
 
-.results-toolbar__tabs {
+.results-page .results-toolbar__tabs,
+[data-theme='light'] .results-page .results-toolbar__tabs {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
-  gap: 4px;
+  gap: 4px 22px;
+  padding: 0;
 }
 
 .results-toolbar__tabs .filter-pills__item {
   background: transparent;
   border: 0;
-  border-radius: 999px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
   color: var(--color-text-muted);
   cursor: pointer;
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0;
   transition:
-    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
     color var(--motion-fast) var(--ease-out);
   white-space: nowrap;
 }
 
 .results-toolbar__tabs .filter-pills__item:hover {
+  background: transparent;
   color: var(--color-text-primary);
 }
 
 .results-toolbar__tabs .filter-pills__item.is-active {
-  background: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  background: transparent;
+  border-bottom-color: var(--color-accent);
+  box-shadow: none;
   color: var(--color-text-primary);
 }
 
@@ -664,6 +684,27 @@
   white-space: nowrap;
 }
 
+@media (max-width: 719px) {
+  .results-status {
+    white-space: normal;
+  }
+}
+
+/* A 360–430 el estado largo y "Ver evento" no entran en la misma línea. */
+@media (max-width: 430px) {
+  .results-archive-row {
+    grid-template-areas:
+      'date main'
+      'date status'
+      'date action';
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+  }
+
+  .results-archive-row__action-slot {
+    justify-self: start;
+  }
+}
+
 .results-status::before {
   border: 1.5px solid currentColor;
   border-radius: 50%;
@@ -687,6 +728,20 @@
 .results-status--upcoming::before {
   background: var(--color-accent);
   border-color: var(--color-accent);
+}
+
+.results-status--preparing {
+  color: var(--color-text-secondary);
+}
+
+.results-archive-item__pending {
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 52ch;
+  padding: 16px 4px 20px;
 }
 
 .results-archive-row__action-slot {
@@ -1063,7 +1118,11 @@
 
 .results-lifters-table td.results-lifters-table__total {
   color: var(--color-text-primary);
-  font-weight: 600;
+  font-family: var(--font-headline);
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-headline-weight);
+  letter-spacing: -0.03em;
 }
 
 .results-lifters-table td.results-lifters-table__dots {
@@ -1155,6 +1214,23 @@
 @media (min-width: 1024px) {
   .results-about__inner {
     grid-template-columns: 15rem minmax(0, 1fr);
+  }
+}
+
+/* En mobile el botón de ayuda tapa la derecha de la fila: el estado y
+   "Ver evento" tienen que quedar a su izquierda, y el aviso del deep link
+   tiene que poder leerse entero. */
+@media (max-width: 899px) {
+  :root[data-tab-bar='on'] .results-archive-row,
+  :root[data-tab-bar='on'] .results-archive-item__pending,
+  :root[data-tab-bar='on'] .results-about__item,
+  :root[data-tab-bar='on'] .results-season__head {
+    padding-inline-end: calc(44px + var(--space-sm));
+  }
+
+  .results-page__inner {
+    gap: clamp(32px, 8vw, 48px);
+    padding-block: clamp(28px, 7vw, 40px) clamp(40px, 8vw, 64px);
   }
 }
 

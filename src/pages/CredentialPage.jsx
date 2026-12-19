@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import '../styles/pages/credential.css'
 import { AlertTriangle, CheckCircle2, HelpCircle, RefreshCw, WifiOff, XCircle } from 'lucide-react'
 import { BRAND } from '../lib/brand.js'
-import { documentKind, formatShortDate, initials } from '../lib/format.js'
+import { documentKind, formatShortDate, initials, tidyPersonName } from '../lib/format.js'
 import { formatScheduleSummary, formatSessionDetail } from '../lib/eventSchedule.js'
 import { describeDoorCredential } from '../lib/athleteCredential.js'
 import { getStatusMeta, isRegistrationAdmitted } from '../lib/status.js'
@@ -489,9 +489,9 @@ function MembershipCredential({ code, eventSlug, onCheckIn }) {
         {isStale && <StaleNotice cache={cache} onRetry={retry} retrying={retrying} />}
 
         <div className="credential-page__identity-hero">
-          <AthletePortrait name={athlete.fullName} photoUrl={athlete.photoUrl} />
+          <AthletePortrait name={tidyPersonName(athlete.fullName)} photoUrl={athlete.photoUrl} />
           <div className="credential-page__identity-hero-copy">
-            <p className="credential-page__athlete-name">{athlete.fullName}</p>
+            <p className="credential-page__athlete-name">{tidyPersonName(athlete.fullName)}</p>
             {membership?.memberCode ? (
               <p className="credential-page__member-code">
                 <span className="credential-page__member-code-label">Nº de socio</span>

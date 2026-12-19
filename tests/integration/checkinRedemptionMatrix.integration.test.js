@@ -721,14 +721,16 @@ describe('E. puerta: zona del puesto', { retry: 0 }, () => {
     ['cuenta sin zona', null, 'genDia', 0, admitted([KEY_TODAY])],
     ['entrenador: Espectador en la entrada en calor', WARMUP, 'coach', 0, rejected('wrong_zone')],
     ['entrenador: ENTRENADOR en la entrada en calor', WARMUP, 'coach', 1, admitted([KEY_TODAY])],
-    ['entrenador: ENTRENADOR en la puerta general', GATE, 'coach', 1, rejected('wrong_zone')],
+    // 12/12: en la puerta general la base entra a través del Espectador de su
+    // juego (staff_check_in_ticket); el ingreso queda en esa credencial.
+    ['entrenador: ENTRENADOR en la puerta general (entra con su Espectador)', GATE, 'coach', 1, admitted([KEY_TODAY]), 0],
   ]
-  for (const [label, zone, type, credentialIndex, expected] of cases) {
+  for (const [label, zone, type, credentialIndex, expected, landsOn = credentialIndex] of cases) {
     it(`día 1 · ${label} → ${expected.verdict}`, async () => {
       const issued = await issue(fx.dia1, fx.dia1.types[type])
       const credential = issued.tickets[credentialIndex]
       expect(credential, `${label}: el juego no tiene la credencial ${credentialIndex}`).toBeTruthy()
-      const subject = { ...issued, ticket: credential, ids: [credential.id] }
+      const subject = { ...issued, ticket: credential, ids: [issued.tickets[landsOn].id] }
       await check({ grupo: 'E puerta', caso: `dia1 · ${label}`, puerta: zone ?? 'sin zona' }, {
         subject,
         via: 'qr',

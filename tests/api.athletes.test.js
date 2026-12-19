@@ -69,8 +69,10 @@ function createAthleteRepoDouble() {
   const adminDataScopes = []
   const statusCalls = []
   const weightClassCalls = []
+  const coachCalls = []
   return {
     calls,
+    coachCalls,
     updateCalls,
     visibilityCalls,
     adminDataScopes,
@@ -110,7 +112,12 @@ function createAthleteRepoDouble() {
         full_name: 'Atleta visible',
         gym: patch.gym ?? 'Gimnasio anterior',
         status: patch.status ?? 'registrado',
+        is_coach: coachCalls.at(-1)?.isCoach ?? false,
       }
+    },
+    setIsCoachByStaff: async (athleteId, isCoach, actor) => {
+      coachCalls.push({ athleteId, isCoach, actor })
+      return isCoach
     },
     setRegistrationPublicVisibility: async (registrationId, publicVisible, actor) => {
       visibilityCalls.push({ registrationId, publicVisible, actor })
@@ -339,6 +346,52 @@ describe('edición administrativa de atletas (PATCH /api/athletes/admin/:athlete
           actor: 'usr-admin:admin@pluarg.test',
         },
       ])
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('marca «Es entrenador/a» con el actor y devuelve la ficha completa', async () => {
+    const prisma = createPrismaDouble([await buildAdmin('admin_maximal')])
+    const athleteRepository = createAthleteRepoDouble()
+    const target = listen(createApp({ prisma, athleteRepository, env: ENV }))
+
+    try {
+      const cookie = await loginAdmin(target.url)
+      const response = await fetch(`${target.url}/api/athletes/admin/${ATHLETE_ID}`, {
+        method: 'PATCH',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ isCoach: true }),
+      })
+      const body = await response.json()
+
+      expect(response.status).toBe(200)
+      expect(body.athlete).toMatchObject({ id: ATHLETE_ID, full_name: 'Atleta visible', is_coach: true })
+      expect(athleteRepository.coachCalls).toEqual([
+        { athleteId: ATHLETE_ID, isCoach: true, actor: 'usr-admin:admin@pluarg.test' },
+      ])
+      // Sin estado ni gimnasio: la RPC sólo relee la fila, no cambia nada más.
+      expect(athleteRepository.updateCalls[0].patch).toEqual({})
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('la edición en lote no marca entrenadores', async () => {
+    const prisma = createPrismaDouble([await buildAdmin('admin_maximal')])
+    const athleteRepository = createAthleteRepoDouble()
+    const target = listen(createApp({ prisma, athleteRepository, env: ENV }))
+
+    try {
+      const cookie = await loginAdmin(target.url)
+      const response = await fetch(`${target.url}/api/athletes/admin/bulk`, {
+        method: 'PATCH',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ athleteIds: [ATHLETE_ID], patch: { isCoach: true } }),
+      })
+
+      expect(response.status).toBe(400)
+      expect(athleteRepository.coachCalls).toHaveLength(0)
     } finally {
       await target.close()
     }

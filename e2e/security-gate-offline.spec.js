@@ -102,7 +102,7 @@ async function admitOffline(page, ticket, name) {
   await assertScanResult(page, { outcome: IDENTIFIED, name })
   await page.locator('.station-confirm').getByRole('button', { name: /confirmar ingreso/i }).click()
   await expect(page.locator('.station-result')).toContainText(/guardado sin señal/i)
-  await expect(page.locator(STATUS)).toContainText(/1 ingreso por enviar/i)
+  await expect(page.locator(STATUS)).toContainText(/1 ingreso (por|sin) enviar/i)
 }
 
 test.describe('Puesto de seguridad — cola sin señal', () => {
@@ -165,7 +165,7 @@ test.describe('Puesto de seguridad — cola sin señal', () => {
     await expect.poll(() => intercepted, { timeout: 30_000 }).toBeGreaterThan(0)
 
     // El ingreso sigue contado como pendiente y el servidor no tiene la fila.
-    await expect(page.locator(STATUS)).toContainText(/1 ingreso guardado sin señal/i)
+    await expect(page.locator(STATUS)).toContainText(/1 ingreso (guardado sin señal|sin enviar)/i)
     expect(await checkInCount(ticket.id)).toBe(0)
 
     // Cuando el servidor contesta de verdad, el mismo ingreso se registra.

@@ -308,7 +308,9 @@ test.describe('Pase de 1 día a elección', () => {
     // ingreso), pero al confirmar el servidor lo rechaza y no queda registrado.
     await assertScanResult(page, { outcome: IDENTIFIED, name: 'Entró Ayer' })
     await page.locator('.station-confirm').getByRole('button', { name: /confirmar ingreso/i }).click()
-    await expect(page.locator('.station-result')).toContainText(/venció|vencida|no habilitado/i, { timeout: 10_000 })
+    // Dice cuándo se usó (12/12): «Ya se usó el <día>» y por qué puerta entró.
+    await expect(page.locator('.station-result')).toContainText(/ya se usó el/i, { timeout: 10_000 })
+    await expect(page.locator('.station-result')).toContainText(/ingresó el .+ por puerta/i)
     await assertMarkEntryHidden(page)
     const { count } = await admin
       .from('check_ins')

@@ -8,7 +8,6 @@ import {
   eventHasEditorialLanding,
   eventHasSubmissionLanding,
   eventLandingUnderConstruction,
-  eventSubmissionLandingInPreparation,
 } from '../../lib/eventLanding.js'
 
 /**
@@ -17,7 +16,8 @@ import {
  *
  *   - apagada            → "Plataforma en construcción"
  *   - `builder`         → landing por bloques (Constructor)
- *   - `submission`       → landing propia de Submission
+ *   - `submission`       → landing propia de Submission (`coming_soon` = en
+ *                          preparación; `published` = página completa)
  *   - `editorial`        → dossier tipo Pitbull
  *   - `meet` (default)   → la ficha del calendario
  *
@@ -40,7 +40,7 @@ export default function EventLandingRenderer({
   const slug = eventSlug ?? event?.slug
   const catalog = events ?? (event ? [event] : [])
 
-  if (eventLandingUnderConstruction(event) || eventSubmissionLandingInPreparation(event)) {
+  if (eventLandingUnderConstruction(event)) {
     return (
       <EventUnderConstructionPage
         event={event}
@@ -66,6 +66,7 @@ export default function EventLandingRenderer({
   if (eventHasSubmissionLanding(event)) {
     return (
       <SubmissionLandingPage
+        checkoutAvailability={checkoutAvailability}
         eventSlug={slug}
         events={catalog}
         onNavigate={onNavigate}

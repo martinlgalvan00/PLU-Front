@@ -407,6 +407,26 @@
   min-height: 44px;
 }
 
+.admin-athlete-picker__unlisted {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  color: var(--admin-ink, var(--color-text-primary));
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 8px 14px;
+  text-align: left;
+  width: 100%;
+}
+
+.admin-athlete-picker__unlisted:hover,
+.admin-athlete-picker__unlisted:focus-visible {
+  background: var(--admin-row-hover, var(--color-bg-muted));
+  outline: none;
+}
+
 /* ---- Opciones (cobro, canal): filas con radio, no tarjetas ---- */
 
 .admin-sheet__choices {

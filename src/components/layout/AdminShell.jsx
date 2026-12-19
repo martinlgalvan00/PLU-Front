@@ -32,6 +32,7 @@ import {
   ShoppingBag,
   Trophy,
   Users,
+  HeartPulse,
 } from 'lucide-react'
 import LanguageToggle from '../ui/LanguageToggle.jsx'
 import ThemeToggle from '../ui/ThemeToggle.jsx'
@@ -56,6 +57,7 @@ const { Header, Sider, Content } = Layout
 
 const ICONS = {
   Activity,
+  HeartPulse,
   BadgeDollarSign,
   LayoutDashboard,
   LayoutGrid,
@@ -81,10 +83,9 @@ const ALERT_BADGE_KEYS = new Set(['payments', 'registrations', 'people'])
 // menú. "Personas" la reemplaza en la barra, así que el badge se resuelve
 // por alias en vez de duplicar el cálculo o renombrar esa clave.
 const NAV_BADGE_ALIASES = { people: 'registrations' }
-// Ítems ocultos de la barra lateral: 'results' y 'exports' todavía caen en
-// `PlaceholderSection', y el check-in se opera desde la consola de cada
-// evento (Eventos → Consola → Check-in), no como sección de navegación propia.
-const HIDDEN_NAV_KEYS = new Set(['results', 'exports', 'checkin'])
+// 'exports' sigue en PlaceholderSection. El check-in se opera desde la consola
+// de cada evento (Eventos → Consola → Check-in), no como sección propia.
+const HIDDEN_NAV_KEYS = new Set(['exports', 'checkin'])
 const PINNED_NAV_KEY = 'dashboard'
 /**
  * Secciones con submenú en la barra: tocar el padre lo despliega y cada hijo

@@ -19,6 +19,7 @@ import {
   getPaymentsRuntimeStatus,
   resolvePaymentsProvider,
 } from '../modules/payments/createPaymentProviderAdapter.js'
+import { tidyPersonName } from '../../src/lib/format.js'
 import {
   createMercadoPagoAdapterForProfileId,
   createMercadoPagoResolverForOrders,
@@ -666,7 +667,7 @@ export function createPaymentRoutes(deps = {}) {
           currency: order.currency,
           status: order.status,
           createdAt: order.created_at,
-          personName: order.athlete?.full_name ?? null,
+          personName: tidyPersonName(order.athlete?.full_name) || null,
           personDetail: order.athlete?.document_id ?? order.athlete?.email ?? null,
           eventTitle: null,
         })),

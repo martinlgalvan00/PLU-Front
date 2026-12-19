@@ -12,7 +12,8 @@ function scriptedClient(dataFor) {
     const record = { table, ops: [] }
     calls.push(record)
     const api = {
-      select() {
+      select(columns) {
+        record.ops.push(['select', columns])
         return api
       },
       eq(column, value) {
@@ -213,6 +214,57 @@ describe('entradas de la cuenta', () => {
     expect(body.orders[0].tickets[0].ticket_code).toBeNull()
     expect(JSON.stringify(body)).not.toContain('secret-buyer@example.com')
     expect(JSON.stringify(body)).not.toContain('secret-qr')
+  })
+})
+
+describe('compra pendiente: lo que la cuenta necesita para la puerta', () => {
+  const pending = (extra = {}) => ({
+    status: 'pendiente',
+    reference: 'TORD-2d32bc7e3c09e1ee',
+    buyer_email: 'secret-buyer@example.com',
+    amount: 25000,
+    currency: 'ARS',
+    manual_payment_channel: 'cash_pitbull',
+    payment_proof_uploaded_at: null,
+    payment_proof_path: 'private/proof.jpg',
+    event: { title: 'Pitbull', slug: 'pitbull', starts_at: null, venue: null },
+    ...extra,
+  })
+
+  it('quien compró ve el medio de pago, si subió la foto y el importe', () => {
+    const body = serializeAccountTickets({
+      buyerOrders: [{ order: pending({ payment_proof_uploaded_at: '2026-12-12T13:00:00Z' }), tickets: [] }],
+    })
+    expect(body.orders[0].order).toMatchObject({
+      reference: 'TORD-2d32bc7e3c09e1ee',
+      manualPaymentChannel: 'cash_pitbull',
+      paymentProofUploadedAt: '2026-12-12T13:00:00Z',
+      amount: 25000,
+      currency: 'ARS',
+    })
+    expect(JSON.stringify(body)).not.toContain('private/proof.jpg')
+  })
+
+  it('a quien sólo figura como asistente no le viajan ni la referencia ni el cobro', () => {
+    const body = serializeAccountTickets({
+      attendeeTickets: [{ order: pending(), ticket: { id: 't1', status: 'pendiente_pago' } }],
+    })
+    const order = body.attendeeTickets[0].order
+    expect(order.reference).toBeNull()
+    expect(order.manualPaymentChannel).toBeUndefined()
+    expect(order.amount).toBeUndefined()
+  })
+
+  it('la lectura de la cuenta pide esas columnas', async () => {
+    const client = scriptedClient(() => [])
+    await createSupabaseTicketRepository(client).listTicketsForAccount({ ...athlete, emailVerified: true })
+    // La lectura de las vigentes (la que excluye las cerradas), no la de las cerradas.
+    const openRead = client.calls.find(
+      (call) => call.table === 'ticket_orders' && call.ops.some((op) => op[0] === 'not'),
+    )
+    const select = openRead.ops.find((op) => op[0] === 'select')
+    expect(select?.[1]).toMatch(/manual_payment_channel/)
+    expect(select?.[1]).toMatch(/payment_proof_uploaded_at/)
   })
 })
 

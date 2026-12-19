@@ -36,7 +36,7 @@ function isEnabled() {
 }
 
 /** Archivo del bundle de entrada: identifica el deploy sin depender de variables de build. */
-function currentRelease() {
+export function currentRelease() {
   try {
     const entry = document.querySelector('script[type="module"][src*="/assets/"]')
     return entry?.getAttribute('src')?.split('/').pop()?.slice(0, 60) ?? undefined
@@ -84,8 +84,18 @@ export function buildClientErrorReport(error, context = {}) {
   return report
 }
 
+// Un reporte con id propio (el código que la persona le pasa a soporte, ver
+// lib/supportReport.js) es un hecho distinto aunque el mensaje se repita: si
+// se descartara como repetido, ese código no aparecería en los logs.
 function fingerprintOf(report) {
-  return [report.kind, report.name, report.message, report.frames?.[0], report.action].join('|')
+  return [
+    report.kind,
+    report.name,
+    report.message,
+    report.frames?.[0],
+    report.action,
+    report.requestId,
+  ].join('|')
 }
 
 function send(report) {

@@ -8393,7 +8393,8 @@
   font-weight: 650;
 }
 
-.admin-status-dialog__field textarea {
+.admin-status-dialog__field textarea,
+.admin-status-dialog__field input {
   background: var(--color-bg-surface, var(--color-bg-elevated));
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--border-radius-md);
@@ -8405,7 +8406,12 @@
   resize: vertical;
 }
 
-.admin-status-dialog__field textarea:focus-visible {
+.admin-status-dialog__field input[aria-invalid='true'] {
+  border-color: var(--color-danger-text);
+}
+
+.admin-status-dialog__field textarea:focus-visible,
+.admin-status-dialog__field input:focus-visible {
   border-color: var(--color-brand-gold);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-gold) 18%, transparent);
   outline: none;
@@ -11982,6 +11988,14 @@
   color: var(--color-text-primary);
 }
 
+/* El panel es grafito en los dos temas. El muted del canvas claro
+   dejaba el cierre como un cuadrado blanco con la X clara. */
+.admin-action-drawer .admin-action-drawer__close {
+  background: var(--admin-modal-bg-muted);
+  border-color: var(--admin-modal-hairline);
+  color: var(--color-text-secondary);
+}
+
 .admin-action-drawer__body {
   -webkit-overflow-scrolling: touch;
   flex: 1 1 auto;
@@ -12422,37 +12436,12 @@
   white-space: nowrap;
 }
 
-button.action-queue__proof {
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  min-height: 28px;
-  text-decoration: none;
-}
-
-button.action-queue__proof:hover {
-  border-color: color-mix(in srgb, var(--color-status-success) 55%, transparent);
-  color: color-mix(in srgb, var(--color-status-success) 88%, var(--color-text-primary));
-}
-
-button.action-queue__proof:focus-visible {
-  outline: 2px solid var(--color-brand-celeste);
-  outline-offset: 2px;
-}
-
-.action-queue__proof--ok {
-  border-color: color-mix(in srgb, var(--color-status-success) 40%, transparent);
-  color: var(--color-status-success);
-}
 
 .action-queue__card--high .action-queue__amount,
 .action-queue__card--high .action-queue__meta-item--accent {
   background: transparent;
   border: 0;
-  color: var(--color-brand-red);
+  color: var(--color-text-primary);
 }
 
 .action-queue__actions {
@@ -12564,19 +12553,6 @@ button.action-queue__proof:focus-visible {
     width: auto;
   }
 
-  button.action-queue__proof {
-    min-height: 32px;
-    padding-inline: 10px;
-  }
-}
-
-[data-theme='light'] .admin-action-drawer {
-  background: linear-gradient(180deg, #fff 0%, #f7f8fa 100%);
-  box-shadow: -12px 0 40px rgba(15, 17, 23, 0.12);
-}
-
-[data-theme='light'] .admin-action-drawer__close {
-  background: rgba(15, 17, 23, 0.03);
 }
 
 .action-queue {
@@ -12826,10 +12802,81 @@ button.action-queue__proof:focus-visible {
 }
 
 @media (max-width: 430px), (pointer: coarse) {
-  .action-queue--compact .action-queue__btn,
-  button.action-queue__proof {
+  .action-queue--compact .action-queue__btn {
     min-height: 44px;
   }
+}
+
+/* El drawer mide 430px aunque la ventana sea ancha. La fila se arma por
+   ese ancho: persona y monto arriba, acciones abajo, sin cortar Ver.
+   En claro, light.css pinta .action-queue de blanco; adentro del panel
+   grafito eso deja la tinta clara sobre blanco. */
+[data-theme='light'] .admin-action-drawer .action-queue {
+  background: transparent;
+}
+
+.admin-action-drawer .action-queue__group-head {
+  margin-bottom: 4px;
+}
+
+.admin-action-drawer .action-queue__group-label {
+  font-weight: 500;
+}
+
+.admin-action-drawer .action-queue__type-head {
+  padding-top: 6px;
+}
+
+.admin-action-drawer .action-queue__card,
+.admin-action-drawer .action-queue__type-block:has(.action-queue__type-head) .action-queue__card {
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px 2px 12px 12px;
+}
+
+.admin-action-drawer .action-queue__card-body {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.admin-action-drawer .action-queue__subject,
+.admin-action-drawer .action-queue__meta-item {
+  white-space: normal;
+}
+
+.admin-action-drawer .action-queue__amount {
+  align-self: start;
+  color: var(--color-text-primary);
+  grid-column: 2;
+  grid-row: 1;
+  padding-top: 1px;
+}
+
+.admin-action-drawer .action-queue__actions {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-content: flex-start;
+  padding-top: 2px;
+}
+
+.admin-action-drawer .action-queue__btn {
+  min-height: 44px;
+}
+
+/* El drawer es grafito en los dos temas. El acento del claro es azul
+   noche y desaparece sobre esa piedra. Validar usa la tinta del modal,
+   que es blanca en claro y en oscuro. */
+.admin-action-drawer .action-queue__btn--primary.action-queue__btn {
+  background: var(--admin-modal-ink) !important;
+  border-radius: 8px;
+  color: var(--admin-modal-bg) !important;
+  font-weight: 650;
+  padding-inline: 14px;
+}
+
+.admin-action-drawer .action-queue__btn--primary.action-queue__btn:hover {
+  background: color-mix(in srgb, var(--admin-modal-ink) 86%, var(--admin-modal-bg)) !important;
+  color: var(--admin-modal-bg) !important;
 }
 
 .recent-activity--compact {
@@ -13284,6 +13331,11 @@ button.action-queue__proof:focus-visible {
 .athlete-detail__edit-field input:focus-visible {
   outline: 2px solid var(--color-brand-celeste);
   outline-offset: 1px;
+}
+
+/* «Es entrenador/a»: el switch ocupa su propia fila del panel de edición. */
+.athlete-detail__edit-coach {
+  flex: 1 1 100%;
 }
 
 .athlete-detail__edit-actions {

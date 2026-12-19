@@ -11,12 +11,21 @@ import { assertSupabaseResult, requireSupabaseClient } from '../../lib/supabaseR
  */
 export function createSupabaseAnalyticsRepository(
   client,
-  { organizationId = PRIMARY_ORGANIZATION_ID } = {},
+  { organizationId = PRIMARY_ORGANIZATION_ID, cache = null } = {},
 ) {
   requireSupabaseClient(client)
 
   const rpc = async (name, args, fallback) =>
     assertSupabaseResult(await client.rpc(name, args), fallback)
+
+  /**
+   * Las agregadas mas caras del informe pasan por `cache` (ver
+   * server/lib/rpcResultCache.js): un minuto de atraso en un conteo no cambia
+   * ninguna decision, y recalcularlas en cada visita al panel le saca CPU al
+   * check-in de la puerta. Sin `cache` se comportan como `rpc`.
+   */
+  const cachedRpc = (name, args, fallback) =>
+    cache ? cache.read(name, args, () => rpc(name, args, fallback)) : rpc(name, args, fallback)
 
   return {
     async ingest({ visitorId, events, athleteId = null, context = {} }) {
@@ -34,7 +43,7 @@ export function createSupabaseAnalyticsRepository(
     },
 
     async overview({ from, to }) {
-      return rpc(
+      return cachedRpc(
         'get_analytics_overview',
         { p_from: from, p_to: to, p_organization_id: organizationId },
         'No se pudo calcular el resumen de trafico.',
@@ -61,14 +70,14 @@ export function createSupabaseAnalyticsRepository(
      * tiene sentido hacerle pagar cinco llamadas por una franja secundaria.
      */
     async dashboardSummary() {
-      return rpc(
+      return cachedRpc(
         'get_analytics_dashboard_summary',
         { p_organization_id: organizationId },
         'No se pudo calcular el resumen de visitas.',
       )
     },
     async operationalSummary({ from, to }) {
-      return rpc(
+      return cachedRpc(
         'get_analytics_operational_summary',
         { p_from: from, p_to: to, p_organization_id: organizationId },
         'No se pudo calcular el resumen operativo.',
@@ -81,6 +90,22 @@ export function createSupabaseAnalyticsRepository(
           { p_organization_id: organizationId },
           'No se pudieron leer las alertas operativas.',
         ) ?? []
+      )
+    },
+
+    async membershipSettlements({ from, to }) {
+      return cachedRpc(
+        'get_analytics_membership_settlements',
+        { p_from: from, p_to: to, p_organization_id: organizationId },
+        'No se pudieron contar las afiliaciones acreditadas.',
+      )
+    },
+
+    async eventReport(eventSlug) {
+      return rpc(
+        'get_event_analytics_report',
+        { p_event_slug: eventSlug, p_organization_id: organizationId },
+        'No se pudo leer el informe del evento.',
       )
     },
 
@@ -117,7 +142,7 @@ export function createSupabaseAnalyticsRepository(
      * auditado, no una visita.
      */
     async accessMetrics({ from, to }) {
-      return rpc(
+      return cachedRpc(
         'get_access_metrics',
         { p_from: from, p_to: to, p_organization_id: organizationId },
         'No se pudieron leer las metricas de acceso.',
@@ -126,7 +151,7 @@ export function createSupabaseAnalyticsRepository(
 
     async pages({ from, to, limit = 25 }) {
       return (
-        rpc(
+        cachedRpc(
           'get_analytics_pages',
           { p_from: from, p_to: to, p_limit: limit, p_organization_id: organizationId },
           'No se pudieron leer las paginas.',
@@ -160,7 +185,7 @@ export function createSupabaseAnalyticsRepository(
 
     async funnel({ steps, from, to }) {
       return (
-        rpc(
+        cachedRpc(
           'get_analytics_funnel',
           { p_steps: steps, p_from: from, p_to: to, p_organization_id: organizationId },
           'No se pudo calcular el embudo.',

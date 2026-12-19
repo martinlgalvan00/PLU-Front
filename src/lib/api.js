@@ -339,6 +339,11 @@ export function updateSecurityUserStatusRequest(userId, status) {
   return apiPatch(`/api/auth/security-users/${encodeURIComponent(userId)}/status`, { status })
 }
 
+/** Corregir nombre o mail de una cuenta de Seguridad: no toca su acceso. */
+export function updateSecurityUserProfileRequest(userId, changes) {
+  return apiPatch(`/api/auth/security-users/${encodeURIComponent(userId)}/profile`, changes)
+}
+
 // Zonas de seguridad del evento (puerta, pesaje, calentamiento, plataforma).
 // Agrupan las cuentas de seguridad y les fijan alcance de escaneo y turno.
 export function listSecurityZonesRequest(eventId) {
@@ -383,6 +388,18 @@ export function createStaffUserRequest({ name, email, role, sendEmail = true, ev
     role,
     ...(Array.isArray(eventIds) && eventIds.length > 0 ? { eventIds } : {}),
     sendEmail: Boolean(sendEmail && cleanEmail),
+    returnLink: true,
+  })
+}
+
+/**
+ * Corregir nombre o mail de una cuenta del panel. Si cambia el mail, el
+ * servidor emite una invitación nueva al mail corregido (y devuelve el enlace).
+ */
+export function updateStaffUserProfileRequest(userId, changes, sendEmail = true) {
+  return apiPatch(`/api/users/${encodeURIComponent(userId)}/profile`, {
+    ...changes,
+    sendEmail,
     returnLink: true,
   })
 }

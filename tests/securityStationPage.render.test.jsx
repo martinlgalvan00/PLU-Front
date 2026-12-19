@@ -22,6 +22,8 @@ vi.mock('../src/components/admin/AdminQrScanner.jsx', () => ({
 const api = vi.hoisted(() => ({ request: vi.fn(), scans: [] }))
 vi.mock('../src/lib/api.js', () => ({
   apiRequest: (...args) => api.request(...args),
+  apiGet: (path, options) => api.request(path, options ?? {}),
+  apiPost: (path, body) => api.request(path, { method: 'POST', body: JSON.stringify(body) }),
   apiGetMeta: vi.fn(async () => ({ data: null, serverNow: null })),
 }))
 
@@ -71,11 +73,16 @@ function setOnline(value) {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => value })
 }
 
-async function openStation() {
+async function openStation(props = {}) {
   render(
     <ThemeProvider>
       <I18nProvider>
-        <SecurityStationPage eventSlug="pitbull-classic-2026" zoneName="Puerta general" onExit={() => {}} />
+        <SecurityStationPage
+          eventSlug="pitbull-classic-2026"
+          zoneName="Puerta general"
+          onExit={() => {}}
+          {...props}
+        />
       </I18nProvider>
     </ThemeProvider>,
   )
@@ -158,6 +165,15 @@ describe('puesto: el visor con el color del veredicto y "Escanear otra"', () => 
   })
 })
 
+describe('puesto: el aviso de primera vez', () => {
+  it('se va con el primer escaneo del turno', async () => {
+    await openStation()
+    expect(screen.getByRole('button', { name: 'Ver tutorial' })).toBeTruthy()
+    await scan('AB0-K1M', 'manual')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Ver tutorial' })).toBeNull())
+  })
+})
+
 describe('puesto: lo que se rechaza sin preguntarle al servidor', () => {
   it('un código tipeado ilegible explica el formato y no llama al servidor', async () => {
     await openStation()
@@ -207,5 +223,243 @@ describe('puesto: lo que se rechaza sin preguntarle al servidor', () => {
     await scan(buildStationDniCode('30123456'), 'manual')
     await waitFor(() => expect(result()?.textContent ?? '').toMatch(/sin señal no se busca por dni/i))
     expect(api.scans).toHaveLength(0)
+  })
+})
+
+describe('puesto: entrada sin pagar', () => {
+  const unpaid = { outcome: 'not_ready', person: { kind: 'ticket', name: 'Ana Pérez' }, previous: null }
+  const pendingOrder = {
+    id: 'orden-ana',
+    reference: 'TORD-ana000000001',
+    kind: 'cash',
+    buyerName: 'Ana Pérez',
+    amount: 20000,
+    currency: 'ARS',
+    createdAt: new Date().toISOString(),
+    attendees: [{ name: 'Ana Pérez', dni: '••• 456', ticketType: 'General' }],
+  }
+
+  function routeUnpaid(queries) {
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') return unpaid
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        const query = new URL(path, 'http://x').searchParams.get('q') ?? ''
+        queries.push(query)
+        return { orders: query ? [pendingOrder] : [] }
+      }
+      return serverRoute(path, options)
+    })
+  }
+
+  it('con venta en puerta, «Aprobar su compra» abre la compra de esa persona por su DNI', async () => {
+    const queries = []
+    routeUnpaid(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan(buildStationDniCode('30123456'), 'manual')
+    const approve = await screen.findByRole('button', { name: 'Aprobar su compra' })
+    await act(async () => approve.click())
+    // La hoja ya busca el DNI tipeado y despliega la única compra a resolver.
+    await screen.findByRole('button', { name: /cobré/i }, { timeout: 2000 })
+    expect(queries).toContain('30123456')
+  })
+
+  it('por QR busca por el nombre de la entrada', async () => {
+    const queries = []
+    routeUnpaid(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('https://pluarg.com/c/abc', 'camera')
+    await act(async () => (await screen.findByRole('button', { name: 'Aprobar su compra' })).click())
+    await waitFor(() => expect(queries).toContain('Ana Pérez'), { timeout: 2000 })
+  })
+
+  it('DNI que no figura: «Buscar su compra» abre la búsqueda de ese DNI', async () => {
+    const queries = []
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+        return { outcome: 'not_found', person: null, previous: null }
+      }
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        queries.push(new URL(path, 'http://x').searchParams.get('q') ?? '')
+        return { orders: [], dniStatus: { status: 'none' } }
+      }
+      return serverRoute(path, options)
+    })
+    await openStation({ onSellAtDoor: () => {} })
+    await scan(buildStationDniCode('30123456'), 'manual')
+    await act(async () => (await screen.findByRole('button', { name: 'Buscar su compra' })).click())
+    await waitFor(() => expect(queries).toContain('30123456'), { timeout: 2000 })
+  })
+
+  // 12/12, caso real: el DNI de quien compró para su familia lo mostraba como
+  // competidor que ya entró, sin ninguna señal de las 5 entradas sin cobrar.
+  it('DNI de quien compró para otros: lo dice y «Ver lo que compró» abre esa compra', async () => {
+    const queries = []
+    const family = {
+      ...pendingOrder,
+      id: 'orden-familia',
+      buyerName: 'Bruno Ferreyra',
+      amount: 75000,
+      boughtByQuery: true,
+      attendees: ['Lucía Ferreyra', 'Ana Rossi', 'Tomás Ferreyra', 'Martina Ferreyra', 'Julia Rossi'].map(
+        (name) => ({ name, dniTail: '•••123', ticketType: 'General' }),
+      ),
+    }
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+        return {
+          outcome: 'already_used',
+          person: { kind: 'athlete', name: 'Bruno Ferreyra' },
+          previous: { at: new Date().toISOString(), gate: 'Puerta principal' },
+          buyerPending: { entries: 5, amount: 75000, currency: 'ARS', channel: 'cash' },
+        }
+      }
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        const query = new URL(path, 'http://x').searchParams.get('q') ?? ''
+        queries.push(query)
+        return { orders: query ? [family] : [] }
+      }
+      return serverRoute(path, options)
+    })
+    await openStation({ onSellAtDoor: () => {} })
+    await scan(buildStationDniCode('30999888'), 'manual')
+    await waitFor(() =>
+      expect(result()?.textContent ?? '').toMatch(/compró 5 entradas para otras personas, en efectivo y sin pagar/i),
+    )
+    expect(result().textContent).toMatch(/75\.000/)
+    await act(async () => (await screen.findByRole('button', { name: 'Ver lo que compró' })).click())
+    await waitFor(() => expect(queries).toContain('30999888'), { timeout: 2000 })
+    expect(await screen.findByText('Compra de Bruno Ferreyra · 5 entradas')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /cobré .*75\.000 · habilitar 5 entradas/i })).toBeTruthy()
+  })
+
+  it('un QR que no figura no ofrece buscar (no hay DNI)', async () => {
+    api.request.mockImplementation(async (path, options = {}) =>
+      options.method === 'POST' && path === '/api/tickets/checkin/station'
+        ? { outcome: 'not_found', person: null, previous: null }
+        : serverRoute(path, options),
+    )
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('https://pluarg.com/c/zzz', 'camera')
+    await waitFor(() => expect(result()).not.toBeNull())
+    expect(screen.queryByRole('button', { name: /su compra/ })).toBeNull()
+  })
+
+  it('sin venta en puerta no se ofrece', async () => {
+    routeUnpaid([])
+    await openStation()
+    await scan(buildStationDniCode('30123456'), 'manual')
+    await waitFor(() => expect(result()).not.toBeNull())
+    expect(screen.queryByRole('button', { name: 'Aprobar su compra' })).toBeNull()
+  })
+})
+
+describe('puesto: QR de compra (PLUCOMPRA)', () => {
+  const REFERENCE = 'TORD-2d32bc7e3c09e1ee'
+  const order = {
+    id: 'orden-qr',
+    reference: REFERENCE,
+    kind: 'cash',
+    buyerName: 'Lucas Rozas',
+    amount: 20000,
+    currency: 'ARS',
+    createdAt: new Date().toISOString(),
+    attendees: [{ name: 'Lucas Rozas', dni: '••• 456', ticketType: 'General' }],
+  }
+
+  function routeQueue(queries) {
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        queries.push(new URL(path, 'http://x').searchParams.get('q') ?? '')
+        return { orders: [order] }
+      }
+      return serverRoute(path, options)
+    })
+  }
+
+  it('abre Aprobar QRs en esa compra, sin escanearlo como entrada', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('PLUCOMPRA:TORD-2D32BC7E3C09E1EE', 'camera')
+    expect(await screen.findByRole('button', { name: /cobré/i }, { timeout: 2000 })).toBeTruthy()
+    expect(queries).toContain(REFERENCE)
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('sin señal no abre nada y lo dice', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    setOnline(false)
+    await scan(`PLUCOMPRA:${REFERENCE}`, 'camera')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/sin señal: aprobá con conexión/i))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // Solo el contador del botón (consulta vacía): la compra no se buscó.
+    expect(queries).not.toContain(REFERENCE)
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('el código de compra tipeado (con 0 o 1) abre la compra en vez de «No se entendió»', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('09E-1EE', 'manual')
+    expect(await screen.findByRole('button', { name: /cobré/i }, { timeout: 2000 })).toBeTruthy()
+    expect(queries).toContain('09e1ee')
+    expect(api.scans).toHaveLength(0)
+  })
+
+  it('un código de compra que también vale como código de puerta: si no figura, ofrece buscarla', async () => {
+    const queries = []
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+        return { outcome: 'not_found', person: null, previous: null }
+      }
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        queries.push(new URL(path, 'http://x').searchParams.get('q') ?? '')
+        return { orders: [order] }
+      }
+      return serverRoute(path, options)
+    })
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('2D3-2BC', 'manual')
+    await act(async () => (await screen.findByRole('button', { name: 'Buscar su compra' })).click())
+    await waitFor(() => expect(queries).toContain('2d32bc'), { timeout: 2000 })
+  })
+
+  it('leído por la cámara, un texto con forma de código no abre compras', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan('09E1EE', 'camera')
+    await waitFor(() => expect(result()).not.toBeNull())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(queries).not.toContain('09e1ee')
+  })
+
+  it('un puesto que no vende en la puerta no la abre', async () => {
+    const queries = []
+    routeQueue(queries)
+    await openStation()
+    await scan(`PLUCOMPRA:${REFERENCE}`, 'camera')
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/es una compra sin aprobar/i))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.scans).toHaveLength(0)
+  })
+})
+
+describe('puesto: molinete', () => {
+  // Toda cuenta de seguridad vende y habilita desde su puesto, también la del
+  // molinete (?puesto=molinete): el modo cambia el escaneo, no lo que ofrece.
+  it('con venta en puerta, muestra «Entrada» y «Aprobar QRs»', async () => {
+    await openStation({ kiosk: true, onSellAtDoor: () => {} })
+    expect(screen.getByRole('button', { name: /^Entrada/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Aprobar QRs/ })).toBeTruthy()
+  })
+
+  it('sin venta en puerta no los ofrece', async () => {
+    await openStation({ kiosk: true })
+    expect(screen.queryByRole('button', { name: /^Entrada/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Aprobar QRs/ })).toBeNull()
   })
 })

@@ -14,6 +14,7 @@ import photoSpottersAvif800 from '../../assets/DSC00286-display-800.avif'
 import photoSpottersWebp from '../../assets/DSC00286-display.webp'
 import photoSpottersWebp480 from '../../assets/DSC00286-display-480.webp'
 import photoSpottersWebp800 from '../../assets/DSC00286-display-800.webp'
+import logoPitbullClassicAvif from '../../assets/brand/logo-letra-transparente-ui.avif'
 import logoPitbullClassic from '../../assets/brand/logo-letra-transparente-ui.webp'
 import { env } from '../../config/env.js'
 import { useContent } from '../../hooks/useContent.js'
@@ -269,6 +270,9 @@ export default function PitbullSpotlight({
     } else if (athleteStatus === 'pending_payment') {
       primaryLabel = t('pages.events.athleteStatusAction.pending_payment')
       primaryAction = onRegister ?? onDetail
+    } else if (athleteStatus === 'observed') {
+      primaryLabel = t('pages.pitbull.viewMyRegistration')
+      primaryAction = onProfile ?? onDetail
     }
     const showSecondary = primaryAction !== onDetail
     const repeatsHomeAffiliation = primaryAction === onJoin
@@ -389,13 +393,21 @@ export default function PitbullSpotlight({
             <OverlayItem {...overlayItemProps}>
               {isPitbullEvent ? (
                 <>
-                  <img
-                    src={logoPitbullClassic}
-                    alt={t('nav.pitbull')}
-                    className="pitbull-spotlight__home-event-logo"
-                    loading="lazy"
-                    decoding="async"
-                  />
+                  {/* display: contents — el <picture> solo elige formato; el
+                      <img> sigue siendo el hijo que maqueta. width/height
+                      dan la proporción antes de que llegue el archivo. */}
+                  <picture style={{ display: 'contents' }}>
+                    <source type="image/avif" srcSet={logoPitbullClassicAvif} />
+                    <img
+                      src={logoPitbullClassic}
+                      alt={t('nav.pitbull')}
+                      className="pitbull-spotlight__home-event-logo"
+                      width={600}
+                      height={239}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </picture>
                   <h2 className="pitbull-spotlight__home-title visually-hidden">{homeTitle}</h2>
                 </>
               ) : (

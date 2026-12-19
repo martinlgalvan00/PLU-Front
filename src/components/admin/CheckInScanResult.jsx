@@ -107,6 +107,12 @@ export default function CheckInScanResult({
   locale,
   onDismiss,
   onEnableTicket,
+  /**
+   * Cuenta de puerta sin permiso de Finanzas: una entrada sin pagar se
+   * resuelve en «Aprobar QRs» (comprobante a la vista, QR por mail), igual
+   * que en el puesto. Recibe lo que se busca: el nombre de la persona.
+   */
+  onOpenDoorQueue = null,
   onForceCheckIn,
   onRedeemAddon,
   onRejectTicket,
@@ -694,7 +700,11 @@ export default function CheckInScanResult({
         const showEnable = Boolean(
           canEnableTickets && isTicket && ticketStatus === 'pendiente_pago' && orderId && onEnableTicket,
         )
-        if (!showForce && !showEnable) return null
+        const showQueue = Boolean(
+          !showEnable && onOpenDoorQueue && isTicket && ticketStatus === 'pendiente_pago',
+        )
+        const queueQuery = String(scanPersonName || scanResult.row?.name || '').trim()
+        if (!showForce && !showEnable && !showQueue) return null
         return (
           <>
             {decision ? (
@@ -759,6 +769,16 @@ export default function CheckInScanResult({
                     }}
                   >
                     {t('admin.checkin.enableEntry')}
+                  </button>
+                ) : null}
+                {showQueue ? (
+                  <button
+                    type="button"
+                    className="btn btn--primary btn--sm"
+                    disabled={scanBusy}
+                    onClick={() => onOpenDoorQueue(queueQuery)}
+                  >
+                    {t('securityGate.station.unpaidApprove')}
                   </button>
                 ) : null}
               </div>

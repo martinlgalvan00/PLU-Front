@@ -19,6 +19,30 @@ export function matchAdminEventRoute(
   return { eventSlug: slug }
 }
 
+function normalizeAdminPathname(pathname) {
+  if (!pathname || pathname === '/') return '/'
+  return pathname.replace(/\/+$/, '') || '/'
+}
+
+export const ADMIN_PANEL_PATH = '/admin'
+
+/**
+ * `/admin` abre el resumen del panel. No choca con `/admin/eventos/:slug`.
+ * @param {string} [pathname]
+ * @returns {boolean}
+ */
+export function matchAdminPanelRoute(
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '',
+) {
+  return normalizeAdminPathname(pathname) === ADMIN_PANEL_PATH
+}
+
+export function pushAdminPanelRoute() {
+  if (typeof window === 'undefined') return
+  if (matchAdminPanelRoute()) return
+  window.history.pushState({ view: 'admin' }, '', ADMIN_PANEL_PATH)
+}
+
 /**
  * `/admin/eventos/nuevo` es la página de alta, no el workspace de un evento
  * llamado "nuevo". Comparte el patrón de la ruta con los slugs, pero no puede
@@ -54,15 +78,12 @@ export function pushAdminEventRoute(eventSlug) {
 }
 
 /**
- * Vuelve del workspace al listado. Navega a `/` y NO a `/admin`: el panel vive
- * sobre `/` por estado (`view === 'admin'`), y `/admin` no es un path canónico
- * —- no está en `PUBLIC_VIEW_PATHS` ni en `isCanonicalPathname` -—, así que
- * empujarlo hacía que el handler de `popstate` cayera en `setView('notFound')`
- * y el botón Volver tirara toda la SPA a 404.
+ * Vuelve del workspace al resumen del panel en `/admin`. Ese path es canónico:
+ * el handler de `popstate` abre el panel y no cae en 404.
  */
 export function clearAdminEventRoute() {
   if (typeof window !== 'undefined') {
-    window.history.pushState(null, '', '/')
+    window.history.pushState(null, '', ADMIN_PANEL_PATH)
     window.dispatchEvent(new Event('popstate'))
   }
 }

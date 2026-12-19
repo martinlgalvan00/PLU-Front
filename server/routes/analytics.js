@@ -3,8 +3,10 @@ import { z } from 'zod'
 import { HttpError } from '../lib/errors.js'
 import { validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
+import { hasPermission } from '../../src/lib/permissions.js'
 import { analyticsIngestLimiter, liveLimiter, staffLimiter } from '../middleware/rateLimit.js'
 import { createSupabaseAnalyticsRepository } from '../modules/analytics/supabaseAnalyticsRepository.js'
+import { createRpcResultCache, RPC_RESULT_TTL_MS } from '../lib/rpcResultCache.js'
 import {
   recordOperationalAuditEvent,
   requestAuditMetadata,
@@ -48,6 +50,28 @@ export const MEMBERSHIP_FUNNEL_STEPS = Object.freeze([
   'membership_checkout_opened',
   'membership_payment_submitted',
   'membership_payment_approved',
+])
+
+// Formularios de inscripción y entradas. El de afiliación ya viaja en el embudo
+// canónico. El cliente no elige estos pasos: los fija el informe.
+export const REGISTRATION_FORM_FUNNEL_STEPS = Object.freeze([
+  'registration_view',
+  'registration_checkout_opened',
+])
+
+export const REGISTRATION_CHECKOUT_FUNNEL_STEPS = Object.freeze([
+  'registration_checkout_opened',
+  'registration_payment_submitted',
+])
+
+export const TICKETS_FORM_FUNNEL_STEPS = Object.freeze([
+  'tickets_view',
+  'tickets_checkout_opened',
+])
+
+export const TICKETS_CHECKOUT_FUNNEL_STEPS = Object.freeze([
+  'tickets_checkout_opened',
+  'tickets_payment_submitted',
 ])
 
 const eventSchema = z.object({
@@ -141,9 +165,15 @@ const rangeSchema = z.object({
   deviceType: z.enum(['desktop', 'mobile', 'tablet', 'unknown']).optional(),
 })
 
-/** Ventana efectiva: `from`/`to` explicitos ganan sobre el atajo `days`. */
-function resolveRange({ from, to, days }, now = new Date()) {
-  const end = to ? new Date(to) : now
+/**
+ * Ventana efectiva: `from`/`to` explicitos ganan sobre el atajo `days`.
+ *
+ * El "ahora" del atajo se redondea al minuto. Con el milisegundo exacto cada
+ * pedido mandaba argumentos distintos a la RPC y la cache de resultados nunca
+ * acertaba; con el minuto, todas las visitas de ese minuto comparten lectura.
+ */
+function resolveRange({ from, to, days }, now = Date.now()) {
+  const end = to ? new Date(to) : new Date(now - (now % RPC_RESULT_TTL_MS))
   const start = from ? new Date(from) : new Date(end.getTime() - days * 24 * 60 * 60 * 1000)
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start >= end) {
     throw new HttpError(400, 'Rango de fechas invalido.')
@@ -172,12 +202,14 @@ export function createAnalyticsRoutes({
   const prisma = getPrisma()
   const analyticsGuard = requirePermission('admin.analytics.read', { prisma })
   const identityGuard = requirePermission('admin.analytics.identity', { prisma })
+  // Una por router, no por request: el repositorio se arma en cada pedido.
+  const rpcCache = createRpcResultCache()
 
   function repo() {
     if (repository) return repository
     const client = getSupabaseAdmin?.()
     if (!client) throw new HttpError(503, 'Supabase Admin no esta configurado.')
-    return createSupabaseAnalyticsRepository(client)
+    return createSupabaseAnalyticsRepository(client, { cache: rpcCache })
   }
 
   /**
@@ -282,9 +314,33 @@ export function createAnalyticsRoutes({
         previousOverview: [() => repo().overview(previous), null],
         pages: [() => repo().pages({ ...range, limit: query.limit }), []],
         funnel: [() => repo().funnel({ ...range, steps: [...MEMBERSHIP_FUNNEL_STEPS] }), []],
+        formFunnels: [
+          async () => {
+            const [registrationForm, registrationCheckout, ticketsForm, ticketsCheckout] =
+              await Promise.all([
+                repo().funnel({ ...range, steps: [...REGISTRATION_FORM_FUNNEL_STEPS] }),
+                repo().funnel({ ...range, steps: [...REGISTRATION_CHECKOUT_FUNNEL_STEPS] }),
+                repo().funnel({ ...range, steps: [...TICKETS_FORM_FUNNEL_STEPS] }),
+                repo().funnel({ ...range, steps: [...TICKETS_CHECKOUT_FUNNEL_STEPS] }),
+              ])
+            return {
+              registrationForm,
+              registrationCheckout,
+              ticketsForm,
+              ticketsCheckout,
+            }
+          },
+          {
+            registrationForm: [],
+            registrationCheckout: [],
+            ticketsForm: [],
+            ticketsCheckout: [],
+          },
+        ],
         access: [() => repo().accessMetrics(range), null],
         operational: [() => repo().operationalSummary(range), null],
         alerts: [() => repo().operationalAlerts(), []],
+        settledMemberships: [() => repo().membershipSettlements(range), null],
         timeseries: [() => repo().timeseries(range), null],
       }
       const keys = Object.keys(optional)
@@ -334,7 +390,9 @@ export function createAnalyticsRoutes({
   /**
    * Resumen de trafico para el tablero: hoy, ayer, semana contra semana y el
    * record historico. `no-store` porque "cuanta gente entro hoy" cambia con la
-   * hora y un numero cacheado miente con cara de actualizado.
+   * hora y un numero cacheado miente con cara de actualizado. El servidor si
+   * lo reusa hasta un minuto (`rpcCache`): es el mismo ritmo con el que el
+   * tablero lo repregunta, asi que el atraso queda acotado a una vuelta.
    */
   router.get('/dashboard-summary', ...analyticsGuard, staffLimiter, async (_req, res, next) => {
     try {
@@ -352,6 +410,31 @@ export function createAnalyticsRoutes({
       next(error)
     }
   })
+  router.get(
+    '/events/:eventSlug/report',
+    ...analyticsGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const eventSlug = String(req.params.eventSlug ?? '').trim()
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
+          throw new HttpError(400, 'Evento inválido.')
+        }
+        const report = await repo().eventReport(eventSlug)
+        if (!report?.event) throw new HttpError(404, 'Evento no encontrado.')
+        const canSeeMoney = hasPermission(req.auth?.user, 'admin.payments.read')
+        if (!canSeeMoney && report.tickets) {
+          const { collectedArs: _collected, ...tickets } = report.tickets
+          res.json({ ...report, tickets })
+          return
+        }
+        res.json(report)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.get('/operational-alerts', ...analyticsGuard, staffLimiter, async (_req, res, next) => {
     try {
       res.json({ alerts: await repo().operationalAlerts() })

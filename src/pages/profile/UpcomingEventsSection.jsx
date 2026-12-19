@@ -15,6 +15,7 @@ import {
 } from '../../lib/athleteDocuments.js'
 import {
   findAthleteEventRegistration,
+  isObservedRegistration,
   isPendingRegistration,
 } from '../../lib/athleteEventStatus.js'
 import { resolveCredentialCode } from '../../lib/credentialQr.js'
@@ -30,12 +31,27 @@ function eventRequiresMembership(event) {
 
 /** "12 dic": son próximos torneos, el año sobra y en la columna partía la fecha en dos líneas. */
 function formatEventDay(dateISO, locale) {
-  const date = new Date(`${dateISO}T12:00:00`)
-  if (Number.isNaN(date.getTime())) return ''
+  const date = eventDate(dateISO)
+  if (!date) return ''
   return date
     .toLocaleDateString(locale === 'en' ? 'en-US' : 'es-AR', { day: '2-digit', month: 'short' })
     .replace('.', '')
     .replace('-', ' ')
+}
+
+function eventDate(dateISO) {
+  const date = new Date(`${dateISO}T12:00:00`)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function formatEventDayParts(dateISO, locale) {
+  const date = eventDate(dateISO)
+  if (!date) return null
+  const tag = locale === 'en' ? 'en-US' : 'es-AR'
+  return {
+    day: date.toLocaleDateString(tag, { day: '2-digit' }),
+    month: date.toLocaleDateString(tag, { month: 'short' }).replace('.', ''),
+  }
 }
 
 export default function UpcomingEventsSection({
@@ -213,11 +229,14 @@ export default function UpcomingEventsSection({
             const registered = isRegistrationAdmitted(registration?.status)
             const credentialReady = registered && Boolean(credentialCode)
             const paymentPending = isPendingRegistration(registration)
+            const observed = isObservedRegistration(registration)
             const registrationState = registered
               ? 'registered'
               : paymentPending
                 ? 'pending_payment'
-                : 'open'
+                : observed
+                  ? 'observed'
+                  : 'open'
             const needsMembership = eventRequiresMembership(event)
             const membershipPending = needsMembership && !hasActiveMembership
             const isPitbull = isPitbullClassicEvent(event)
@@ -233,6 +252,9 @@ export default function UpcomingEventsSection({
                 })
               : null
             const showComboNote = comboAvailability.enabled && comboDeal?.live
+            const dateLabel = event.dateISO ? formatEventDay(event.dateISO, locale) : event.date
+            const dateParts = event.dateISO ? formatEventDayParts(event.dateISO, locale) : null
+            const canAct = !registered && !observed && registrationCheckoutEnabled
 
             return (
               <article
@@ -242,8 +264,15 @@ export default function UpcomingEventsSection({
                 {/* El catálogo público trae sólo `dateISO` (`event.date` lo arma el
                     mapper del panel): sin formatearla acá, la columna de fecha
                     quedaba vacía para el atleta. */}
-                <time dateTime={event.dateISO}>
-                  {event.dateISO ? formatEventDay(event.dateISO, locale) : event.date}
+                <time dateTime={event.dateISO || undefined} aria-label={dateLabel}>
+                  {dateParts ? (
+                    <>
+                      <span className="account-events-list__day">{dateParts.day}</span>
+                      <span className="account-events-list__month">{dateParts.month}</span>
+                    </>
+                  ) : (
+                    dateLabel
+                  )}
                 </time>
                 <div className="account-events-list__body">
                   {isPitbull ? (
@@ -287,7 +316,9 @@ export default function UpcomingEventsSection({
                       : t('account.events.registered')
                     : paymentPending
                       ? t('account.events.paymentPending')
-                      : EVENT_STATUS[event.status]?.label}
+                      : observed
+                        ? t('account.events.observed')
+                        : EVENT_STATUS[event.status]?.label}
                 </span>
                 <div className="account-events-list__actions">
                   {credentialReady ? (
@@ -302,9 +333,9 @@ export default function UpcomingEventsSection({
                   ) : (
                     <button
                       type="button"
-                      className={`account-events-list__cta${registered ? ' is-registered' : ''}${paymentPending ? ' is-payment-pending' : ''}${!profileStatus.complete && !registered ? ' is-profile-incomplete' : ''}`}
-                      onClick={() => !registered && handleRegisterClick(event)}
-                      disabled={registered || !registrationCheckoutEnabled}
+                      className={`account-events-list__cta${canAct ? ' motion-icon-shift' : ''}${registered ? ' is-registered' : ''}${paymentPending ? ' is-payment-pending' : ''}${!profileStatus.complete && !registered ? ' is-profile-incomplete' : ''}`}
+                      onClick={() => canAct && handleRegisterClick(event)}
+                      disabled={!canAct}
                       aria-describedby={
                         showingWarningForThis ? 'account-profile-incomplete-warning' : undefined
                       }
@@ -315,7 +346,12 @@ export default function UpcomingEventsSection({
                           ? t('pages.members.ctaCheckoutSoon')
                           : paymentPending
                             ? t('account.events.resumePayment')
-                            : t('account.events.register')}
+                            : observed
+                              ? t('account.events.observed')
+                              : t('account.events.register')}
+                      {canAct ? (
+                        <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
+                      ) : null}
                     </button>
                   )}
                   {paymentPending && registrationCheckoutEnabled ? (

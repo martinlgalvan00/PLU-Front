@@ -42,6 +42,7 @@ const HEADER_ALIASES = {
   squat3kg: 'squat3',
   bestsquat: 'bestSquat',
   bestsquatkg: 'bestSquat',
+  best3squatkg: 'bestSquat',
   bench1: 'bench1',
   bench1kg: 'bench1',
   bench2: 'bench2',
@@ -50,6 +51,7 @@ const HEADER_ALIASES = {
   bench3kg: 'bench3',
   bestbench: 'bestBench',
   bestbenchkg: 'bestBench',
+  best3benchkg: 'bestBench',
   deadlift1: 'deadlift1',
   deadlift1kg: 'deadlift1',
   deadlift2: 'deadlift2',
@@ -58,6 +60,7 @@ const HEADER_ALIASES = {
   deadlift3kg: 'deadlift3',
   bestdeadlift: 'bestDeadlift',
   bestdeadliftkg: 'bestDeadlift',
+  best3deadliftkg: 'bestDeadlift',
 }
 
 function foldHeader(value) {

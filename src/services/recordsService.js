@@ -6,6 +6,7 @@
  * Cuando exista fuente federativa, cablear buildRecordsRegisterFromMeets.
  */
 
+import { apiGet } from '../lib/api.js'
 import { downloadBlob } from './exportService.js'
 import {
   inferDivisionGroup,
@@ -55,6 +56,25 @@ export function buildRecordsRegister() {
     entries: [],
     meetCount: 0,
     sourceMeets: [],
+  }
+}
+
+export function registerFromPublishedRecords(records = []) {
+  const entries = Array.isArray(records) ? records : []
+  const sourceMeets = [...new Set(entries.map((entry) => entry.meet).filter(Boolean))]
+  return {
+    entries,
+    meetCount: sourceMeets.length,
+    sourceMeets,
+  }
+}
+
+export async function fetchPublishedRecordsRegister(view = 'current') {
+  const path = view === 'history' ? '/api/records?view=history' : '/api/records'
+  const payload = await apiGet(path)
+  return {
+    ...registerFromPublishedRecords(payload?.records),
+    schemaReady: payload?.schemaReady !== false,
   }
 }
 

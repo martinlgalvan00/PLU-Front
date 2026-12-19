@@ -5,6 +5,7 @@ import AdminOfflineSyncStatus from '../src/components/admin/AdminOfflineSyncStat
 import AdminQrScanner from '../src/components/admin/AdminQrScanner.jsx'
 import CheckInScanResult from '../src/components/admin/CheckInScanResult.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
+import { CAMERA_AUTO_RETRY_MS, CAMERA_STALL_MS } from '../src/lib/cameraTuning.js'
 
 /**
  * Lo que ve y toca el guardia en la puerta: por qué no abre la cámara, si hay
@@ -89,6 +90,113 @@ describe('AdminQrScanner: cámara', () => {
     fireEvent.click(screen.getByRole('tab', { name: /cámara/i }))
     await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(6), { timeout: 3000 })
     expect(await screen.findByText(/no abrió después de 3 intentos/i)).toBeTruthy()
+  })
+
+  const liveTrack = () => ({
+    getCapabilities: () => ({}),
+    getSettings: () => ({}),
+    applyConstraints: vi.fn().mockResolvedValue(undefined),
+    stop: vi.fn(),
+  })
+  const streamOf = (track) => ({ getTracks: () => [track], getVideoTracks: () => [track] })
+
+  it('si la cámara ocupada se libera, vuelve sola a escanear sin tocar Reintentar', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      getUserMedia
+        .mockRejectedValueOnce(named('NotReadableError'))
+        .mockRejectedValueOnce(named('NotReadableError'))
+        .mockRejectedValueOnce(named('NotReadableError'))
+        .mockResolvedValue(streamOf(liveTrack()))
+      renderScanner()
+      expect(await screen.findByText(/no abrió después de 3 intentos/i)).toBeTruthy()
+
+      await act(() => vi.advanceTimersByTimeAsync(CAMERA_AUTO_RETRY_MS + 200))
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(4))
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: /cámara/i }).getAttribute('aria-selected')).toBe('true'),
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('no le saca el campo al guardia que está tipeando un código', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      getUserMedia.mockRejectedValue(named('NotReadableError'))
+      renderScanner()
+      expect(await screen.findByText(/no abrió después de 3 intentos/i)).toBeTruthy()
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'K4M' } })
+
+      await act(() => vi.advanceTimersByTimeAsync(CAMERA_AUTO_RETRY_MS * 3))
+      expect(getUserMedia).toHaveBeenCalledTimes(3)
+      expect(screen.getByRole('tab', { name: /manual/i }).getAttribute('aria-selected')).toBe('true')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('si el guardia eligió escribir el código, la cámara no vuelve sola', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      getUserMedia.mockResolvedValue(streamOf(liveTrack()))
+      renderScanner()
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('tab', { name: /manual/i }))
+
+      await act(() => vi.advanceTimersByTimeAsync(CAMERA_AUTO_RETRY_MS * 3))
+      expect(getUserMedia).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('con la imagen congelada vuelve a abrir la cámara sola', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let time = 0
+    const ready = vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
+    const current = vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'get').mockImplementation(() => time)
+    try {
+      getUserMedia.mockResolvedValue(streamOf(liveTrack()))
+      renderScanner()
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+      // Corre un momento y se congela: el visor queda quieto aunque el track siga vivo.
+      await act(() => vi.advanceTimersByTimeAsync(300))
+      time = 0.3
+      await act(() => vi.advanceTimersByTimeAsync(300))
+
+      await act(() => vi.advanceTimersByTimeAsync(CAMERA_STALL_MS + 500))
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2))
+    } finally {
+      ready.mockRestore()
+      current.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('un navegador que nunca mueve el reloj del video no entra en un bucle de reinicios', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const ready = vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
+    const current = vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'get').mockReturnValue(0)
+    try {
+      getUserMedia.mockResolvedValue(streamOf(liveTrack()))
+      renderScanner()
+      await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1))
+      await act(() => vi.advanceTimersByTimeAsync(CAMERA_STALL_MS * 3))
+      expect(getUserMedia).toHaveBeenCalledTimes(1)
+    } finally {
+      ready.mockRestore()
+      current.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('el campo del código le pide mayúsculas al teclado del teléfono', async () => {
+    getUserMedia.mockRejectedValue(named('NotFoundError'))
+    renderScanner()
+    fireEvent.click(await screen.findByRole('button', { name: /escribir código/i }))
+    expect((await screen.findByRole('textbox')).getAttribute('autocapitalize')).toBe('characters')
   })
 
   it('ofrece la linterna sólo si la cámara la declara y la prende con aplicarConstraints', async () => {

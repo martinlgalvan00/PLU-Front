@@ -213,7 +213,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
   {
     id: 'health',
     title: 'Medical certificate',
-    text: 'A photo or a small PDF. Payment stays closed without this file.',
+    text: 'Optional. A photo or a small PDF. It does not block payment.',
   },
   {
     id: 'age',
@@ -802,6 +802,7 @@ export const ADMIN_NAV_GROUPS = [
       ['roles', 'admin.nav.roles', 'KeyRound'],
       ['audit', 'admin.nav.audit', 'ScrollText'],
       ['analytics', 'admin.nav.analytics', 'Activity'],
+      ['system-status', 'admin.nav.systemStatus', 'HeartPulse'],
     ],
   },
   {

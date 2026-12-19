@@ -1,5 +1,5 @@
 -- El ENTRENADOR entra por la puerta general con su credencial Espectador
--- (20280130100000, pedido del usuario el 12/12/2026). Contra las RPC reales,
+-- (20280203100000, pedido del usuario el 12/12/2026). Contra las RPC reales,
 -- en una transacción con rollback.
 --
 --   docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/coach_enters_with_spectator.sql

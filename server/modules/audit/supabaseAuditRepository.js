@@ -53,7 +53,7 @@ function serveRows(rows) {
 
 export function createSupabaseAuditRepository(
   client,
-  { organizationId = PRIMARY_ORGANIZATION_ID } = {},
+  { organizationId = PRIMARY_ORGANIZATION_ID, cache = null } = {},
 ) {
   requireSupabaseClient(client)
 
@@ -287,13 +287,20 @@ export function createSupabaseAuditRepository(
       }
     },
 
+    /**
+     * Pasa por `cache` (ver server/lib/rpcResultCache.js) cuando la ruta la
+     * provee: el estado operativo es un agregado sobre toda la bitácora y un
+     * minuto de atraso no cambia lo que muestra.
+     */
     async overview() {
-      return assertSupabaseResult(
-        await client.rpc('get_operational_audit_summary', {
-          p_organization_id: organizationId,
-        }),
-        'No se pudo calcular el estado operativo.',
-      )
+      const name = 'get_operational_audit_summary'
+      const args = { p_organization_id: organizationId }
+      const load = async () =>
+        assertSupabaseResult(
+          await client.rpc(name, args),
+          'No se pudo calcular el estado operativo.',
+        )
+      return cache ? cache.read(name, args, load) : load()
     },
   }
 }

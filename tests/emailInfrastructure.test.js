@@ -958,6 +958,33 @@ describe('emails de pago (vía Mercado Pago)', () => {
     expect(tipos).toEqual(['payment_confirmation'])
   })
 
+  it('una entrada pagada en un segundo intento avisa a quien compró, no al pagador anterior', async () => {
+    // `payer_email` lo pisa cada intento aplicado: con una tarjeta rechazada de
+    // otra cuenta primero, el aviso con el link a la entrada se iba a ese mail.
+    const calls = await llamadas({
+      kind: 'ticket',
+      id: 'to1',
+      concept: 'tickets',
+      reference: 'TORD-1',
+      payerEmail: 'familiar@example.com',
+      buyerEmail: 'ana@example.com',
+    })
+    expect(calls).toHaveLength(1)
+    expect(calls[0][1].to).toBe('ana@example.com')
+  })
+
+  it('una entrada sin mail de comprador sigue avisando al pagador', async () => {
+    const calls = await llamadas({
+      kind: 'ticket',
+      id: 'to2',
+      concept: 'tickets',
+      reference: 'TORD-2',
+      payerEmail: 'familiar@example.com',
+      buyerEmail: null,
+    })
+    expect(calls[0][1].to).toBe('familiar@example.com')
+  })
+
   it('incluye la afiliación aprobada y el código de socio en la confirmación', async () => {
     // Regresión: la RPC deja la afiliación activa en la misma transacción,
     // pero por Mercado Pago salía `affiliation_started` ("en curso"). Quien

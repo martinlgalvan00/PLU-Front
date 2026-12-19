@@ -1,5 +1,5 @@
 import { EVENT_STATUS } from '../lib/events.js'
-import { money } from '../lib/format.js'
+import { money, tidyPersonName } from '../lib/format.js'
 import { findGatePendingRegistrations } from '../lib/gateAccess.js'
 import { getEventConsistencyWarnings } from './eventAdminService.js'
 import { isExpiringSoon } from './membershipService.js'
@@ -86,7 +86,7 @@ export function buildPendingActions({
   const actions = []
 
   pendingTicketOrders.forEach((order) => {
-    const attendeeLabel = order.attendees?.[0]?.name ?? 'Comprador'
+    const attendeeLabel = tidyPersonName(order.attendees?.[0]?.name) || 'Comprador'
     const paymentProofPath = order.paymentProofPath?.trim() || null
     const hasProof = Boolean(paymentProofPath)
     // El efectivo se cobró en caja: no hay comprobante que esperar, así que la
@@ -127,7 +127,7 @@ export function buildPendingActions({
         id: `action-pay-${payment.id}`,
         type: 'payment',
         priority: payment.status === 'validacion_manual' ? 'high' : 'medium',
-        subject: athlete?.fullName ?? 'Atleta',
+        subject: tidyPersonName(athlete?.fullName) || 'Atleta',
         summary:
           payment.status === 'validacion_manual'
             ? 'Validar pago manual'
@@ -154,7 +154,7 @@ export function buildPendingActions({
         id: `action-reg-${registration.id}`,
         type: 'registration',
         priority: registration.status === 'observada' ? 'high' : 'medium',
-        subject: athlete?.fullName ?? 'Atleta',
+        subject: tidyPersonName(athlete?.fullName) || 'Atleta',
         summary:
           registration.status === 'observada'
             ? 'Inscripción observada'
@@ -171,7 +171,7 @@ export function buildPendingActions({
       id: `action-gate-${registration.id}`,
       type: 'registration_gate',
       priority: 'medium',
-      subject: athlete?.fullName ?? 'Atleta',
+      subject: tidyPersonName(athlete?.fullName) || 'Atleta',
       summary: 'Confirmada sin afiliación vigente',
       detail: registration.event,
       meta: registration.category,
@@ -193,7 +193,7 @@ export function buildPendingActions({
         id: `action-cancel-notify-${registration.id}`,
         type: 'cancelled_registration',
         priority: 'low',
-        subject: athlete?.fullName ?? 'Atleta',
+        subject: tidyPersonName(athlete?.fullName) || 'Atleta',
         summary: 'Cancelada sin avisar por mail',
         detail: registration.event,
         meta: registration.category,
@@ -223,8 +223,8 @@ export function buildPendingActions({
         id: `action-mem-pending-${membership.id}`,
         type: 'membership',
         priority: 'high',
-        subject: athlete?.fullName ?? 'Atleta',
-        summary: 'Afiliación pendiente de acreditación',
+      subject: tidyPersonName(athlete?.fullName) || 'Atleta',
+      summary: 'Afiliación pendiente de acreditación',
         detail: membership.planName ?? membership.plan ?? 'Afiliación PLU',
         meta: membership.memberCode ? `Código ${membership.memberCode}` : null,
         section: 'memberships',
@@ -241,8 +241,8 @@ export function buildPendingActions({
         id: `action-mem-${membership.id}`,
         type: 'membership',
         priority: 'low',
-        subject: athlete?.fullName ?? 'Atleta',
-        summary: 'Afiliación por vencer',
+      subject: tidyPersonName(athlete?.fullName) || 'Atleta',
+      summary: 'Afiliación por vencer',
         detail: membership.memberCode ? `Código ${membership.memberCode}` : 'Renovación anual',
         meta: `Vence ${membership.expirationDate}`,
         section: 'memberships',
@@ -644,7 +644,7 @@ export function buildDashboardOverview({
     .slice(0, 5)
     .map((athlete) => ({
       id: athlete.id,
-      fullName: athlete.fullName,
+      fullName: tidyPersonName(athlete.fullName),
       gym: athlete.gym,
       createdAt: athlete.createdAt,
       photoUrl: athlete.photoUrl ?? null,
@@ -662,7 +662,7 @@ export function buildDashboardOverview({
       return {
         id: membership.id,
         athleteId: membership.athleteId,
-        fullName: athlete?.fullName ?? '—',
+        fullName: tidyPersonName(athlete?.fullName) || '—',
         memberCode: membership.memberCode,
         status: membership.status,
         startDate: membership.startDate,
@@ -680,7 +680,7 @@ export function buildDashboardOverview({
       return {
         id: registration.id,
         athleteId: registration.athleteId,
-        fullName: athlete?.fullName ?? '—',
+        fullName: tidyPersonName(athlete?.fullName) || '—',
         event: registration.event ?? '—',
         category: registration.category,
         division: registration.division,
@@ -821,6 +821,9 @@ export function buildDashboardOverview({
       collectedAmount,
       totalAmount,
       collectionRate: totalAmount > 0 ? Math.round((collectedAmount / totalAmount) * 100) : 0,
+      amountsTruncated:
+        summaryPayments?.openAmountTruncated === true ||
+        summaryPayments?.approvedAmountTruncated === true,
       openEvents: openEvents.length,
       pendingItems: pendingPayments.slice(0, 5).map((payment) => {
         const athlete = athletes.find((item) => item.id === payment.athleteId)

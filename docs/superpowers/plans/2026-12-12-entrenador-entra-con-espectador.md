@@ -37,7 +37,7 @@ Worktree: `C:\Users\Equipo\Desktop\Hobbies\PLU-Front-coach-espectador`, rama `fe
 ### Task 1: La base redirige el ingreso a la hermana
 
 **Files:**
-- Create: `supabase/migrations/20280130100000_coach_enters_with_spectator_credential.sql`
+- Create: `supabase/migrations/20280203100000_coach_enters_with_spectator_credential.sql`
 - Create: `supabase/tests/coach_enters_with_spectator.sql`
 - Modify: `.github/workflows/ci.yml` (sumar `coach_enters_with_spectator` a la lista de flows SQL, línea ~211)
 
@@ -73,7 +73,7 @@ Expected: FAIL en el juego A con PLU16 ("La credencial no habilita esta zona.").
 
 - [ ] **Step 6: Commit**
 ```bash
-git add supabase/migrations/20280130100000_coach_enters_with_spectator_credential.sql supabase/tests/coach_enters_with_spectator.sql .github/workflows/ci.yml
+git add supabase/migrations/20280203100000_coach_enters_with_spectator_credential.sql supabase/tests/coach_enters_with_spectator.sql .github/workflows/ci.yml
 git commit -m "feat(puerta): el ENTRENADOR entra por la general con su credencial Espectador"
 ```
 

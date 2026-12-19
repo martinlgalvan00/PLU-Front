@@ -19,7 +19,7 @@
   }
 
   .hero__cta.magnetic:hover {
-    transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 1px), 0);
+    transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
   }
 
   .hero__cta.magnetic:active {
@@ -28,13 +28,17 @@
 }
 
 /* ── Profundidad por scroll (fotos) y entrada editorial de títulos ──── */
+/* Arranca en la misma escala que la foto quieta (`.hero__backdrop-img`,
+   scale(1.04) en home-hero.css): si no, cuando la animación se engancha la
+   foto salta de 1.04 a 1.08 al pintarse y Chrome lo cuenta como corrimiento
+   (CLS 0,116 en la portada mobile). Mismo recorrido que antes: +0.04 y 4 %. */
 @keyframes home-hero-photo-depth {
   from {
-    transform: translate3d(0, 0, 0) scale(1.08);
+    transform: translate3d(0, 0, 0) scale(1.04);
   }
 
   to {
-    transform: translate3d(0, 4%, 0) scale(1.12);
+    transform: translate3d(0, 4%, 0) scale(1.08);
   }
 }
 

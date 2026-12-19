@@ -162,12 +162,14 @@ export function normalizeStationScan(result) {
       : (result?.outcome ?? null)
   const agoSeconds = Number.isFinite(result?.agoSeconds) ? result.agoSeconds : null
   const admitVia = stationAdmitVia(result?.admitVia)
+  const buyerPending = stationBuyerPending(result?.buyerPending)
   return {
     outcome,
     person,
     previous,
     ...(admitVia ? { admitVia } : {}),
     ...(agoSeconds != null ? { agoSeconds } : {}),
+    ...(buyerPending ? { buyerPending } : {}),
   }
 }
 
@@ -175,6 +177,25 @@ export function normalizeStationScan(result) {
 export function stationAdmitVia(raw) {
   const credentialLabel = text(raw?.credentialLabel)
   return credentialLabel ? { credentialLabel, scannedLabel: text(raw?.scannedLabel) } : null
+}
+
+const BUYER_PENDING_CHANNELS = new Set(['cash', 'proof', 'no_proof', 'mixed'])
+
+/**
+ * Buscado por DNI: lo que esa persona compró para otros y falta cobrar
+ * (la compra de la familia no lleva su DNI). Sólo cantidad, monto y canal.
+ */
+function stationBuyerPending(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const entries = Number(raw.entries)
+  if (!Number.isInteger(entries) || entries <= 0) return null
+  const amount = Number(raw.amount)
+  return {
+    entries,
+    amount: raw.amount != null && Number.isFinite(amount) ? amount : null,
+    currency: text(raw.currency) || 'ARS',
+    channel: BUYER_PENDING_CHANNELS.has(raw.channel) ? raw.channel : 'mixed',
+  }
 }
 
 /** Cuánto vale un escaneo que quedó en duda para reconocerlo en el reintento. */

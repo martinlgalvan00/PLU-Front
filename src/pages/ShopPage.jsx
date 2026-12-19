@@ -10,7 +10,6 @@ import ShopProductCard from '../components/ui/ShopProductCard.jsx'
 import ShopProductDrawer from '../components/ui/ShopProductDrawer.jsx'
 import ShopTabs from '../components/ui/ShopTabs.jsx'
 import Pill from '../components/ui/Pill.jsx'
-import StatusPill from '../components/ui/StatusPill.jsx'
 import TicketAvailabilityBadge from '../components/ui/TicketAvailabilityBadge.jsx'
 import { zoneScopeLabel } from '../components/ui/TicketTypeOptions.jsx'
 import { useShopCart } from '../hooks/useShopCart.js'
@@ -30,7 +29,7 @@ import {
 } from '../lib/eventPricing.js'
 import { ticketOfferCopyKey } from '../lib/ticketSalesState.js'
 import { FEATURE_KEYS, isFeatureEnabled } from '../lib/featureAvailability.js'
-import { money } from '../lib/format.js'
+import { compactEventDate, formatMonthYear, money } from '../lib/format.js'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE } from '../motion/tokens.ts'
 import { staggerContainer } from '../motion/variants.ts'
@@ -68,6 +67,55 @@ function parseShopDateParts(dateStr = '') {
     }
   }
   return { raw: cleaned }
+}
+
+/** Fecha legible del evento. El catálogo público trae `dateISO`, no `displayDate`. */
+function shopEventDateLabel(event, locale) {
+  if (event?.displayDate) return event.displayDate
+  if (event?.date && event.date !== '—') return event.date
+  const parts = shopEventDateParts(event, locale)
+  if (parts?.day && parts?.month) {
+    const day = String(parts.day).replace(/(^|–)0/g, '$1')
+    const month = parts.month.charAt(0) + parts.month.slice(1).toLocaleLowerCase(locale)
+    return `${day} ${month}`
+  }
+  return compactEventDate({ ...event, date: '' }, locale) || parts?.raw || ''
+}
+
+function shopEventPlace(event) {
+  return [event?.venue, event?.location]
+    .map((part) => String(part ?? '').trim())
+    .filter(Boolean)
+    .filter((part, index, parts) => parts.indexOf(part) === index)
+    .join(' · ')
+}
+
+function shopCalendarMonthKey(event) {
+  return /^\d{4}-\d{2}/.exec(String(event?.dateISO ?? event?.startsAt ?? ''))?.[0] ?? ''
+}
+
+/** Agrupa el calendario por mes, en el orden en que ya vienen las fechas. */
+function groupShopCalendar(events, locale) {
+  const groups = []
+  for (const event of events) {
+    const key = shopCalendarMonthKey(event)
+    const current = groups.at(-1)
+    if (!current || current.key !== key) {
+      groups.push({
+        key: key || `sin-fecha-${groups.length}`,
+        label: key ? formatMonthYear(key, locale) : '',
+        events: [event],
+      })
+    } else {
+      current.events.push(event)
+    }
+  }
+  return groups
+}
+
+function shopSaleStatusLabel(salesOpen, checkoutOpen, offer, fromPrice, locale, t) {
+  if (salesOpen) return t('pages.events.ticketsOnSaleStatus')
+  return shopTicketPriceLabel(checkoutOpen, offer, fromPrice, locale, t)
 }
 
 /**
@@ -137,21 +185,19 @@ function ShopFeatured({
   const salesOpen = offer.status === 'open'
   const remaining = useTicketAvailability(salesOpen ? event.slug : null)
   const canBuy = salesOpen && remaining !== 0
-  const dateLabel = event.displayDate ?? event.date
+  const dateLabel = shopEventDateLabel(event, locale)
 
   return (
     <section className="shop-ticket" aria-labelledby="shop-feature-title">
       <div className="shop-ticket__main">
         <p className="shop-ticket__kicker">
           <span>{t('pages.shop.featuredEyebrow')}</span>
-          {/* Es una entrada: con la venta abierta manda ese estado, no el de la
-              inscripción (un "Cerrado" rojo junto a "Comprar entradas"
-              contradecía la acción). Mismo criterio que EventCard. */}
-          {salesOpen ? (
-            <Pill tone="success">{t('pages.events.ticketsOnSaleStatus')}</Pill>
-          ) : (
-            <StatusPill value={event.status} />
-          )}
+          {/* Es una entrada: manda el estado de la venta, no el de la
+              inscripción. "Inscripción abierta" junto a "Venta cerrada"
+              contradecía lo que se puede hacer con el talón. */}
+          <Pill tone={salesOpen ? 'success' : 'neutral'}>
+            {shopSaleStatusLabel(salesOpen, checkoutOpen, offer, fromPrice, locale, t)}
+          </Pill>
         </p>
         <h2 id="shop-feature-title" className="shop-ticket__title">
           {event.title}
@@ -210,15 +256,20 @@ function ShopFeatured({
               <span>{t('pages.shop.buyTickets')}</span>
               <ArrowRight size={16} aria-hidden />
             </button>
-          ) : null}
-          <button type="button" className="shop-ticket__link" onClick={onViewDetail}>
-            {t('pages.shop.featuredViewDetail')}
-          </button>
-          {canBuy ? null : (
-            <button type="button" className="shop-ticket__link" onClick={onBrowseCalendar}>
-              {t('pages.shop.browseCalendar')}
+          ) : (
+            <button type="button" className="shop-ticket__cta" onClick={onViewDetail}>
+              <span>{t('pages.shop.featuredViewDetail')}</span>
+              <ArrowRight size={16} aria-hidden />
             </button>
           )}
+          {canBuy ? (
+            <button type="button" className="shop-ticket__link" onClick={onViewDetail}>
+              {t('pages.shop.featuredViewDetail')}
+            </button>
+          ) : null}
+          <button type="button" className="shop-ticket__link" onClick={onBrowseCalendar}>
+            {t('pages.shop.browseCalendar')}
+          </button>
         </div>
       </div>
     </section>
@@ -257,7 +308,7 @@ function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail,
         >
           {dateParts?.day ? (
             <>
-              <span className="shop-row__day">{dateParts.day}</span>
+              <span className="shop-row__day">{dateParts.day.replace(/(^|–)0/g, '$1')}</span>
               <span className="shop-row__month">{dateParts.month}</span>
             </>
           ) : (
@@ -268,9 +319,11 @@ function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail,
         <span className="shop-row__main">
           <span className="shop-row__head">
             <span className="shop-row__title">{event.title}</span>
-            <StatusPill value={event.status} />
+            <span className="shop-row__sale" data-open={salesOpen ? 'true' : 'false'}>
+              {shopSaleStatusLabel(salesOpen, checkoutOpen, offer, fromPrice, locale, t)}
+            </span>
           </span>
-          <span className="shop-row__meta">{event.venue}</span>
+          <span className="shop-row__meta">{shopEventPlace(event)}</span>
           {salesOpen && pricing.ticketTypes.length > 1 ? (
             <span className="shop-row__types">
               {pricing.ticketTypes.map((type) => {
@@ -295,7 +348,11 @@ function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail,
 
         <span className="shop-row__foot">
           <span className="shop-row__price">
-            {shopTicketPriceLabel(checkoutOpen, offer, fromPrice, locale, t)}
+            {checkoutOpen && salesOpen && fromPrice != null
+              ? t('pages.shop.fromPrice', { amount: money(fromPrice, locale) })
+              : checkoutOpen && salesOpen
+                ? t('pages.shop.ticketsAvailable')
+                : ''}
           </span>
           <span className="shop-row__hint">
             {checkoutOpen && canBuy
@@ -408,10 +465,11 @@ export default function ShopPage({ events = [], onNavigate }) {
   const checkoutOpen = isFeatureEnabled(FEATURE_KEYS.paidCheckout)
   const featuredEvent = getShopFeaturedEvent(events)
   const groups = useMemo(() => groupShopProductsByTab(products), [products])
-  const shopEvents = getUpcomingEventsByDate(events).filter(
-    (event) => (event.slug ?? event.id) !== (featuredEvent?.slug ?? featuredEvent?.id),
-  )
-  const ticketCount = (featuredEvent ? 1 : 0) + shopEvents.length
+  // El calendario de la tienda lista todas las fechas próximas, también la
+  // destacada. Sacarla dejaba la sección vacía cuando había un solo evento.
+  const shopEvents = getUpcomingEventsByDate(events).filter((event) => event.status !== 'finalizado')
+  const calendarGroups = useMemo(() => groupShopCalendar(shopEvents, locale), [shopEvents, locale])
+  const ticketCount = shopEvents.length
 
   // Entrar por el link de un pedido (correo o retorno de Mercado Pago) abre su estado.
   useEffect(() => {
@@ -453,6 +511,18 @@ export default function ShopPage({ events = [], onNavigate }) {
     setDetailEvent(null)
     const destination = getFeaturedEventDestination({ ...event, slug: event?.slug ?? event?.id })
     onNavigate(destination.view, destination.options)
+  }
+
+  function handleBrowseShopCalendar() {
+    setActiveTab('tickets')
+    const scroll = () => {
+      document.getElementById('shop-calendar')?.scrollIntoView({
+        behavior: still ? 'auto' : 'smooth',
+        block: 'start',
+      })
+    }
+    if (activeTab === 'tickets') scroll()
+    else requestAnimationFrame(scroll)
   }
 
   function renderProducts(tab) {
@@ -516,7 +586,7 @@ export default function ShopPage({ events = [], onNavigate }) {
               checkoutOpen={checkoutOpen}
               onBuyTickets={() => handleBuyTickets(featuredEvent)}
               onViewDetail={() => handleViewEventDetail(featuredEvent)}
-              onBrowseCalendar={() => onNavigate('events')}
+              onBrowseCalendar={handleBrowseShopCalendar}
               t={t}
             />
           ) : null
@@ -560,7 +630,11 @@ export default function ShopPage({ events = [], onNavigate }) {
               : { variants: panelVariants, initial: 'hidden', animate: 'visible', exit: 'exit' })}
           >
             {activeTab === 'tickets' ? (
-              <section className="shop-section" aria-labelledby="shop-tickets-title">
+              <section
+                id="shop-calendar"
+                className="shop-section shop-calendar"
+                aria-labelledby="shop-tickets-title"
+              >
                 <header className="shop-section__head">
                   <h2 id="shop-tickets-title" className="shop-section__title">
                     {t('pages.shop.ticketsHeading')}
@@ -569,29 +643,47 @@ export default function ShopPage({ events = [], onNavigate }) {
                     {checkoutOpen ? t('pages.shop.ticketsLead') : t('pages.shop.ticketsLeadSoon')}
                   </p>
                 </header>
-                {shopEvents.length > 0 ? (
-                  <m.ul
-                    className="shop-rows"
-                    initial={still ? false : 'hidden'}
-                    animate="visible"
-                    variants={staggerContainer}
-                  >
-                    {shopEvents.map((event) => (
-                      <ShopEventRow
-                        key={event.slug ?? event.id ?? event.title}
-                        event={event}
-                        locale={locale}
-                        checkoutOpen={checkoutOpen}
-                        onBuyTickets={handleBuyTickets}
-                        onOpenDetail={setDetailEvent}
-                        t={t}
-                      />
+                {calendarGroups.length > 0 ? (
+                  <div className="shop-calendar__months">
+                    {calendarGroups.map((group) => (
+                      <section
+                        key={group.key}
+                        className="shop-calendar__month"
+                        aria-label={group.label || t('pages.shop.ticketsHeading')}
+                      >
+                        {group.label ? <h3 className="shop-calendar__label">{group.label}</h3> : null}
+                        <m.ul
+                          className="shop-rows"
+                          initial={still ? false : 'hidden'}
+                          animate="visible"
+                          variants={staggerContainer}
+                        >
+                          {group.events.map((event) => (
+                            <ShopEventRow
+                              key={event.slug ?? event.id ?? event.title}
+                              event={event}
+                              locale={locale}
+                              checkoutOpen={checkoutOpen}
+                              onBuyTickets={handleBuyTickets}
+                              onOpenDetail={setDetailEvent}
+                              t={t}
+                            />
+                          ))}
+                        </m.ul>
+                      </section>
                     ))}
-                  </m.ul>
+                  </div>
                 ) : (
-                  <p className="shop-state" role="status">
-                    {t('pages.shop.noEvents')}
-                  </p>
+                  <div className="shop-calendar-empty" role="status">
+                    <p>{t('pages.shop.noEvents')}</p>
+                    <button
+                      type="button"
+                      className="shop-link"
+                      onClick={() => onNavigate('events')}
+                    >
+                      {t('pages.shop.browseOfficialCalendar')}
+                    </button>
+                  </div>
                 )}
               </section>
             ) : (

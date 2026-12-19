@@ -2,6 +2,7 @@ import { pickCompetitorCheckInToday } from '../../../src/lib/ticketValidityPolic
 import { EXPORT_ROW_LIMIT, normalizeExportDate } from '../../../shared/exportRows.js'
 import { memberCodeLookupCandidates } from '../../../shared/spokenMemberCode.js'
 import { HttpError } from '../../lib/errors.js'
+import { stripAthleteSnapshotSecrets } from './athleteSnapshotSecrets.js'
 import { PRIMARY_ORGANIZATION_ID } from '../../lib/organizations.js'
 import { isSafeStorageObjectPath } from '../../lib/validate.js'
 import { authenticatedPortraitUrl } from '../../lib/publicPortraitUrl.js'
@@ -240,7 +241,9 @@ export function createSupabaseAthleteRepository(
   function attachPortraitUrls(payload) {
     const athletes = payload.athletes ?? (payload.athlete ? [payload.athlete] : [])
     athletes.forEach((athlete) => {
-      delete athlete.password_hash
+      // `get_athlete_snapshot` arma el atleta con `to_jsonb(v_athlete)`: sin
+      // este recorte el JSON de sesión lleva hashes de contraseña y OTP.
+      stripAthleteSnapshotSecrets(athlete)
       athlete.photo_url = authenticatedPortraitUrl(athlete.photo_path)
     })
     return payload
@@ -687,6 +690,21 @@ export function createSupabaseAthleteRepository(
      * por el bulk (que la itera una vez por id con Promise.allSettled, no
      * hay update-many equivalente en Supabase/RPC para esta tabla).
      */
+    /** El staff marca o desmarca «Es entrenador/a» desde la ficha, con auditoría. */
+    async setIsCoachByStaff(athleteId, isCoach, actor) {
+      const saved = await this.setIsCoach(athleteId, isCoach)
+      const audit = await client.from('domain_audit_logs').insert({
+        organization_id: organizationId,
+        action: isCoach ? 'athlete.coach_marked' : 'athlete.coach_unmarked',
+        entity_type: 'athlete',
+        entity_id: String(athleteId),
+        actor_type: 'staff',
+        actor_id: String(actor ?? ''),
+        metadata: { isCoach: isCoach === true, source: 'admin_athlete_detail' },
+      })
+      assertSupabaseResult(audit, 'No se pudo registrar el cambio de entrenador.')
+      return saved
+    },
     updateAthleteAdmin: (athleteId, { status, gym }, actor) =>
       rpc(
         'staff_update_athlete',
@@ -2500,7 +2518,7 @@ export function createSupabaseAthleteRepository(
               let query = client
                 .from('athletes')
                 .select(
-                  'id, full_name, document_id, email, birth_date, phone, country, province, city, street_address, postal_code, gym, sex, division, category, estimated_weight, declared_best_total_kg, is_first_meet, training_best_total_kg, emergency_contact_name, emergency_contact_phone, instagram_handle, status, created_at, updated_at, photo_path, email_verified_at, credential_token, documents_grandfathered',
+                  'id, full_name, document_id, email, birth_date, phone, country, province, city, street_address, postal_code, gym, sex, division, category, estimated_weight, declared_best_total_kg, is_first_meet, training_best_total_kg, emergency_contact_name, emergency_contact_phone, instagram_handle, status, created_at, updated_at, photo_path, email_verified_at, credential_token, documents_grandfathered, is_coach',
                   { count: 'exact' },
                 )
                 .eq('organization_id', organizationId)

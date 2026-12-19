@@ -9,9 +9,9 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
+import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
 import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmDialog.jsx'
-import { PaymentStateCell } from '../../components/admin/AdminStateCell.jsx'
+import { PaymentStateCell, SaleReadingBadge } from '../../components/admin/AdminStateCell.jsx'
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
@@ -35,7 +35,7 @@ import { PAYMENT_METHODS } from '../../lib/constants.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
 import { isFilterActive, neutralValue } from '../../lib/adminFilterValue.js'
-import { money } from '../../lib/format.js'
+import { money, tidyPersonName } from '../../lib/format.js'
 import { formatRejectionActor } from '../../lib/paymentAudit.js'
 import { derivePaymentProgress } from '../../lib/paymentProgress.js'
 import {
@@ -46,7 +46,7 @@ import {
   revokeAthletePaymentApproval,
 } from '../../services/athleteApi.js'
 import { fetchAdminEvents } from '../../services/eventAdminService.js'
-import { createSpreadsheet } from '../../services/exportService.js'
+import { createXlsx } from '../../services/exportService.js'
 import { publishAthleteSnapshotInvalidation } from '../../services/liveSyncService.js'
 import {
   OPEN_ORDER_STATUSES,
@@ -394,7 +394,7 @@ export default function AthletePaymentOrdersSection({
         [col('colReference')]: order.reference ?? '',
       }))
       const stamp = [recount.from, recount.to].filter(Boolean).join('_') || 'todo'
-      createSpreadsheet(`cobros-${stamp}.xls`, body, col('sheetName'))
+      await createXlsx(`cobros-${stamp}.xlsx`, body, col('sheetName'))
     } catch {
       notifyError(t('admin.athletePayments.recount.exportError'))
     } finally {
@@ -447,7 +447,7 @@ export default function AthletePaymentOrdersSection({
     const normalized = query.trim().toLocaleLowerCase()
     const mapped = orders.map((order) => ({
       id: order.id,
-      athlete: order.athlete?.fullName ?? '—',
+      athlete: tidyPersonName(order.athlete?.fullName) || '—',
       document: order.athlete?.documentId ?? '—',
       concept: order.conceptLabel,
       validatable: canValidateConcept(order.concept, validationEnabled),
@@ -1059,7 +1059,7 @@ export default function AthletePaymentOrdersSection({
                     {row.status === 'rechazado' || row.status === 'cancelado' ? (
                       <PaymentStateCell payment={row} />
                     ) : (
-                      <StatusBadge value={row.status} />
+                      <SaleReadingBadge status={row.status} />
                     )}
                     {/* "Sin comprobante" ya no se repite acá: vive en Cobro,
                         que es donde se mira la evidencia. */}

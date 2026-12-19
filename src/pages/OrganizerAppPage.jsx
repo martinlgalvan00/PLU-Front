@@ -62,6 +62,7 @@ export default function OrganizerAppPage({
   onSetRegistrationStatus,
   onSetTicketAccessOverride,
   onUpdateSecurityUserStatus,
+  onUpdateSecurityUserProfile,
   onUpdateSecurityZone,
   payments = [],
   pendingTicketOrders = [],
@@ -206,6 +207,7 @@ export default function OrganizerAppPage({
               onSetEventRegistrationPrice={onSetEventRegistrationPrice}
               onSetTicketAccessOverride={onSetTicketAccessOverride}
               onUpdateSecurityUserStatus={onUpdateSecurityUserStatus}
+              onUpdateSecurityUserProfile={onUpdateSecurityUserProfile}
               onUpdateSecurityZone={onUpdateSecurityZone}
               payments={payments}
               pendingTicketOrders={pendingTicketOrders}

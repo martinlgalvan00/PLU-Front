@@ -5,9 +5,9 @@ import { input, submitStep } from './helpers/ticketCheckoutSteps.js'
 
 /**
  * Comprar con la sesión abierta es comprar "como uno mismo": los datos de la
- * cuenta precargan el checkout y la compra termina en Mis entradas. El backend
- * la asocia por DNI del asistente o por mail de compra verificado
- * (`athlete_list_my_tickets`), y la pantalla tiene que decir cuál aplica.
+ * cuenta precargan el checkout y la compra termina en Mis entradas: el
+ * servidor asocia la orden a la cuenta de la sesión al crearla
+ * (rememberBuyerAccount). El mail sólo decide a dónde llegan las entradas.
  */
 
 vi.mock('../src/components/ui/TicketPassPreview.jsx', () => ({
@@ -77,21 +77,32 @@ describe('compra con la cuenta abierta', () => {
     expect(input('buyer-email').value).toBe('camila@example.com')
   })
 
-  it('con el mail verificado de la cuenta avisa que toda la compra queda en el perfil', () => {
+  it('avisa que toda la compra queda en el perfil', () => {
     renderSection({ account })
     submitStep()
-    expect(screen.getByText(/toda esta compra va a quedar en tu perfil/i)).toBeTruthy()
-
-    // Otro mail: sólo las entradas a su DNI quedan asociadas.
-    fireEvent.change(input('buyer-email'), { target: { value: 'otro@example.com' } })
-    expect(screen.getByText(/las entradas a tu dni van a quedar en tu perfil/i)).toBeTruthy()
+    expect(screen.getByText(/toda esta compra queda en tu perfil/i)).toBeTruthy()
   })
 
-  it('con el mail sin verificar no promete la compra entera', () => {
+  it('con el mail sin verificar también: el servidor la asocia por la sesión', () => {
     renderSection({ account: { ...account, emailVerified: false } })
     submitStep()
-    expect(screen.queryByText(/toda esta compra/i)).toBeNull()
-    expect(screen.getByText(/las entradas a tu dni/i)).toBeTruthy()
+    expect(screen.getByText(/toda esta compra queda en tu perfil/i)).toBeTruthy()
+  })
+
+  it('otro mail: avisa a dónde van las entradas y deja volver al de la cuenta (11/12)', () => {
+    renderSection({ account })
+    submitStep()
+    // Mientras escribe, un mail a medias no dispara el aviso.
+    fireEvent.change(input('buyer-email'), { target: { value: 'camila@gmail' } })
+    expect(screen.queryByRole('button', { name: /usar camila@example.com/i })).toBeNull()
+
+    fireEvent.change(input('buyer-email'), { target: { value: 'Camila@Gmail.com' } })
+    expect(
+      screen.getByText(/las entradas y el aviso del pago van a ir a camila@gmail.com, no a camila@example.com/i),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /usar camila@example.com/i }))
+    expect(input('buyer-email').value).toBe('camila@example.com')
+    expect(screen.getByText(/toda esta compra queda en tu perfil/i)).toBeTruthy()
   })
 
   it('la primera entrada llega con nombre y DNI de la cuenta, sin tocar nada', () => {

@@ -10,7 +10,7 @@
  * números y fechas depende del idioma, así que lo resuelve el componente.
  */
 
-const MAX_INSIGHTS = 4
+const MAX_INSIGHTS = 5
 
 /** Mínimo de personas en el paso previo para que una caída signifique algo. */
 const MIN_FUNNEL_BASE = 20
@@ -148,8 +148,27 @@ function topPageInsight(pages, totalPageviews) {
  * @param {Array} [data.series] serie diaria (`day`, `visitors`)
  * @param {number} [data.pageviews] páginas vistas del período
  */
-export function buildAnalyticsInsights({ funnel = [], pages = [], series = [], pageviews } = {}) {
+function settledInsight(settled) {
+  const approved = Number(settled?.approved ?? 0)
+  if (approved <= 0) return null
+  return {
+    id: 'settled',
+    approved,
+    transfer: Number(settled?.transfer ?? 0),
+    online: Number(settled?.online ?? 0),
+    cash: Number(settled?.cash ?? 0),
+  }
+}
+
+export function buildAnalyticsInsights({
+  funnel = [],
+  pages = [],
+  series = [],
+  pageviews,
+  settledMemberships = null,
+} = {}) {
   return [
+    settledInsight(settledMemberships),
     conversionInsight(funnel),
     leakInsight(funnel),
     bestDayInsight(series),

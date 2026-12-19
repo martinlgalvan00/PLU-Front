@@ -188,6 +188,8 @@ function isInvalidUuid(error) {
 const BUYER_ORDER_SELECTS = [
   // El importe lo muestra la confirmación ("$ 17.000 acreditados"): sin él la
   // compra recuperada decía "$ NaN".
+  // Medio de pago y foto: la compra sin pagar muestra el código para la puerta.
+  'id, status, reference, buyer_email, amount, currency, manual_payment_channel, payment_proof_uploaded_at, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
   'id, status, reference, buyer_email, amount, currency, event:events(title, slug, starts_at, venue, ticket_reveal_lead_minutes)',
   'id, status, reference, buyer_email, event:events(title, slug, starts_at, venue)',
   'id, status, reference, buyer_email, event:events(title, slug)',
@@ -563,6 +565,59 @@ export function summarizeOrderEntries(tickets) {
   }))
 }
 
+// Estados del log de mails que dejan a la persona sin sus entradas: el
+// proveedor rebotó o rechazó el envío, o la casilla está bloqueada.
+const TICKET_MAIL_PROBLEM_STATUSES = new Set(['bounced', 'suppressed', 'failed', 'rejected'])
+
+/**
+ * Marca las órdenes acreditadas cuyo último mail con las entradas, a la
+ * casilla que tienen HOY, no llegó (12/12: tres compradores sin QR y nadie lo
+ * veía). Si el mail se corrigió y el nuevo salió, no se marca. Es un dato de
+ * apoyo: si la lectura falla, la lista sale igual, sin la marca.
+ */
+async function attachTicketMailIssues(client, rows) {
+  const approved = rows.filter((row) => row.order?.status === 'aprobado' && row.order?.buyer_email)
+  if (approved.length === 0) return rows
+  // En tandas de 100 ids: el panel pide hasta 200 órdenes y la lista va en la URL.
+  const ids = approved.map((row) => row.order.id)
+  const batches = []
+  for (let start = 0; start < ids.length; start += 100) batches.push(ids.slice(start, start + 100))
+  let logs
+  try {
+    const results = await Promise.all(
+      batches.map((batch) =>
+        client
+          .from('transactional_email_logs')
+          .select('entity_id, recipient_email, status, created_at')
+          .eq('entity_type', 'ticket_order')
+          .eq('template_key', 'ticket_confirmation')
+          .in('entity_id', batch)
+          .order('created_at', { ascending: false })
+          .limit(1000),
+      ),
+    )
+    if (results.some((result) => result?.error || !Array.isArray(result?.data))) return rows
+    logs = results
+      .flatMap((result) => result.data)
+      .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+  } catch {
+    return rows
+  }
+  const latest = new Map()
+  for (const log of logs) {
+    const key = `${log.entity_id}|${String(log.recipient_email ?? '').trim().toLowerCase()}`
+    if (!latest.has(key)) latest.set(key, log)
+  }
+  return rows.map((row) => {
+    if (row.order?.status !== 'aprobado') return row
+    const email = String(row.order?.buyer_email ?? '').trim().toLowerCase()
+    const log = latest.get(`${row.order?.id}|${email}`)
+    return log && TICKET_MAIL_PROBLEM_STATUSES.has(log.status)
+      ? { ...row, mailIssue: { status: log.status, at: log.created_at ?? null } }
+      : row
+  })
+}
+
 function mapTicketOrderRow(order) {
   return {
     order,
@@ -594,6 +649,57 @@ async function readClaimableOrders(client, email, { now = new Date(), limit = 20
     'No se pudieron leer las compras del mail.',
   )
   return (rows ?? []).map((row) => ({ id: row.id, reference: row.reference }))
+}
+
+const ORDER_PASSES_SELECT = `id, status, courtesy_label,
+   tickets(id, ticket_code, gate_code, qr_token, attendee_name, attendee_dni, status,
+           credential_label, credential_scopes, is_primary_credential, qr_validity_mode,
+           chosen_event_day_id, access_activated_at,
+           check_ins(id, scanned_at, access_window_key),
+           ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`
+
+/**
+ * Pases para el PDF: solo entradas pagas, con QR y sin el ingreso de hoy usado
+ * (el uso vive en check_ins, una llave por jornada). Un QR que no abre nada no
+ * tiene sentido mandarlo.
+ */
+function mapOrderPasses(rows, now) {
+  return (rows ?? []).flatMap((order) =>
+    (order.tickets ?? [])
+      .filter(
+        (ticket) => ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
+      )
+      .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
+      .map((ticket) => {
+        // Mismas jornadas que ve el comprador en su billetera: la elegida
+        // si la hay, si no todas las del tipo. El PDF las imprime.
+        const days = lookupTicketAccessDays(ticket)
+        const chosen = ticket.chosen_event_day_id
+          ? days.find((day) => day.id === ticket.chosen_event_day_id)
+          : null
+        return {
+          orderId: order.id,
+          ticketId: ticket.id,
+          attendeeName: ticket.attendee_name ?? '',
+          // El PDF lo imprime enmascarado (••••1234); el completo no sale de acá.
+          attendeeDni: ticket.attendee_dni ?? '',
+          ticketCode: ticket.ticket_code ?? '',
+          gateCode: ticket.gate_code ?? '',
+          qrToken: ticket.qr_token,
+          credentialLabel: ticket.credential_label ?? '',
+          credentialScopes: Array.isArray(ticket.credential_scopes) ? ticket.credential_scopes : [],
+          ticketTypeName: ticket.ticket_types?.name ?? '',
+          validityMode: ticket.qr_validity_mode ?? null,
+          accessActivatedAt: ticket.access_activated_at ?? null,
+          accessDays: (chosen ? [chosen] : days).map((day) => ({
+            label: day.label,
+            date: day.date,
+            dayIndex: day.day_index,
+          })),
+          label: order.courtesy_label ?? '',
+        }
+      }),
+  )
 }
 
 export function createSupabaseTicketRepository(client) {
@@ -759,12 +865,56 @@ export function createSupabaseTicketRepository(client) {
     const gateCode = normalizeGateCode(query)
     const conditions = [`ticket_code.ilike.${like}`, `attendee_name.ilike.${like}`]
     if (gateCode) conditions.push(`gate_code.eq.${gateCode}`)
+    // La caja busca por el DNI que la persona dice en voz alta: igualdad
+    // contra las formas en que pudo quedar guardado (con puntos, guiones…).
+    if (/^[\d.\s-]+$/.test(query)) {
+      const variants = dniStorageVariants(query)
+      if (variants.length > 0) {
+        conditions.push(`attendee_dni.in.(${variants.map((value) => `"${value}"`).join(',')})`)
+      }
+    }
     let builder = client.from('tickets').select('order_id').or(conditions.join(','))
     if (filters.eventId) builder = builder.eq('event_id', filters.eventId)
-    const result = await builder.limit(200)
-    if (result?.error || !Array.isArray(result?.data)) return filters
-    const matchedOrderIds = [...new Set(result.data.map((row) => row.order_id).filter(Boolean))]
+    const [result, buyerOrderIds] = await Promise.all([
+      builder.limit(200),
+      buyerOrderIdsByDni(query, filters.eventId),
+    ])
+    const ticketOrderIds =
+      result?.error || !Array.isArray(result?.data) ? [] : result.data.map((row) => row.order_id)
+    const matchedOrderIds = [...new Set([...ticketOrderIds, ...buyerOrderIds].filter(Boolean))]
     return matchedOrderIds.length > 0 ? { ...filters, matchedOrderIds } : filters
+  }
+
+  /**
+   * Cuentas de atleta con ese DNI entero. El DNI de quien compra no queda en
+   * la orden: una compra para la familia sólo lleva los DNI de los asistentes,
+   * y el comprador que se presenta en la puerta no la encontraba (12/12).
+   */
+  async function athleteIdsByDni(dni) {
+    const canonical = canonicalDni(dni)
+    if (!canonical) return []
+    const result = await client
+      .from('athletes')
+      .select('id, document_id')
+      .in('document_id', dniStorageVariants(canonical))
+      .limit(5)
+    const rows = assertSupabaseResult(result, 'No se pudo buscar el DNI del comprador.')
+    return (rows ?? []).filter((row) => canonicalDni(row.document_id) === canonical).map((row) => row.id)
+  }
+
+  /** Órdenes compradas desde la cuenta con ese DNI (Cobros). Best effort. */
+  async function buyerOrderIdsByDni(query, eventId) {
+    if (!/^[\d.\s-]+$/.test(query)) return []
+    try {
+      const ids = await athleteIdsByDni(query)
+      if (!ids.length) return []
+      let builder = client.from('ticket_orders').select('id').in('buyer_athlete_id', ids)
+      if (eventId) builder = builder.eq('event_id', eventId)
+      const result = await builder.limit(50)
+      return result?.error || !Array.isArray(result?.data) ? [] : result.data.map((row) => row.id)
+    } catch {
+      return []
+    }
   }
 
   /**
@@ -855,6 +1005,78 @@ export function createSupabaseTicketRepository(client) {
         'No se pudieron pasar las compras a la cuenta.',
       )
       return updated ?? []
+    },
+    /**
+     * Corrige el mail del comprador (11/12: Martín escribió gmail y era
+     * hotmail; la orden quedó sin dueño y no aparecía en su Mis entradas).
+     *
+     * Si la orden no tiene dueño y hay UNA cuenta de atleta con ese mail
+     * verificado, se le asocia: la compra pasa a su Mis entradas. Una orden
+     * que ya tiene dueño lo conserva (sólo cambia a dónde va el mail). Queda
+     * asentado en `domain_audit_logs` con el mail anterior y el nuevo.
+     */
+    async changeBuyerEmail(orderId, email, actorId) {
+      const nextEmail = String(email ?? '').trim().toLowerCase()
+      const order = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, status, buyer_email, buyer_athlete_id, buyer_staff_user_id')
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+      if (!order) throw new HttpError(404, 'Orden no encontrada.')
+      if (CLOSED_ACCOUNT_ORDER_STATUSES.includes(order.status)) {
+        throw new HttpError(409, 'La orden está cerrada: no se le cambia el mail.')
+      }
+      const previousEmail = String(order.buyer_email ?? '').trim().toLowerCase() || null
+      const unowned = !order.buyer_athlete_id && !order.buyer_staff_user_id
+      let linkedAthleteId = null
+      if (unowned) {
+        const matches = assertSupabaseResult(
+          await client
+            .from('athletes')
+            .select('id')
+            .ilike('email', exactEmailPattern(nextEmail))
+            .not('email_verified_at', 'is', null)
+            .limit(2),
+          'No se pudo buscar la cuenta del mail.',
+        )
+        // Dos cuentas con el mismo mail no se adivinan: queda sólo el mail.
+        if (Array.isArray(matches) && matches.length === 1) linkedAthleteId = matches[0].id
+      }
+      const patch = { buyer_email: nextEmail }
+      if (linkedAthleteId) patch.buyer_athlete_id = linkedAthleteId
+      let update = client.from('ticket_orders').update(patch).eq('id', orderId)
+      if (linkedAthleteId) update = update.is('buyer_athlete_id', null).is('buyer_staff_user_id', null)
+      const updated = assertSupabaseResult(
+        await update.select('id, status, reference, buyer_email, buyer_athlete_id, buyer_staff_user_id'),
+        'No se pudo corregir el mail de la orden.',
+      )
+      const row = Array.isArray(updated) ? updated[0] : updated
+      if (!row) throw new HttpError(409, 'La orden cambió mientras se corregía: volvé a intentar.')
+      assertSupabaseResult(
+        await client.from('domain_audit_logs').insert({
+          action: 'ticket_order.buyer_email_changed',
+          entity_type: 'ticket_order',
+          entity_id: String(orderId),
+          actor_type: 'staff',
+          actor_id: actorId ?? null,
+          metadata: {
+            previousEmail,
+            email: nextEmail,
+            linkedAthleteId,
+            keptOwner: !unowned,
+          },
+        }),
+        'No se pudo registrar el cambio en la auditoría.',
+      )
+      return {
+        order: row,
+        linkedAccount: Boolean(linkedAthleteId),
+        keptOwner: !unowned,
+        previousEmail,
+      }
     },
     async attachBuyerAccount(orderId, account) {
       if (!orderId || !account?.id) return null
@@ -1152,12 +1374,13 @@ export function createSupabaseTicketRepository(client) {
       eventId,
       { ticketCode = null, dni = null } = {},
     ) {
-      const ticketQuery = client
-        .from('tickets')
-        .select(
-          'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
-        )
-        .eq('event_id', eventId)
+      const ticketQuery = () =>
+        client
+          .from('tickets')
+          .select(
+            'qr_token, ticket_code, gate_code, attendee_name, attendee_dni, credential_label, status, is_primary_credential, ticket_types(name)',
+          )
+          .eq('event_id', eventId)
       // El DNI se compara normalizado de los dos lados: lo tipeado y lo
       // guardado pueden traer puntos, espacios o un cero adelante. Se busca
       // por sus formas posibles (exacto, con índice) y se vuelve a comparar.
@@ -1165,15 +1388,36 @@ export function createSupabaseTicketRepository(client) {
       if (!ticketCode && !canonical) return []
       const variants = canonical ? dniStorageVariants(canonical) : []
       const sameDni = (value) => canonicalDni(value) === canonical
-      const filtered = ticketCode
-        ? ticketQuery.eq('ticket_code', ticketCode)
-        : ticketQuery.in('attendee_dni', variants)
-      const ticketRows = assertSupabaseResult(
-        await filtered
-          .order('created_at', { ascending: true })
-          .limit(10),
-        'No se pudo buscar la entrada.',
-      )
+      let ticketRows
+      if (ticketCode) {
+        ticketRows = assertSupabaseResult(
+          await ticketQuery()
+            .eq('ticket_code', ticketCode)
+            .order('created_at', { ascending: true })
+            .limit(10),
+          'No se pudo buscar la entrada.',
+        )
+      } else {
+        // Las vigentes y las canceladas por separado (12/12): con un solo
+        // `limit` en orden de alta, los reintentos de compra cancelados de un
+        // DNI tapaban la entrada pagada y la puerta decía "no figura".
+        const [active, cancelled] = await Promise.all([
+          ticketQuery()
+            .in('attendee_dni', variants)
+            .neq('status', 'cancelada')
+            .order('created_at', { ascending: true })
+            .limit(10),
+          ticketQuery()
+            .in('attendee_dni', variants)
+            .eq('status', 'cancelada')
+            .order('created_at', { ascending: false })
+            .limit(3),
+        ])
+        ticketRows = [
+          ...(assertSupabaseResult(active, 'No se pudo buscar la entrada.') ?? []),
+          ...(assertSupabaseResult(cancelled, 'No se pudo buscar la entrada.') ?? []),
+        ]
+      }
       const tickets = ticketCode ? ticketRows : (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
 
       const matches = (tickets ?? []).map((ticket) => ({
@@ -1516,7 +1760,12 @@ export function createSupabaseTicketRepository(client) {
       )
       return (rows ?? []).map((row) => row.id)
     },
-    async findOrderForConfirmation({ orderId = null, reference = null, email = null } = {}) {
+    async findOrderForConfirmation({
+      orderId = null,
+      reference = null,
+      email = null,
+      ticketsOnlyIfApproved = false,
+    } = {}) {
       let orderQuery = client
         .from('ticket_orders')
         .select(
@@ -1532,6 +1781,12 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo leer la orden.',
       )
       if (!order) return null
+      // La pestaña del comprador pregunta cada pocos segundos mientras espera la
+      // acreditación, y sin acreditar la respuesta no lleva entradas: leerlas
+      // era un viaje a la base (dos, si falta la columna) que se descartaba.
+      if (ticketsOnlyIfApproved && order.status !== 'aprobado') {
+        return { order, tickets: [], event: order.event ?? null }
+      }
       const ticketColumns =
         'id, order_id, ticket_code, qr_token, attendee_name, status, credential_label, is_primary_credential, qr_validity_mode, ticket_types(name)'
       const withGate = await client
@@ -1556,9 +1811,51 @@ export function createSupabaseTicketRepository(client) {
      * La pestaña que acaba de pagar todavía tiene el token de la compra.
      * Con eso lee el QR ya acreditado, sin volver a pedir el mail.
      */
+    /**
+     * El comprador cambia de medio de pago: su orden de transferencia o
+     * efectivo, todavía sin comprobante, se cancela y libera el cupo. Sin esto
+     * quedaba reservando lugar y aparecía duplicada en la Caja y en la puerta.
+     * Mercado Pago no entra: un pago puede acreditarse después.
+     */
+    async abandonOrderForBuyer(orderId, accessToken) {
+      await requireOrderAccess(orderId, accessToken)
+      const order = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, status, provider, manual_payment_channel, payment_proof_path')
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+      if (!order) throw new HttpError(404, 'Orden no encontrada.')
+      if (order.status === 'cancelado') return { status: 'cancelado' }
+      const switchable =
+        order.provider === 'manual' &&
+        ['bank_transfer', 'cash_pitbull'].includes(order.manual_payment_channel) &&
+        ['creado', 'pendiente'].includes(order.status) &&
+        !order.payment_proof_path
+      if (!switchable) {
+        throw new HttpError(409, 'Esta compra ya no se puede cambiar. Escribinos y lo resolvemos.')
+      }
+      // Sin motivo a propósito: la función se niega a cancelar una orden que
+      // Finanzas acreditó entre la lectura y este paso.
+      let result
+      try {
+        result = await rpc(
+          'staff_cancel_ticket_order',
+          { p_order_id: orderId, p_reason: null, p_actor: 'comprador:cambio-de-medio' },
+          'No se pudo cambiar el medio de pago.',
+        )
+      } catch (error) {
+        // El mensaje de la función le habla a Finanzas ("Indicá el motivo…").
+        if (Number(error?.status) >= 500) throw error
+        throw new HttpError(409, 'Esta compra ya no se puede cambiar. Escribinos y lo resolvemos.')
+      }
+      return { status: result?.order?.status ?? 'cancelado' }
+    },
     async findOrderForBuyer(orderId, accessToken) {
       await requireOrderAccess(orderId, accessToken)
-      return this.findOrderForConfirmation({ orderId })
+      return this.findOrderForConfirmation({ orderId, ticketsOnlyIfApproved: true })
     },
     async listPending() {
       const rows = assertSupabaseResult(
@@ -1630,7 +1927,7 @@ export function createSupabaseTicketRepository(client) {
         )
       }
       const rows = assertSupabaseResult(result, 'No se pudieron listar las ordenes de entradas.')
-      return rows.map(mapTicketOrderRow)
+      return attachTicketMailIssues(client, rows.map(mapTicketOrderRow))
     },
     /** Totales del filtro completo del historial, no de las 200 filas listadas. */
     async orderTotals(rawFilters = {}) {
@@ -1943,18 +2240,10 @@ export function createSupabaseTicketRepository(client) {
      * puerta hoy. Un pase de 2 días que entró ayer vuelve a salir.
      */
     async listGuestPasses(eventId, orderIds) {
-      const now = new Date()
       const rows = assertSupabaseResult(
         await client
           .from('ticket_orders')
-          .select(
-            `id, status, courtesy_label,
-             tickets(id, ticket_code, gate_code, qr_token, attendee_name, attendee_dni, status,
-                     credential_label, credential_scopes, is_primary_credential, qr_validity_mode,
-                     chosen_event_day_id, access_activated_at,
-                     check_ins(id, scanned_at, access_window_key),
-                     ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`,
-          )
+          .select(ORDER_PASSES_SELECT)
           .eq('event_id', eventId)
           .eq('provider', 'manual')
           .eq('manual_payment_channel', 'courtesy')
@@ -1962,45 +2251,22 @@ export function createSupabaseTicketRepository(client) {
           .in('id', orderIds),
         'No se pudieron leer las entradas de los invitados.',
       )
-      return (rows ?? []).flatMap((order) =>
-        (order.tickets ?? [])
-          // El ingreso no cambia el estado: el uso vive en check_ins, una llave
-          // por jornada (`access_window_key`). Sólo agota el ingreso de hoy.
-          .filter(
-            (ticket) =>
-              ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
-          )
-          .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
-          .map((ticket) => {
-            // Mismas jornadas que ve el comprador en su billetera: la elegida
-            // si la hay, si no todas las del tipo. El PDF las imprime.
-            const days = lookupTicketAccessDays(ticket)
-            const chosen = ticket.chosen_event_day_id
-              ? days.find((day) => day.id === ticket.chosen_event_day_id)
-              : null
-            return {
-              orderId: order.id,
-              ticketId: ticket.id,
-              attendeeName: ticket.attendee_name ?? '',
-              // El PDF lo imprime enmascarado (••••1234); el completo no sale de acá.
-              attendeeDni: ticket.attendee_dni ?? '',
-              ticketCode: ticket.ticket_code ?? '',
-              gateCode: ticket.gate_code ?? '',
-              qrToken: ticket.qr_token,
-              credentialLabel: ticket.credential_label ?? '',
-              credentialScopes: Array.isArray(ticket.credential_scopes) ? ticket.credential_scopes : [],
-              ticketTypeName: ticket.ticket_types?.name ?? '',
-              validityMode: ticket.qr_validity_mode ?? null,
-              accessActivatedAt: ticket.access_activated_at ?? null,
-              accessDays: (chosen ? [chosen] : days).map((day) => ({
-                label: day.label,
-                date: day.date,
-                dayIndex: day.day_index,
-              })),
-              label: order.courtesy_label ?? '',
-            }
-          }),
+      return mapOrderPasses(rows, new Date())
+    },
+    /**
+     * Pases de UNA compra aprobada, de cualquier canal, para que la puerta baje
+     * el PDF y se lo pase a la persona (12/12). La ruta ya verificó el evento.
+     */
+    async listOrderPasses(orderId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(ORDER_PASSES_SELECT)
+          .eq('id', orderId)
+          .eq('status', 'aprobado'),
+        'No se pudieron leer las entradas de la compra.',
       )
+      return mapOrderPasses(rows, new Date())
     },
     /** Asiento en `domain_audit_logs`. Lanza si no se pudo escribir. */
     async recordAudit({ action, entityType, entityId, actorId, metadata = {} }) {
@@ -2061,6 +2327,235 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo preparar el comprobante.',
       )
       return { path, token: signed.token }
+    },
+    /**
+     * Venta en puerta: URL firmada para la foto del comprobante, sin token de
+     * comprador (la pide el staff que acaba de crear la orden). La carpeta es
+     * el id de la orden, como exige `register_ticket_payment_proof`.
+     */
+    async createStaffProofUpload(orderId, fileName) {
+      const safeName = String(fileName)
+        .replace(/[^\w.\-()+ ]/g, '_')
+        .slice(0, 120)
+      const path = `${orderId}/${Date.now()}-${safeName}`
+      const signed = assertSupabaseResult(
+        await client.storage.from(PROOF_BUCKET).createSignedUploadUrl(path),
+        'No se pudo preparar el comprobante.',
+      )
+      return { path, token: signed.token }
+    },
+    /**
+     * "Aprobar QRs": compras manuales pendientes de un evento (transferencia,
+     * con o sin comprobante, y efectivo en el lugar) y, si `includeApproved`,
+     * también las aprobadas, para reenviar el QR o corregir el mail.
+     * `buildDoorQueue` las filtra y enmascara: el mail y el DNI no salen de acá.
+     */
+    async listDoorQueue(eventId, { limit = 200, includeApproved = false } = {}) {
+      const select =
+        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,ticket_types(name))'
+      const pending = client
+        .from('ticket_orders')
+        .select(select)
+        .eq('event_id', eventId)
+        .eq('provider', 'manual')
+        .in('manual_payment_channel', ['bank_transfer', 'cash_pitbull'])
+        .eq('status', 'pendiente')
+        .order('created_at', { ascending: false })
+        .limit(limit)
+      const approved = includeApproved
+        ? client
+            .from('ticket_orders')
+            .select(select)
+            .eq('event_id', eventId)
+            .eq('status', 'aprobado')
+            .order('created_at', { ascending: false })
+            .limit(limit)
+        : null
+      // Buscando, también lo que venció solo: quien transfirió sin subir la
+      // foto llega a la puerta con la compra cancelada por el vencimiento.
+      // Lo que canceló o rechazó el staff no vuelve por acá.
+      const expired = includeApproved
+        ? client
+            .from('ticket_orders')
+            .select(select)
+            .eq('event_id', eventId)
+            .eq('provider', 'manual')
+            .in('manual_payment_channel', ['bank_transfer', 'cash_pitbull'])
+            .eq('status', 'cancelado')
+            .is('cancelled_at', null)
+            .is('rejected_at', null)
+            .order('created_at', { ascending: false })
+            .limit(limit)
+        : null
+      const [pendingResult, approvedResult, expiredResult] = await Promise.all([
+        pending,
+        approved,
+        expired,
+      ])
+      const rows = assertSupabaseResult(
+        pendingResult,
+        'No se pudieron listar las compras que esperan en la puerta.',
+      )
+      const approvedRows = approvedResult
+        ? assertSupabaseResult(approvedResult, 'No se pudieron buscar las compras aprobadas.')
+        : []
+      const expiredRows = expiredResult
+        ? assertSupabaseResult(expiredResult, 'No se pudieron buscar las compras vencidas.')
+        : []
+      return [...(rows ?? []), ...(approvedRows ?? []), ...expiredRows]
+    },
+    /**
+     * "Entradas → Todas" (12/12): todas las compras de un evento, de cualquier
+     * canal y estado, para que Seguridad vea lo vendido, quién ya entró y a
+     * quién no le llegó el mail. `buildDoorOrders` decide qué sale de acá
+     * según la cuenta (el puesto compartido no ve mails ni códigos).
+     */
+    async listDoorOrders(eventId, { limit = 2000 } = {}) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, approved_at, payment_proof_uploaded_at, cancelled_at, rejected_at, cancelled_from_status, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,gate_code,access_activated_at,status,ticket_types(name))',
+          )
+          .eq('event_id', eventId)
+          .order('created_at', { ascending: false })
+          .limit(limit),
+        'No se pudieron listar las entradas del evento.',
+      )
+      const withMail = await attachTicketMailIssues(
+        client,
+        (rows ?? []).map((order) => ({ order })),
+      )
+      return withMail.map((row) => ({ ...row.order, mailIssue: row.mailIssue ?? null }))
+    },
+    /**
+     * Las entradas de un DNI en el evento, con el estado de su compra, y si no
+     * tiene ninguna, el atleta inscripto con ese documento. Lo usa la fila de
+     * la puerta para explicar un DNI que no está esperando (`describeDoorDni`).
+     * Igualdad contra las formas en que pudo quedar guardado: usa el índice.
+     */
+    athleteIdsByDni,
+    /**
+     * Lo que la cuenta con ese DNI compró en el evento y falta cobrar: el
+     * puesto lo avisa al buscar a esa persona (`summarizeBuyerPending`).
+     */
+    async findBuyerPendingOrders(eventId, athleteIds) {
+      if (!eventId || !athleteIds?.length) return []
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select('id, amount, currency, manual_payment_channel, payment_proof_path, tickets(status,is_primary_credential)')
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('status', 'pendiente')
+          .in('buyer_athlete_id', athleteIds)
+          .limit(10),
+        'No se pudieron buscar las compras del comprador.',
+      )
+      return rows ?? []
+    },
+    async findDoorDniCredentials(eventId, dni) {
+      const canonical = canonicalDni(dni)
+      if (!canonical) return { tickets: [], athlete: null }
+      const variants = dniStorageVariants(canonical)
+      const sameDni = (value) => canonicalDni(value) === canonical
+      const ticketRows = assertSupabaseResult(
+        await client
+          .from('tickets')
+          .select(
+            'status, attendee_name, attendee_dni, ticket_orders(status, provider, manual_payment_channel, payment_proof_path, amount, currency, cancelled_at, buyer_email)',
+          )
+          .eq('event_id', eventId)
+          .in('attendee_dni', variants)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        'No se pudo buscar el DNI.',
+      )
+      const tickets = (ticketRows ?? []).filter((row) => sameDni(row.attendee_dni))
+      if (tickets.length) return { tickets, athlete: null }
+
+      const athletes = assertSupabaseResult(
+        await client.from('athletes').select('id, full_name, document_id').in('document_id', variants).limit(5),
+        'No se pudo buscar el atleta.',
+      )
+      const candidates = (athletes ?? []).filter((row) => sameDni(row.document_id))
+      if (!candidates.length) return { tickets: [], athlete: null }
+      const registrations = assertSupabaseResult(
+        await client
+          .from('event_registrations')
+          .select('athlete_id')
+          .eq('event_id', eventId)
+          .in(
+            'athlete_id',
+            candidates.map((row) => row.id),
+          )
+          .neq('status', 'cancelada')
+          .limit(1),
+        'No se pudo buscar la inscripción.',
+      )
+      const athleteId = registrations?.[0]?.athlete_id
+      const athlete = athleteId ? candidates.find((row) => row.id === athleteId) : null
+      return { tickets: [], athlete: athlete ? { full_name: athlete.full_name } : null }
+    },
+    /**
+     * Lo justo para decidir si la puerta puede habilitar o descartar la orden.
+     * `staff_sale`: la cargó el staff. Su token es el HMAC de la clave
+     * (`staffTicketAccessToken`); el de una compra pública es aleatorio. Así
+     * se distinguen sin columna nueva.
+     */
+    async findOrderForDoorApproval(orderId) {
+      const row = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, status, provider, manual_payment_channel, payment_proof_path, cancelled_from_status, idempotency_key, access_token_hash, event:events(slug)',
+          )
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+      if (!row) return null
+      const { event, idempotency_key: key, access_token_hash: tokenHash, ...order } = row
+      let staffSale = false
+      try {
+        staffSale = Boolean(key && tokenHash) && hash(staffTicketAccessToken(key)) === tokenHash
+      } catch {
+        staffSale = false
+      }
+      return { ...order, event_slug: event?.slug ?? null, staff_sale: staffSale }
+    },
+    /** Si la foto subida a la URL firmada llegó de verdad a Storage. */
+    async proofObjectExists(path) {
+      const slash = String(path).lastIndexOf('/')
+      if (slash <= 0) return false
+      const folder = path.slice(0, slash)
+      const name = path.slice(slash + 1)
+      const { data, error } = await client.storage
+        .from(PROOF_BUCKET)
+        .list(folder, { search: name, limit: 10 })
+      if (error) throw new HttpError(503, 'No se pudo verificar el comprobante.')
+      return (data ?? []).some((item) => item.name === name)
+    },
+    async registerStaffProof(orderId, proofPath) {
+      return rpc(
+        'register_ticket_payment_proof',
+        { p_order_id: orderId, p_proof_path: proofPath },
+        'No se pudo registrar el comprobante.',
+      )
+    },
+    // Lo justo para el aviso a Seguridad (doorProofAlert): sin datos del
+    // comprador más allá del nombre ni la ruta de la foto.
+    async findOrderForProofAlert(orderId) {
+      return assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, reference, buyer_name, amount, currency, manual_payment_channel, event:events(id, title, slug)',
+          )
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
     },
     async registerProof(orderId, accessToken, proofPath) {
       await requireOrderAccess(orderId, accessToken)

@@ -38,6 +38,22 @@ const DUE_ORDER_SELECT = `
   )
 `
 
+// El registro de este mail ya existía y quedó cerrado: el proveedor lo
+// entregó, lo rebotó o el despachador agotó los intentos. Volver a pedirlo
+// no cambia nada, y como el job toma las órdenes más viejas primero, una
+// orden trabada ocupa para siempre un lugar del lote.
+const DELIVERED_LOG_STATUSES = new Set(['delivered', 'opened', 'clicked'])
+const CLOSED_LOG_STATUSES = new Set([...DELIVERED_LOG_STATUSES, 'bounced', 'rejected', 'failed'])
+
+/** El envío no va a salir por más que se repita: mail inválido o datos faltantes. */
+function isTerminalRevealFailure(error) {
+  return error?.status === 400 || error?.status === 422
+}
+
+export function ticketRevealMailGaveUp(result) {
+  return result?.created === false && CLOSED_LOG_STATUSES.has(result?.status)
+}
+
 export function ticketRevealIdempotencyKey(orderId, ticketIds = []) {
   const ids = [...ticketIds].map(String).sort().join(',')
   return `email:ticket-reveal:${orderId}:${ids}`
@@ -133,10 +149,24 @@ export async function runTicketRevealMailJob({
 
     try {
       const result = await deliver(delivery)
+      if (ticketRevealMailGaveUp(result)) {
+        // La orden sale de la cola. Si el mail no llegó, el panel y la Caja
+        // lo marcan, y al corregir la casilla se reenvían las entradas.
+        if (!DELIVERED_LOG_STATUSES.has(result.status)) {
+          logger.warn('ticket.reveal_mail_gave_up', { orderId: order.id, status: result.status })
+        }
+        if (delivery.revealComplete) await markRevealed(client, order.id, now)
+        continue
+      }
       if (!ticketRevealMailSettled(result)) continue
       if (result.status === 'sent') sent += 1
       if (delivery.revealComplete) await markRevealed(client, order.id, now)
     } catch (error) {
+      if (isTerminalRevealFailure(error)) {
+        logger.warn('ticket.reveal_mail_gave_up', { orderId: order.id, status: error.status })
+        if (delivery.revealComplete) await markRevealed(client, order.id, now)
+        continue
+      }
       logger.error('ticket.reveal_mail_failed', { err: error, orderId: order.id })
     }
   }

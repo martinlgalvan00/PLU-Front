@@ -65,6 +65,7 @@ function sectionIds(container) {
           'inscripcion',
           'entradas',
           'experiencia',
+          'valores',
           'categorias',
           'lugar',
           'pesajes',
@@ -91,6 +92,7 @@ describe('página del meet · orden de secciones', () => {
     const { container } = renderWith({ ...BASE, status: 'inscripcion_abierta' })
     const ids = sectionIds(container)
     expect(ids[0]).toBe('inscripcion')
+    expect(ids).toContain('categorias')
   })
 
   it('con la inscripción cerrada y entradas a la venta, entradas primero e inscripción al final', () => {
@@ -98,5 +100,15 @@ describe('página del meet · orden de secciones', () => {
     const ids = sectionIds(container)
     expect(ids[0]).toBe('entradas')
     expect(ids.at(-1)).toBe('inscripcion')
+  })
+
+  it('con el meet finalizado, abre por la experiencia y saca inscripción y espectadores', () => {
+    const { container } = renderWith({ ...BASE, status: 'finalizado' })
+    const ids = sectionIds(container)
+    expect(ids[0]).toBe('experiencia')
+    expect(ids).toContain('valores')
+    expect(ids).not.toContain('categorias')
+    expect(ids).not.toContain('inscripcion')
+    expect(ids).not.toContain('entradas')
   })
 })

@@ -38,9 +38,10 @@ export default function EventLandingPreviewDialog({ event, onClose, t }) {
   const comparesPublicFace = underConstruction || inPreparation
   const deviceWidth = DEVICES.find(([id]) => id === device)?.[1] ?? null
 
-  // `public` es lo que ve el sitio (aviso si está apagada o en preparación).
-  // `published` fuerza la landing armada. Memoizado: un objeto nuevo en cada
-  // render volvería a montar toda la página.
+  // `public` es lo que ve el sitio (cartel si está apagada; landing en
+  // preparación si la fase todavía no está publicada). `published` fuerza la
+  // landing armada. Memoizado: un objeto nuevo en cada render volvería a
+  // montar toda la página.
   const shownEvent = useMemo(
     () =>
       mode === 'published' && comparesPublicFace
@@ -70,7 +71,9 @@ export default function EventLandingPreviewDialog({ event, onClose, t }) {
           <strong>{t('admin.eventEditor.landingPreviewTitle')}</strong>
           <small>
             {comparesPublicFace && mode === 'public'
-              ? t('admin.eventEditor.landingPreviewUnderConstruction')
+              ? underConstruction
+                ? t('admin.eventEditor.landingPreviewUnderConstruction')
+                : t('admin.eventEditor.landingPreviewInPreparation')
               : t('admin.eventEditor.landingPreviewDraftNote')}
           </small>
         </div>

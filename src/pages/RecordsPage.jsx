@@ -1,11 +1,12 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/records.css'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Mail, Search, X } from 'lucide-react'
 import { m } from 'motion/react'
 import Button from '../components/ui/Button.jsx'
 import ExportButton from '../components/ui/ExportButton.jsx'
 import FilterPills from '../components/ui/FilterPills.jsx'
+import ListSkeleton from '../components/ui/ListSkeleton.jsx'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
@@ -18,6 +19,7 @@ import {
   buildRecordsCsv,
   buildRecordsRegister,
   downloadRecordsCsv,
+  fetchPublishedRecordsRegister,
   filterRecordsRegister,
   getRecordsEquipmentFilters,
   getRecordsGroupFilters,
@@ -85,6 +87,25 @@ function RecordsClassTable({ weightClassBlock, locale, t, visibleLifts }) {
           </Body>
         </table>
       </div>
+
+      <ul className="records-sheet__cards" aria-label={t('pages.records.cardsAria')}>
+        {visibleLifts.map((lift) => {
+          const entry = weightClassBlock.lifts[lift]
+          return (
+            <li key={lift} className="records-sheet__card">
+              <div className="records-sheet__card-top">
+                <span className="records-sheet__card-lift">{t(`pages.records.lifts.${lift}`)}</span>
+                <span className="records-class__mark">{entry?.markLabel ?? '—'}</span>
+              </div>
+              <p className="records-sheet__card-meta">
+                {entry?.athlete ?? '—'}
+                {entry?.meet ? ` · ${entry.meet}` : ''}
+                {entry?.dateISO ? ` · ${formatShortDate(entry.dateISO, locale)}` : ''}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
     </article>
   )
 }
@@ -96,8 +117,32 @@ export default function RecordsPage({ onNavigate }) {
   const [groupFilter, setGroupFilter] = useState('all')
   const [equipmentFilter, setEquipmentFilter] = useState('all')
   const [query, setQuery] = useState('')
+  const [view, setView] = useState('current')
 
-  const register = useMemo(() => buildRecordsRegister(), [])
+  const [register, setRegister] = useState(() => buildRecordsRegister())
+  const [phase, setPhase] = useState('loading')
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    setPhase('loading')
+    setLoadError('')
+    fetchPublishedRecordsRegister(view)
+      .then((next) => {
+        if (!alive) return
+        setRegister(next)
+        setPhase('ready')
+      })
+      .catch((error) => {
+        if (!alive) return
+        setRegister(buildRecordsRegister())
+        setLoadError(error?.message || t('pages.records.loadError'))
+        setPhase('error')
+      })
+    return () => {
+      alive = false
+    }
+  }, [t, view])
   const liftFilters = useMemo(() => getRecordsLiftFilters(t), [t])
   const sexFilters = useMemo(() => getRecordsSexFilters(t), [t])
   const groupFilters = useMemo(
@@ -126,7 +171,10 @@ export default function RecordsPage({ onNavigate }) {
   // La búsqueda de texto solo filtra filas; los filtros de categoría reemplazan
   // el cuadro entero y por eso son los que disparan la transición.
   const sectionsKey = `${liftFilter}|${sexFilter}|${groupFilter}|${equipmentFilter}`
-  const hasRecords = register.entries.length > 0
+  const hasRecords = phase === 'ready' && register.entries.length > 0
+  const showSoon = phase === 'ready' && view === 'current' && register.entries.length === 0
+  const showHistoryEmpty = phase === 'ready' && view === 'history' && register.entries.length === 0
+  const showViews = hasRecords || view === 'history'
   const filtersActive =
     query.trim() !== '' ||
     sexFilter !== 'all' ||
@@ -155,7 +203,7 @@ export default function RecordsPage({ onNavigate }) {
 
   return (
     <main
-      className={`page page--design page--plu-ref records-page records-page--plu-ref records-page--federated${hasRecords ? '' : ' records-page--soon'}`}
+      className={`page page--design page--plu-ref records-page records-page--plu-ref records-page--federated${showSoon ? ' records-page--soon' : ''}`}
     >
       <PluPageHero
         compact
@@ -163,14 +211,26 @@ export default function RecordsPage({ onNavigate }) {
         align="start"
         breadcrumbLabel={t('pages.records.heroBreadcrumb')}
         chapter={t('pages.records.heroEyebrow')}
-        className={hasRecords ? '' : 'records-page__hero'}
-        description={hasRecords ? t('pages.records.heroDesc') : t('pages.records.heroDescSoon')}
+        className={showSoon ? 'records-page__hero' : ''}
+        description={showSoon ? t('pages.records.heroDescSoon') : t('pages.records.heroDesc')}
         onHome={() => onNavigate('home')}
         title={t('pages.records.heroTitle')}
       />
 
       <div className="records-page__body">
         <Reveal as="section" className="records-sheet" aria-labelledby="records-sheet-title">
+          {phase === 'loading' ? (
+            <ListSkeleton rows={5} label={t('pages.records.loading')} />
+          ) : null}
+          {phase === 'error' ? (
+            <div className="records-sheet__status" role="alert">
+              <h2 id="records-sheet-title" className="records-sheet__title">
+                {t('pages.records.loadError')}
+              </h2>
+              <p>{loadError}</p>
+            </div>
+          ) : null}
+
           {hasRecords ? (
             <header className="records-sheet__head">
               <div className="records-sheet__titles">
@@ -192,10 +252,39 @@ export default function RecordsPage({ onNavigate }) {
             </header>
           ) : null}
 
-          {!hasRecords ? (
+          {showViews ? (
+            <div className="records-sheet__views" role="tablist" aria-label={t('pages.records.viewAria')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'current'}
+                className={view === 'current' ? 'is-active' : ''}
+                onClick={() => setView('current')}
+              >
+                {t('pages.records.viewCurrent')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'history'}
+                className={view === 'history' ? 'is-active' : ''}
+                onClick={() => setView('history')}
+              >
+                {t('pages.records.viewHistory')}
+              </button>
+            </div>
+          ) : null}
+
+          {showHistoryEmpty ? (
+            <p className="records-sheet__status" role="status">
+              {t('pages.records.historyEmpty')}
+            </p>
+          ) : null}
+
+          {showSoon ? (
             <div className="records-soon">
               <div className="records-soon__copy">
-                <p className="records-soon__badge">{t('pages.records.soonBadge')}</p>
+                <p className="records-soon__badge">{t('pages.records.soonTitle')}</p>
                 <h2 id="records-sheet-title" className="records-soon__title">
                   {t('pages.records.soonHeadline')}
                 </h2>
@@ -337,7 +426,58 @@ export default function RecordsPage({ onNavigate }) {
             </div>
           ) : null}
 
-          {hasRecords && sections.length > 0 ? (
+          {hasRecords && view === 'history' ? (
+            <div className="records-history">
+              <table className="records-class__table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('pages.records.sheetColumns.lift')}</th>
+                    <th scope="col">{t('pages.records.sheetColumns.athlete')}</th>
+                    <th scope="col">{t('pages.records.sheetColumns.category')}</th>
+                    <th scope="col">{t('pages.records.sheetColumns.meet')}</th>
+                    <th scope="col">{t('pages.records.sheetColumns.date')}</th>
+                    <th scope="col">{t('pages.records.sheetColumns.mark')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {entries.map((entry) => (
+                    <tr key={entry.id}>
+                      <th scope="row">{t(`pages.records.lifts.${entry.lift}`)}</th>
+                      <td>
+                        {entry.athlete}
+                        {entry.status === 'superseded' ? (
+                          <span className="records-history__replaced">{t('pages.records.replaced')}</span>
+                        ) : null}
+                      </td>
+                      <td>{entry.category}</td>
+                      <td>{entry.meet || '—'}</td>
+                      <td>{entry.dateISO ? formatShortDate(entry.dateISO, locale) : '—'}</td>
+                      <td className="records-class__mark">{entry.markLabel ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <ul className="records-sheet__cards" aria-label={t('pages.records.viewHistory')}>
+                {entries.map((entry) => (
+                  <li key={entry.id} className="records-sheet__card">
+                    <div className="records-sheet__card-top">
+                      <span className="records-sheet__card-lift">{t(`pages.records.lifts.${entry.lift}`)}</span>
+                      <span className="records-class__mark">{entry.markLabel ?? '—'}</span>
+                    </div>
+                    <p className="records-sheet__card-meta">
+                      {entry.athlete}
+                      {entry.status === 'superseded' ? ` · ${t('pages.records.replaced')}` : ''}
+                      {entry.category ? ` · ${entry.category}` : ''}
+                      {entry.meet ? ` · ${entry.meet}` : ''}
+                      {entry.dateISO ? ` · ${formatShortDate(entry.dateISO, locale)}` : ''}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {hasRecords && view !== 'history' && sections.length > 0 ? (
             <MotionContentSwap className="records-federated" swapKey={sectionsKey}>
               {sections.map((section) => (
                 <section

@@ -93,7 +93,6 @@ export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, re
       <header className="ticket-guide__head">
         <span className="ticket-guide__eyebrow">{guide.eyebrow}</span>
         <h3 id={headingId}>{guide.title}</h3>
-        <p>{guide.lead}</p>
       </header>
 
       <div className="ticket-guide__body">
@@ -156,9 +155,11 @@ export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, re
         </div>
 
         <div className="ticket-guide__side">
-          <p className="ticket-guide__progress">
-            {t('gateGuide.watchedCount', { count: seenCount, total })}
-          </p>
+          {seenCount > 0 ? (
+            <p className="ticket-guide__progress">
+              {t('gateGuide.watchedCount', { count: seenCount, total })}
+            </p>
+          ) : null}
           <ol className="ticket-guide__chapters" aria-label={guide.chaptersAria}>
             {chapters.map((item, position) => {
               const itemCopy = guide.chapters?.[item.id] ?? {}
@@ -174,14 +175,11 @@ export default function GateGuide({ chapters, videoBase, copyKey, watchedKey, re
                     <span className="ticket-guide__chapter-mark" aria-hidden>
                       {seen ? <Check size={14} strokeWidth={2.5} /> : position + 1}
                     </span>
-                    <span className="ticket-guide__chapter-text">
-                      <span className="ticket-guide__chapter-title">
-                        {itemCopy.title}
-                        {seen ? (
-                          <span className="visually-hidden"> ({t('gateGuide.watched')})</span>
-                        ) : null}
-                      </span>
-                      <span className="ticket-guide__chapter-summary">{itemCopy.summary}</span>
+                    <span className="ticket-guide__chapter-title">
+                      {itemCopy.title}
+                      {seen ? (
+                        <span className="visually-hidden"> ({t('gateGuide.watched')})</span>
+                      ) : null}
                     </span>
                   </button>
                 </li>

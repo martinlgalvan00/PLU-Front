@@ -23,11 +23,14 @@ import { startAnalytics, trackEvent, trackPageView } from '../../services/analyt
  * olvidarse de emitir), y el embudo se lee de un solo archivo en vez de
  * perseguir `trackEvent` por todo `src/pages`.
  *
- * Los nombres tienen que coincidir con `MEMBERSHIP_FUNNEL_STEPS` de
- * `server/routes/analytics.js`: el backend rechaza cualquier otro.
+ * Los nombres de afiliación tienen que coincidir con `MEMBERSHIP_FUNNEL_STEPS`
+ * de `server/routes/analytics.js`. Inscripción y entradas se emiten igual, para
+ * poder separar el formulario que no llegó a abrir un checkout.
  */
 const FUNNEL_VIEW_STEPS = {
   members: 'membership_view',
+  competition: 'registration_view',
+  tickets: 'tickets_view',
 }
 
 /**

@@ -1672,7 +1672,7 @@ describe('tandas compactas y completar desde la bolsa', () => {
         boardOf([session(0, [])], [person('a'), person('b', { sex: 'Masculino' })]),
       )
       renderBoard()
-      await screen.findByText('Atleta a')
+      await screen.findByText('Atleta A')
       fireEvent.click(screen.getByRole('tab', { name: /por grupo/i }))
       const head = screen.getByRole('heading', { name: 'Femenino · Raw · Open' }).parentElement
       expect(head.className).toContain('admin-board__group-head--draggable')
@@ -1682,7 +1682,7 @@ describe('tandas compactas y completar desde la bolsa', () => {
     it('sin permiso de movimiento la cabecera no es arrastrable', async () => {
       fetchEventBoard.mockResolvedValue(boardOf([session(0, [])], [person('a')]))
       renderBoard({ canEdit: false })
-      await screen.findByText('Atleta a')
+      await screen.findByText('Atleta A')
       fireEvent.click(screen.getByRole('tab', { name: /por grupo/i }))
       const head = screen.getByRole('heading', { name: 'Femenino · Raw · Open' }).parentElement
       expect(head.className).not.toContain('--draggable')

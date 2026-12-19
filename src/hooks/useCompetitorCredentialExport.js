@@ -10,6 +10,7 @@ import {
 import { useTicketPdfExport } from './useTicketPdfExport.js'
 import { useDeviceSave } from './useDeviceSave.js'
 import { spokenMemberCode } from '../../shared/spokenMemberCode.js'
+import { tidyPersonName } from '../lib/format.js'
 
 /**
  * Lo que se dicta en la puerta. El XXX-XXX propio del atleta es lo que el
@@ -100,7 +101,7 @@ export function useCompetitorCredentialExport({
       validUntil ? { label: t('account.credential.expiration'), value: validUntil } : null,
     ].filter(Boolean)
     const blob = await renderCredentialImage({
-      name: athlete.fullName,
+      name: tidyPersonName(athlete.fullName),
       code: displayCode ?? memberCode ?? '',
       qrSrc,
       spoken: spokenCode,

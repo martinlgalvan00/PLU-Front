@@ -1,3 +1,4 @@
+import { dotsScore, mccullochCoefficient } from '../../shared/meetAwards.js'
 import { HttpError } from '../lib/errors.js'
 import {
   assertSupabaseResult,
@@ -125,7 +126,11 @@ export function fromStoredMeetRow(row) {
 
 export async function loadSiteEvent(client, slug) {
   const event = readSheet(
-    await client.from('events').select('id, slug, title, published').eq('slug', slug).maybeSingle(),
+    await client
+      .from('events')
+      .select('id, slug, title, published, starts_at')
+      .eq('slug', slug)
+      .maybeSingle(),
     'No se pudo leer el evento.',
   )
   if (!event?.id) throw new HttpError(404, 'No encontramos ese evento.')
@@ -156,11 +161,91 @@ export async function readMeetSheet(client, eventId) {
   return collected.map(fromStoredMeetRow)
 }
 
-export async function replaceMeetSheet(client, eventId, rows) {
+const MASTER_DIVISION = /m[aá]ster|masters?/i
+const SHEET_META_COLUMNS =
+  'event_id, status, row_count, imported_at, published_at, source'
+
+export function emptyMeetSheetMeta() {
+  return {
+    status: 'empty',
+    rowCount: 0,
+    importedAt: null,
+    publishedAt: null,
+    source: null,
+  }
+}
+
+export function meetSheetMetaFromRow(row) {
+  if (!row?.status) return emptyMeetSheetMeta()
+  return {
+    status: row.status === 'published' ? 'published' : 'draft',
+    rowCount: Number(row.row_count) || 0,
+    importedAt: row.imported_at ?? null,
+    publishedAt: row.published_at ?? null,
+    source: row.source ?? null,
+  }
+}
+
+export function isMeetSheetPubliclyVisible(event, sheet, rowCount) {
+  return event?.published === true && sheet?.status === 'published' && Number(rowCount) > 0
+}
+
+function scoreForStaffRow(row) {
+  const dots = dotsScore(row.sex, row.bodyweightKg, row.totalKg)
+  const age = row.age == null || row.age === '' ? null : Number(row.age)
+  const missingMasterAge = MASTER_DIVISION.test(String(row.division ?? '')) && !Number.isFinite(age)
+  if (dots == null || missingMasterAge) {
+    return { dots: dots == null ? null : Math.round(dots * 10) / 10, score: null }
+  }
+  const coefficient = Number.isFinite(age) && age >= 40 ? mccullochCoefficient(age) : 1
+  const score = coefficient == null ? null : dots * coefficient
+  return {
+    dots: Math.round(dots * 10) / 10,
+    score: score == null ? null : Math.round(score * 10) / 10,
+  }
+}
+
+export function staffMeetResultRows(rows = []) {
+  return (Array.isArray(rows) ? rows : []).map((row) => {
+    const scored = scoreForStaffRow(row)
+    return {
+      athleteName: row.athleteName,
+      sex: row.sex ?? null,
+      age: row.age ?? null,
+      division: row.division ?? null,
+      category: row.category ?? null,
+      bodyweightKg: row.bodyweightKg ?? null,
+      equipment: row.equipment ?? null,
+      teamName: row.teamName ?? null,
+      place: row.place ?? null,
+      bestSquatKg: row.bestSquatKg ?? null,
+      bestBenchKg: row.bestBenchKg ?? null,
+      bestDeadliftKg: row.bestDeadliftKg ?? null,
+      totalKg: row.totalKg ?? null,
+      dots: scored.dots,
+      score: scored.score,
+    }
+  })
+}
+
+export async function readMeetSheetMeta(client, eventId) {
+  const row = readSheet(
+    await client
+      .from('event_meet_sheets')
+      .select(SHEET_META_COLUMNS)
+      .eq('event_id', eventId)
+      .maybeSingle(),
+    'No se pudo leer el estado de la planilla.',
+  )
+  return meetSheetMetaFromRow(row)
+}
+
+export async function replaceMeetSheet(client, eventId, rows, actor = null) {
   const inserted = readSheet(
     await client.rpc('replace_event_meet_results', {
       p_event_id: eventId,
       p_rows: rows.map(toStoredMeetRow),
+      p_actor: actor,
     }),
     'No se pudo guardar la planilla.',
   )
@@ -169,6 +254,34 @@ export async function replaceMeetSheet(client, eventId, rows) {
     throw new HttpError(400, 'No hay filas válidas para guardar.')
   }
   return count
+}
+
+export async function publishMeetSheet(client, eventId, actor = null) {
+  const status = readSheet(
+    await client.rpc('publish_event_meet_sheet', {
+      p_event_id: eventId,
+      p_actor: actor,
+    }),
+    'No se pudo publicar la planilla.',
+  )
+  if (status !== 'published') {
+    throw new HttpError(400, 'No hay una planilla para publicar.')
+  }
+  return status
+}
+
+export async function unpublishMeetSheet(client, eventId, actor = null) {
+  const status = readSheet(
+    await client.rpc('unpublish_event_meet_sheet', {
+      p_event_id: eventId,
+      p_actor: actor,
+    }),
+    'No se pudo retirar la planilla.',
+  )
+  if (status !== 'draft') {
+    throw new HttpError(400, 'No hay una planilla para retirar.')
+  }
+  return status
 }
 
 export async function listPublishedMeetSlugs(client) {

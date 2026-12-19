@@ -4,7 +4,6 @@ import { isValidDeclaredTotalKg } from '../../shared/declaredMeetTotal.js'
 import { isDeclaredWeightClassForSex } from '../../shared/pluWeightClasses.js'
 import { validateDivisionSelection, validateModalities } from '../../shared/registrationSelection.js'
 import { validateSelectionAgainstOffering } from '../../shared/eventOffering.js'
-import { TICKET_QR_VALIDITY_MODE } from './ticketValidityPolicy.js'
 
 function todayInBuenosAires() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -365,121 +364,10 @@ export function validateMembershipForm(form, t) {
   return formatResult(buildMembershipSchema().safeParse(form), t)
 }
 
-/**
- * Entradas por DNI en una misma compra: una por cada día del torneo (hoy
- * todos son de dos días). Igual que MAX_TICKETS_PER_DNI en server/routes/tickets.js.
- */
-export const MAX_TICKETS_PER_DNI = 2
-
-/**
- * Valida la lista de asistentes de una compra de entradas.
- * @param {{fullName: string, dni: string, ticketTypeId: string}[]} attendees
- * @param {string[]} validTicketTypeIds ids de ticket_types activos del evento
- */
-export function validateTicketAttendees(
-  attendees,
-  t,
-  validTicketTypeIds = [],
-  { ticketTypes = [] } = {},
-) {
-  const errors = {}
-  const msg = (key, fallback, params) => (t ? t(`validation.${key}`, params) : fallback)
-  /**
-   * Una entrada por persona y por día. Las de "1 día" no tienen día fijo
-   * (valen el primer día en que se usan), así que quien va los dos días puede
-   * cargar dos con su mismo DNI: una por día. Lo que no tiene sentido es una
-   * tercera (no hay más días) ni sumarle otra a una que ya vale todos los
-   * días. Se marca la fila que sobra, no la primera, porque la primera es la
-   * que el comprador quiso cargar, y el mensaje dice cómo resolverlo.
-   */
-  const coversEveryDay = (ticketTypeId) =>
-    ticketTypes.find((type) => type?.id === ticketTypeId)?.validityMode ===
-    TICKET_QR_VALIDITY_MODE.EVENT_DAYS
-  const dniRows = new Map()
-
-  attendees.forEach((attendee, index) => {
-    if (!attendee.fullName || attendee.fullName.trim().length < 3) {
-      errors[`attendee-${index}-fullName`] = msg('attendeeName', 'Ingresá nombre y apellido.')
-    }
-    const dni = String(attendee.dni ?? '').trim()
-    if (!/^\d{7,8}$/.test(dni)) {
-      errors[`attendee-${index}-dni`] = msg(
-        'attendeeDni',
-        'DNI inválido (7 u 8 dígitos, sin puntos).',
-      )
-    } else {
-      const previous = dniRows.get(dni) ?? []
-      const first = previous[0] + 1
-      if (
-        previous.length > 0 &&
-        (coversEveryDay(attendee.ticketTypeId) ||
-          previous.some((row) => coversEveryDay(attendees[row]?.ticketTypeId)))
-      ) {
-        errors[`attendee-${index}-dni`] = msg(
-          'attendeeDniAllDays',
-          `Mismo DNI que la entrada ${first}. Si va los dos días, alcanza con una sola entrada de 2 días.`,
-          { index: first },
-        )
-      } else if (previous.length >= MAX_TICKETS_PER_DNI) {
-        errors[`attendee-${index}-dni`] = msg(
-          'attendeeDniEveryDay',
-          `Este DNI ya tiene una entrada para cada día (entradas ${first} y ${previous[1] + 1}).`,
-          { index: first, second: previous[1] + 1 },
-        )
-      } else {
-        dniRows.set(dni, [...previous, index])
-      }
-    }
-    if (!attendee.ticketTypeId || !validTicketTypeIds.includes(attendee.ticketTypeId)) {
-      errors[`attendee-${index}-ticketTypeId`] = msg(
-        'attendeeDay',
-        'Seleccioná un tipo de entrada válido.',
-      )
-    }
-  })
-
-  return { success: Object.keys(errors).length === 0, errors }
-}
-
-/**
- * Datos de quien compra, que no son los de quien entra.
- *
- * Hasta acá no se pedían: la orden viajaba sin `buyer`, así que
- * `ticket_orders.buyer_email` quedaba en null y no había a quién mandarle la
- * entrada ni a quién avisarle cuando Finanzas la acreditaba. El comprador
- * dependía de no cerrar la pestaña -- la orden vive en `sessionStorage` -- y de
- * volver a mirarla él mismo.
- *
- * El email es el único obligatorio: es la dirección a la que va el QR. El
- * teléfono queda opcional porque sólo sirve para que Administración pueda
- * llamar si el comprobante no cierra.
- */
-/** Misma regla que la regex de email de zod 4 (`z.regexes.email`), la del servidor. */
-export const TICKET_BUYER_EMAIL_RE =
-  /^(?:[A-Za-z0-9_'+-]+\.)*[A-Za-z0-9_'+-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
-
-export function validateTicketBuyer(buyer, t) {
-  const errors = {}
-  const msg = (key, fallback) => (t ? t(`validation.${key}`) : fallback)
-
-  const name = String(buyer?.name ?? '').trim()
-  if (name.length < 3) {
-    errors['buyer-name'] = msg('buyerName', 'Ingresá tu nombre y apellido.')
-  }
-
-  const email = String(buyer?.email ?? '').trim()
-  // Mismo criterio que el servidor (`z.string().email()` de zod en
-  // POST /api/tickets/orders). Con la regla floja de antes pasaban
-  // `juan@gmail.com.`, `josé@…` o `juan@gmail.c`, y el servidor respondía
-  // «Invalid email address» en el paso de pago, sin marcar el campo.
-  if (!TICKET_BUYER_EMAIL_RE.test(email)) {
-    errors['buyer-email'] = msg('buyerEmail', 'Ingresá un email válido: ahí te llega la entrada.')
-  }
-
-  const phone = String(buyer?.phone ?? '').trim()
-  if (phone && phone.replace(/\D/g, '').length < 8) {
-    errors['buyer-phone'] = msg('buyerPhone', 'Revisá el teléfono o dejalo vacío.')
-  }
-
-  return { success: Object.keys(errors).length === 0, errors }
-}
+export {
+  MAX_SAME_TYPE_PER_DNI,
+  MAX_TICKETS_PER_DNI,
+  TICKET_BUYER_EMAIL_RE,
+  validateTicketAttendees,
+  validateTicketBuyer,
+} from './ticketValidation.js'

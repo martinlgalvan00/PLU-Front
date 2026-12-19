@@ -185,7 +185,30 @@ describe('StaffPulsePrompt', () => {
     expect(send.mock.calls[0][0].topics).toBeUndefined()
   })
 
-  it('Escape vuelve a la pregunta; nombra el puesto', async () => {
+  it('salir del puesto y volver no vuelve a contar los errores ya informados', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const start = Date.parse('2026-12-12T13:00:00.000Z')
+      vi.setSystemTime(start)
+      __resetClientErrorReporter()
+      reportClientError(new Error('falló la cámara'))
+      reportClientError(new Error('falló la red'))
+      // Esos dos ya viajaron con la respuesta anterior.
+      markPulseAnswered(EVENT, ACCOUNT, start + 1_000)
+      vi.setSystemTime(start + PULSE_INTERVAL_MS + 60_000)
+      reportClientError(new Error('falló el sonido'))
+      const send = vi.fn().mockResolvedValue({})
+      // Montaje nuevo: la persona fue a Mi cuenta y volvió al puesto.
+      withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} send={send} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Todo OK' }))
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      expect(send.mock.calls[0][0]).toMatchObject({ clientErrors: 1 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+    it('Escape vuelve a la pregunta; nombra el puesto', async () => {
     due()
     withI18n(<StaffPulsePrompt eventSlug={EVENT} accountId={ACCOUNT} gate="Puerta 1" send={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Problema' }))
@@ -417,9 +440,10 @@ describe('pulseVerdict', () => {
   it('un problema abierto manda; versiones viejas y faltantes suman motivos', () => {
     const verdict = pulseVerdict({
       ...base,
-      totals: { ...base.totals, openIssues: 1, clientErrorsLastHour: 4 },
-      releases: [{ release: 'a', people: 2 }, { release: 'b', people: 1 }],
-      lastRequest: { missing: [{ accountId: 'u3', name: 'Caro' }] },
+      // Los viejos los cuenta el servidor contra su propia versión.
+      totals: { ...base.totals, openIssues: 1, clientErrorsLastHour: 4, outdatedPeople: 1 },
+      releases: [{ release: 'a', people: 2, current: true }, { release: 'b', people: 1, current: false }],
+      lastRequest: { open: true, missing: [{ accountId: 'u3', name: 'Caro' }] },
     })
     expect(verdict.tone).toBe('danger')
     expect(verdict.reasons.map((reason) => [reason.key, reason.count])).toEqual([
@@ -428,6 +452,14 @@ describe('pulseVerdict', () => {
       ['errors', 4],
       ['releases', 1],
     ])
+  })
+
+  it('un pedido de hace más de 50 min ya no pone ámbar por los que faltan', () => {
+    const verdict = pulseVerdict({
+      ...base,
+      lastRequest: { open: false, missing: [{ accountId: 'u3', name: 'Caro' }] },
+    })
+    expect(verdict.reasons.map((reason) => reason.key)).not.toContain('missing')
   })
 })
 

@@ -25,6 +25,22 @@ describe('importación LiftingCast', () => {
     expect(parsed.rows[0].bestSquatKg).toBe(100)
   })
 
+  it('lee las columnas Best3 de OpenPowerlifting', () => {
+    const parsed = parseLiftingCastCsv(
+      'Place,Name,Sex,Age,Division,BodyweightKg,WeightClassKg,Equipment,Best3SquatKg,Best3BenchKg,Best3DeadliftKg,TotalKg\n' +
+        '1,Ana López,F,29,Open,62.4,67.5,Raw,140,80,160,380\n',
+    )
+    expect(parsed.errors).toEqual([])
+    expect(parsed.rows[0]).toMatchObject({
+      athleteName: 'Ana López',
+      bestSquatKg: 140,
+      bestBenchKg: 80,
+      bestDeadliftKg: 160,
+      totalKg: 380,
+      category: '67.5',
+    })
+  })
+
   it('completa el gimnasio solo cuando hay una sola ficha con ese nombre', () => {
     const parsed = parseLiftingCastCsv('Name,Sex,Total\nBruno Díaz,M,500\nAna López,F,400\n')
     const matched = attachAthleteMatch(parsed.rows, [

@@ -180,7 +180,7 @@
   --station-nudge: none;
 }
 
-:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline']) {
+:is(.station-result, .station-flash, .checkin-app__station):is([data-outcome='checked_in'], [data-outcome='queued_offline'], [data-outcome='entry_verified']) {
   --station-tone: var(--admin-status-success);
   --station-nudge: none;
 }
@@ -358,13 +358,23 @@
   object-position: 50% 20%;
 }
 
+/* Sin foto (una entrada nunca la trae; una que no cargó, tampoco) el ícono no
+   necesita el lugar de una foto: los 96 px vacíos empujaban el veredicto y los
+   datos fuera de la pantalla del teléfono. Queda chico, al lado del nombre. */
 .station-result__avatar {
   align-items: center;
   background: var(--admin-canvas);
   border: 1px solid var(--admin-hairline);
   color: var(--admin-ink-muted);
   display: inline-flex;
+  height: 48px;
   justify-content: center;
+  width: 48px;
+}
+
+.station-result__avatar svg {
+  height: 24px;
+  width: 24px;
 }
 
 .station-result__who {
@@ -722,6 +732,16 @@
   }
 }
 
+/* «Sin pagar» → «Aprobar su compra»: mismo tamaño que confirmar un ingreso,
+   el guardia lo toca con el teléfono en una mano. */
+.station-unpaid__approve {
+  font-size: 17px;
+  gap: 10px;
+  justify-content: center;
+  min-height: 56px;
+  width: 100%;
+}
+
 .station-confirm__actions .btn {
   font-size: 17px;
   gap: 10px;
@@ -781,8 +801,7 @@
 }
 
 @media (min-width: 640px) {
-  .station-result__portrait,
-  .station-result__avatar {
+  .station-result__portrait {
     height: 120px;
     width: 120px;
   }
@@ -833,6 +852,139 @@
     justify-content: flex-end;
     order: 3;
   }
+}
+
+/* Herramientas del puesto (manual, idioma, tema, salir). Con lugar, el menú
+   no arma caja propia: los controles siguen en la barra como antes. */
+.station-tools,
+.station-tools__panel,
+.station-tools__row {
+  display: contents;
+}
+
+/* `.station-tools` delante: `.checkin-app__exit`, más abajo, le ganaba. */
+.station-tools .station-tools__trigger,
+.station-tools .station-tools__caption {
+  display: none;
+}
+
+/* En el teléfono, el encabezado son dos renglones: la puerta asignada con la
+   nube y «Más», y abajo «Entrada / Aprobar QRs». Las herramientas, que se
+   tocan una vez por turno, se guardan en «Más» y el escáner sube. */
+@media (max-width: 640px) {
+  .checkin-app--station .checkin-app__top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .checkin-app--station .checkin-app__top > .checkin-app__brand {
+    flex: 1 1 0;
+    min-width: 0;
+    order: 1;
+  }
+
+  .checkin-app--station .checkin-app__top > .door-pending-sync {
+    order: 2;
+  }
+
+  .checkin-app--station .checkin-app__top > .checkin-app__top-actions {
+    display: contents;
+  }
+
+  .checkin-app--station .checkin-app__top .station-tools,
+  .checkin-app--station .checkin-app__top-actions > .station-tutorial-toggle {
+    flex: none;
+    order: 3;
+  }
+
+  .checkin-app--station .checkin-app__top .station-tools {
+    display: block;
+    position: relative;
+  }
+
+  .checkin-app--station .checkin-app__top .checkin-app__door-actions:not([hidden]):not(:empty) {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 7px;
+    margin: 0;
+    order: 4;
+  }
+
+  .checkin-app--station .station-tools .station-tools__trigger {
+    display: inline-flex;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .checkin-app--station .station-tools__panel {
+    display: none;
+  }
+
+  .checkin-app--station .station-tools.is-open .station-tools__panel {
+    background: var(--admin-surface);
+    border: 1px solid var(--admin-hairline-strong);
+    border-radius: var(--border-radius-md);
+    box-shadow: 0 18px 40px -18px rgb(0 0 0 / 45%);
+    display: grid;
+    gap: 4px;
+    min-width: 232px;
+    padding: 8px;
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+  }
+
+  .checkin-app--station .station-tools__row {
+    align-items: center;
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    min-height: 44px;
+    padding-inline: 12px 4px;
+  }
+
+  .checkin-app--station .station-tools .station-tools__caption {
+    color: var(--admin-ink);
+    display: inline;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Filas del menú, no botones sueltos: sin caja propia, alineadas con los
+     rótulos de idioma y tema. */
+  .checkin-app--station .station-tools__panel .checkin-app__exit {
+    background: transparent;
+    border-color: transparent;
+    color: var(--admin-ink);
+    font-size: 13px;
+    justify-content: flex-start;
+    padding-inline: 12px;
+    width: 100%;
+  }
+
+  .checkin-app--station .station-tools__panel .checkin-app__exit:hover {
+    background: var(--admin-control-hover);
+  }
+
+  .checkin-app--station .station-tools__panel .checkin-app__exit > span {
+    display: inline;
+  }
+}
+
+/* A 44 px como mínimo lo que quedaba chico también en el teléfono: «Probar la
+   cámara» (40), idioma y tema (30-32). Modo de escaneo, sonido y vibración ya
+   suben a 44 con puntero táctil (`pointer: coarse`, más abajo). */
+.checkin-app--station .admin-checkin-scanner__note-action,
+.checkin-app--station .locale-switch,
+.checkin-app--station .pref-toggle {
+  min-height: 44px;
+}
+
+.checkin-app--station .pref-toggle {
+  justify-content: center;
+  min-width: 44px;
 }
 
 .checkin-app--station .checkin-app__station-area {
@@ -1754,6 +1906,65 @@
   padding-inline: 8px;
 }
 
+/* «Papel y exportar»: el respaldo en papel y las descargas, plegados. Cerrado
+   es un botón chico a la derecha del título; abierto ocupa el renglón entero
+   y adentro quedan el rango, el PDF y el Excel como antes. */
+.checkin-app__paper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.checkin-app__paper[open] {
+  flex-basis: 100%;
+}
+
+.checkin-app__paper-toggle {
+  align-items: center;
+  align-self: flex-end;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  color: var(--admin-ink-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 8px;
+  list-style: none;
+  min-height: 44px;
+  padding: 0 14px;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.checkin-app__paper-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.checkin-app__paper-toggle:hover {
+  background: var(--admin-control-hover);
+  color: var(--admin-ink);
+}
+
+.checkin-app__paper[open] > .checkin-app__paper-toggle {
+  color: var(--admin-ink);
+}
+
+.checkin-app__paper-chevron {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.checkin-app__paper[open] .checkin-app__paper-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app__paper-chevron {
+    transition: none;
+  }
+}
+
 /* Las descargas son un solo grupo en un renglón: rango de iniciales, PDF y
    Excel. Antes el rango, el PDF y el Excel caían en tres alturas distintas. */
 .checkin-app__list-exports {
@@ -1811,7 +2022,7 @@
   background: transparent;
   border: 0;
   border-radius: 0;
-  border-top: 1px solid var(--admin-hairline);
+  border-top: 0;
   margin: 0;
   padding: 12px 0 0;
 }
@@ -1902,6 +2113,20 @@
   box-shadow: 0 0 0 3px var(--admin-focus-soft);
 }
 
+/* El foco lo muestra la caja entera: el anillo del input adentro era un
+   segundo recuadro. */
+.checkin-app .checkin-app__search input:focus-visible {
+  outline: none;
+}
+
+/* Alto contraste de Windows borra el box-shadow: ahí el foco va con outline. */
+@media (forced-colors: active) {
+  .checkin-app__search:focus-within {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
+
 .checkin-app__search input {
   background: transparent;
   border: 0;
@@ -1929,6 +2154,16 @@
   color: var(--admin-ink-muted);
   font-size: 12px;
   min-width: 0;
+}
+
+/* En la tarjeta del teléfono el tipo ocupa su renglón y el día va abajo,
+   sin el punto separador: si no, «· Día 1» caía solo en otra línea. */
+.checkin-app .data-table-card__meta-value:has(> .checkin-app__kind) {
+  flex-basis: 100%;
+}
+
+.checkin-app .data-table-card__meta-value:has(> .checkin-app__kind) ~ .data-table-card__meta-value > .data-table-card__meta-sep {
+  display: none;
 }
 
 .checkin-app__action {
@@ -2165,6 +2400,7 @@
 }
 
 .checkin-app button:focus-visible,
+.checkin-app summary:focus-visible,
 .checkin-app input:focus-visible,
 .checkin-app .admin-filter-chip:focus-visible {
   outline: 2px solid var(--admin-focus);
@@ -2350,36 +2586,61 @@
 
 }
 
-/* Filtros en un solo renglón que se desliza (teléfono y tablet vertical):
-   envueltos ocupaban hasta cuatro renglones dentro de una barra fija. */
+/* Teléfono y tablet vertical: el estado manda y sus chips bajan de renglón
+   (en una tira que se deslizaba, «Sin pagar» quedaba cortado y los demás
+   grupos fuera de la pantalla). Credencial y orden, plegados en «Más
+   filtros». */
 @media (max-width: 899px) {
   .checkin-app__filters {
+    align-items: flex-start;
     display: flex;
-    gap: 16px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-  }
-
-  .checkin-app__filters::-webkit-scrollbar {
-    display: none;
-  }
-
-  .checkin-app__filters .admin-filter-group {
-    align-items: center;
-    display: flex;
-    flex: none;
+    flex-wrap: wrap;
     gap: 8px;
-    width: auto;
   }
 
-  .checkin-app__filters .admin-filter-chips {
-    flex-wrap: nowrap;
+  /* Los chips de estado y «Más filtros» comparten la misma fila que baja de
+     renglón: el grupo no arma una caja propia (su rótulo ya está oculto). */
+  .checkin-app__filters > .admin-filter-group:first-child,
+  .checkin-app__filters > .admin-filter-group:first-child > .admin-filter-chips-rail,
+  .checkin-app__filters > .admin-filter-group:first-child .admin-filter-chips {
+    display: contents;
   }
 
-  .checkin-app__filters {
-    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-    padding-right: 28px;
+  /* Otro grupo a la vista (Tipo, en los días): su renglón con rótulo, así sus
+     «Todos» no se confunden con los del estado. */
+  .checkin-app__filters > .admin-filter-group:not(:first-child) {
+    display: grid;
+    flex-basis: 100%;
+    gap: 6px;
+  }
+
+  .checkin-app__more-filters {
+    display: none;
+    flex-basis: 100%;
+    gap: 10px;
+  }
+
+  .checkin-app__more-filters.is-open {
+    display: grid;
+  }
+
+  .checkin-app__more-filters .admin-filter-group {
+    align-items: flex-start;
+    display: grid;
+    gap: 6px;
+  }
+
+  /* «Estado» y «Tipo» se entienden por los chips mismos: en el teléfono el
+     rótulo le robaba el ancho a «Ingresados», que quedaba cortado. Sigue
+     nombrando al grupo para el lector de pantalla (aria-labelledby). */
+  #checkin-status-label,
+  #checkin-ticket-status-label {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
   }
 
   .checkin-app__list-head {
@@ -2391,6 +2652,11 @@
    sin partir el texto; si no entran las dos, la segunda baja. El rango no
    tiene padding propio: se le devuelve el corrimiento de los botones. */
 @media (max-width: 559px) {
+  /* Abierto o cerrado, el botón no cambia de lugar. */
+  .checkin-app__paper-toggle {
+    align-self: flex-start;
+  }
+
   .checkin-app__list-exports {
     gap: 0 8px;
     justify-content: flex-start;
@@ -4635,41 +4901,31 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
 }
 
-/* Aviso de primera vez: una línea, sin competir con el "Listo". */
-.station-tutorial-hint {
-  align-items: center;
-  border: 1px dashed var(--admin-hairline);
-  border-radius: 12px;
-  color: var(--admin-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 14px;
-  gap: 8px 12px;
-  margin: 0;
-  padding: 10px 14px;
-}
-
+/* Las dos cajas de ayuda del puesto (primera vez y respaldo sin sistema):
+   un mismo material, ícono · texto · acción. Quedan por debajo del escáner,
+   sin competir con el "Listo". */
+.station-tutorial-hint,
 .station-backup {
   align-items: center;
   border: 1px solid var(--admin-hairline);
   border-radius: 12px;
   color: var(--admin-muted);
-  display: flex;
-  flex-wrap: wrap;
+  column-gap: 12px;
+  display: grid;
   font-size: 14px;
-  gap: 8px 12px;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
   margin: 0;
-  padding: 10px 14px;
+  padding: 10px 8px 10px 14px;
+  row-gap: 2px;
 }
 
+.station-tutorial-hint > svg,
 .station-backup > svg {
   color: var(--admin-brand);
-  flex: none;
 }
 
 .station-backup__copy {
   display: grid;
-  flex: 1 1 200px;
   gap: 2px;
   min-width: 0;
 }
@@ -4684,13 +4940,34 @@
   color: var(--admin-status-danger);
 }
 
-.station-tutorial-hint > svg {
-  color: var(--admin-brand);
-  flex: none;
-}
+/* En el teléfono la acción baja debajo del texto y arranca alineada con él:
+   un enlace de 44 px de alto, no un botón suelto corrido a la izquierda. */
+@media (max-width: 479px) {
+  .station-tutorial-hint,
+  .station-backup {
+    align-items: start;
+    grid-template-columns: 18px minmax(0, 1fr);
+    padding-right: 14px;
+  }
 
-.station-tutorial-hint > span {
-  flex: 1 1 200px;
+  .station-tutorial-hint > svg,
+  .station-backup > svg {
+    margin-top: 2px;
+  }
+
+  .station-tutorial-hint > .btn,
+  .station-backup > .btn {
+    grid-column: 2;
+    justify-self: start;
+    padding-inline: 0;
+  }
+
+  .station-tutorial-hint > .btn:hover:not(:disabled),
+  .station-backup > .btn:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 /* En el teléfono el encabezado no tiene lugar para el rótulo: queda el ícono. */
@@ -5073,4 +5350,123 @@
 
 .checkin-app--station .checkin-app__top:has(> .door-pending-sync) .checkin-app__top-actions {
   margin-inline-start: auto;
+}
+
+/* «Más filtros»: solo en el teléfono. En pantalla ancha los grupos van en la
+   misma fila que el estado, como siempre. */
+.checkin-app__more-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--admin-brand);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.checkin-app__more-toggle[aria-expanded='true'] {
+  background: var(--admin-brand-soft);
+  border-color: var(--admin-brand-border);
+}
+
+.checkin-app__more-chevron {
+  transition: transform var(--motion-fast, 160ms) var(--ease-standard, ease);
+}
+
+.checkin-app__more-toggle[aria-expanded='true'] .checkin-app__more-chevron {
+  transform: rotate(180deg);
+}
+
+.checkin-app__more-count {
+  background: var(--admin-brand);
+  border-radius: 999px;
+  color: var(--admin-on-brand);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  min-width: 18px;
+  padding: 0 5px;
+  text-align: center;
+}
+
+@media (min-width: 900px) {
+  .checkin-app__more-toggle {
+    display: none;
+  }
+
+  .checkin-app__more-filters {
+    display: contents;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-app__more-chevron {
+    transition: none;
+  }
+}
+
+/* Fila de una compra: sin pagar se habilita acá; paga, se le reenvía el QR.
+   Los dos abren «Aprobar QRs» con esa compra. El relleno queda para
+   «Registrar ingreso». */
+.checkin-app__resolve-btn,
+.checkin-app__resend-btn {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 6px;
+  justify-content: center;
+  min-height: 44px;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.checkin-app__resolve-btn {
+  background: var(--admin-brand-soft);
+  border: 1px solid var(--admin-brand-border);
+  border-radius: var(--door-radius, 10px);
+  color: var(--admin-ink);
+  padding: 6px 12px;
+}
+
+.checkin-app__resolve-btn:hover {
+  background: color-mix(in srgb, var(--admin-brand) 18%, var(--admin-surface));
+}
+
+.checkin-app__resend-btn {
+  background: transparent;
+  border: 0;
+  color: var(--admin-brand);
+  padding: 0 8px;
+}
+
+.checkin-app__resend-btn:hover {
+  text-decoration: underline;
+}
+
+.checkin-app__list .data-table-card--admin .checkin-app__resolve-btn {
+  width: auto;
+}
+
+/* Fila pagada: «Reenviar» y «Compartir» lado a lado (12/12). */
+.checkin-app__resend-row {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  width: 100%;
+}
+
+.checkin-app__resend-row .checkin-app__resend-btn {
+  flex: 1 1 0;
+  width: auto;
 }

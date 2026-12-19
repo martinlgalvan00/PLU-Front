@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import { goToPaymentStep } from './helpers/ticketCheckoutSteps.js'
@@ -206,10 +206,7 @@ describe('medios de pago de la compra de entradas', () => {
     expect(radio('mercado_pago')).not.toBeNull()
     expect(radio('transferencia')).toBeNull()
     expect(radio('cash_pitbull')).not.toBeNull()
-    const wise = radio('wise_transfer')
-    expect(wise).not.toBeNull()
-    expect(wise.disabled).toBe(true)
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(radio('wise_transfer')).toBeNull()
   })
 
   it('con Mercado Pago cerrado la selección cae al primer medio abierto', () => {
@@ -217,16 +214,14 @@ describe('medios de pago de la compra de entradas', () => {
     expect(radio('cash_pitbull').checked).toBe(true)
   })
 
-  it('Wise cerrado se anuncia como no disponible y no se puede elegir', () => {
+  it('Wise cerrado no se muestra', () => {
     renderSection({ wiseEnabled: false })
-    const wise = radio('wise_transfer')
-    expect(wise.disabled).toBe(true)
-    expect(wise.checked).toBe(false)
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(radio('wise_transfer')).toBeNull()
+    expect(screen.queryByText(/Wise/)).toBeNull()
     expect(screen.queryByText(/US\$|USD/)).toBeNull()
   })
 
-  it('con el canal abierto pero sin USD cargado sigue como no disponible', () => {
+  it('con el canal abierto pero sin USD cargado tampoco se muestra', () => {
     renderSection({
       wiseEnabled: true,
       pricing: {
@@ -235,9 +230,7 @@ describe('medios de pago de la compra de entradas', () => {
         addons: [],
       },
     })
-    const wise = radio('wise_transfer')
-    expect(wise.disabled).toBe(true)
-    expect(screen.getByText('No disponible para esta compra')).toBeTruthy()
+    expect(radio('wise_transfer')).toBeNull()
     expect(screen.queryByText(/US\$|USD/)).toBeNull()
   })
 
@@ -246,7 +239,6 @@ describe('medios de pago de la compra de entradas', () => {
     // 20.000 ARS convertidos darían otra cosa; el panel decidió USD 40.
     expect(radio('wise_transfer').disabled).toBe(false)
     expect(screen.getByText(/40/)).toBeTruthy()
-    expect(screen.queryByText('No disponible para esta compra')).toBeNull()
   })
 })
 
@@ -277,6 +269,67 @@ describe('instrucciones posteriores a la compra en efectivo', () => {
     })
     expect(screen.queryByText('Dónde pagar en efectivo')).toBeNull()
     expect(document.querySelector('.ticket-purchase__proof-upload')).not.toBeNull()
+  })
+
+  it('efectivo: muestra el código que le muestra a seguridad en la puerta', () => {
+    renderSection({
+      cashEnabled: true,
+      createdOrder: { ...cashOrder, reference: 'TORD-2d32bc7e3c09e1ee' },
+    })
+    expect(screen.getByRole('region', { name: 'Mostrale este código a seguridad' })).toBeTruthy()
+    expect(screen.getByText('09E1EE')).toBeTruthy()
+  })
+
+  it('transferencia con la foto subida: también; sin la foto, primero la foto', () => {
+    const transfer = { ...cashOrder, manualPaymentChannel: 'bank_transfer', reference: 'TORD-2d32bc7e3c09e1ee' }
+    renderSection({ createdOrder: { ...transfer, paymentProofUploadedAt: '2026-12-12T13:00:00Z' } })
+    expect(screen.getByText('09E1EE')).toBeTruthy()
+    cleanup()
+    renderSection({ createdOrder: transfer })
+    expect(screen.queryByText('09E1EE')).toBeNull()
+  })
+})
+
+describe('la foto subida es de su compra, no de la siguiente', () => {
+  it('con otra compra por transferencia vuelve a pedir la foto y no muestra el código', async () => {
+    const first = {
+      type: 'tickets',
+      orderId: 'tord-a',
+      eventTitle: 'Pitbull Classic 2026',
+      quantity: 1,
+      amount: 20000,
+      currency: 'ARS',
+      paymentMethod: 'manual',
+      manualPaymentChannel: 'bank_transfer',
+      reference: 'TORD-aaaaaa111111',
+      status: 'pendiente',
+      tickets: [],
+    }
+    const onUploadPaymentProof = vi.fn().mockResolvedValue({ ok: true })
+    const view = mount({ createdOrder: first, onUploadPaymentProof })
+    const file = new File(['x'], 'comprobante.jpg', { type: 'image/jpeg' })
+    fireEvent.change(document.querySelector('.ticket-purchase__proof-upload input[type="file"]'), {
+      target: { files: [file] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar comprobante' }))
+    await screen.findByText(/Comprobante enviado/)
+
+    const second = { ...first, orderId: 'tord-b', reference: 'TORD-bbbbbb222222' }
+    view.rerender(
+      <I18nProvider>
+        <TicketPurchaseSection
+          editorial
+          event={event}
+          pricing={pricing}
+          tickets={[]}
+          createdOrder={second}
+          onSubmit={() => {}}
+          onUploadPaymentProof={onUploadPaymentProof}
+        />
+      </I18nProvider>,
+    )
+    expect(document.querySelector('.ticket-purchase__proof-upload')).not.toBeNull()
+    expect(screen.queryByText('222222')).toBeNull()
   })
 })
 

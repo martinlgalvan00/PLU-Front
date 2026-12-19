@@ -15,10 +15,10 @@ vi.mock('../src/services/ticketApi.js', async (importOriginal) => ({
 }))
 vi.mock('../src/services/exportService.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  createSpreadsheet: vi.fn(),
+  createXlsx: vi.fn(async () => true),
 }))
 
-const { createSpreadsheet } = await import('../src/services/exportService.js')
+const { createXlsx } = await import('../src/services/exportService.js')
 const TicketOrdersSection = (await import('../src/pages/admin/TicketOrdersSection.jsx')).default
 
 beforeAll(() => {
@@ -114,13 +114,13 @@ describe('Entradas: recuento', () => {
     const button = screen.getByRole('button', { name: 'Exportar Excel' })
     await waitFor(() => expect(button.disabled).toBe(false))
     fireEvent.click(button)
-    await waitFor(() => expect(createSpreadsheet).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(createXlsx).toHaveBeenCalledTimes(1))
     // La cola vacía se ensancha sola a "Todas": la exportación es la llamada con `all`.
     const exportCall = listTicketOrders.mock.calls.map(([params]) => params).find((p) => p.all)
     expect(exportCall).toBeTruthy()
     expect(exportCall).not.toHaveProperty('limit')
-    const [filename, rows] = createSpreadsheet.mock.calls[0]
-    expect(filename).toBe('entradas-todo.xls')
+    const [filename, rows] = createXlsx.mock.calls[0]
+    expect(filename).toBe('entradas-todo.xlsx')
     expect(rows[0]).toMatchObject({
       Comprador: 'Camila Rearte',
       Evento: 'Pitbull Classic',

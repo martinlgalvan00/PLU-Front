@@ -5,12 +5,17 @@ import {
   Activity,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  CircleDollarSign,
   CirclePlay,
   Download,
   History,
   LogOut,
+  Mail,
+  Printer,
   ScanLine,
   Search,
+  Share2,
   ShieldCheck,
   TicketCheck,
 } from 'lucide-react'
@@ -34,7 +39,7 @@ import ThemeToggle from '../components/ui/ThemeToggle.jsx'
 import { useCheckInWorkspace } from '../hooks/useCheckInWorkspace.js'
 import { loadAdminMessagesForStoredLocale } from '../i18n/adminMessages.js'
 import { installCheckinAudioUnlock } from '../lib/checkinFeedback.js'
-import { setDoorBusy } from '../lib/doorActivity.js'
+import { enterDoorSurface, setDoorBusy } from '../lib/doorActivity.js'
 import { formatDocumentWithKind } from '../lib/format.js'
 import { downloadCheckinListExcel, loadSecurityPdf } from '../services/checkinExport.js'
 import { checkinTypeLabel, kioskAdmissionKey } from '../services/checkinScanService.js'
@@ -45,6 +50,9 @@ import {
   summarizeTicketControl,
 } from '../services/checkinWorkspaceService.js'
 import { useI18n } from '../i18n/I18nProvider.jsx'
+import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
+import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
+import DoorQueueSheet from '../components/admin/DoorQueueSheet.jsx'
 import { openTurnstile, shouldPulseTurnstile } from '../services/turnstileBridge.js'
 
 /**
@@ -223,6 +231,14 @@ export default function CheckInAppPage({
   ticketTypes = [],
   tickets,
   kiosk = false,
+  /** Venta en puerta (ver DoorSaleButton): sin `onSellAtDoor`, no se ofrece. */
+  onSellAtDoor = null,
+  onDiscardDoorSale = null,
+  getDoorSaleDraft = null,
+  /** Llegó por el link del grupo (`?venta=1`): la hoja arranca abierta. */
+  openDoorSale = false,
+  onDoorSaleAutoOpen = null,
+  onGrantDoorCourtesy = null,
 }) {
   const { locale, t, messages } = useI18n()
   const adminReady = Boolean(messages?.admin?.checkinApp?.exit)
@@ -241,6 +257,13 @@ export default function CheckInAppPage({
 
   const [listScannerOpen, setListScannerOpen] = useState(false)
   const [exitOpen, setExitOpen] = useState(false)
+  // «Aprobar QRs» abierta desde un escaneo sin pagar, ya buscando a esa persona.
+  const [approveQuery, setApproveQuery] = useState(null)
+  // «Compartir» en la fila: abre «Aprobar QRs» ya armando esa entrada.
+  const [shareOrderId, setShareOrderId] = useState(null)
+  // Teléfono: credencial y orden plegados bajo «Más filtros».
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false)
+  const [excelFailed, setExcelFailed] = useState(false)
   // Un escaneo anterior abierto desde la pestaña Escaneos. Es consulta: al
   // volver a escanear no tiene que quedar arriba de la cámara.
   const [historyReview, setHistoryReview] = useState(false)
@@ -290,6 +313,8 @@ export default function CheckInAppPage({
     setDoorBusy(doorBusy)
   }, [doorBusy])
   useEffect(() => () => setDoorBusy(false), [])
+  // Con la puerta abierta una versión nueva se aplica sola, con el puesto libre.
+  useEffect(() => enterDoorSurface(), [])
 
   // Se sincronizó todo con el aviso abierto: no queda nada que perder.
   useEffect(() => {
@@ -463,6 +488,15 @@ export default function CheckInAppPage({
     />
   )
 
+  // Habilitar una compra o reenviar su QR pasa por «Aprobar QRs»: necesita
+  // señal y una cuenta que venda en la puerta. El molinete no.
+  const canResolvePurchases = Boolean(!kiosk && onSellAtDoor && workspace.offlineSync.isOnline)
+  const searchingEmail = workspace.query.includes('@')
+  const secondaryFilterCount =
+    (workspace.credential !== 'all' ? 1 : 0) + (workspace.order !== 'name' ? 1 : 0)
+  // La compra se busca por su referencia: abre esa y no otra del mismo nombre.
+  const purchaseQuery = (row) => row.orderReference || row.buyerName || row.name || ''
+
   const scanResultPanel = (
     <CheckInScanResult
       canCheckIn={canCheckIn}
@@ -471,6 +505,9 @@ export default function CheckInAppPage({
       locale={locale}
       onDismiss={workspace.dismissScanResult}
       onEnableTicket={workspace.handleEnableTicket}
+      // Toda cuenta de puerta aprueba: sin permiso de Finanzas, por «Aprobar
+      // QRs» (necesita señal, como en el puesto).
+      onOpenDoorQueue={canResolvePurchases ? setApproveQuery : null}
       onForceCheckIn={workspace.handleForceCheckIn}
       onRedeemAddon={workspace.handleRedeemAddon}
       onRejectTicket={workspace.handleRejectTicket}
@@ -523,6 +560,27 @@ export default function CheckInAppPage({
           </div>
         </div>
         <div className="checkin-app__top-actions">
+          {/* También en el molinete: vender y habilitar desde cualquier puesto. */}
+          <div className="checkin-app__door-actions">
+            <DoorSaleButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              ticketTypes={ticketTypes}
+              onSell={onSellAtDoor}
+              onDiscard={onDiscardDoorSale}
+              getDraft={getDoorSaleDraft}
+              onCourtesy={onGrantDoorCourtesy}
+              defaultOpen={openDoorSale}
+              onAutoOpen={onDoorSaleAutoOpen}
+            />
+            <DoorQueueButton
+              variant="top"
+              eventSlug={eventSlug}
+              eventTitle={eventTitle}
+              enabled={Boolean(onSellAtDoor)}
+            />
+          </div>
           <DoorPendingSync
             eventSlug={eventSlug}
             isOnline={workspace.offlineSync.isOnline}
@@ -710,43 +768,64 @@ export default function CheckInAppPage({
                 {syncQuiet ? offlineStatus : null}
               </div>
               {canCheckIn && eventSlug ? (
-                <div
-                  className="checkin-app__list-exports"
-                  role="group"
-                  aria-label={t('admin.checkinApp.exports')}
-                >
-                  <SecurityPdfButton
-                    kind="entry"
-                    disabled={!hasLocalList && !workspace.allRows.length}
-                    options={{
-                      rows: workspace.allRows,
-                      eventDays,
-                      eventSlug,
-                      eventTitle,
-                      snapshot: workspace.offlineSync.isOnline
-                        ? null
-                        : workspace.offlineSync.lastDownloadedAt,
-                      offline: !workspace.offlineSync.isOnline,
-                      pendingCount:
-                        workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    disabled={!workspace.allRows.length}
-                    onClick={() =>
-                      downloadCheckinListExcel({ rows: workspace.allRows, eventDays, eventSlug, t, locale })
-                    }
-                  >
-                    <Download size={16} aria-hidden />
-                    {t('admin.securityPdf.excel')}
-                  </button>
-                </div>
+                // Papel y descargas son el respaldo, no la tarea: plegados, así en
+                // el teléfono la búsqueda queda arriba y no debajo de cuatro
+                // renglones de controles de impresión.
+                <details className="checkin-app__paper">
+                  <summary className="checkin-app__paper-toggle">
+                    <Printer size={16} aria-hidden />
+                    {t('admin.checkinApp.paperAndExport')}
+                    <ChevronDown size={16} aria-hidden className="checkin-app__paper-chevron" />
+                  </summary>
+                    <div
+                      className="checkin-app__list-exports"
+                      role="group"
+                      aria-label={t('admin.checkinApp.exports')}
+                    >
+                      <SecurityPdfButton
+                        kind="entry"
+                        disabled={!hasLocalList && !workspace.allRows.length}
+                        options={{
+                          rows: workspace.allRows,
+                          eventDays,
+                          eventSlug,
+                          eventTitle,
+                          snapshot: workspace.offlineSync.isOnline
+                            ? null
+                            : workspace.offlineSync.lastDownloadedAt,
+                          offline: !workspace.offlineSync.isOnline,
+                          pendingCount:
+                            workspace.offlineSync.pendingCount + workspace.offlineSync.failedCount,
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--small"
+                        disabled={!workspace.allRows.length}
+                        onClick={() => {
+                          setExcelFailed(false)
+                          void downloadCheckinListExcel({
+                            rows: workspace.allRows,
+                            eventDays,
+                            eventSlug,
+                            eventTitle,
+                            t,
+                            locale,
+                          }).catch(() => setExcelFailed(true))
+                        }}
+                      >
+                        <Download size={16} aria-hidden />
+                        {t('admin.securityPdf.excel')}
+                      </button>
+                      {excelFailed ? (
+                        <small role="alert" className="checkin-app__block-reason">
+                          {t('admin.checkinApp.exportFailed')}
+                        </small>
+                      ) : null}
+                    </div>
+                </details>
               ) : null}
             </header>
-
-            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
 
             <div className="checkin-app__list-toolbar">
               <div className="checkin-app__find">
@@ -755,8 +834,8 @@ export default function CheckInAppPage({
                   <input
                     type="search"
                     value={workspace.query}
-                    placeholder={t('admin.checkin.searchPlaceholder')}
-                    aria-label={t('admin.checkin.searchPlaceholder')}
+                    placeholder={t('admin.checkinApp.searchPlaceholder')}
+                    aria-label={t('admin.checkinApp.searchPlaceholder')}
                     onChange={(event) => workspace.setQuery(event.target.value)}
                   />
                 </label>
@@ -800,6 +879,25 @@ export default function CheckInAppPage({
                       clearable
                       hideEmpty
                     />
+                    {workspace.credentialOptions.length > 0 || workspace.hasPurchaseTimes ? (
+                      <button
+                        type="button"
+                        className="checkin-app__more-toggle"
+                        aria-expanded={moreFiltersOpen}
+                        aria-controls="checkin-more-filters"
+                        onClick={() => setMoreFiltersOpen((open) => !open)}
+                      >
+                        {t('admin.checkinApp.moreFilters')}
+                        {secondaryFilterCount > 0 ? (
+                          <span className="checkin-app__more-count">{secondaryFilterCount}</span>
+                        ) : null}
+                        <ChevronDown size={16} aria-hidden className="checkin-app__more-chevron" />
+                      </button>
+                    ) : null}
+                    <div
+                      id="checkin-more-filters"
+                      className={`checkin-app__more-filters${moreFiltersOpen ? ' is-open' : ''}`}
+                    >
                     {workspace.credentialOptions.length > 0 ? (
                       <AdminFilterChipGroup
                         compact
@@ -828,6 +926,7 @@ export default function CheckInAppPage({
                         ]}
                       />
                     ) : null}
+                    </div>
                   </>
                 ) : (
                   <>
@@ -859,6 +958,10 @@ export default function CheckInAppPage({
                 )}
               </div>
             </div>
+
+            {/* Guardar la lista sin señal: importante, pero después de la
+                búsqueda, que es lo que el guardia usa en cada persona. */}
+            {syncQuiet ? null : <div className="checkin-app__scan-bar">{offlineStatus}</div>}
 
             {listScannerOpen || workspace.scanResult ? (
               <div id="checkin-list-scanner" className="checkin-app__list-scan">
@@ -905,7 +1008,10 @@ export default function CheckInAppPage({
                       name={row.name}
                       sub={[
                         formatDocumentWithKind(row.document),
-                        row.ticketCode,
+                        // Guion que no corta: «TCK-» quedaba solo al final del renglón.
+                        row.ticketCode ? row.ticketCode.replace(/-/g, '\u2011') : null,
+                        // Buscando por mail: se ve con qué mail compró.
+                        searchingEmail ? row.buyerEmail : null,
                         // Ordenada por "Últimas vendidas", la fila dice cuándo.
                         showPurchaseTime && row.purchasedAt
                           ? t('admin.checkinApp.purchasedAt', {
@@ -925,7 +1031,10 @@ export default function CheckInAppPage({
                   key: 'type',
                   label: t('admin.columns.category'),
                   className: 'data-table__column--clip',
-                  mobile: 'hidden',
+                  // En el teléfono también: competidor, entrenador o espectador
+                  // es lo primero que pregunta seguridad.
+                  mobile: 'default',
+                  mobileLabel: '',
                   width: 240,
                   render: (row) => (
                     <span className="checkin-app__kind">
@@ -996,7 +1105,7 @@ export default function CheckInAppPage({
                   label: t('admin.columns.action'),
                   mobile: 'action',
                   fixed: 'right',
-                  width: 156,
+                  width: 176,
                   render: (row) => {
                     // 12/12: el ENTRENADOR que pasó por el calor sigue
                     // pudiendo entrar por la general con su Espectador.
@@ -1026,6 +1135,23 @@ export default function CheckInAppPage({
                         ? t(`admin.checkinApp.blockReason.${reason}`)
                         : null
                     const reasonId = reasonText ? `checkin-block-${row.id}` : undefined
+                    const isTicketRow = row.type === 'espectador' && Boolean(row.orderId)
+                    // Sin pagar: se habilita acá (comprobante a la vista, QR por mail).
+                    if (isTicketRow && canResolvePurchases && row.status === 'pendiente_pago') {
+                      return (
+                        <span className="checkin-app__action">
+                          <button
+                            type="button"
+                            className="checkin-app__resolve-btn"
+                            onClick={() => setApproveQuery(purchaseQuery(row))}
+                          >
+                            <CircleDollarSign size={14} aria-hidden />
+                            {t('securityGate.station.unpaidApprove')}
+                          </button>
+                        </span>
+                      )
+                    }
+                    const canResend = isTicketRow && canResolvePurchases && row.status === 'pagada'
                     return (
                       <span className="checkin-app__action">
                         <button
@@ -1042,6 +1168,30 @@ export default function CheckInAppPage({
                           <small id={reasonId} className="checkin-app__block-reason">
                             {reasonText}
                           </small>
+                        ) : null}
+                        {canResend ? (
+                          <span className="checkin-app__resend-row">
+                            <button
+                              type="button"
+                              className="checkin-app__resend-btn"
+                              onClick={() => setApproveQuery(purchaseQuery(row))}
+                            >
+                              <Mail size={14} aria-hidden />
+                              {t('admin.checkinApp.resendShort')}
+                            </button>
+                            <button
+                              type="button"
+                              className="checkin-app__resend-btn"
+                              aria-label={t('admin.checkinApp.shareFor', { name: row.name })}
+                              onClick={() => {
+                                setShareOrderId(row.orderId)
+                                setApproveQuery(purchaseQuery(row))
+                              }}
+                            >
+                              <Share2 size={14} aria-hidden />
+                              {t('admin.checkinApp.share')}
+                            </button>
+                          </span>
                         ) : null}
                       </span>
                     )
@@ -1063,6 +1213,20 @@ export default function CheckInAppPage({
           pendingOffline={unsentCount}
           online={workspace.offlineSync.isOnline}
           gate={securityZone?.name ?? null}
+        />
+      ) : null}
+
+      {approveQuery !== null ? (
+        <DoorQueueSheet
+          eventSlug={eventSlug}
+          eventTitle={eventTitle}
+          initialQuery={approveQuery}
+          initialShareOrderId={shareOrderId}
+          onClose={() => {
+            setApproveQuery(null)
+            setShareOrderId(null)
+            workspace.dismissScanResult()
+          }}
         />
       ) : null}
 

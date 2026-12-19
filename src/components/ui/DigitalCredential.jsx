@@ -1,7 +1,7 @@
 import '../../styles/components/account-credential.css'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { formatShortDate, initials } from '../../lib/format.js'
+import { formatShortDate, initials, tidyPersonName } from '../../lib/format.js'
 import { hasCelebrated, markCelebrated } from '../../lib/celebration.js'
 import { describeAthleteCredential } from '../../lib/athleteCredential.js'
 import { useAthleteCredentialQr } from '../../hooks/useAthleteCredentialQr.js'
@@ -204,11 +204,11 @@ export default function DigitalCredential({
                 className={`account-credential__avatar${athlete.photoUrl ? ' has-photo' : ''}`}
                 aria-hidden
               >
-                <PhotoOrInitials src={athlete.photoUrl} fallback={initials(athlete.fullName)} />
+                <PhotoOrInitials src={athlete.photoUrl} fallback={initials(tidyPersonName(athlete.fullName))} />
               </span>
               <div className="account-credential__identity-copy">
                 <small>{t('account.credential.athlete')}</small>
-                <h2>{athlete.fullName}</h2>
+                <h2>{tidyPersonName(athlete.fullName)}</h2>
               </div>
             </div>
 

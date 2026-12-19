@@ -28,9 +28,11 @@ histórico `pitbull-classic-2026` cae a `editorial` por compatibilidad.
 
 `landing.publicVisible` (switch "mostrar la página") y `landing.phase`
 (`coming_soon` = "en preparación", `published`) gobiernan la landing
-`submission`: con el switch apagado el evento no sale en catálogo, destacados ni
-navegación (el servidor filtra y el cliente lo repite sobre el evento mapeado,
-que trae `landing` y no `rules`). `phase` arranca en `coming_soon`.
+`submission`: con el switch apagado el público ve el cartel de construcción
+(la inscripción abierta sigue disponible). Con el switch encendido, `coming_soon`
+muestra la landing propia en preparación y `published` la landing completa.
+`phase` arranca en `coming_soon`. El servidor y el cliente filtran catálogo y
+destacados sobre el evento mapeado, que trae `landing` y no `rules`.
 
 **Formulario de Google.** `rules.externalForm = { url, label }` (RPC
 `staff_merge_event_external_form`, que corre después del upsert igual que
@@ -124,6 +126,8 @@ documento.
 ### Inscripción
 
 `borrador` → `pendiente_pago` → `pagada` → `confirmada` | `observada` | `cancelada`
+
+Cancelar o confirmar a mano una inscripción cierra, en el mismo paso, su cobro de transferencia si sigue abierto, no tiene comprobante y no hay un intento de pago en curso. Ese cambio pasa por una sola función, la de cinco argumentos. La orden queda `cancelado`: al cancelar, como baja del staff; al confirmar, como resuelta por otra vía, sin acreditar ese canal. Una orden de Mercado Pago, un combo, una transferencia con comprobante o una inscripción observada no se cierran así: el comprobante lo sigue revisando Finanzas, y un pago aprobado no confirma una inscripción observada.
 
 ### Pago
 

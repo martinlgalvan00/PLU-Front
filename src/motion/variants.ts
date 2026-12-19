@@ -254,9 +254,9 @@ export const heroActionsItem: Variants = {
     opacity: 1,
     y: 0,
     transition: {
-      duration: MOTION_DURATION.slow,
-      ease: MOTION_EASE.out,
-      delay: 0.62,
+      duration: MOTION_DURATION.cinematic,
+      ease: MOTION_EASE.cinematic,
+      delay: 0.58,
     },
   },
 }

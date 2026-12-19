@@ -340,9 +340,9 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
 }
 
 .hero__lead {
-  color: var(--hero-ink-soft);
+  color: var(--hero-ink);
   font-size: clamp(15px, 1.1vw, 17.5px);
-  font-weight: 400;
+  font-weight: 450;
   letter-spacing: -0.01em;
   line-height: 1.52;
   margin: 0;
@@ -380,7 +380,7 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 10px 28px;
   width: 100%;
 }
 
@@ -389,54 +389,52 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-family);
-  gap: 8px;
+  gap: 10px;
   transition:
-    background-color var(--motion-base) var(--ease-standard),
-    border-color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard),
-    color var(--motion-base) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-standard);
+    background-color var(--motion-base) var(--ease-cinematic),
+    border-color var(--motion-base) var(--ease-cinematic),
+    color var(--motion-base) var(--ease-cinematic),
+    transform var(--motion-fast) var(--ease-out);
 }
 
 .hero__cta--primary {
   background: var(--color-brand-action);
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in oklab, var(--color-brand-action) 70%, #fff);
   border-radius: 2px;
-  box-shadow:
-    0 1px 0 color-mix(in oklab, #fff 24%, transparent) inset,
-    0 1px 3px color-mix(in oklab, var(--color-accent) 35%, transparent);
   color: var(--color-brand-action-text);
   font-size: 13px;
   font-weight: 700;
   justify-content: center;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   min-height: 52px;
-  padding: 0 30px;
+  padding: 0 28px 0 30px;
   position: relative;
   text-transform: uppercase;
 }
 
 .hero__cta--primary:hover {
   background: var(--color-brand-action-hover);
-  box-shadow:
-    0 1px 0 color-mix(in oklab, #fff 32%, transparent) inset,
-    0 6px 18px color-mix(in oklab, var(--color-accent) 32%, transparent);
-  transform: translateY(-1px);
+  border-color: color-mix(in oklab, var(--color-brand-action-hover) 78%, #fff);
 }
 
 .hero__cta--primary:active {
-  box-shadow: 0 1px 0 color-mix(in oklab, #fff 18%, transparent) inset;
-  transform: none;
+  transform: scale(0.985);
+}
+
+.hero__cta--primary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
 }
 
 .hero__cta-icon {
   flex: none;
-  opacity: 0.85;
-  transition: transform var(--motion-fast) var(--ease-emphasized);
+  opacity: 0.9;
+  transition: transform var(--motion-base) var(--ease-cinematic);
 }
 
-.hero__cta--primary:hover .hero__cta-icon {
-  transform: translateX(4px);
+.hero__cta--primary:hover .hero__cta-icon,
+.hero__cta--primary:focus-visible .hero__cta-icon {
+  transform: translateX(5px);
 }
 
 /* Enlace de eventos: subordinado al botón principal. Texto sin caja ni
@@ -445,30 +443,34 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
   align-items: center;
   background: transparent;
   border: 0;
-  color: var(--hero-ink-soft);
+  color: var(--hero-ink);
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-family);
   font-size: 13.5px;
   font-weight: 600;
   gap: 8px;
-  letter-spacing: 0.01em;
-  min-height: 44px;
-  padding: 0 4px;
+  letter-spacing: 0.02em;
+  min-height: 52px;
+  padding: 0 2px;
   position: relative;
-  transition: color var(--transition-fast);
+  transition: color var(--motion-base) var(--ease-cinematic);
 }
 
 .hero__events-link::after {
-  background: color-mix(in oklab, var(--color-accent) 75%, transparent);
-  bottom: 9px;
+  background: currentColor;
+  bottom: 14px;
   content: '';
   height: 1px;
-  left: 4px;
-  opacity: 0.4;
+  left: 2px;
+  opacity: 0.42;
   position: absolute;
-  right: 4px;
-  transition: opacity var(--motion-fast) var(--ease-out);
+  right: 22px;
+  transform: scaleX(0.42);
+  transform-origin: left center;
+  transition:
+    opacity var(--motion-base) var(--ease-cinematic),
+    transform var(--motion-slow) var(--ease-cinematic);
 }
 
 .hero__events-link:hover,
@@ -479,6 +481,7 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
 .hero__events-link:hover::after,
 .hero__events-link:focus-visible::after {
   opacity: 1;
+  transform: scaleX(1);
 }
 
 .hero__events-link:focus-visible {
@@ -489,16 +492,16 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
 
 .hero__events-link-icon {
   flex: none;
-  opacity: 0.6;
+  opacity: 0.72;
   transition:
-    opacity var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
+    opacity var(--motion-base) var(--ease-cinematic),
+    transform var(--motion-base) var(--ease-cinematic);
 }
 
 .hero__events-link:hover .hero__events-link-icon,
 .hero__events-link:focus-visible .hero__events-link-icon {
   opacity: 1;
-  transform: translateX(3px);
+  transform: translateX(4px);
 }
 
 .hero__cta-label--short {
@@ -702,11 +705,23 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
 
   .hero__cta:hover,
   .hero__cta:active,
+  .hero__cta--primary:hover .hero__cta-icon,
+  .hero__cta--primary:focus-visible .hero__cta-icon,
   .hero__events-link:hover .hero__events-link-icon,
-  .hero__events-link:focus-visible .hero__events-link-icon {
+  .hero__events-link:focus-visible .hero__events-link-icon,
+  .hero__events-link:hover::after,
+  .hero__events-link:focus-visible::after {
     transform: none;
   }
 
+  .hero__events-link::after {
+    opacity: 0.7;
+    transform: none;
+  }
+
+  .hero__cta,
+  .hero__cta-icon,
+  .hero__events-link,
   .hero__events-link::after,
   .hero__events-link-icon {
     transition: none;

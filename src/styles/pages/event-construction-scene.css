@@ -10,15 +10,20 @@
 
 .construction-scene__figure {
   display: grid;
-  gap: 12px;
+  gap: 8px;
   margin: 0;
+  min-width: 0;
 }
 
-.construction-scene__svg {
+.construction-scene__stage {
+  aspect-ratio: 16 / 6.4;
+  min-height: 168px;
+  width: 100%;
+}
+
+.construction-scene__canvas {
   display: block;
-  height: auto;
-  max-width: 100%;
-  overflow: visible;
+  height: 100%;
   width: 100%;
 }
 

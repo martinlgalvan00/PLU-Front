@@ -129,7 +129,8 @@ export default function NationalPrimeTime({ copy, edition, sources = [] }) {
           ))}
         </Reveal>
 
-        {/* Por qué: el verbo es la jerarquía; sin íconos que repitan lo dicho. */}
+        {/* Por qué: el verbo abre la fila y la frase lo completa. Sin grilla
+            de features ni íconos que repitan lo dicho. */}
         <div className="national-prime__why">
           <Reveal className="national-prime__why-head" variant="up">
             <h3 id="national-prime-why" className="national-prime__note-title">
@@ -139,7 +140,8 @@ export default function NationalPrimeTime({ copy, edition, sources = [] }) {
           <ul className="national-prime__reasons" aria-labelledby="national-prime-why">
             {prime.why.reasons.map((reason) => (
               <Reveal as="li" key={reason.verb} className="national-prime__reason" variant="up">
-                <strong>{reason.verb}</strong> {reason.text}
+                <strong>{reason.verb}</strong>
+                <span>{reason.text}</span>
               </Reveal>
             ))}
           </ul>

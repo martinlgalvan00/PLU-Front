@@ -30,7 +30,7 @@ const MAX_BACKDATE_MS = 3 * 60 * 60_000
 const MAX_FUTURE_MS = 2 * 60_000
 
 const BASE_COLUMNS =
-  'id, account_id, account_label, role, gate, ok, note, topics, pending_offline, online, app_release, answered_at, received_at, status, resolved_by, resolved_at, resolution_note'
+  'id, account_id, account_label, role, gate, ok, note, topics, pending_offline, online, app_release, device_id, answered_at, received_at, status, resolved_by, resolved_at, resolution_note'
 // Llegan con 20280128100000. Sin esa migración se lee y se guarda sin ellas.
 const EXTRA_COLUMNS = ', client_errors, request_id'
 /** Un pedido de chequeo nuevo no sale si hubo otro hace menos de esto. */
@@ -144,6 +144,7 @@ export function mapPulse(row) {
     pendingOffline: row.pending_offline ?? null,
     online: row.online ?? null,
     release: row.app_release ?? null,
+    deviceId: row.device_id ?? null,
     answeredAt: row.answered_at,
     status: row.status,
     resolvedBy: row.resolved_by ? pulseDisplayName(row.resolved_by) : null,
@@ -166,9 +167,13 @@ export function mapPulseRequest(row) {
 
 /**
  * Quién contestó desde el último pedido y quién falta. "Falta" = estaba
- * activo cuando se pidió (contestó en las 2 h anteriores) y no contestó después.
+ * activo cuando se pidió (contestó en las 2 h anteriores), no contestó después
+ * y todavía no se fue (su última respuesta tiene menos de 2 h): quien terminó
+ * su turno después del pedido no puede quedar "faltando" para siempre.
+ * `open`: el pedido es de los últimos 50 min. Pasado eso, quien no contestó ya
+ * figura como atrasado y el veredicto no lo cuenta dos veces.
  */
-export function summarizePulseRequest(request, pulses) {
+export function summarizePulseRequest(request, pulses, now = Date.now()) {
   if (!request) return null
   const at = Date.parse(request.requestedAt)
   const answered = new Map()
@@ -181,8 +186,10 @@ export function summarizePulseRequest(request, pulses) {
       if (!expected.has(pulse.accountId)) expected.set(pulse.accountId, pulse)
     }
   }
+  const goneBefore = now - PULSE_GONE_MINUTES * 60_000
   const missing = [...expected.values()]
     .filter((pulse) => !answered.has(pulse.accountId))
+    .filter((pulse) => Date.parse(pulse.answeredAt) >= goneBefore)
     .map((pulse) => ({ accountId: pulse.accountId, name: pulse.name, gate: pulse.gate }))
     .sort((a, b) => a.name.localeCompare(b.name))
   const replies = [...answered.values()]
@@ -193,6 +200,7 @@ export function summarizePulseRequest(request, pulses) {
     issues: replies.filter((pulse) => !pulse.ok).length,
     expected: replies.length + missing.length,
     missing,
+    open: now - at <= (PULSE_INTERVAL_MINUTES + PULSE_GRACE_MINUTES) * 60_000,
   }
 }
 
@@ -216,16 +224,29 @@ const STATE_RANK = { issue: 0, late: 1, ok: 2, gone: 3 }
 export function summarizePulses(
   rows,
   openRows = [],
-  { now = Date.now(), windowHours = DEFAULT_WINDOW_HOURS, lastRequest = null } = {},
+  {
+    now = Date.now(),
+    windowHours = DEFAULT_WINDOW_HOURS,
+    lastRequest = null,
+    currentRelease = null,
+  } = {},
 ) {
   const pulses = rows.map(mapPulse).sort((a, b) => Date.parse(b.answeredAt) - Date.parse(a.answeredAt))
   const hourAgo = now - 60 * 60_000
   const lastHour = pulses.filter((pulse) => Date.parse(pulse.answeredAt) >= hourAgo)
   const lastHourOk = lastHour.filter((pulse) => pulse.ok).length
 
-  // Una fila por persona: la última respuesta manda.
+  // Una fila por persona: la última respuesta manda. Los ingresos sin enviar
+  // son por teléfono: con dos teléfonos se suma la última respuesta de cada
+  // uno (de los últimos 50 min), no solo la del que contestó último.
+  const freshSince = now - (PULSE_INTERVAL_MINUTES + PULSE_GRACE_MINUTES) * 60_000
   const byAccount = new Map()
+  const devicesByAccount = new Map()
   for (const pulse of pulses) {
+    const devices = devicesByAccount.get(pulse.accountId) ?? new Map()
+    devicesByAccount.set(pulse.accountId, devices)
+    const deviceKey = pulse.deviceId ?? ''
+    if (!devices.has(deviceKey)) devices.set(deviceKey, pulse)
     const person = byAccount.get(pulse.accountId)
     if (!person) {
       byAccount.set(pulse.accountId, {
@@ -249,6 +270,16 @@ export function summarizePulses(
       if (!pulse.ok) person.issues += 1
       if (Date.parse(pulse.answeredAt) >= hourAgo) person.errorsLastHour += pulse.clientErrors ?? 0
     }
+  }
+  for (const person of byAccount.values()) {
+    const latestByDevice = [...devicesByAccount.get(person.accountId).values()]
+    if (latestByDevice.length < 2) continue
+    const freshDevices = latestByDevice.filter((pulse) => Date.parse(pulse.answeredAt) >= freshSince)
+    if (freshDevices.length < 2) continue
+    person.pendingOffline = freshDevices.reduce((sum, pulse) => sum + (pulse.pendingOffline ?? 0), 0)
+    // Sin señal si alguno de sus teléfonos al día dijo que no tenía.
+    if (freshDevices.some((pulse) => pulse.online === false)) person.online = false
+    person.devices = freshDevices.length
   }
   const people = [...byAccount.values()]
     .map((person) => ({ ...person, state: pulsePersonState(person.lastAnsweredAt, person.lastStatus, now) }))
@@ -304,17 +335,22 @@ export function summarizePulses(
   const active = people.filter((person) => person.state !== 'gone')
   // Señal y cola sin sincronizar valen lo que la última respuesta: una de hace
   // más de 50 min ya no describe el teléfono (pudo reconectarse y sincronizar).
-  const freshSince = now - (PULSE_INTERVAL_MINUTES + PULSE_GRACE_MINUTES) * 60_000
   const fresh = active.filter((person) => Date.parse(person.lastAnsweredAt) >= freshSince)
-  // Qué versión de la app tiene cada teléfono activo: la más usada suele ser
-  // la vigente; las demás son pestañas que no recargaron después de un deploy.
+  // Qué versión de la app tiene cada teléfono que contestó en los últimos
+  // 50 min (una respuesta más vieja no dice qué tiene hoy: pudo recargar).
+  // Vigente = la del servidor (el commit del deploy, `currentRelease`): votar
+  // por la más usada marcaba como viejos a los primeros que recargaban después
+  // de un deploy. Sin `currentRelease` (local) no se marca a nadie.
   const releaseCounts = new Map()
-  for (const person of active) {
+  for (const person of fresh) {
     if (person.release) releaseCounts.set(person.release, (releaseCounts.get(person.release) ?? 0) + 1)
   }
   const releases = [...releaseCounts.entries()]
-    .map(([release, count]) => ({ release, people: count }))
-    .sort((a, b) => b.people - a.people || a.release.localeCompare(b.release))
+    .map(([release, count]) => ({ release, people: count, current: Boolean(currentRelease) && release === currentRelease }))
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.people - a.people || a.release.localeCompare(b.release))
+  const outdatedPeople = currentRelease
+    ? fresh.filter((person) => person.release && person.release !== currentRelease).length
+    : 0
 
   return {
     serverNow: new Date(now).toISOString(),
@@ -335,6 +371,7 @@ export function summarizePulses(
       pendingOffline: fresh.reduce((sum, person) => sum + (person.pendingOffline ?? 0), 0),
       clientErrorsLastHour: lastHour.reduce((sum, pulse) => sum + (pulse.clientErrors ?? 0), 0),
       offlinePeople: fresh.filter((person) => person.online === false).length,
+      outdatedPeople,
       resolvedInWindow: resolveMinutes.length,
       resolveMedianMinutes,
       oldestOpenMinutes: Number.isFinite(oldestOpenAt) ? Math.max(0, Math.round((now - oldestOpenAt) / 60_000)) : null,
@@ -344,12 +381,49 @@ export function summarizePulses(
     openIssues,
     issues,
     releases,
-    lastRequest: summarizePulseRequest(lastRequest, pulses),
+    lastRequest: summarizePulseRequest(lastRequest, pulses, now),
   }
 }
 
 /** Margen antes del turno de una zona: el equipo llega y arma el puesto antes. */
 const AREA_SHIFT_LEAD_MS = 30 * 60_000
+
+function zoneOnShift(zone, now) {
+  const start = zone.shiftStart ? Date.parse(new Date(zone.shiftStart).toISOString()) : null
+  const end = zone.shiftEnd ? Date.parse(new Date(zone.shiftEnd).toISOString()) : null
+  return (start === null || now >= start - AREA_SHIFT_LEAD_MS) && (end === null || now <= end)
+}
+
+/**
+ * Quien está asignado a una zona cuyo turno terminó no está "atrasado": dejó
+ * de contestar porque se fue. Sin esto, al cierre de cada turno toda esa gente
+ * pasaba a Atrasado ~70 min y el veredicto se ponía en ámbar. Pasa a "fuera de
+ * turno" (gone) y se recuentan los totales que dependen del estado.
+ *
+ * @param {ReturnType<typeof summarizePulses>} summary
+ * @param {object[]} zones  mismas zonas que `summarizePulseAreas`
+ */
+export function applyZoneShifts(summary, zones = [], now = Date.now()) {
+  const offShift = new Set()
+  for (const zone of zones) {
+    if (zoneOnShift(zone, now)) continue
+    for (const member of Array.isArray(zone.members) ? zone.members : []) offShift.add(member.id)
+  }
+  if (!offShift.size) return summary
+  const people = summary.people.map((person) =>
+    person.state === 'late' && offShift.has(person.accountId) ? { ...person, state: 'gone' } : person,
+  )
+  const active = people.filter((person) => person.state !== 'gone')
+  return {
+    ...summary,
+    people,
+    totals: {
+      ...summary.totals,
+      activePeople: active.length,
+      latePeople: active.filter((person) => person.state === 'late').length,
+    },
+  }
+}
 
 /**
  * Estado por área (zona de seguridad del evento) para la pestaña Métricas.
@@ -368,12 +442,10 @@ export function summarizePulseAreas(people = [], openIssues = [], zones = [], no
   const zoneByName = new Map()
   const areas = zones.map((zone) => {
     const members = Array.isArray(zone.members) ? zone.members : []
-    const start = zone.shiftStart ? Date.parse(new Date(zone.shiftStart).toISOString()) : null
-    const end = zone.shiftEnd ? Date.parse(new Date(zone.shiftEnd).toISOString()) : null
     const area = {
       name: zone.name,
       zone: true,
-      onShift: (start === null || now >= start - AREA_SHIFT_LEAD_MS) && (end === null || now <= end),
+      onShift: zoneOnShift(zone, now),
       assigned: members.length,
       memberIds: new Set(members.map((member) => member.id)),
       members,
@@ -422,6 +494,8 @@ export function summarizePulseAreas(people = [], openIssues = [], zones = [], no
       else if (area.onShift && area.assigned > 0 && area.people.length === 0) state = 'silent'
       else if (late) state = 'late'
       else if (area.people.length) state = 'ok'
+      // En turno y sin nadie asignado: no es "fuera de turno".
+      else if (area.zone && area.onShift && area.assigned === 0) state = 'unstaffed'
       return {
         name: area.name,
         zone: area.zone,
@@ -530,7 +604,7 @@ export function createStaffPulseRepository(client) {
     },
 
     /** Ventana reciente, problemas abiertos y último pedido: tres lecturas en paralelo. */
-    async summary(eventId, { windowHours = DEFAULT_WINDOW_HOURS, now = Date.now() } = {}) {
+    async summary(eventId, { windowHours = DEFAULT_WINDOW_HOURS, now = Date.now(), currentRelease = null } = {}) {
       const since = new Date(now - windowHours * 60 * 60_000).toISOString()
       const [recent, open, request] = await Promise.all([
         withColumns((cols) =>
@@ -563,6 +637,7 @@ export function createStaffPulseRepository(client) {
         now,
         windowHours,
         lastRequest: request,
+        currentRelease,
       })
     },
 

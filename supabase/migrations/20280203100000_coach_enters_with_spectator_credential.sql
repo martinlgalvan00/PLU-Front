@@ -23,9 +23,10 @@
 -- admittedVia = 'bundle_sibling', admittedTicketId, admittedCredentialLabel.
 --
 -- Sin zona del puesto (panel) o en cualquier otra zona, todo sigue igual.
--- Cuerpo copiado de su última definición (20280115100000); los cambios están
--- marcados con "12/12". plu_private.ticket_bundle_sibling_entry vigente es la
--- de 20280123100000 y no cambia.
+-- Cuerpo copiado de su última definición (20280131100000, un QR por
+-- entrenador: clave del ingreso por zona); los cambios están marcados con
+-- "12/12". plu_private.ticket_bundle_sibling_entry y ticket_zone_window_key
+-- vigentes son las de 20280131100000 y no cambian.
 
 -- ── Hermana del juego que abre la puerta general ───────────────────────────
 
@@ -51,8 +52,6 @@ $$;
 
 revoke all on function plu_private.ticket_bundle_gate_sibling(uuid) from public, anon, authenticated;
 
--- ── staff_check_in_ticket ──────────────────────────────────────────────────
-
 create or replace function public.staff_check_in_ticket(
   p_qr_token uuid, p_gate text, p_actor text, p_zone_scope text
 )
@@ -72,6 +71,7 @@ declare
   v_ticket_id uuid;
   v_now timestamptz;
   v_locked int := 0;
+  v_window_key text;
 begin
   select id into v_ticket_id from public.tickets where qr_token = p_qr_token;
   if not found then raise exception 'Entrada no encontrada.' using errcode = 'PLU02'; end if;
@@ -140,16 +140,23 @@ begin
     end if;
   end if;
 
+  -- 13/12: el ingreso a la entrada en calor de una credencial que también abre
+  -- la puerta general se guarda con su propia clave (warmup:<jornada>). Así la
+  -- unicidad (entrada, clave) da un ingreso por zona y por jornada, y el de la
+  -- puerta sigue siendo uno por persona.
+  v_window_key := plu_private.ticket_zone_window_key(
+    v_ticket.credential_scopes, p_zone_scope, v_access.access_window_key);
+
   begin
     insert into public.check_ins(event_id, attendee_kind, ticket_id, gate, scanned_by_label, access_window_key)
-    values (v_ticket.event_id, 'spectator', v_ticket.id, nullif(trim(p_gate), ''), left(p_actor, 200), v_access.access_window_key)
+    values (v_ticket.event_id, 'spectator', v_ticket.id, nullif(trim(p_gate), ''), left(p_actor, 200), v_window_key)
     returning * into v_checkin;
   exception when unique_violation then
     raise exception 'Esta entrada ya fue utilizada para esta jornada.' using errcode = 'PLU06';
   end;
   insert into public.domain_audit_logs(action, entity_type, entity_id, actor_type, actor_id, metadata)
   values ('ticket.checked_in', 'ticket', v_ticket.id::text, 'staff', p_actor,
-    jsonb_build_object('accessWindowKey', v_access.access_window_key, 'validFrom', v_access.valid_from,
+    jsonb_build_object('accessWindowKey', v_window_key, 'zoneScope', p_zone_scope, 'validFrom', v_access.valid_from,
       'validUntil', v_access.valid_until, 'bundleId', v_ticket.bundle_id,
       'lockedCredentials', v_locked)
     -- 12/12: qué credencial se escaneó cuando entró con la hermana.

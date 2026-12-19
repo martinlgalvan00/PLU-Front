@@ -74,6 +74,21 @@ describe('zonas de seguridad — /api/security-zones', () => {
     }
   })
 
+  it('crea un control de ingreso (segunda puerta)', async () => {
+    const { cookie, target } = await setup()
+    try {
+      const created = await fetch(`${target.url}/api/security-zones`, {
+        method: 'POST',
+        headers: authHeaders(cookie),
+        body: JSON.stringify({ eventId: EVENT.id, eventSlug: EVENT.slug, name: 'Puerta 2', scope: 'gate_control' }),
+      })
+      expect(created.status).toBe(201)
+      expect((await created.json()).zone).toMatchObject({ name: 'Puerta 2', scope: 'gate_control' })
+    } finally {
+      await target.close()
+    }
+  })
+
   it('rechaza dos zonas con el mismo nombre en el mismo evento', async () => {
     const { cookie, target } = await setup({
       zones: [

@@ -1,6 +1,7 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/event-landing-themes.css'
 import '../styles/pages/events.css'
+import '../styles/components/page-skeleton.css'
 import '../styles/layout/design-page-notebook.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowRight, CalendarDays, Ticket } from 'lucide-react'
@@ -57,7 +58,7 @@ import {
 import { money } from '../lib/format.js'
 import { useResource } from '../lib/resourceCache.js'
 import { PUBLIC_RESOURCES } from '../services/publicViewData.js'
-import ListSkeleton from '../components/ui/ListSkeleton.jsx'
+import EventsCatalogSkeleton from '../components/ui/EventsCatalogSkeleton.jsx'
 import { env } from '../config/env.js'
 import { canBuyEventTickets, isEventRegistrationOpen } from '../lib/eventPublicActions.js'
 import { ticketOfferCopyKey } from '../lib/ticketSalesState.js'
@@ -99,8 +100,9 @@ function EventsDetailPanel({
     isPaidCheckoutOpen(event, env, new Date(), { checkoutKind: 'registration' })
   const statusAllowsRegister =
     event.status === 'inscripcion_abierta' || event.status === 'cupos_limitados'
-  const canRegister = checkoutOpen && statusAllowsRegister && athleteStatus !== 'registered'
-  const showComingSoonCta = !checkoutOpen && statusAllowsRegister && athleteStatus !== 'registered'
+  const holdsSpot = athleteStatus === 'registered' || athleteStatus === 'observed'
+  const canRegister = checkoutOpen && statusAllowsRegister && !holdsSpot
+  const showComingSoonCta = !checkoutOpen && statusAllowsRegister && !holdsSpot
   const statusCopy = t(`pages.events.statusCopy.${event.status}`)
   const hasStatusCopy = statusCopy && statusCopy !== `pages.events.statusCopy.${event.status}`
   const athleteStatusLabel = athleteStatus ? t(`pages.events.athleteStatus.${athleteStatus}`) : null
@@ -412,6 +414,22 @@ function EventsAudienceTicketsPanel({ event, locale, offer, onBuyTickets, t, min
   const closedKey = ticketOfferCopyKey(offer)
   const closedLabel = closedKey ? t(closedKey) : null
 
+  if (offer?.status === 'pending') {
+    return (
+      <section
+        className={`events-public-tickets events-public-tickets--pending${minimal ? ' events-public-tickets--minimal' : ''}`}
+        aria-labelledby="events-public-tickets-title"
+        aria-busy="true"
+      >
+        <h3 id="events-public-tickets-title" className="events-public-tickets__title">
+          {t(minimal ? 'pages.events.publicTicketsTitleShort' : 'pages.events.publicTicketsTitle')}
+        </h3>
+        <span className="page-skeleton__bar page-skeleton__bar--strong" style={{ '--w': '7rem' }} />
+        <span className="page-skeleton__bar" style={{ '--w': '4.5rem' }} />
+      </section>
+    )
+  }
+
   if (minimal) {
     return (
       <section
@@ -612,6 +630,7 @@ export default function EventsPage({
   const selected = events.find((event) => event.slug === selectedSlug) ?? null
   const [filter, setFilter] = useState('all')
   const [calendarFocus, setCalendarFocus] = useState(spotlightEvent?.dateISO ?? '2026-12-01')
+  const [calendarFocusNonce, setCalendarFocusNonce] = useState(0)
 
   // El catálogo público llega de forma asíncrona. Si el deep-link apunta a
   // un evento que todavía no estaba en el seed inicial, no hay que perder ese
@@ -676,6 +695,7 @@ export default function EventsPage({
   function focusEvent(event, { revealPanel = false } = {}) {
     setSelectedSlug(event.slug)
     setCalendarFocus(event.dateISO)
+    setCalendarFocusNonce((current) => current + 1)
     if (!revealPanel || typeof window === 'undefined') return
     if (!window.matchMedia('(max-width: 1023px)').matches) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -828,7 +848,7 @@ export default function EventsPage({
           </section>
         ) : null}
 
-        {catalogLoading ? <ListSkeleton rows={3} label={t('pages.events.catalogLoading')} /> : null}
+        {catalogLoading ? <EventsCatalogSkeleton label={t('pages.events.catalogLoading')} /> : null}
 
         {seasonEmpty || catalogLoading ? null : (
           <>
@@ -937,44 +957,47 @@ export default function EventsPage({
                     events={filteredEvents}
                     initialDate="2026-12-01"
                     focusDateISO={calendarFocus}
+                    focusNonce={calendarFocusNonce}
                     selectedEventSlug={selected?.slug}
                     onEventSelect={(event) => focusEvent(event, { revealPanel: true })}
                   />
                 </div>
                 <div className="events-calendar-board__panel" id="events-selected-panel">
-                  <MotionContentSwap swapKey={selected?.slug || 'none'}>
-                    <EventsDetailPanel
-                      event={selected}
-                      minimal
-                      athleteStatus={
-                        selected
-                          ? resolveAthleteEventStatus({
-                              event: selected,
-                              session,
-                              registrations,
-                              memberships,
-                            })
-                          : null
-                      }
-                      onRegister={selected ? () => handleRegister(selected) : undefined}
-                      onViewEvent={selected ? () => openEvent(selected) : undefined}
-                      registerLabel={registerLabel}
-                      comboOffer={selectedComboOffer}
-                      comboPricing={selectedComboPricing}
-                      registrationCheckoutEnabled={registrationCheckoutEnabled}
-                      t={t}
-                    />
+                  <MotionContentSwap swapKey={selected?.slug || ticketsEvent?.slug || 'none'}>
+                    <div className="events-calendar-board__selection">
+                      <EventsDetailPanel
+                        event={selected}
+                        minimal
+                        athleteStatus={
+                          selected
+                            ? resolveAthleteEventStatus({
+                                event: selected,
+                                session,
+                                registrations,
+                                memberships,
+                              })
+                            : null
+                        }
+                        onRegister={selected ? () => handleRegister(selected) : undefined}
+                        onViewEvent={selected ? () => openEvent(selected) : undefined}
+                        registerLabel={registerLabel}
+                        comboOffer={selectedComboOffer}
+                        comboPricing={selectedComboPricing}
+                        registrationCheckoutEnabled={registrationCheckoutEnabled}
+                        t={t}
+                      />
+                      {ticketsEvent ? (
+                        <EventsAudienceTicketsPanel
+                          event={ticketsEvent}
+                          locale={locale}
+                          minimal
+                          offer={ticketsOffer}
+                          onBuyTickets={() => onNavigate('tickets', { eventSlug: ticketsEvent.slug })}
+                          t={t}
+                        />
+                      ) : null}
+                    </div>
                   </MotionContentSwap>
-                  {ticketsEvent ? (
-                    <EventsAudienceTicketsPanel
-                      event={ticketsEvent}
-                      locale={locale}
-                      minimal
-                      offer={ticketsOffer}
-                      onBuyTickets={() => onNavigate('tickets', { eventSlug: ticketsEvent.slug })}
-                      t={t}
-                    />
-                  ) : null}
                 </div>
               </div>
             </Reveal>

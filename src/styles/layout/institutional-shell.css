@@ -1726,9 +1726,13 @@ html.plu-drawer-open body {
 }
 
 [data-theme='dark'] .plu-drawer__account-logout,
-[data-theme='dark'] .plu-drawer__footer-login,
 [data-theme='dark'] .plu-drawer__footer-link {
   color: rgba(236, 236, 232, 0.48);
+}
+
+[data-theme='dark'] .plu-drawer__footer-login {
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #ecece8;
 }
 
 [data-theme='dark'] .plu-drawer__account-logout:hover,
@@ -1995,7 +1999,7 @@ html.plu-drawer-open body {
 
 .plu-drawer__nav-primary {
   display: grid;
-  gap: 12px;
+  gap: 22px;
 }
 
 .plu-drawer__program,
@@ -2108,7 +2112,7 @@ html.plu-drawer-open body {
 }
 
 .plu-drawer__program .plu-drawer__row--feature .plu-drawer__row-copy strong {
-  color: var(--institution-text-muted);
+  color: var(--institution-text);
   display: inline-block;
   font-family: var(--font-display);
   font-size: clamp(20px, 5.8vw, 24px);
@@ -2148,6 +2152,11 @@ html.plu-drawer-open body {
 }
 
 /* Índice operativo — Tienda, Calendario, Resultados, Récords. Sin bajada dorada. */
+
+.plu-drawer__index {
+  border-top: 1px solid var(--institution-border);
+  padding-top: 12px;
+}
 
 .plu-drawer__index .plu-drawer__row--flush {
   border-top: 0;
@@ -2210,11 +2219,11 @@ html.plu-drawer-open body {
   border: 0;
   border-radius: 0;
   border-top: 1px solid var(--institution-border);
-  column-gap: 16px;
+  column-gap: 28px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-top: auto;
-  padding: 8px 0 4px;
+  padding: 16px 0 4px;
   row-gap: 0;
 }
 
@@ -2235,7 +2244,7 @@ html.plu-drawer-open body {
 
 .plu-drawer__nav-secondary .plu-drawer__row--flush .plu-drawer__row-copy strong {
   color: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 550;
   letter-spacing: -0.01em;
   text-transform: none;
@@ -2425,34 +2434,33 @@ html.plu-drawer-open body {
 
 .plu-drawer__footer-login {
   align-items: center;
-  background: color-mix(in srgb, var(--institution-gold) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--institution-gold) 48%, var(--institution-border));
-  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--institution-border);
+  border-radius: var(--border-radius-sm);
   color: var(--institution-text);
   cursor: pointer;
   display: inline-flex;
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  height: 32px;
+  height: auto;
   justify-content: center;
   justify-self: stretch;
-  letter-spacing: 0.08em;
-  min-height: 32px;
-  padding: 0 14px;
+  letter-spacing: 0.14em;
+  min-height: 44px;
+  padding: 0 16px;
   text-transform: uppercase;
   transition:
-    background-color var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
+    color var(--motion-fast) var(--ease-out);
   width: 100%;
 }
 
 .plu-drawer__footer-login:hover,
 .plu-drawer__footer-login.is-active,
 .plu-drawer__footer-login:focus-visible {
-  background: var(--institution-gold-soft);
-  border-color: color-mix(in srgb, var(--institution-gold) 78%, var(--institution-border));
+  background: transparent;
+  border-color: var(--institution-text);
   outline: none;
 }
 

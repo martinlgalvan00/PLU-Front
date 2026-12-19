@@ -113,18 +113,8 @@ function QueueItemRow({
           {!isPaymentTask && item.meta ? (
             <span className="action-queue__tag">{item.meta}</span>
           ) : null}
-          {isPaymentTask && hasProof ? (
-            <button
-              type="button"
-              className="action-queue__proof action-queue__proof--ok"
-              onClick={(event) => {
-                event.stopPropagation()
-                onOpenReview(item, 'view')
-              }}
-            >
-              {t('admin.paymentValidation.viewProof')}
-            </button>
-          ) : null}
+          {/* El comprobante se revisa en Validar o Ver. En la fila solo queda
+              el aviso cuando todavía no hay archivo que mirar. */}
           {isPaymentTask && !hasProof ? (
             <span className="action-queue__proof">{t('admin.actionQueue.proofMissing')}</span>
           ) : null}

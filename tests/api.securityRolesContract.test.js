@@ -37,6 +37,33 @@ const DOOR_ALLOWED = [
   'GET /api/tickets/checkin/station/portrait',
   'POST /api/tickets/checkin/station',
   'POST /api/tickets/checkin/station/sync',
+  // Venta en puerta (12/12): vender, habilitar con comprobante y descartar,
+  // siempre sobre el evento asignado (tests/api.doorSale.test.js).
+  'POST /api/tickets/orders/:orderId/door-approve',
+  'POST /api/tickets/orders/:orderId/door-discard',
+  'POST /api/tickets/orders/manual',
+  // Aprobar QRs (12/12): la fila de compras manuales de su evento, la foto,
+  // aprobar, reenviar el QR y corregir el mail (tests/api.doorQueue.test.js).
+  'GET /api/tickets/door-queue/:eventSlug',
+  'GET /api/tickets/orders/:orderId/door-proof',
+  'POST /api/tickets/orders/:orderId/door-enable',
+  'POST /api/tickets/orders/:orderId/door-proof-upload',
+  'POST /api/tickets/orders/:orderId/door-resend',
+  'POST /api/tickets/orders/:orderId/door-email',
+  // Compartir entrada (12/12): los pases de una compra aprobada, auditado.
+  'POST /api/tickets/orders/:orderId/door-passes',
+  // Dar de baja (12/12, pedido del usuario): rechazar una compra pendiente,
+  // anular una entrada aprobada y deshacerlo, sobre su evento.
+  'POST /api/tickets/orders/:orderId/door-reject',
+  'POST /api/tickets/orders/:orderId/door-cancel',
+  'POST /api/tickets/orders/:orderId/door-reinstate',
+  // Alta sin cargo de entrenador o espectador, también sobre su evento.
+  'POST /api/tickets/orders/door-courtesy',
+  // Entrada → Atleta: buscar al competidor, reenviarle el QR o confirmar su
+  // inscripción con motivo, sobre su evento (tests/api.doorAthletes.test.js).
+  'GET /api/tickets/door-athletes/:eventSlug',
+  'GET /api/tickets/door-person/:eventSlug',
+  'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
   // Pulso "¿Está todo OK?" cada 40 min: contesta y lee el último pedido; no ve el tablero.
   'POST /api/tickets/checkin/pulse',
   'GET /api/tickets/checkin/pulse/:eventSlug/request',
@@ -58,6 +85,7 @@ const COORDINATOR_ALLOWED = [
   'GET /api/auth/security-users',
   'GET /api/auth/security-users/:userId/access-link',
   'GET /api/auth/security-users/access-activity',
+  'PATCH /api/auth/security-users/:userId/profile',
   'PATCH /api/auth/security-users/:userId/status',
   'POST /api/auth/security-users',
   'POST /api/auth/security-users/:userId/access-link',
@@ -87,6 +115,46 @@ const COORDINATOR_ALLOWED = [
   'POST /api/tickets/checkin/scan-events',
   'POST /api/tickets/checkin/trail',
   'POST /api/tickets/door-code/athlete',
+  // Venta en puerta (12/12): vender, habilitar con comprobante y descartar,
+  // siempre sobre el evento asignado (tests/api.doorSale.test.js).
+  'POST /api/tickets/orders/:orderId/door-approve',
+  'POST /api/tickets/orders/:orderId/door-discard',
+  'POST /api/tickets/orders/manual',
+  // Aprobar QRs (12/12): la fila de compras manuales de su evento, la foto,
+  // aprobar, reenviar el QR y corregir el mail (tests/api.doorQueue.test.js).
+  'GET /api/tickets/door-queue/:eventSlug',
+  'GET /api/tickets/orders/:orderId/door-proof',
+  'POST /api/tickets/orders/:orderId/door-enable',
+  'POST /api/tickets/orders/:orderId/door-proof-upload',
+  'POST /api/tickets/orders/:orderId/door-resend',
+  'POST /api/tickets/orders/:orderId/door-email',
+  // Compartir entrada (12/12): los pases de una compra aprobada, auditado.
+  'POST /api/tickets/orders/:orderId/door-passes',
+  // Dar de baja (12/12, pedido del usuario): rechazar una compra pendiente,
+  // anular una entrada aprobada y deshacerlo, sobre su evento.
+  'POST /api/tickets/orders/:orderId/door-reject',
+  'POST /api/tickets/orders/:orderId/door-cancel',
+  'POST /api/tickets/orders/:orderId/door-reinstate',
+  // Alta sin cargo de entrenador o espectador, también sobre su evento.
+  'POST /api/tickets/orders/door-courtesy',
+  // Entrada → Atleta: buscar al competidor, reenviarle el QR o confirmar su
+  // inscripción con motivo, sobre su evento (tests/api.doorAthletes.test.js).
+  'GET /api/tickets/door-athletes/:eventSlug',
+  'GET /api/tickets/door-person/:eventSlug',
+  'POST /api/tickets/door-athletes/:eventSlug/:registrationId/enable',
+  // Habilitar entradas (12/12, migración 20280126120000): lo mismo que el
+  // puesto sobre una orden de su evento -- acreditar, rechazar, reabrir,
+  // saldar y ver el comprobante. Cobros sigue afuera
+  // (tests/api.securityAdminPermissions.test.js).
+  'GET /api/tickets/orders/:orderId/proof',
+  'GET /api/tickets/orders/:orderId/proof-url',
+  'POST /api/tickets/orders/:orderId/approve',
+  'POST /api/tickets/orders/:orderId/reject',
+  'POST /api/tickets/orders/:orderId/reopen',
+  'POST /api/tickets/orders/:orderId/settle',
+  // Reenviar el QR desde «Vendidas» (12/12, pedido del usuario). Corregir el
+  // mail y dar de baja desde el panel siguen siendo de Finanzas.
+  'POST /api/tickets/orders/:orderId/resend',
   'POST /api/tickets/registrations/:registrationId/checkin',
   // Control del evento: lista sin señal, tablero, informe de escaneos y planilla (#184).
   'GET /api/tickets/allowlist/:eventSlug',

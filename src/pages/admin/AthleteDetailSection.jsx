@@ -8,6 +8,7 @@ import DetailTabs from '../../components/admin/DetailTabs.jsx'
 import { AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
 import AdminAthleteActivity from '../../components/admin/AdminAthleteActivity.jsx'
 import AthletePanelAccess from '../../components/admin/AthletePanelAccess.jsx'
+import CoachAvailabilitySwitch from '../../components/ui/CoachAvailabilitySwitch.jsx'
 import AdminMembershipCredential from '../../components/admin/AdminMembershipCredential.jsx'
 import AthleteMoneySummary from '../../components/admin/AthleteMoneySummary.jsx'
 import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
@@ -20,7 +21,7 @@ import Button from '../../components/ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { translateFilterOptions } from '../../i18n/adminHelpers.js'
 import { ATHLETE_FILTER_STATUSES, PAYMENT_METHODS } from '../../lib/constants.js'
-import { formatShortDate, money } from '../../lib/format.js'
+import { formatShortDate, money, tidyPersonName } from '../../lib/format.js'
 import { actorLabel, formatStateDateTime } from '../../lib/stateProvenance.js'
 import { canApproveManualOrder } from '../../services/paymentValidationService.js'
 import { isProfileNoticeComplete, getMissingProfileNoticeFields, profileFieldLabel } from '../../lib/athleteProfile.js'
@@ -79,6 +80,7 @@ export default function AthleteDetailSection({
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [editStatus, setEditStatus] = useState('')
   const [editGym, setEditGym] = useState('')
+  const [editIsCoach, setEditIsCoach] = useState(false)
   const [editBusy, setEditBusy] = useState(false)
   const [editError, setEditError] = useState('')
   const [noticeMessage, setNoticeMessage] = useState('')
@@ -275,6 +277,7 @@ export default function AthleteDetailSection({
   function openEdit() {
     setEditStatus(athlete.status ?? '')
     setEditGym(athlete.gym ?? '')
+    setEditIsCoach(athlete.isCoach === true)
     setEditError('')
     setIsEditOpen(true)
   }
@@ -290,7 +293,12 @@ export default function AthleteDetailSection({
     setEditError('')
     setEditBusy(true)
     try {
-      await onUpdate(athlete.id, { status: editStatus, gym: editGym.trim() })
+      const patch = { status: editStatus, gym: editGym.trim() }
+      // Sólo si cambió: sin la columna (base vieja) guardar fallaría.
+      if (athlete.coachAvailabilityEnabled && editIsCoach !== (athlete.isCoach === true)) {
+        patch.isCoach = editIsCoach
+      }
+      await onUpdate(athlete.id, patch)
       setIsEditOpen(false)
     } catch (error) {
       setEditError(error?.message ?? t('admin.athleteDetail.edit.error'))
@@ -345,7 +353,7 @@ export default function AthleteDetailSection({
         className="athlete-detail__profile"
         flat
         metaLayout="inline"
-        name={athlete.fullName}
+        name={tidyPersonName(athlete.fullName)}
         photoUrl={athlete.photoUrl}
         documentId={athlete.documentId}
         gym={athlete.gym}
@@ -457,6 +465,18 @@ export default function AthleteDetailSection({
               disabled={editBusy}
             />
           </label>
+          {athlete.coachAvailabilityEnabled ? (
+            <div className="athlete-detail__edit-coach">
+              <CoachAvailabilitySwitch
+                checked={editIsCoach}
+                onChange={setEditIsCoach}
+                disabled={editBusy}
+                label={t('admin.athleteDetail.edit.coachLabel')}
+                onHint={t('admin.athleteDetail.edit.coachOn')}
+                offHint={t('admin.athleteDetail.edit.coachOff')}
+              />
+            </div>
+          ) : null}
           <div className="athlete-detail__edit-actions">
             <Button type="button" disabled={editBusy} onClick={handleSaveEdit}>
               <Check size={14} aria-hidden />
@@ -644,6 +664,7 @@ export default function AthleteDetailSection({
                 mobile: 'badge',
                 render: (row) => (
                   <EntitlementStateCell
+                    sale
                     backing={backingByEntityId.get(row.id)}
                     status={row.status}
                   />
@@ -782,7 +803,7 @@ export default function AthleteDetailSection({
           onConfirm={() => void handleDeleteAthlete()}
           title={t('admin.athleteDetail.delete.confirmTitle')}
           description={t('admin.athleteDetail.delete.confirmDescription', {
-            name: athlete.fullName,
+            name: tidyPersonName(athlete.fullName),
             documentId: athlete.documentId,
             memberships: memberships.length,
             registrations: registrations.length,

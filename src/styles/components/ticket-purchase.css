@@ -141,6 +141,35 @@
   outline-offset: 2px;
 }
 
+/* Código para soporte: se lee en voz alta o se copia, así que va en mono y
+   sin cortarse. Las acciones van en fila y bajan de renglón en el teléfono. */
+.ticket-purchase__submit-error-code {
+  color: var(--color-text-primary);
+}
+
+.ticket-purchase__submit-error-code code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.ticket-purchase__submit-error-actions {
+  align-items: center;
+  column-gap: 20px;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+a.ticket-purchase__submit-error-help {
+  align-items: center;
+  display: inline-flex;
+}
+
+.ticket-purchase__submit-error-hint {
+  color: var(--color-text-secondary);
+}
+
 /* ─── Confirmación ───────────────────────────────────────────────── */
 .ticket-purchase--confirmation {
   display: flex;
@@ -431,6 +460,44 @@
   padding: 0;
 }
 
+/* El mail y su "¿Quisiste decir…?" van juntos, sin el hueco entre campos. */
+.ticket-purchase__email {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.ticket-purchase__email-fix {
+  background: transparent;
+  border: 1px dashed var(--color-brand-celeste);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  justify-self: start;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  text-align: left;
+  transition: border-color var(--transition-fast);
+}
+
+.ticket-purchase__email-fix:hover {
+  border-style: solid;
+}
+
+.ticket-purchase__email-fix:focus-visible {
+  outline: 2px solid var(--color-brand-celeste);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-purchase__email-fix {
+    transition: none;
+  }
+}
+
 .ticket-purchase__buyer-lead {
   color: var(--color-text-muted);
   font-size: 12px;
@@ -441,7 +508,7 @@
 .ticket-purchase--editorial .ticket-purchase__payment-options {
   border: none;
   display: grid;
-  gap: 0;
+  gap: 8px;
   margin: 0;
   padding: 0;
 }
@@ -454,56 +521,97 @@
   padding: 0 0 6px;
 }
 
+/* Cada medio es una opción de selección: marca | contenido. La marca repite
+   el estado del radio (oculto) para que se vea qué está elegido y que el
+   resto se puede tocar. Un solo acento: el de acción, en la elegida. */
 .ticket-purchase--editorial .ticket-purchase__payment-option {
-  align-content: start;
+  align-items: start;
   background: transparent;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid color-mix(in srgb, var(--color-border-subtle) 70%, transparent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  column-gap: 14px;
   cursor: pointer;
   display: grid;
-  gap: 4px;
+  grid-template-columns: 20px minmax(0, 1fr);
   min-height: 44px;
-  padding: 16px 0 14px 14px;
+  padding: 16px 18px;
   position: relative;
+  row-gap: 4px;
   transition:
     border-color var(--motion-fast, 160ms) var(--ease-out, ease),
     background-color var(--motion-fast, 160ms) var(--ease-out, ease);
 }
 
-.ticket-purchase--editorial .ticket-purchase__payment-option:first-of-type {
-  border-top: 0;
-  padding-top: 2px;
+.ticket-purchase--editorial .ticket-purchase__payment-option > :not(input, .ticket-purchase__payment-mark) {
+  grid-column: 2;
 }
 
+/* El radio real queda invisible pero en el CENTRO de la tarjeta: sin offsets
+   caía en la esquina superior izquierda, que con el borde redondeado está
+   fuera del área de clic de la tarjeta, y un clic sobre el radio (Playwright,
+   lectores que hacen clic en el control) caía en el fieldset y no elegía nada. */
 .ticket-purchase--editorial .ticket-purchase__payment-option input {
   height: 1px;
+  left: 50%;
   margin: 0;
   opacity: 0;
   pointer-events: none;
   position: absolute;
+  top: 50%;
   width: 1px;
 }
 
+.ticket-purchase--editorial .ticket-purchase__payment-mark {
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 50%;
+  display: grid;
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  height: 20px;
+  margin-top: 1px;
+  place-items: center;
+  transition: border-color var(--motion-fast, 160ms) var(--ease-out, ease);
+  width: 20px;
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-mark::after {
+  background: var(--color-brand-action);
+  border-radius: 50%;
+  content: '';
+  height: 10px;
+  transform: scale(0);
+  transition: transform var(--motion-fast, 160ms) var(--ease-out, ease);
+  width: 10px;
+}
+
 .ticket-purchase--editorial .ticket-purchase__payment-option:hover {
-  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border-color: var(--color-border-strong);
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-option.is-selected {
-  background: color-mix(in srgb, var(--color-brand-gold) 8%, transparent);
+  background: color-mix(in srgb, var(--color-brand-action) 7%, transparent);
+  border-color: var(--color-brand-action);
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-option.is-selected .ticket-purchase__payment-mark {
+  border-color: var(--color-brand-action);
+}
+
+.ticket-purchase--editorial .ticket-purchase__payment-option.is-selected .ticket-purchase__payment-mark::after {
+  transform: scale(1);
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-option:has(input:focus-visible) {
-  outline: 2px solid color-mix(in srgb, var(--color-brand-gold) 42%, transparent);
+  outline: 2px solid var(--color-brand-action);
   outline-offset: 2px;
 }
 
+/* Nombre a la izquierda, montos siempre a la derecha (también a 360 px). */
 .ticket-purchase--editorial .ticket-purchase__payment-head {
-  align-items: baseline;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  justify-content: space-between;
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-name {
@@ -511,120 +619,69 @@
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.02em;
+  line-height: 1.35;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-amounts {
-  align-items: end;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   justify-items: end;
   text-align: right;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-price {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: 22px;
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  margin-top: 0;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
   white-space: nowrap;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-hint {
   color: var(--color-text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-savings {
-  background: none;
-  border-radius: 0;
-  color: var(--plu-success-400);
-  display: inline-block;
+  color: var(--color-success-text);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  letter-spacing: -0.01em;
   line-height: 1.3;
-  padding: 0;
   white-space: nowrap;
 }
 
-[data-theme='light'] .ticket-purchase--editorial .ticket-purchase__payment-savings {
-  background: none;
-  color: var(--color-success-text);
-}
-
 .ticket-purchase--editorial .ticket-purchase__payment-assurance {
-  align-items: center;
-  border: 0;
-  color: var(--color-text-muted);
-  display: inline-flex;
-  font-size: 12px;
+  align-items: flex-start;
+  color: var(--color-text-secondary);
+  display: flex;
+  font-size: 12.5px;
   font-weight: 500;
   gap: 7px;
-  line-height: 1.4;
-  margin-top: 2px;
-  padding: 0;
+  line-height: 1.45;
+  margin-top: 4px;
 }
 
 .ticket-purchase--editorial .ticket-purchase__payment-assurance svg {
-  color: currentColor;
+  color: var(--color-brand-action);
   flex: 0 0 auto;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled {
-  cursor: not-allowed;
-  opacity: 0.72;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option.is-disabled:hover {
-  border-color: var(--color-border-subtle);
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  border-top: 1px solid color-mix(in srgb, var(--color-border-subtle) 70%, transparent);
-  margin-top: 0;
-  min-height: 0;
-  padding: 12px 0 2px 14px;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon:hover,
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon.is-disabled:hover {
-  background: transparent;
-  border-color: transparent;
-  border-top-color: var(--color-border-subtle);
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-name {
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.ticket-purchase--editorial .ticket-purchase__payment-option--soon .ticket-purchase__payment-hint {
-  color: var(--color-text-muted);
-  font-size: 12px;
+  margin-top: 2px;
 }
 
 @media (max-width: 480px) {
   .ticket-purchase--editorial .ticket-purchase__payment-option {
-    padding: 14px 0 12px 12px;
-  }
-
-  .ticket-purchase--editorial .ticket-purchase__payment-price {
-    font-size: 18px;
+    column-gap: 12px;
+    padding: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ticket-purchase--editorial .ticket-purchase__payment-option {
+  .ticket-purchase--editorial .ticket-purchase__payment-option,
+  .ticket-purchase--editorial .ticket-purchase__payment-mark,
+  .ticket-purchase--editorial .ticket-purchase__payment-mark::after {
     transition: none;
   }
 }
@@ -638,11 +695,6 @@
 
 .ticket-purchase__payment-note--auto {
   color: color-mix(in srgb, var(--color-brand-gold) 72%, var(--color-text-muted));
-}
-
-.ticket-purchase__payment-note--transfer {
-  border-left: 2px solid rgba(237, 176, 90, 0.55);
-  padding-left: 10px;
 }
 
 .ticket-purchase__payment-note--narrowed {
@@ -1179,4 +1231,43 @@
 .ticket-purchase__copyable > span {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+/* Modo puerta: con el comprobante subido, lo próximo es mostrar el DNI. */
+.ticket-purchase__door-done {
+  background: var(--color-success-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+}
+
+.ticket-purchase__door-done h3 {
+  color: var(--color-success-text);
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.ticket-purchase__door-done p {
+  margin: 0;
+}
+
+.ticket-purchase__door-code {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+.ticket-purchase__door-code span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.ticket-purchase__door-code strong {
+  font-size: 18px;
+  letter-spacing: 0.04em;
 }

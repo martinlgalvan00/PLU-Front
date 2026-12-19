@@ -53,6 +53,19 @@ export const createStaffUserSchema = z
   })
 
 /** Reenvío de invitación / reseteo de la credencial de una cuenta de staff. */
+// Corregir nombre o mail de una cuenta del panel. El mail es con lo que se
+// entra: cambiarlo emite una invitación nueva al mail corregido.
+export const updateStaffUserProfileSchema = z
+  .object({
+    name: z.string().trim().min(3, 'Ingresá un nombre de al menos 3 caracteres.').max(120).optional(),
+    email: z.string().trim().toLowerCase().email('Ingresá un correo válido.').optional(),
+    sendEmail: z.boolean().optional().default(true),
+    returnLink: z.boolean().optional().default(false),
+  })
+  .refine((value) => value.name !== undefined || value.email !== undefined, {
+    message: 'Cambiá el nombre o el mail.',
+  })
+
 export const resetStaffPasswordSchema = z.object({
   sendEmail: z.boolean().optional().default(true),
   returnLink: z.boolean().optional().default(false),
@@ -104,6 +117,17 @@ const optionalSecurityName = z.preprocess(
 )
 
 export const securityUserEmailSchema = z.string().trim().toLowerCase().email('Ingresá un correo válido.')
+
+// Lo mismo para una cuenta de Seguridad: entra con su enlace personal, así
+// que el mail sólo dice a dónde mandárselo.
+export const updateSecurityUserProfileSchema = z
+  .object({
+    name: z.string().trim().min(3, 'Ingresá un nombre de al menos 3 caracteres.').max(120).optional(),
+    email: securityUserEmailSchema.optional(),
+  })
+  .refine((value) => value.name !== undefined || value.email !== undefined, {
+    message: 'Cambiá el nombre o el mail.',
+  })
 
 export const createSecurityUserSchema = z.object({
   name: optionalSecurityName,

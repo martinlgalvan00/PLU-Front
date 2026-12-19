@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useCallback, useRef } from 'react'
+import { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react'
 import NavbarPublic from './components/layout/NavbarPublic.jsx'
 import MobileTabBar from './components/layout/MobileTabBar.jsx'
 import Footer from './components/layout/Footer.jsx'
@@ -30,16 +30,22 @@ import {
   matchRegistrationCheckoutRoute,
   pushRegistrationCheckoutRoute,
 } from './lib/registrationCheckoutRoute.js'
-import { matchAdminEventRoute } from './lib/adminEventRoute.js'
+import {
+  matchAdminEventRoute,
+  matchAdminPanelRoute,
+  pushAdminPanelRoute,
+} from './lib/adminEventRoute.js'
 import { isCanonicalPathname, resolvePathnamePublicView } from './lib/canonicalPaths.js'
 import {
   buildPublicViewPath,
   clearPublicViewPath,
   matchPublicViewPath,
   pushPublicViewPath,
+  writeResultsPath,
 } from './lib/publicViewPaths.js'
 import { readPasswordResetToken } from './lib/passwordResetRoute.js'
 import { buildSecurityGatePath, matchSecurityGateRoute } from './lib/securityGateRoute.js'
+import { matchCashDeskRoute } from './lib/cashDeskRoute.js'
 import { resolveCheckinEvent } from './lib/checkinEvent.js'
 import {
   clearStaffEmailChangeToken,
@@ -74,9 +80,9 @@ import { isEventRegistrationOpen } from './lib/eventPublicActions.js'
 import {
   eventHasBuilderLanding,
   eventHasEditorialLanding,
+  eventHasMeetLanding,
   eventHasSubmissionLanding,
   eventLandingSeo,
-  eventSubmissionLandingInPreparation,
 } from './lib/eventLanding.js'
 import { UPCOMING_EVENTS } from './lib/events.js'
 import { reconcileMercadoPagoReturn } from './services/paymentService.js'
@@ -98,6 +104,7 @@ import {
   canCheckIn,
   canEnableTicketOrders,
   canOverrideCheckIn,
+  canSellAtDoor,
   canDeleteAthletes,
   canDeleteEvents,
   canDeleteMemberships,
@@ -119,6 +126,7 @@ import {
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
 import { peekTicketClaim } from './lib/ticketClaimParam.js'
+import { shouldReloadOnNavigation } from './lib/appUpdateNavigation.js'
 
 /**
  * Con un enlace "pasar mis entradas a mi cuenta" pendiente (se abrió sin
@@ -197,6 +205,14 @@ const SecurityGatePage = lazyWithRetry(async () => {
   ])
   return { default: Page }
 })
+// Caja del evento: Finanzas confirma pagos desde el teléfono (12/12).
+const CashDeskPage = lazyWithRetry(async () => {
+  const [{ default: Page }] = await Promise.all([
+    import('./pages/CashDeskPage.jsx'),
+    loadAdminMessagesForStoredLocale(),
+  ])
+  return { default: Page }
+})
 const HomePage = lazyWithRetry(() => import('./pages/HomePage.jsx'))
 const AthleteProfilePage = lazyWithRetry(() => import('./pages/AthleteProfilePage.jsx'))
 const CommunityPage = lazyWithRetry(() => import('./pages/CommunityPage.jsx'))
@@ -210,6 +226,7 @@ const MembersPage = lazyWithRetry(() => import('./pages/MembersPage.jsx'))
 const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage.jsx'))
 const PitbullPage = lazyWithRetry(() => import('./pages/PitbullPage.jsx'))
 const EventLandingEditorial = lazyWithRetry(() => import('./pages/EventLandingEditorial.jsx'))
+const EventMeetPage = lazyWithRetry(() => import('./pages/EventMeetPage.jsx'))
 const SubmissionLandingPage = lazyWithRetry(() => import('./pages/SubmissionLandingPage.jsx'))
 const EventBuilderLandingPage = lazyWithRetry(() => import('./pages/EventBuilderLandingPage.jsx'))
 const EventUnderConstructionPage = lazyWithRetry(() => import('./pages/EventUnderConstructionPage.jsx'))
@@ -293,7 +310,7 @@ const IDLE_PREFETCH_VIEWS = ['events', 'results', 'members', 'records', 'tickets
 export default function App() {
   const [view, setView] = useState(() => {
     if (readPasswordResetToken()) return 'login'
-    if (matchAdminEventRoute()) return 'admin'
+    if (matchAdminEventRoute() || matchAdminPanelRoute()) return 'admin'
     return resolvePathnamePublicView()
   })
   const [adminEventWorkspaceSlug, setAdminEventWorkspaceSlug] = useState(() =>
@@ -304,6 +321,16 @@ export default function App() {
   // la portada si se abrió desde su carril, no siempre al calendario.
   const [viewTrail, setViewTrail] = useState({ current: view, previous: null })
   if (viewTrail.current !== view) setViewTrail({ current: view, previous: viewTrail.current })
+
+  // Versión nueva lista y sin aplicar: cambiar de vista pública es una carga
+  // entera (appUpdateNavigation.js). Antes de pintar, para no mostrar la
+  // vista con el código viejo y enseguida recargar.
+  const lastViewRef = useRef(view)
+  useLayoutEffect(() => {
+    if (lastViewRef.current === view) return
+    lastViewRef.current = view
+    if (shouldReloadOnNavigation(view)) window.location.reload()
+  }, [view])
   const [selectedEvent, setSelectedEvent] = useState(UPCOMING_EVENTS[0])
   const [pendingAthleteDestination, setPendingAthleteDestination] = useState(null)
   // Intent liviano al abrir el checkout desde Pagos / Torneos: p.ej. abrir
@@ -346,6 +373,8 @@ export default function App() {
     // la sede, compitiendo con la lista y los primeros escaneos (y compilando
     // JS en un teléfono de gama baja). El guardia no los abre.
     if (matchSecurityGateRoute() || sessionRole === 'seguridad_plu_arg') return undefined
+    // La caja tampoco: Finanzas cobra desde el teléfono con la señal de la sede.
+    if (matchCashDeskRoute()) return undefined
     const views = [
       ...(sessionRole === 'athlete_plu' ? ['profile'] : []),
       ...(sessionSeesAdmin ? ['admin'] : []),
@@ -438,6 +467,38 @@ export default function App() {
     })
     if (buildPublicViewPath('login')) pushPublicViewPath('login')
     setView('login')
+  }, [app.session, app.sessionPending, view])
+
+  // `/admin` y `/admin/eventos/:slug` abren el panel. Sin sesión de staff, el
+  // acceso es el mismo login que el resto del sitio; el staff, al entrar, ya
+  // navega a admin.
+  useEffect(() => {
+    if (app.sessionPending) return
+    if (view !== 'admin') return
+    if (canViewAdmin(app.session)) return
+
+    // El staff puede estar en modo atleta. `/admin` tiene que recuperar el
+    // panel, igual que el ítem Administración del menú de cuenta.
+    if (app.session?.role === 'athlete_plu' && app.session?.staffAvailable) {
+      let cancelled = false
+      staffReturnPendingRef.current = true
+      void app.returnToStaffContext().catch((error) => {
+        if (cancelled) return
+        staffReturnPendingRef.current = false
+        if (error?.status !== 401) {
+          console.warn('No se pudo volver al panel staff desde /admin.', error)
+        }
+        if (buildPublicViewPath('login')) pushPublicViewPath('login')
+        setView('login')
+      })
+      return () => {
+        cancelled = true
+      }
+    }
+
+    if (buildPublicViewPath('login')) pushPublicViewPath('login')
+    setView('login')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app.session, app.sessionPending, view])
 
   // Calendario → página de un evento (y de un evento a otro) es la misma vista
@@ -562,9 +623,12 @@ export default function App() {
           // redirect por sessionStorage): mandarla a la genérica de "gracias"
           // la dejaba sin ver su entrada. Vuelve directo a la pantalla que ya
           // sabe mostrarla.
+          // Rechazado también vuelve a Entradas: Pagos vive en /perfil, que a
+          // quien compra sin cuenta le pide entrar. En Entradas la pestaña ve
+          // la orden cerrada y abre el formulario con el aviso para reintentar.
           const ticketOrder =
             createdOrderMatches && app.createdOrder?.type === 'tickets' ? app.createdOrder : null
-          if (ticketOrder && orderStatus !== 'rechazado') {
+          if (ticketOrder) {
             pushTicketsRoute(ticketOrder.eventSlug)
             setTicketEventSlug(ticketOrder.eventSlug ?? null)
             setTransitionDirection(getTransitionDirection(view, 'tickets'))
@@ -626,6 +690,10 @@ export default function App() {
       // Salir de /admin/eventos/:slug tiene que soltar el slug: si no, el
       // workspace queda pegado y el listado nunca vuelve a aparecer.
       setAdminEventWorkspaceSlug(null)
+      if (matchAdminPanelRoute()) {
+        setView('admin')
+        return
+      }
       if (!isCanonicalPathname()) {
         setView('notFound')
         return
@@ -649,6 +717,7 @@ export default function App() {
         // El checkout tiene URL propia: volver a `/` es volver a la portada.
         if (current === 'competition') return 'home'
         if (current === 'notFound') return 'home'
+        if (current === 'admin') return 'home'
         if (matchPublicViewPath() == null && buildPublicViewPath(current)) return 'home'
         return current
       })
@@ -759,7 +828,7 @@ export default function App() {
       if (resolvedView === 'tickets') {
         pushTicketsRoute(resolvedOptions.eventSlug)
         setTicketEventSlug(resolvedOptions.eventSlug ?? null)
-      } else if (view === 'tickets') {
+      } else if (view === 'tickets' && resolvedView !== 'admin') {
         clearTicketsRoute()
       }
 
@@ -774,21 +843,42 @@ export default function App() {
         // Si el destino tiene URL propia la empuja él. Limpiar antes dejaba una
         // entrada "/" intermedia: desde el evento, "Inscribirme" llevaba a
         // /crear-cuenta y "Atrás" caía en la portada en vez de volver al evento.
-        if (!buildPublicViewPath(resolvedView) && resolvedView !== 'competition') {
+        if (
+          !buildPublicViewPath(resolvedView) &&
+          resolvedView !== 'competition' &&
+          resolvedView !== 'admin'
+        ) {
           clearEventPageRoute()
         }
         setEventPageSlug(null)
       }
 
-      if (buildPublicViewPath(resolvedView) && !(resolvedView === 'events')) {
+      if (resolvedView === 'results') {
+        writeResultsPath(resolvedOptions.meet)
+      } else if (buildPublicViewPath(resolvedView) && !(resolvedView === 'events')) {
         pushPublicViewPath(resolvedView)
       } else if (
         matchPublicViewPath() &&
         resolvedView !== 'tickets' &&
         resolvedView !== 'events' &&
-        resolvedView !== 'competition'
+        resolvedView !== 'competition' &&
+        resolvedView !== 'admin'
       ) {
         clearPublicViewPath()
+      }
+
+      if (resolvedView === 'admin') {
+        if (!matchAdminEventRoute() && !matchSecurityGateRoute()) {
+          pushAdminPanelRoute()
+        }
+      } else if (
+        matchAdminPanelRoute() &&
+        resolvedView !== 'tickets' &&
+        resolvedView !== 'events' &&
+        resolvedView !== 'competition'
+      ) {
+        const nextPath = buildPublicViewPath(resolvedView) ?? '/'
+        window.history.pushState({ view: resolvedView }, '', nextPath)
       }
 
       if (view === 'notFound' && resolvedView !== 'notFound') {
@@ -940,6 +1030,34 @@ export default function App() {
     )
   }
 
+  // Venta en puerta: el puesto, la puerta del panel y Seguridad la ofrecen
+  // solo a quien opera la puerta o Finanzas. El servidor lo vuelve a decidir.
+  const doorSaleProps = canSellAtDoor(app.session)
+    ? {
+        onSellAtDoor: app.sellAtDoor,
+        onDiscardDoorSale: app.discardDoorSale,
+        getDoorSaleDraft: app.getDoorSaleDraft,
+        onGrantDoorCourtesy: app.grantDoorCourtesy,
+      }
+    : {}
+
+  const cashDeskRoute = matchCashDeskRoute()
+  if (cashDeskRoute) {
+    return (
+      <Suspense fallback={<PageLoadFallback />}>
+        <CashDeskPage
+          key={cashDeskRoute.eventSlug}
+          eventSlug={cashDeskRoute.eventSlug}
+          events={[...(app.adminEvents ?? []), ...(app.events ?? [])]}
+          session={app.session}
+          sessionPending={app.sessionPending}
+          onLogin={app.login}
+          onLogout={() => app.logout({ notify: false })}
+        />
+      </Suspense>
+    )
+  }
+
   const securityRoute = matchSecurityGateRoute() ??
     (view === 'admin' && app.session?.role === 'seguridad_plu_arg' && app.session.eventSlug
       ? { eventSlug: app.session.eventSlug }
@@ -950,6 +1068,7 @@ export default function App() {
         <SecurityGatePage
           key={securityRoute.eventSlug}
           adminEvents={app.adminEvents}
+          catalogEvents={app.events}
           athletes={app.athletes}
           canEnableTickets={canEnableTicketOrders(app.session)}
           canForceCheckIn={canOverrideCheckIn(app.session)}
@@ -969,6 +1088,7 @@ export default function App() {
           session={app.session}
           sessionPending={app.sessionPending}
           tickets={app.tickets}
+          {...doorSaleProps}
         />
       </Suspense>
     )
@@ -1048,11 +1168,17 @@ export default function App() {
           code={credential.code}
           eventSlug={credential.eventSlug}
           type={credential.type}
-          onCheckIn={app.checkInTicketAction}
-          onCheckInRegistration={app.checkInRegistrationAction}
+          onCheckIn={canCheckIn(app.session) ? app.checkInTicketAction : undefined}
+          onCheckInRegistration={
+            canCheckIn(app.session) ? app.checkInRegistrationAction : undefined
+          }
         />
       </Suspense>
     )
+  }
+
+  if (view === 'admin' && (app.sessionPending || !canViewAdmin(app.session))) {
+    return <PageLoadFallback variant="admin" />
   }
 
   if (view === 'admin' && canViewAdmin(app.session)) {
@@ -1070,6 +1196,7 @@ export default function App() {
             eventSlug={checkinEvent?.slug}
             eventTitle={checkinEvent?.title}
             ticketTypes={checkinEvent?.ticketTypes ?? []}
+            {...doorSaleProps}
             onApproveTicketOrder={app.approveTicketPurchase}
             onCheckInRegistration={app.checkInRegistrationAction}
             onCheckInTicket={app.checkInTicketAction}
@@ -1136,6 +1263,7 @@ export default function App() {
             onSetRegistrationStatus={app.setRegistrationStatusAction}
             onSetTicketAccessOverride={app.setTicketAccessOverrideAction}
             onUpdateSecurityUserStatus={app.updateSecurityUserStatusAction}
+            onUpdateSecurityUserProfile={app.updateSecurityUserProfileAction}
             onUpdateSecurityZone={app.updateSecurityZoneAction}
             payments={app.payments}
             pendingTicketOrders={app.pendingTicketOrders}
@@ -1190,6 +1318,7 @@ export default function App() {
           onApproveTicketPurchase={app.approveTicketPurchase}
           onReopenTicketOrder={app.reopenTicketPurchase}
           onSettleTicketOrder={app.settleCancelledTicketPurchase}
+          {...doorSaleProps}
           onRejectTicketOrder={app.rejectTicketPurchase}
           onCreateManualTicketOrder={app.createManualTicketSale}
           onCheckInRegistration={app.checkInRegistrationAction}
@@ -1235,6 +1364,7 @@ export default function App() {
           onGetEventScanReport={app.getEventScanReportAction}
           onSetTicketAccessOverride={app.setTicketAccessOverrideAction}
           onUpdateSecurityUserStatus={app.updateSecurityUserStatusAction}
+          onUpdateSecurityUserProfile={app.updateSecurityUserProfileAction}
           onListSecurityZones={app.listSecurityZonesAction}
           onCreateSecurityZone={app.createSecurityZoneAction}
           onUpdateSecurityZone={app.updateSecurityZoneAction}
@@ -1245,6 +1375,7 @@ export default function App() {
           onDeleteUser={app.deleteUserAction}
           onRequestEmailChange={app.requestEmailChangeAction}
           onResetStaffPassword={app.resetStaffPasswordAction}
+          onUpdateStaffProfile={app.updateStaffUserProfileAction}
           onDeleteAthlete={app.deleteAthleteAction}
           onBulkUpdateAthletes={app.bulkUpdateAthletesAction}
           onNotifyAthletesIncomplete={app.sendAthleteProfileNoticesBulkAction}
@@ -1302,8 +1433,7 @@ export default function App() {
   const showUnderConstruction =
     view === 'events' &&
     Boolean(eventPageEvent) &&
-    (isUnderConstructionEvent(eventPageEvent) ||
-      eventSubmissionLandingInPreparation(eventPageEvent))
+    isUnderConstructionEvent(eventPageEvent)
   const eventPageLandingSeo = eventPageEvent ? eventLandingSeo(eventPageEvent) : null
   const showEditorialLanding =
     !showUnderConstruction &&
@@ -1319,6 +1449,11 @@ export default function App() {
     view === 'events' &&
     Boolean(eventPageEvent) &&
     eventHasBuilderLanding(eventPageEvent)
+  const showMeetLanding =
+    !showUnderConstruction &&
+    view === 'events' &&
+    Boolean(eventPageEvent) &&
+    eventHasMeetLanding(eventPageEvent)
   const Page = showUnderConstruction
     ? EventUnderConstructionPage
     : showBuilderLanding
@@ -1327,6 +1462,8 @@ export default function App() {
     ? SubmissionLandingPage
     : showEditorialLanding
       ? EventLandingEditorial
+      : showMeetLanding
+        ? EventMeetPage
       : view === 'competition'
         ? // Checkout por URL mientras se resuelve la sesión: espera, no 404.
           PageLoadFallback
@@ -1377,6 +1514,16 @@ export default function App() {
       }
     : showEditorialLanding
     ? editorialPageProps
+    : showMeetLanding
+    ? {
+        event: eventPageEvent,
+        onNavigate: navigate,
+        onSelectEvent: selectEvent,
+        session: app.session,
+        memberships: app.memberships,
+        registrations: app.registrations,
+        checkoutAvailability: app.checkoutAvailability,
+      }
     : view === 'register'
       ? {
           createdOrder: app.createdOrder,
@@ -1432,7 +1579,10 @@ export default function App() {
                       createdOrder: app.createdOrder,
                       onSubmitTicketPurchase: app.submitTicketPurchase,
                       onUploadPaymentProof: app.uploadTicketPaymentProofAction,
+                      onUploadProofByLink: app.uploadTicketProofByLink,
                       onLookupTicketOrder: app.lookupTicketOrderAction,
+                      onSwitchPaymentMethod: app.abandonTicketOrderAction,
+                      onStartNewPurchase: app.clearCreatedOrder,
                       session: app.session,
                     }
                   : view === 'results'
@@ -1564,9 +1714,9 @@ export default function App() {
       <OfflinePassLauncher session={app.session} sessionPending={app.sessionPending} />
       <DocumentMetaSync
         view={view}
-        eventSlug={view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding ? eventPageSlug : null}
+        eventSlug={view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding || showMeetLanding ? eventPageSlug : null}
         eventTitle={
-          (view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding) && eventPageSlug
+          (view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding || showMeetLanding) && eventPageSlug
             ? eventPageEvent?.title
             : null
         }

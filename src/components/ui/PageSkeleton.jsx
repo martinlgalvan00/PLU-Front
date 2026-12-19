@@ -104,8 +104,8 @@ const VARIANTS = {
 /**
  * Esqueleto de sección mientras baja su chunk: anticipa la forma de lo que
  * viene (la portada de una página pública, la cuenta o el panel) para que la
- * llegada sea un relleno, no un salto. Aparece con demora: si la sección ya
- * estaba precargada, no se llega a ver.
+ * llegada sea un relleno, no un salto. Queda visible todo el tiempo que dura
+ * la espera. Si la sección ya estaba precargada, no se monta.
  */
 export default function PageSkeleton({ variant = 'public', label }) {
   const { t } = useI18n()

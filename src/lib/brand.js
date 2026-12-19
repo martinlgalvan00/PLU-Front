@@ -3,9 +3,13 @@
  * Colores: usá var(--color-*) en CSS o PLU_CSS_VARS en estilos inline.
  */
 import pluOfficialLogo from '../assets/brand/plu-official-logo.png'
-import pluOfficialLogoUi from '../assets/brand/plu-official-logo-ui.png'
+// Variantes de interfaz en WebP (mismo tamaño que los PNG de los que salen):
+// el letterhead es lossless y el emblema near-lossless, a simple vista
+// idénticos y con un tercio del peso. Los PNG quedan para los scripts de
+// hojas y videos, que los leen por ruta.
+import pluOfficialLogoUi from '../assets/brand/plu-official-logo-ui.webp'
 import pluArgentinaEmblem from '../assets/brand/plu-argentina-emblem-display.png'
-import pluArgentinaEmblemUi from '../assets/brand/plu-argentina-emblem-ui.png'
+import pluArgentinaEmblemUi from '../assets/brand/plu-argentina-emblem-ui.webp'
 
 export const BRAND = {
   /** Powerlifting United — letterhead horizontal (fondo negro) */
