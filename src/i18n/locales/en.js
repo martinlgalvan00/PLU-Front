@@ -1298,6 +1298,10 @@ export default {
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
     station: {
+      admitVia: {
+        title: 'Enters with their {{credential}} credential',
+        scanned: 'Showed: {{scanned}}',
+      },
       // Unpaid ticket: opens Approve QRs already searching for this person.
       unpaidApprove: 'Approve their purchase',
       // DNI not found: look it up in Approve QRs, which also explains why.
@@ -1439,8 +1443,6 @@ export default {
       },
       offline_no_list: 'No list saved on this phone. Send them to the help desk or use the paper list.',
       offline_credential_invalid: 'Invalid or replaced credential. Do not let in: send them to the help desk.',
-      shownCredential: 'They showed the {{shown}} QR: they get in with their {{credential}} credential.',
-      otherCredential: 'for this door',
       offlineNote: {
         queued: 'Checked against the {{time}} list. Confirmed when the connection is back.',
         local: 'According to the {{time}} list. Not confirmed with the server.',

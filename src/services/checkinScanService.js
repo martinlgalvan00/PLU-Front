@@ -150,6 +150,10 @@ export function buildTicketRow(ticket) {
     // puerta son indistinguibles.
     credentialLabel: ticket.credentialLabel ?? null,
     credentialScopes: ticket.credentialScopes ?? [],
+    // El juego y el tipo: en la puerta general el ENTRENADOR entra con el
+    // Espectador de su juego (20280130).
+    bundleId: ticket.bundleId ?? null,
+    ticketTypeId: ticket.ticketTypeId ?? null,
     orderId: ticket.orderId ?? ticket.order?.id ?? null,
     paymentProofPath: ticket.paymentProofPath ?? ticket.order?.paymentProofPath ?? null,
     status: ticket.checkedInAt ? 'usada' : ticket.status,
@@ -191,11 +195,56 @@ function checkinOutcomeFromStatus(status) {
  * tiene que decirlo: si no, la puerta lee "habilitado" y recién falla al
  * tocar Registrar ingreso.
  */
-export function applyTicketZoneOutcome(resolved, zoneScope) {
-  if (resolved?.kind !== 'ticket' || resolved.outcome !== 'ready') return resolved
+export function applyTicketZoneOutcome(resolved, zoneScope, { gateSibling = null } = {}) {
+  if (resolved?.kind !== 'ticket') return resolved
   const scopes = resolved.row?.credentialScopes ?? resolved.ticket?.credentialScopes
+  // 12/12 (20280130): en la puerta general entra con su credencial hermana, y
+  // decide esa: su propio ingreso al calor no lo frena.
+  const viaSibling = zoneScope === 'gate_tickets' && gateSibling && !credentialOpensZone(scopes, zoneScope)
+  if (viaSibling && resolved.outcome === 'already_used') {
+    resolved = { ...resolved, outcome: 'ready', canCheckIn: true, status: 'pagada' }
+  }
+  if (resolved.outcome !== 'ready') return resolved
   if (credentialOpensZone(scopes, zoneScope)) return resolved
+  if (viaSibling) {
+    const admitVia = admitViaFor(resolved.row ?? resolved.ticket, gateSibling)
+    // Un juego es una persona: si su Espectador ya entró, ya ingresó.
+    if (gateSibling.checkedInAt || gateSibling.status === 'usada') {
+      return {
+        ...resolved,
+        outcome: 'already_used',
+        canCheckIn: false,
+        usedBy: 'bundle_sibling',
+        siblingCredentialLabel: gateSibling.credentialLabel ?? null,
+      }
+    }
+    return { ...resolved, admitVia }
+  }
   return { ...resolved, outcome: 'wrong_zone', canCheckIn: false }
+}
+
+/** Qué credencial deja entrar y cuál se mostró, para la ficha. */
+export function admitViaFor(scanned, sibling) {
+  return { credentialLabel: sibling?.credentialLabel ?? null, scannedLabel: scanned?.credentialLabel ?? null }
+}
+
+/**
+ * La credencial del mismo juego (mismo `bundleId` y tipo) que abre la puerta
+ * general, como plu_private.ticket_bundle_gate_sibling (20280130). Null si la
+ * fila no es de un juego o no hay hermana.
+ */
+export function findBundleGateSibling(rows, row) {
+  if (!row?.bundleId || !Array.isArray(rows)) return null
+  return (
+    rows.find(
+      (other) =>
+        other !== row &&
+        other.id !== row.id &&
+        other.bundleId === row.bundleId &&
+        (!row.ticketTypeId || !other.ticketTypeId || other.ticketTypeId === row.ticketTypeId) &&
+        credentialOpensZone(other.credentialScopes, 'gate_tickets'),
+    ) ?? null
+  )
 }
 
 /**
@@ -222,8 +271,20 @@ export function athleteDoorWindowOutcome(outcome, doorWindow, now = doorDate()) 
  * - `zone` / `warmup`: la credencial no abre este puesto.
  * - `not_yet` / `expired`: fuera de las fechas en que vale.
  */
-export function admitBlockReason(row, { canCheckIn = false, zoneScope = null } = {}) {
+export function admitBlockReason(row, { canCheckIn = false, zoneScope = null, gateSibling = null } = {}) {
   if (!canCheckIn) return 'permission'
+  // 12/12 (20280130): en la puerta general el ENTRENADOR entra con el
+  // Espectador de su juego, y decide esa credencial (aunque la suya ya haya
+  // pasado por la entrada en calor): un juego es una persona.
+  if (
+    zoneScope === 'gate_tickets' &&
+    gateSibling &&
+    row?.type !== 'atleta' &&
+    !credentialOpensZone(row?.credentialScopes, zoneScope)
+  ) {
+    if (gateSibling.checkedInAt || gateSibling.status === 'usada') return 'used'
+    return admitBlockReason(gateSibling, { canCheckIn, zoneScope })
+  }
   if (row?.status !== 'pagada') return 'status'
   // Competidor: la puerta todos los días del torneo; la entrada en calor, el
   // día que compite o entrena a alguien que compite (lo repite
@@ -354,7 +415,7 @@ export async function resolveRegistrationScan({ code, eventSlug }, ctx) {
 
 export async function resolveTicketScan(
   rawCode,
-  { defaultEventSlug, zoneScope, staff = false, timeoutMs } = {},
+  { defaultEventSlug, zoneScope, staff = false, timeoutMs, gateSiblingFor = null } = {},
 ) {
   try {
     let qrToken
@@ -393,6 +454,7 @@ export async function resolveTicketScan(
           ? 'expired'
           : checkinOutcomeFromStatus(status)
 
+    const row = { ...buildTicketRow(mapped), bundle }
     return applyTicketZoneOutcome(
       {
         kind: 'ticket',
@@ -403,9 +465,11 @@ export async function resolveTicketScan(
         status,
         validity,
         // Juego de QRs de la misma entrada: sólo lo trae el preview de staff.
-        row: { ...buildTicketRow(mapped), bundle },
+        row,
       },
       zoneScope,
+      // 12/12: el Espectador del juego, de la lista del panel.
+      { gateSibling: zoneScope === 'gate_tickets' ? (gateSiblingFor?.(row) ?? null) : null },
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {

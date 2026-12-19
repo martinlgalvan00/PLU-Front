@@ -220,6 +220,35 @@
   padding: 10px 18px;
 }
 
+/* 12/12: el ENTRENADOR entra con el Espectador de su juego. Ámbar: pasa,
+   pero con otra credencial que la que mostró. */
+.station-result__via {
+  align-items: center;
+  background: var(--color-warning-bg);
+  border-bottom: 1px solid var(--admin-hairline);
+  color: var(--color-warning-text);
+  display: flex;
+  font-size: 14px;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 18px;
+}
+
+.station-result__via svg {
+  flex: none;
+}
+
+.station-result__via > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-checkin-result .station-result__via {
+  border-radius: var(--border-radius-sm);
+  margin-top: 8px;
+}
+
 /* QR de la hoja de práctica: franja propia arriba de los datos, para que
    nadie confunda la ficha de entrenamiento con un ingreso real. */
 .station-result__practice {

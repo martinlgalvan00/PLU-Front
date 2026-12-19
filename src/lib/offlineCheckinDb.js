@@ -403,6 +403,46 @@ export function withBundleSibling(allowlist, found, now = doorDate()) {
   return sibling ? { ...found, bundleSibling: { credentialLabel: sibling.credentialLabel ?? null } } : found
 }
 
+/**
+ * La credencial del mismo juego (mismo tipo) que abre la puerta general, como
+ * `plu_private.ticket_bundle_gate_sibling` (20280130): la primaria primero.
+ */
+export function bundleGateSiblingEntry(allowlist, entry) {
+  if (!allowlist || !entry?.bundleId) return null
+  const siblings = (indexFor(allowlist).ticketsByBundle.get(entry.bundleId) ?? []).filter(
+    (sibling) =>
+      !sameTicketRow(sibling, entry) &&
+      (!entry.ticketTypeId || !sibling.ticketTypeId || sibling.ticketTypeId === entry.ticketTypeId) &&
+      opensGeneralGate(sibling.credentialScopes),
+  )
+  siblings.sort(
+    (a, b) =>
+      Number(b.isPrimaryCredential === true) - Number(a.isPrimaryCredential === true) ||
+      String(a.credentialLabel ?? '').localeCompare(String(b.credentialLabel ?? '')),
+  )
+  return siblings[0] ?? null
+}
+
+/**
+ * 12/12 (20280130): en la puerta general, el ENTRENADOR entra con el
+ * Espectador de su juego. El hallazgo pasa a ser esa credencial (con su propio
+ * "ya ingresó" del juego) y guarda cuál se escaneó.
+ */
+export function withBundleGateSibling(allowlist, found, zoneScope, now = doorDate()) {
+  if (found?.kind !== 'ticket' || zoneScope !== 'gate_tickets') return found
+  if (opensGeneralGate(found.entry?.credentialScopes)) return found
+  const sibling = bundleGateSiblingEntry(allowlist, found.entry)
+  if (!sibling) return found
+  return {
+    ...withBundleSibling(allowlist, { kind: 'ticket', entry: sibling }, now),
+    scannedEntry: found.entry,
+    admitVia: {
+      credentialLabel: sibling.credentialLabel ?? null,
+      scannedLabel: found.entry.credentialLabel ?? null,
+    },
+  }
+}
+
 function indexFor(allowlist) {
   const cached = allowlistIndex.get(allowlist.eventSlug)
   // La hora de descarga no entra: un 304 solo mueve el reloj y la foto es la misma.

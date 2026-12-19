@@ -214,7 +214,7 @@ jobs:
             ticket_cash_reservation_until_event payment_keeps_observed_registration \
             command_center_panel_double_count command_center_counts_once ticket_bundle_no_split_days \
             gate_code_reserves_practice warmup_pass_flow staff_pulse_flow staff_pulse_request_flow \
-            command_center_honest_metrics; do
+            command_center_honest_metrics coach_enters_with_spectator; do
             echo "::group::$flow"
             docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "supabase/tests/$flow.sql"
             echo "::endgroup::"

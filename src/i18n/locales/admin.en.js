@@ -9008,6 +9008,7 @@ export default {
       not_yet: 'Not valid yet',
       notYetFrom: 'Valid from {{date}}',
       expired: 'Out of date',
+      used: 'Already entered with their other credential',
     },
     guideTab: 'Tutorial',
     historyTab: 'Scans',

@@ -1310,6 +1310,10 @@ export default {
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
     station: {
+      admitVia: {
+        title: 'Entra con su credencial {{credential}}',
+        scanned: 'Mostró: {{scanned}}',
+      },
       // «Sin pagar» de una entrada: abre Aprobar QRs ya buscando a la persona.
       unpaidApprove: 'Aprobar su compra',
       // DNI que "no figura": la busca en Aprobar QRs, donde también se explica.
@@ -1452,8 +1456,6 @@ export default {
       },
       offline_no_list: 'Sin lista guardada en este teléfono. Derivá a la mesa o usá la planilla en papel.',
       offline_credential_invalid: 'Credencial no válida o reemplazada. No pasa: derivá a la mesa.',
-      shownCredential: 'Mostró el QR de {{shown}}: entra con su credencial {{credential}}.',
-      otherCredential: 'de esta puerta',
       offlineNote: {
         queued: 'Validado con la lista de las {{time}}. Se confirma cuando vuelva internet.',
         local: 'Según la lista de las {{time}}. Sin confirmar con el servidor.',
