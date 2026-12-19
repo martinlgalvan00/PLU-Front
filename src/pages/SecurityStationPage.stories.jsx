@@ -28,6 +28,8 @@ const stationCommits = []
 const stationDenials = []
 /** Todo pedido al endpoint del puesto (preview, ingreso o rechazo). */
 const stationPosts = []
+/** «Dejar reingresar» que llegaron al servidor (no son ingresos). */
+const stationReentries = []
 
 function mockStation(scanResponse, { zoneScope } = {}) {
   return () => {
@@ -35,6 +37,7 @@ function mockStation(scanResponse, { zoneScope } = {}) {
     stationCommits.length = 0
     stationDenials.length = 0
     stationPosts.length = 0
+    stationReentries.length = 0
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
       const snapshot = {
@@ -55,6 +58,15 @@ function mockStation(scanResponse, { zoneScope } = {}) {
         if (body.mode === 'deny') {
           stationDenials.push(body.code)
           return json({ outcome: 'denied_by_staff', ...snapshot })
+        }
+        if (body.mode === 'reenter') {
+          stationReentries.push(body.code)
+          return json({
+            ...scanResponse,
+            outcome: 'reentered',
+            reentry: { at: new Date().toISOString(), replayed: false },
+            ...snapshot,
+          })
         }
         if (body.mode === 'preview' && !PREVIEW_FINAL.has(scanResponse.outcome)) {
           return json({ outcome: 'identified', person: scanResponse.person, ...snapshot })
@@ -232,6 +244,37 @@ export const EscaneoYaIngreso = {
       expect(canvas.getByText('Ingresó a las 10:20 por Puerta principal')).toBeInTheDocument(),
     )
     await expect(canvas.getByRole('status')).toHaveTextContent('Ya ingresó')
+  },
+}
+
+/**
+ * Reingreso del día: ya entró hoy por la puerta y salió. Ámbar con la hora y
+ * la puerta, la persona para cotejar y «Dejar reingresar»; no suma otro ingreso.
+ */
+export const EscaneoReingreso = {
+  args: { zoneName: 'Puerta principal' },
+  beforeEach: mockStation(
+    {
+      outcome: 'already_used',
+      reentry: true,
+      person: { kind: 'ticket', name: 'Lucía Ferreyra', credential: 'GENERAL', detail: 'DNI ···4821' },
+      previous: { at: ENTERED_TODAY_AT, gate: 'Puerta principal' },
+    },
+    { zoneScope: 'gate_tickets' },
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = await confirmEntry(await scanByCode(canvasElement))
+    await waitFor(() =>
+      expect(canvas.getByRole('status')).toHaveTextContent('Reingreso · entró hoy a las 10:20 por Puerta principal'),
+    )
+    await expect(canvas.getByText('Lucía Ferreyra')).toBeInTheDocument()
+    await expect(canvas.getByText(/···4821/)).toBeInTheDocument()
+    const commitsBefore = stationCommits.length
+    await userEvent.click(canvas.getByRole('button', { name: 'Dejar reingresar' }))
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Reingreso registrado'))
+    await expect(stationReentries).toHaveLength(1)
+    await expect(stationCommits).toHaveLength(commitsBefore)
+    await expect(canvas.queryByRole('button', { name: 'Dejar reingresar' })).toBeNull()
   },
 }
 

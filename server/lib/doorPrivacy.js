@@ -221,6 +221,28 @@ export async function describeTicketEntry(client, { ticketId = null } = {}) {
   }
 }
 
+/**
+ * Último ingreso por la PUERTA de esta misma credencial (o inscripción), sin
+ * mirar las otras del juego ni los ingresos 'warmup:' de la entrada en calor.
+ * Decide si el puesto ofrece el reingreso del día (20280201100000): el
+ * Espectador de alguien que entró con el ENTRENADOR no es un reingreso.
+ */
+export async function lastOwnGateEntry(client, { ticketId = null, registrationId = null } = {}) {
+  if (!client?.from || (!ticketId && !registrationId)) return null
+  try {
+    let query = client.from('check_ins').select('scanned_at')
+    query = ticketId ? query.eq('ticket_id', ticketId) : query.eq('registration_id', registrationId)
+    const { data, error } = await query
+      .not('access_window_key', 'like', 'warmup:%')
+      .order('scanned_at', { ascending: false })
+      .limit(1)
+    if (error || !Array.isArray(data) || data.length === 0) return null
+    return { at: data[0].scanned_at ?? null }
+  } catch {
+    return null
+  }
+}
+
 export async function describeExistingCheckIn(
   client,
   { ticketId = null, registrationId = null, warmup = false, userId = null, deviceId = null },

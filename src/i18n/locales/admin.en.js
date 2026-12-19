@@ -3102,6 +3102,7 @@ export default {
         otherEvent: 'Belongs to another event',
         notPaid: 'Payment not confirmed',
         notValidNow: 'Outside its valid period',
+        notEnteredToday: 'Re-entry without an entry that day',
         wrongZone: 'Not valid for this zone',
       },
       door: {
