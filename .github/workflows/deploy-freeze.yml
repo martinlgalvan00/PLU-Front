@@ -1,0 +1,44 @@
+name: Deploy freeze
+
+# Cada merge a main es un deploy a producción. Durante un evento (ventanas en
+# ops/deploy-freeze.json, hora ART) este check falla salvo que el PR tenga la
+# etiqueta `urgente`. Ver docs/DEPLOYMENT_FLOW.md, "Congelamiento de deploys".
+#
+# Las ventanas se leen de main (la base del PR), no del PR: un PR no puede
+# levantar el congelamiento editando el archivo. Corre de nuevo al poner o
+# sacar la etiqueta; cuando la ventana termina, re-ejecutar el check.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-freeze-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-freeze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Ventanas declaradas en main
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # Si main todavía no tiene el archivo (el PR que lo agrega), vale el del PR.
+          if ! git show "$BASE_SHA:ops/deploy-freeze.json" > "$RUNNER_TEMP/deploy-freeze.json" 2>/dev/null; then
+            cp ops/deploy-freeze.json "$RUNNER_TEMP/deploy-freeze.json"
+          fi
+      - name: Congelamiento de deploys
+        env:
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: node scripts/check-deploy-freeze.mjs "$RUNNER_TEMP/deploy-freeze.json"

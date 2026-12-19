@@ -65,11 +65,12 @@ describe('credenciales por tipo de entrada', () => {
     expect(credential.zoneScopes).toEqual(['gate_tickets', 'staff_only'])
   })
 
-  it('el par del entrenador abre tribuna y entrada en calor, no la misma zona', () => {
-    const [espectador, entrenador] = coachTicketCredentials()
-    expect(espectador.zoneScopes).toEqual(['gate_tickets'])
-    expect(entrenador.zoneScopes).toEqual(['athletes_coaches'])
-    expect(credentialsPerPurchase(coachTicketCredentials())).toBe(2)
+  it('el pase del entrenador es un solo QR que abre tribuna y entrada en calor', () => {
+    const credentials = coachTicketCredentials()
+    expect(credentials).toEqual([{ label: 'ENTRENADOR', zoneScopes: ['gate_tickets', 'athletes_coaches'] }])
+    expect(credentialsPerPurchase(credentials)).toBe(1)
+    // Las zonas quedan en el orden canónico: lo mismo que guarda la RPC.
+    expect(normalizeTicketCredentials(credentials)).toEqual(credentials)
   })
 
   it('reconoce la credencial de espectador de siempre', () => {
@@ -232,12 +233,16 @@ describe('lo que la venta necesita saber de las credenciales', () => {
 
   /** `count` son QR emitidos, no lugares: el cupo sigue contando compras. */
   it('cuenta las credenciales que emite la compra', () => {
-    const summary = summarizeTicketCredentials(coachTicketCredentials())
+    const summary = summarizeTicketCredentials([
+      { label: 'Espectador', zoneScopes: ['gate_tickets'] },
+      { label: 'ENTRENADOR', zoneScopes: ['athletes_coaches'] },
+    ])
     expect(summary.count).toBe(2)
     expect(summary.credentials.map((credential) => credential.label)).toEqual([
       'Espectador',
       'ENTRENADOR',
     ])
+    expect(summarizeTicketCredentials(coachTicketCredentials()).count).toBe(1)
   })
 
   /**

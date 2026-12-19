@@ -20,6 +20,8 @@ export const DOOR_REVIEW_REASON_KEYS = {
   PLU14: 'admin.checkin.offline.conflictReason.notValidNow',
   PLU15: 'admin.checkin.offline.conflictReason.notValidNow',
   PLU16: 'admin.checkin.offline.conflictReason.wrongZone',
+  // Reingreso sin señal de alguien que no había entrado ese día (20280201100000).
+  PLU18: 'admin.checkin.offline.conflictReason.notEnteredToday',
   // La clave del envío ya se había usado: no se sabe si este entró.
   idempotency_conflict: 'admin.checkin.offline.door.reasonUnknown',
 }

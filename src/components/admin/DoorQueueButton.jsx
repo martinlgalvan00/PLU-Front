@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { QrCode } from 'lucide-react'
+import { Camera, QrCode } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { listDoorQueue } from '../../services/ticketApi.js'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
@@ -69,6 +69,9 @@ export default function DoorQueueButton({
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
+  // De las que esperan, cuántas son fotos de transferencia: son las que sólo
+  // se resuelven aprobando (el efectivo espera a que la persona llegue).
+  const [proofCount, setProofCount] = useState(0)
   const [staleMinutes, setStaleMinutes] = useState(null)
   // Fotos de transferencia que este puesto ya vio. `null` hasta la primera
   // lectura: lo que esperaba al abrir el puesto no es "nuevo".
@@ -98,6 +101,7 @@ export default function DoorQueueButton({
           const waitedMinutes = staleProofMinutes(orders)
           setStaleMinutes(waitedMinutes)
           const ids = proofIds(orders)
+          setProofCount(ids.length)
           const seen = seenRef.current
           const arrived = Boolean(seen) && ids.some((id) => !seen.has(id))
           if (arrived) setFresh(true)
@@ -139,6 +143,11 @@ export default function DoorQueueButton({
   const stale = staleMinutes !== null
   const waited = stale ? waitLabel(staleMinutes) : ''
   const waitingText = count > 0 ? t('admin.ticketOrders.doorQueue.waiting', { count }) : ''
+  // El ámbar y «Nueva» ya nombran la foto: el conteo se suma sólo cuando no.
+  const proofsText =
+    proofCount > 0 && !stale && !fresh
+      ? t('admin.ticketOrders.doorQueue.proofsWaiting', { count: proofCount })
+      : ''
   const staleText = stale ? t('admin.ticketOrders.doorQueue.staleProof', { time: waited }) : ''
   const freshText = fresh ? t('admin.ticketOrders.doorQueue.freshProof') : ''
 
@@ -148,10 +157,10 @@ export default function DoorQueueButton({
         type="button"
         className={`${className} door-queue-trigger${stale ? ' door-queue-trigger--stale' : ''}${fresh ? ' door-queue-trigger--fresh' : ''}`}
         aria-haspopup="dialog"
-        aria-label={[label, [waitingText, staleText, freshText].filter(Boolean).join(' · ')]
+        aria-label={[label, [waitingText, proofsText, staleText, freshText].filter(Boolean).join(' · ')]
           .filter(Boolean)
           .join(': ')}
-        title={staleText || undefined}
+        title={staleText || proofsText || undefined}
         onClick={() => {
           setFresh(false)
           lastRemindedRef.current = Date.now()
@@ -162,6 +171,8 @@ export default function DoorQueueButton({
         <span>{variant === 'top' ? t('admin.ticketOrders.doorQueue.openShort') : label}</span>
         {count > 0 ? (
           <span className="door-queue-trigger__count" aria-hidden>
+            {/* La cámara dice que entre las que esperan hay fotos para aprobar. */}
+            {proofCount > 0 ? <Camera size={11} strokeWidth={2.5} aria-hidden /> : null}
             {count > 99 ? '99+' : count}
           </span>
         ) : null}

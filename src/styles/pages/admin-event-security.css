@@ -872,6 +872,103 @@
   min-width: 40px;
 }
 
+/* ── Equipo de puerta: ¿listo? ────────────────────────────────────────────
+   Conteo arriba del listado y, en cada persona, un renglón con el mail de
+   acceso, si ya entró y hasta cuándo vale, más la acción que la destraba. */
+.door-readiness {
+  align-items: end;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  padding: 14px 16px;
+}
+
+.door-readiness__copy {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: 2px;
+}
+
+.door-readiness__copy h4 {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.door-readiness__copy p {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.door-readiness__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.door-readiness__counts li {
+  align-items: baseline;
+  display: flex;
+  gap: 6px;
+}
+
+.door-readiness__counts strong {
+  color: var(--admin-ink);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.door-readiness__counts span {
+  color: var(--admin-text-secondary);
+  font-size: 12.5px;
+}
+
+.door-readiness__counts li.is-zero strong,
+.door-readiness__counts li.is-zero span {
+  color: var(--admin-muted);
+}
+
+.admin-event-security__readiness {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  margin-top: -4px;
+}
+
+.admin-event-security__readiness p {
+  color: var(--admin-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 2px 14px;
+  margin: 0;
+  min-width: 0;
+}
+
+.admin-event-security__readiness .is-warning {
+  color: var(--color-warning-text);
+  font-weight: 600;
+}
+
+.admin-event-security__coordinators {
+  display: grid;
+  gap: 8px;
+}
+
 /* Acciones de fila: contorno fino; la baja se tiñe de rojo solo al pasar. */
 .admin-event-security__toggle {
   align-items: center;
@@ -1259,6 +1356,10 @@
     flex-wrap: nowrap;
     grid-column: 2;
     grid-row: 1;
+  }
+
+  .admin-event-security__readiness {
+    grid-row: 3;
   }
 }
 

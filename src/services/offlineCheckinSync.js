@@ -342,7 +342,8 @@ async function closeEntry(entry, outcome, reason = null) {
     await addResolvedConflict({ ...entry, reason: reason ?? (outcome === 'not_found' ? 'not_found' : null) })
   }
   // No entró: la marca local deja de bloquear la credencial en este puesto.
-  if (outcome === 'rejected' || outcome === 'not_found') {
+  // Un reingreso rechazado no toca la marca: es la del ingreso de antes.
+  if ((outcome === 'rejected' || outcome === 'not_found') && !entry.reentry) {
     await forgetLocalAdmission(entry.eventSlug, {
       qrToken: entry.kind === 'ticket' ? entry.qrToken : null,
       ticketKey: entry.kind === 'ticket' ? (entry.ticketKey ?? null) : null,

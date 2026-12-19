@@ -81,8 +81,16 @@
 
 /* ── Foto ────────────────────────────────────────────────────────────── */
 
+/* El escenario mide un viewport (svh, como el min-height del hero), no el
+   alto del hero: en celulares angostos el díptico de temporada, que llega con
+   el catálogo después de pintada la foto, estira el hero ~80 px. Atada al
+   hero, la foto cambiaba de caja y de zoom ahí (layout shift). Si el hero
+   queda más alto que el viewport, el scrim ya cerró en el color del hero y lo
+   de abajo sigue en ese mismo fondo. Va con el `flex-start` de mobile: cada
+   uno solo deja el salto en ~0,1. */
 .hero__backdrop {
-  inset: 0;
+  height: 100svh;
+  inset: 0 0 auto;
   overflow: hidden;
   pointer-events: none;
   position: absolute;
@@ -634,7 +642,12 @@ html[data-boot='hold']:not([data-boot-release]) .hero__backdrop-stage::after {
 /* Mobile: un solo borde izquierdo para rótulo, título, bajada y botón. El
    rótulo baja hasta despegarse de la píldora del menú. */
 @media (max-width: 639px) {
+  /* Arriba, no centrado: la ficha de temporada llega con el catálogo y es
+     ~280 px más alta que la del meet. Centrado, el titular subía ~100 px al
+     llegar (era casi todo el CLS de la portada); con el díptico el bloque ya
+     no entra en el viewport y queda arriba igual. */
   .home-page .hero__copy {
+    justify-content: flex-start;
     padding-top: calc(var(--header-height) + 34px);
   }
 

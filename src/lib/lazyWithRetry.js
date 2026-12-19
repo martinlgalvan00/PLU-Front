@@ -1,4 +1,5 @@
 import { createElement, lazy, useState } from 'react'
+import { isStaleChunkReloadPending } from './staleChunkReload.js'
 
 const CHUNK_ERROR_PATTERN =
   /dynamically imported module|importing a module script failed|Loading chunk|Loading CSS chunk|error loading dynamically/i
@@ -8,13 +9,20 @@ export function isChunkLoadError(error) {
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// La sección queda en su fallback de carga hasta que la recarga se lleva la página.
+const untilReload = () => new Promise(() => {})
 
 async function loadWithRetry(loader, retries, delayMs) {
   let lastError
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     try {
-      return await loader()
+      const module = await loader()
+      // staleChunkReload.js frenó el error para recargar: `import()` resolvió
+      // `undefined` y `lazy` rompería con "reading 'default'".
+      if (module == null && isStaleChunkReloadPending()) return untilReload()
+      return module
     } catch (error) {
+      if (isStaleChunkReloadPending()) return untilReload()
       lastError = error
       if (!isChunkLoadError(error) || attempt === retries) break
       await wait(delayMs * (attempt + 1))

@@ -24,16 +24,30 @@ function prismaWith(users) {
 
 const EMA = { id: 'u-ema', email: 'ema@plu.test', profile: { firstName: 'Ema' } }
 
-describe('aviso a Seguridad cuando llega una foto de transferencia', () => {
-  it('busca a los Administradores de Seguridad activos de ese evento', async () => {
+describe('aviso a quien aprueba cuando llega una foto de transferencia', () => {
+  it('busca al equipo de Seguridad del evento y a finanzas/administración del panel', async () => {
     const prisma = prismaWith([EMA])
     await listDoorProofRecipients(prisma, EVENT_ID)
     expect(prisma.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           status: 'active',
-          accessRole: { key: { in: ['coordinador_seguridad', 'admin_plu_arg'] } },
-          eventAccess: { some: { eventId: EVENT_ID } },
+          OR: [
+            {
+              accessRole: { key: { in: ['coordinador_seguridad', 'admin_plu_arg'] } },
+              eventAccess: { some: { eventId: EVENT_ID } },
+            },
+            {
+              accessRole: {
+                active: true,
+                scope: 'global',
+                OR: [
+                  { key: { in: ['admin_maximal', 'admin_plu_arg'] } },
+                  { permissions: { some: { permissionKey: 'admin.payments.approve' } } },
+                ],
+              },
+            },
+          ],
         },
       }),
     )
@@ -86,6 +100,53 @@ describe('aviso a Seguridad cuando llega una foto de transferencia', () => {
     )
     expect(count).toBe(0)
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('a quien aprueba desde el panel (fuera del equipo del evento) le manda el link al panel', async () => {
+    const send = vi.fn(async () => ({ status: 'sent' }))
+    const finanzas = { id: 'u-fin', email: 'finanzas@plu.test', profile: null, eventAccess: [] }
+    const team = { ...EMA, eventAccess: [{ id: 'acc-1' }] }
+    await sendDoorProofAlert({ prisma: prismaWith([team, finanzas]), send, appUrl: 'https://plu.test' }, ORDER)
+    const byTo = Object.fromEntries(send.mock.calls.map(([, input]) => [input.to, input]))
+    expect(byTo['ema@plu.test'].params.actionUrl).toBe('https://plu.test/evento/pitbull-classic-2026/seguridad')
+    expect(byTo['ema@plu.test'].params.source).toBe('Puerta · Aprobar QRs')
+    expect(byTo['finanzas@plu.test'].params.actionUrl).toBe('https://plu.test/acceder')
+    expect(byTo['finanzas@plu.test'].params.source).toBe('Cobros · Entradas')
+  })
+
+  it('no repite a la misma persona si cumple las dos condiciones', async () => {
+    const send = vi.fn(async () => ({ status: 'sent' }))
+    const count = await sendDoorProofAlert(
+      { prisma: prismaWith([EMA, EMA]), send, appUrl: 'https://plu.test' },
+      ORDER,
+    )
+    expect(count).toBe(1)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('el recordatorio usa otra clave (sale una vez más, no se confunde con el primer aviso) y dice hace cuánto', async () => {
+    const send = vi.fn(async () => ({ status: 'sent' }))
+    const now = new Date('2026-12-13T12:00:00Z')
+    await sendDoorProofAlert(
+      { prisma: prismaWith([EMA]), send, appUrl: 'https://plu.test' },
+      { ...ORDER, payment_proof_uploaded_at: '2026-12-13T11:25:00Z' },
+      { kind: 'reminder', now },
+    )
+    const [, input] = send.mock.calls[0]
+    expect(input.idempotencyKey).toBe('email:door-proof-reminder:order-1:u-ema')
+    expect(input.params.subject).toBe('Sigue sin aprobar · Transferencia de Nayla Pérez (hace 35 min)')
+    expect(input.params.message).toContain('sigue sin aprobar desde hace 35 min')
+    expect(input.params.severity).toBe('Sigue esperando')
+  })
+
+  it('con los destinatarios ya leídos no vuelve a consultar la base', async () => {
+    const send = vi.fn(async () => ({ status: 'sent' }))
+    const prisma = prismaWith([])
+    const count = await sendDoorProofAlert({ prisma, send, appUrl: '' }, ORDER, {
+      recipients: [{ id: 'u-x', email: 'x@plu.test', onEventTeam: true }],
+    })
+    expect(count).toBe(1)
+    expect(prisma.user.findMany).not.toHaveBeenCalled()
   })
 
   it('sin nadie a cargo de Seguridad no manda nada', async () => {

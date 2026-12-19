@@ -48,6 +48,10 @@ export const updateUserAccessRoleSchema = z
   .object({
     roleKey: roleKeySchema,
     eventIds: eventIdsSchema.optional(),
+    // Pasar a Administrador conservando los eventos en los que figura en el
+    // equipo de Seguridad (y con ellos el login por el link de esa puerta).
+    // Cualquier otro rol global los pierde igual: ver applyRoleChange.
+    keepEventAccess: z.boolean().optional(),
   })
   .refine((value) => !isEventScopedRole(value.roleKey) || (value.eventIds?.length ?? 0) > 0, {
     path: ['eventIds'],

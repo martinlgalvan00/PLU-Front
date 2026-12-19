@@ -21,6 +21,10 @@ const FEEDBACK_BY_OUTCOME = {
   wrong_zone: 'warning',
   // Ingreso de antes reconocido en el reintento: hay que cotejar a la persona.
   replayed_admission: 'warning',
+  // Ya entró hoy por la puerta: hay que cotejar y tocar «Dejar reingresar».
+  reentry: 'warning',
+  // Reingreso registrado: pasa (sin sumar otro ingreso).
+  reentered: 'checkin_ok',
   other_event: 'error',
   // Antes caían al 'warning' por defecto -- el mismo pitido que "ya usada" o
   // "sin pago". Un QR vencido tiene que sonar distinto de un simple "todavía

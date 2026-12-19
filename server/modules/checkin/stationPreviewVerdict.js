@@ -1,6 +1,7 @@
 import { competitorAccessWindowKey } from '../../../src/lib/ticketValidityPolicy.js'
 import { credentialOpensZone } from '../../../src/services/securityZoneService.js'
 import { WARMUP_ZONE_SCOPE } from '../../../src/lib/warmupAccess.js'
+import { WARMUP_WINDOW_PREFIX, ticketZoneWindowKey } from '../../../src/lib/ticketEntryZone.js'
 
 /**
  * Veredicto de SOLO LECTURA para el preview del puesto de Seguridad.
@@ -56,16 +57,25 @@ export async function stationPreviewVerdict(client, { target, ticket, zoneScope,
     // alguien que ya entró y el rechazo recién llegaba al confirmar.
     const today = competitorAccessWindowKey(now)
     const keys = today ? [today, 'once_total'] : ['once_total']
-    if (await hasCheckInWithKey(client, { ticketId: target.ticketId }, keys)) {
+    // Un QR que abre la puerta y la entrada en calor guarda el ingreso al
+    // calor con su clave (`warmup:…`, 20280131): en el calor se mira ésa, y
+    // el ingreso por la puerta no lo deja "ya usado".
+    const zoneKeys = keys.map((key) => ticketZoneWindowKey(key, scopes, zoneScope))
+    if (await hasCheckInWithKey(client, { ticketId: target.ticketId }, zoneKeys)) {
       return { outcome: 'already_used', errorCode: 'PLU06' }
     }
     // Un juego es UNA persona en la puerta general (20280115): si otra
     // credencial del juego QUE ABRE LA GENERAL ya entró hoy, el commit da
     // PLU06 "ya ingresó con su credencial …". El ENTRENADOR que sólo abre el
-    // calor no cuenta (20280123): su Espectador sigue pasando. La ficha dice
-    // lo mismo que el commit, sin esperar a "Confirmar".
+    // calor no cuenta (20280123): su Espectador sigue pasando. Uno que abre
+    // las dos zonas cuenta aunque haya entrado por el calor (`warmup:…`,
+    // 20280131): es la misma persona. La ficha dice lo mismo que el commit,
+    // sin esperar a "Confirmar".
     if (effectiveZone(scopes, zoneScope) === 'gate_tickets') {
-      const sibling = await siblingEntered(client, target.ticketId, keys)
+      const sibling = await siblingEntered(client, target.ticketId, [
+        ...keys,
+        ...keys.map((key) => `${WARMUP_WINDOW_PREFIX}${key}`),
+      ])
       if (sibling) {
         return {
           outcome: 'already_used',

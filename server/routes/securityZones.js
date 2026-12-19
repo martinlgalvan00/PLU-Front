@@ -29,9 +29,12 @@ export const ZONE_SCOPES = ['gate_tickets', 'athletes_only', 'athletes_coaches',
  */
 export const ZONE_PRESET = [
   { name: 'Puerta principal', scope: 'gate_tickets', sortOrder: 0 },
-  { name: 'Pesaje', scope: 'athletes_only', sortOrder: 1 },
-  { name: 'Entrada en calor', scope: 'athletes_coaches', sortOrder: 2 },
-  { name: 'Plataforma', scope: 'staff_only', sortOrder: 3 },
+  // 12/12, Pitbull: el segundo control se armó como cuenta sin zona y marcó
+  // "Ya ingresó" a 96 personas que habían entrado por la principal.
+  { name: 'Control de ingreso', scope: 'gate_control', sortOrder: 1 },
+  { name: 'Pesaje', scope: 'athletes_only', sortOrder: 2 },
+  { name: 'Entrada en calor', scope: 'athletes_coaches', sortOrder: 3 },
+  { name: 'Plataforma', scope: 'staff_only', sortOrder: 4 },
 ]
 
 const optionalDateTime = z

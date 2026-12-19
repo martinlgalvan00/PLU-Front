@@ -172,6 +172,63 @@ El rollback de frontend no revierte migraciones de base de datos. Las
 migraciones deben ser compatibles hacia atrás y cualquier corrección se agrega
 como una migración nueva.
 
+## Deploys sin sobresaltos para los teléfonos abiertos
+
+### Assets del deploy anterior
+
+Un teléfono con la app abierta desde antes de un deploy pide chunks
+(`/assets/X-hash.js`, imágenes) del build anterior. Vercel publica cada deploy
+con su `dist/` y nada más, así que esos archivos daban 404 ("Failed to fetch
+dynamically imported module") y forzaban una recarga.
+
+`npm run build` corre `vite build` y después
+`scripts/carry-previous-assets.mjs`:
+
+- publica `/assets-manifest.json` con los archivos del build y los que se siguen
+  sirviendo de deploys anteriores;
+- en el build de **producción** de Vercel (`VERCEL_ENV=production`) baja ese
+  manifest de `VERCEL_PROJECT_PRODUCTION_URL` (el deploy que todavía está en el
+  aire) y copia a `dist/assets/` lo que el build nuevo ya no genera. Cada deploy
+  hereda lo que el anterior conservaba;
+- un archivo retirado se conserva **10 deploys o 24 horas**, lo que pase
+  primero. Nunca pisa un archivo del build nuevo y no entra en el precache del
+  service worker;
+- sin red o sin manifest (el primer deploy con esto) no hereda nada y el build
+  sigue. Los `dev` (preview) no heredan.
+
+Se eligió esto y no la **Skew Protection** de Vercel porque esa función es de
+los planes Pro/Enterprise (los crons diarios de arriba indican Hobby), se
+activa desde el panel y, para una app Vite, exige además mandar el id del deploy en cada pedido
+(`?dpl=` o la cookie `__vdpl`, que también fijaría la API vieja). Si el
+proyecto pasa a Pro se puede sumar: `Settings > Advanced > Skew Protection`.
+
+### Congelamiento de deploys
+
+Durante un evento, cada merge a `main` cambia la versión de los teléfonos de la
+puerta. Las ventanas en las que no se despliega se declaran en
+`ops/deploy-freeze.json`, en hora de Argentina (UTC-3, `from` incluido, `to`
+excluido):
+
+```json
+{
+  "windows": [
+    { "from": "2027-03-20T06:00", "to": "2027-03-22T02:00", "reason": "Torneo X: la puerta usa la app" }
+  ]
+}
+```
+
+El workflow `Deploy freeze` corre en cada PR a `main` y falla si ahora cae en
+una ventana, salvo que el PR tenga la etiqueta `urgente`. Las ventanas se leen
+de `main`, no del PR: declararlas requiere mergear antes ese cambio. Un archivo
+mal formado también falla. Cuando la ventana termina, re-ejecutar el check.
+
+Para que bloquee el merge (configuración única en GitHub):
+
+1. Crear la etiqueta `urgente` (`Issues > Labels`).
+2. Agregar `deploy-freeze` a los checks requeridos de la regla de `main`.
+
+Un merge directo o un deploy manual desde Vercel no pasan por este check.
+
 ## Limitaciones
 
 - Vercel seguirá guardando historial de versiones; el objetivo es tener sólo dos

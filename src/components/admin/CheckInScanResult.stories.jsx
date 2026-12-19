@@ -1,4 +1,5 @@
 import { AlertTriangle, Clock, ScanLine, XCircle } from 'lucide-react'
+import { expect, fn, userEvent, within } from 'storybook/test'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/checkin-app.css'
 import CheckInScanResult from './CheckInScanResult.jsx'
@@ -158,6 +159,93 @@ export const Vencida = {
         validUntil: '2026-08-16T03:00:00.000Z',
       },
     },
+  },
+}
+
+// Fechas relativas: la jornada de ayer (Argentina, UTC-3). Con fechas fijas la
+// historia deja de ser "vencida ayer" con el paso del tiempo.
+const DAY_MS = 86_400_000
+function yesterdayAt(hour) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(
+    new Date(Date.now() - DAY_MS),
+  )
+  return new Date(`${day}T${String(hour).padStart(2, '0')}:00:00.000-03:00`).toISOString()
+}
+
+const usedYesterday = {
+  kind: 'ticket',
+  outcome: 'expired',
+  canCheckIn: false,
+  status: 'pagada',
+  qrToken: 'qr-coach-1',
+  ticket: { id: 'ticket-coach-1', status: 'pagada' },
+  row: {
+    id: 'tkt-coach-1',
+    ticketId: 'ticket-coach-1',
+    type: 'espectador',
+    name: 'Coach Ficticio',
+    document: '28999111',
+    ticketTypeName: 'ENTRENADOR 1 DÍA',
+    credentialLabel: 'Espectador',
+    credentialScopes: ['gate_tickets'],
+    status: 'pagada',
+    addons: [],
+    validFrom: yesterdayAt(8),
+    validUntil: yesterdayAt(23),
+  },
+}
+
+/**
+ * Pase de 1 día usado ayer, para el Administrador de Seguridad: además de
+ * forzar este ingreso, «Habilitar para hoy» deja la misma entrada vigente
+ * hasta las 23:59 (con motivo, en la auditoría) sin reemitir el QR.
+ */
+export const VencidaHabilitarParaHoy = {
+  args: {
+    ...base,
+    canForceCheckIn: true,
+    canEnableToday: true,
+    onEnableToday: fn(async () => {}),
+    onForceCheckIn: fn(async () => {}),
+    scanPersonName: 'Coach Ficticio',
+    scanPersonDoc: '28999111',
+    scanTicketPaid: true,
+    scanVerdict: { Icon: XCircle, tone: 'danger' },
+    scanResult: usedYesterday,
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Habilitar para hoy' }))
+    await userEvent.type(canvas.getByLabelText('Motivo'), 'Pase de 1 día usado ayer')
+    await userEvent.click(canvas.getByRole('button', { name: 'Habilitar hasta las 23:59' }))
+    await expect(args.onEnableToday).toHaveBeenCalledWith('Pase de 1 día usado ayer')
+  },
+}
+
+/**
+ * Ya habilitada: la tarjeta deja el rojo de "no pasa" y queda como un QR
+ * listo, con «Registrar ingreso» (el mismo QR) como acción principal.
+ */
+export const HabilitadaParaHoy = {
+  args: {
+    ...base,
+    canEnableToday: true,
+    onEnableToday: fn(),
+    scanPersonName: 'Coach Ficticio',
+    scanPersonDoc: '28999111',
+    scanTicketPaid: true,
+    scanVerdict: { Icon: XCircle, tone: 'danger' },
+    scanResult: { ...usedYesterday, enabledToday: true, canCheckIn: true },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Habilitada para hoy')).toBeInTheDocument()
+    await expect(canvas.getByText('Vale hasta las 23:59 de hoy, con el mismo QR.')).toBeInTheDocument()
+    await expect(canvas.queryByText('Credencial vencida')).toBeNull()
+    await expect(canvas.queryByText(/derivá a la mesa/i)).toBeNull()
+    await expect(canvasElement.querySelector('.admin-checkin-result--action')).not.toBeNull()
+    await expect(canvas.getByRole('button', { name: /registrar ingreso/i })).toBeEnabled()
+    await expect(canvas.queryByRole('button', { name: 'Habilitar para hoy' })).toBeNull()
   },
 }
 

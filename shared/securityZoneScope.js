@@ -48,3 +48,15 @@ export const WEIGH_IN_SCOPE = 'athletes_only'
 export function verifiesTodaysEntry(scope) {
   return isGateControl(scope) || scope === WEIGH_IN_SCOPE
 }
+
+/**
+ * ¿Este puesto ofrece «Dejar reingresar» a quien ya entró hoy? (13/12,
+ * Pitbull: 101 atletas rebotaron con "ya usado" al volver a entrar el mismo
+ * día). Sólo la puerta: un puesto sin zona o de puerta general. El control
+ * de ingreso y el pesaje ya pasan en verde a quien entró hoy; la entrada en
+ * calor tiene su propio ingreso del día. El reingreso no escribe otro
+ * ingreso: queda en la auditoría (20280201100000).
+ */
+export function offersSameDayReentry(scope) {
+  return scope == null || scope === 'gate_tickets'
+}

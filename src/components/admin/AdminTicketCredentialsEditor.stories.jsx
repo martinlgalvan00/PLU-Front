@@ -56,9 +56,22 @@ export const EntradaComun = {
   },
 }
 
-/** El caso del pedido: dos credenciales, con el aviso de cupo vs. credenciales. */
+/** El pase de entrenador: un solo QR que abre la tribuna y la entrada en calor. */
 export const Entrenador = {
   render: () => <Editable initial={coachTicketCredentials()} quota={20} />,
+}
+
+/** Dos credenciales por compra (los pases de entrenador ya emitidos), con el aviso de cupo vs. credenciales. */
+export const DosCredenciales = {
+  render: () => (
+    <Editable
+      initial={[
+        { label: 'Espectador', zoneScopes: ['gate_tickets'] },
+        { label: 'ENTRENADOR', zoneScopes: ['athletes_coaches'] },
+      ]}
+      quota={20}
+    />
+  ),
 }
 
 /** Errores: sin nombre, sin zona y con nombre repetido. */

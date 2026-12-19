@@ -2,6 +2,8 @@
 // El atleta y la cuenta del panel son identidades distintas (Supabase vs.
 // Prisma); lo único que las une es el email, así que el cruce se hace ahí.
 
+import { isEventScopedRole } from '../lib/permissions.js'
+
 export function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : ''
 }
@@ -67,4 +69,31 @@ export function matchesStaffQuery(user, athlete, query) {
   const digits = digitsOf(text)
   if (digits.length < 4 || digits.length !== text.replace(/[\s.()+-]/g, '').length) return false
   return [athlete?.documentId, athlete?.phone].some((value) => digitsOf(value).includes(digits))
+}
+
+/**
+ * Qué pasa con los eventos asignados de una cuenta (equipo de Seguridad u
+ * Organizador) al cambiarle el rol. El servidor borra los eventos al pasar a
+ * un rol global; solo el Administrador general puede conservarlos (figura en
+ * el equipo de Seguridad del evento). El 12/12 eso le cortó a una coordinadora
+ * el único login que tenía: por eso se avisa antes de confirmar.
+ *
+ * - `none`: no tiene eventos, o el cambio no los toca.
+ * - `keep`: rol por evento → rol por evento; se mandan sus eventos actuales.
+ * - `confirm`: los pierde salvo que `canKeep` y se elija conservarlos.
+ */
+export function planRoleChangeEventAccess(target, roleKey) {
+  const grants = Array.isArray(target?.eventAccess) ? target.eventAccess : []
+  if (!grants.length) return { kind: 'none' }
+  if (isEventScopedRole(roleKey)) {
+    return isEventScopedRole(target.roleKey ?? target.role)
+      ? { kind: 'keep', eventIds: grants.map((grant) => grant.eventId) }
+      : { kind: 'none' }
+  }
+  return {
+    kind: 'confirm',
+    grants,
+    canKeep: roleKey === 'admin_plu_arg',
+    athleteOnly: target.lastLoginMethod === 'athlete_password',
+  }
 }
