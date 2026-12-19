@@ -3332,6 +3332,67 @@
   text-transform: uppercase;
 }
 
+/* El CTA de comunidad es la única acción de la sección: subrayado corto que
+   se completa al hover, mismo lenguaje que Eventos en el hero. */
+.home-page .about-section__link {
+  font-size: 14px;
+  position: relative;
+  transition: color var(--motion-base) var(--ease-cinematic);
+}
+
+.home-page .about-section__link::after {
+  background: currentColor;
+  bottom: 10px;
+  content: '';
+  height: 1px;
+  left: 0;
+  opacity: 0.4;
+  position: absolute;
+  right: 23px;
+  transform: scaleX(0.36);
+  transform-origin: left center;
+  transition:
+    opacity var(--motion-base) var(--ease-cinematic),
+    transform var(--motion-slow) var(--ease-cinematic);
+}
+
+.home-page .about-section__link:hover::after,
+.home-page .about-section__link:focus-visible::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+@media (max-width: 899px) {
+  .home-page .about-section {
+    gap: clamp(24px, 3.4vw, 36px);
+  }
+
+  .home-page .about-section__plate {
+    padding-block: clamp(20px, 3.2vw, 26px);
+  }
+}
+
+/* Entre 640 y 899 el libro apilado deja el lado derecho vacío: la
+   explicación pasa a la derecha del pilar y la fila usa el ancho. */
+@media (min-width: 640px) and (max-width: 899px) {
+  .home-page .about-section__plate {
+    align-items: start;
+    column-gap: clamp(16px, 2.4vw, 28px);
+    grid-template-columns: auto 11.5rem minmax(0, 1fr);
+  }
+
+  .home-page .about-section__plate-title {
+    font-size: clamp(1.65rem, 2.8vw, 1.9rem);
+    padding-top: 0.08em;
+  }
+
+  .home-page .about-section__plate-text {
+    grid-column: 3;
+    max-width: none;
+    padding-top: 0.18em;
+  }
+}
+
 /* Quiénes somos en escritorio: los tres pilares en un libro de tres columnas
    en vez de tres filas casi vacías. Cada columna entra con su propia regla
    (aboutRuleIn) y el filete de acento queda fijo: con las tres a la vista, el
@@ -3385,6 +3446,23 @@
     font-size: clamp(17px, 1.45vw, 20px);
     line-height: 1.5;
     padding-top: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page .about-section__link,
+  .home-page .about-section__link::after {
+    transition: none;
+  }
+
+  .home-page .about-section__link::after {
+    opacity: 0.7;
+    transform: none;
+  }
+
+  .home-page .about-section__link:hover::after,
+  .home-page .about-section__link:focus-visible::after {
+    transform: none;
   }
 }
 

@@ -55,6 +55,7 @@ describe('padrón público de récords', () => {
     )
     renderPage()
     expect(screen.getByRole('status').textContent).toMatch(/Cargando el padrón/)
+    expect(document.querySelector('.list-skeleton')).toBeTruthy()
     expect(screen.queryByText('Todavía no hay marcas homologadas')).toBeNull()
     resolveRegister({ entries: [], meetCount: 0, sourceMeets: [] })
     expect(await screen.findByText('Todavía no hay marcas homologadas')).toBeTruthy()

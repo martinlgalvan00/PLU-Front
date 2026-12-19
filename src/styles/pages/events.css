@@ -2090,6 +2090,127 @@
   padding-top: clamp(6px, 1.2vw, 12px);
 }
 
+/* Espera del catálogo: misma columna que filtros, fila y tablero. */
+.events-catalog-skeleton {
+  --skeleton-bar: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  --skeleton-bar-strong: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  display: grid;
+  gap: clamp(22px, 3vw, 36px);
+  min-height: 36rem;
+}
+
+.events-catalog-skeleton__toolbar {
+  align-items: center;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 9%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding-bottom: 14px;
+}
+
+.events-catalog-skeleton__pill {
+  height: 12px;
+}
+
+.events-catalog-skeleton__row {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: clamp(14px, 3vw, 32px);
+  grid-template-columns: 3.5rem minmax(0, 1fr) 6.5rem;
+  padding-block: 22px;
+}
+
+.events-catalog-skeleton__date,
+.events-catalog-skeleton__copy,
+.events-catalog-skeleton__panel {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.events-catalog-skeleton__date .page-skeleton__bar--strong,
+.events-catalog-skeleton__panel-date {
+  height: 28px;
+}
+
+.events-catalog-skeleton__action {
+  height: 34px;
+}
+
+.events-catalog-skeleton__board {
+  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 7%, transparent);
+  display: grid;
+  gap: 28px;
+  padding-top: clamp(22px, 3vw, 36px);
+}
+
+.events-catalog-skeleton__calendar {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.events-catalog-skeleton__days {
+  display: grid;
+  gap: 10px 8px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.events-catalog-skeleton__day {
+  height: 28px;
+}
+
+.events-catalog-skeleton__panel-date {
+  width: 5.5rem;
+}
+
+@media (min-width: 1280px) {
+  .events-catalog-skeleton__board {
+    gap: 0 28px;
+    grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.85fr);
+  }
+
+  .events-catalog-skeleton__panel {
+    border-left: 1px solid color-mix(in oklab, var(--color-text-primary) 7%, transparent);
+    padding-left: 20px;
+  }
+}
+
+@media (max-width: 520px) {
+  .events-catalog-skeleton__row {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+
+  .events-catalog-skeleton__row .events-catalog-skeleton__action {
+    display: none;
+  }
+}
+
+.events-public-tickets--pending {
+  --skeleton-bar: color-mix(in srgb, var(--color-text-primary) 9%, transparent);
+  --skeleton-bar-strong: color-mix(in srgb, var(--color-text-primary) 14%, transparent);
+  display: grid;
+  gap: 10px;
+}
+
+/* La ficha mínima pinta el bloque de entradas en `display: block`; sin este
+   peso el esqueleto de la oferta pendiente queda sin aire entre barras.
+   En mobile el título de la banda usa `grid-area: title`: acá no hay banda,
+   así que se anula para que las barras no se abran en dos columnas. */
+.events-page--list-first .events-public-tickets--minimal.events-public-tickets--pending {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.events-page--list-first .events-public-tickets--minimal.events-public-tickets--pending > .events-public-tickets__title {
+  grid-area: auto;
+  grid-column: auto;
+  grid-row: auto;
+}
+
 /* Las filas ya traen su propio aire arriba: sin compensar el gap del cuerpo,
    la lista quedaba despegada de la barra de filtros. */
 .events-page--list-first .events-main-column {
@@ -4183,6 +4304,13 @@
 .events-page--list-first .events-calendar-board__panel {
   align-items: center;
   justify-items: center;
+}
+
+.events-calendar-board__selection {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+  width: 100%;
 }
 
 .events-page--list-first .events-calendar-board__panel .events-detail--minimal,

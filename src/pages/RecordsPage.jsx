@@ -6,6 +6,7 @@ import { m } from 'motion/react'
 import Button from '../components/ui/Button.jsx'
 import ExportButton from '../components/ui/ExportButton.jsx'
 import FilterPills from '../components/ui/FilterPills.jsx'
+import ListSkeleton from '../components/ui/ListSkeleton.jsx'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
@@ -219,9 +220,7 @@ export default function RecordsPage({ onNavigate }) {
       <div className="records-page__body">
         <Reveal as="section" className="records-sheet" aria-labelledby="records-sheet-title">
           {phase === 'loading' ? (
-            <p className="records-sheet__status" role="status">
-              {t('pages.records.loading')}
-            </p>
+            <ListSkeleton rows={5} label={t('pages.records.loading')} />
           ) : null}
           {phase === 'error' ? (
             <div className="records-sheet__status" role="alert">

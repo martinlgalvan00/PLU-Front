@@ -3,8 +3,7 @@ import ListSkeleton from './ListSkeleton.jsx'
 
 /**
  * Lista mientras llegan los datos de una página que ya bajó (calendario,
- * archivo de resultados, catálogo). Entra con 160 ms de demora: una respuesta
- * rápida o precargada no lo muestra.
+ * archivo de resultados, catálogo). Queda visible mientras dura la espera.
  */
 export default {
   title: 'UI/ListSkeleton',
