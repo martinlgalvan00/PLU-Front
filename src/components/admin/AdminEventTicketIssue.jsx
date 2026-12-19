@@ -10,6 +10,7 @@ import { useTicketPdfExport } from '../../hooks/useTicketPdfExport.js'
 import { validateGuestPerson } from '../../services/guestListService.js'
 import { fetchGuestPasses, issueGuestTickets, issueTestTicket } from '../../services/ticketApi.js'
 import '../../styles/pages/admin-event-security.css'
+import EmailFixHint from '../ui/EmailFixHint.jsx'
 
 const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
 
@@ -268,6 +269,7 @@ export default function AdminEventTicketIssue({
             error={errors.email ? t(errors.email) : undefined}
             onChange={(changeEvent) => update('email', changeEvent.target.value)}
           />
+          <EmailFixHint value={person.email} disabled={Boolean(busy)} onAccept={(fix) => update('email', fix)} />
           <label className="admin-guest-list__checkbox admin-ticket-issue__mail">
             <input
               type="checkbox"

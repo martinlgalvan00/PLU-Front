@@ -168,3 +168,90 @@ describe('POST /api/client-errors: registro en la base', () => {
     expect(client.rows).toHaveLength(30)
   })
 })
+
+// Auditoría 13/12: el endpoint no pide sesión y escribe en domain_audit_logs.
+// Se acota el abuso sin perder los reportes de los teléfonos.
+describe('POST /api/client-errors: abuso sin sesión', () => {
+  /** consume_rate_limit en memoria + insert, compartidos entre "lambdas". */
+  function sharedAuditDb() {
+    const rows = []
+    const buckets = new Map()
+    return {
+      rows,
+      rpc: async (fn, args) => {
+        const hits = (buckets.get(args.p_key) ?? 0) + args.p_cost
+        buckets.set(args.p_key, hits)
+        return { data: { allowed: hits <= args.p_limit, hits, retryAfterSeconds: 60 }, error: null }
+      },
+      from: (table) => ({
+        insert: async (row) => {
+          rows.push({ table, row })
+          return { error: null }
+        },
+      }),
+    }
+  }
+
+  it('una misma IP escribe a lo sumo 10 en la base cada 10 minutos, pero se loguea todo', async () => {
+    const client = fakeAuditClient()
+    const { log, post } = await mountRoute({ getClient: () => client, now: () => 5_000_000 })
+    for (let index = 0; index < 15; index += 1) {
+      const response = await post(
+        { kind: 'render', message: `ráfaga ${String.fromCharCode(97 + index)}` },
+        { 'x-vercel-forwarded-for': '10.20.0.1' },
+      )
+      expect(response.status).toBe(204)
+    }
+    await settle()
+    expect(client.rows).toHaveLength(10)
+    expect(log.lines.filter((line) => line.event === 'client.error')).toHaveLength(15)
+    // Otro teléfono no paga la ráfaga del primero.
+    await post({ kind: 'render', message: 'otro teléfono' }, { 'x-vercel-forwarded-for': '10.20.0.2' })
+    await settle()
+    expect(client.rows).toHaveLength(11)
+  })
+
+  it('el tope de 30 por minuto se cuenta entre instancias', async () => {
+    const client = sharedAuditDb()
+    const a = await mountRoute({ getClient: () => client, now: () => 7_000_000 })
+    const b = await mountRoute({ getClient: () => client, now: () => 7_000_000 })
+    let ip = 0
+    for (const { post } of [a, b]) {
+      for (let index = 0; index < 25; index += 1) {
+        ip += 1
+        await post(
+          { kind: 'render', message: `distinto ${ip.toString(36)}x${ip.toString(36)}` },
+          { 'x-vercel-forwarded-for': `10.30.${Math.floor(ip / 200)}.${ip % 200}` },
+        )
+        await settle()
+      }
+    }
+    // Sin balde compartido eran 50 (25 por instancia).
+    expect(client.rows.length).toBeLessThanOrEqual(30)
+    expect(client.rows.length).toBeGreaterThanOrEqual(25)
+  })
+
+  it('un cuerpo de más de 16 KB no se procesa: 413', async () => {
+    const client = fakeAuditClient()
+    const { log, post } = await mountRoute({ getClient: () => client })
+    const response = await post({ kind: 'render', message: 'x'.repeat(20_000) })
+    expect(response.status).toBe(413)
+    await settle()
+    expect(log.lines).toHaveLength(0)
+    expect(client.rows).toHaveLength(0)
+  })
+
+  it('route y release fuera de forma: 400; una ruta real con comilla pasa', async () => {
+    const { log, post } = await mountRoute()
+    for (const route of ['https://evil.example/x', '//evil.example', '/a b', '/<script>', 'cuenta']) {
+      expect((await post({ kind: 'render', route }, { 'x-vercel-forwarded-for': '10.40.0.1' })).status).toBe(400)
+    }
+    expect((await post({ kind: 'render', release: '<img src=x>' }, { 'x-vercel-forwarded-for': '10.40.0.1' })).status).toBe(400)
+    expect(log.lines).toHaveLength(0)
+    const ok = await post(
+      { kind: 'render', message: 'ok', route: "/eventos/o'higgins", release: 'index-Bx12_a.js' },
+      { 'x-vercel-forwarded-for': '10.40.0.1' },
+    )
+    expect(ok.status).toBe(204)
+  })
+})

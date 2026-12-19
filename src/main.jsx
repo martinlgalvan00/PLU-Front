@@ -29,8 +29,9 @@ captureTicketClaimFromUrl()
 registerCheckinServiceWorker()
 // Un deploy a main llega a los teléfonos abiertos en minutos, no en una hora.
 startAppVersionWatch()
-// Antes que reloadOnStaleChunks: el reporte de un módulo que no bajó sale
-// (keepalive) antes de que esa recarga se lleve la página.
+// Antes que reloadOnStaleChunks. Un módulo que no bajó solo se reporta si la
+// pestaña corre la versión en el aire y no se está recargando por eso: el
+// desfasaje normal tras un deploy no ensucia client.error.
 installClientErrorReporter()
 reloadOnStaleChunks()
 

@@ -261,10 +261,13 @@ export function getAdminNavBadges({
   events = [],
 }) {
   const gatePending = findGatePendingRegistrations(registrations, { memberships, events }).length
+  const ticketsToValidate = summarizePendingTicketOrders(pendingTicketOrders).toValidate
   return {
     payments:
       payments.filter((payment) => PENDING_PAYMENT_STATUSES.includes(payment.status)).length +
-      summarizePendingTicketOrders(pendingTicketOrders).toValidate,
+      ticketsToValidate,
+    // Cobros → Entradas: las fotos de transferencia que esperan aprobación.
+    'payments:tickets': ticketsToValidate,
     registrations:
       registrations.filter((registration) =>
         ['pendiente_pago', 'observada'].includes(registration.status),

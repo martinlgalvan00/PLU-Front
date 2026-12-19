@@ -210,6 +210,51 @@ describe('mail de confirmación de entradas', () => {
     ).toContain(noteText)
   })
 
+  it('cada QR de un pase de entrenador dice qué días vale y que es el mismo día', async () => {
+    const days = {
+      name: 'ENTRENADOR 1 DÍA',
+      qr_validity_mode: 'first_entry_day',
+      ticket_type_days: [
+        { event_days: { id: 'd1', label: 'Día 1', date: '2026-12-12', day_index: 0 } },
+        { event_days: { id: 'd2', label: 'Día 2', date: '2026-12-13', day_index: 1 } },
+      ],
+    }
+    const coach = TICKETS.map((ticket) => ({
+      ...ticket,
+      bundle_id: 'b1',
+      credential_scopes: ['gate_tickets', 'athletes_coaches'],
+      ticket_types: days,
+    }))
+    const delivery = await buildTicketConfirmationDelivery({
+      order: ORDER,
+      tickets: coach,
+      event: { title: 'Pitbull', slug: 'pitbull', starts_at: '2026-12-12T12:00:00.000Z' },
+      appUrl: 'https://plu.test',
+      // Reloj fijo: viernes 11/12, antes del torneo.
+      now: new Date('2026-12-11T15:00:00.000Z'),
+      renderQr: async (text) => Buffer.from(text),
+    })
+    const expected = [
+      'Válida un solo día: sáb, 12 dic o dom, 13 dic',
+      'Mismo pase, mismo día: mostrá uno en la puerta y el otro en la entrada en calor.',
+    ]
+    expect(delivery.params.passes.map((pass) => pass.validity)).toEqual([expected, expected])
+    const html = renderEmail('ticket_confirmation', delivery.params).htmlContent
+    expect(html).toContain('Mismo pase, mismo día: mostrá uno en la puerta')
+    expect(html).toContain('Válida un solo día: sáb, 12 dic o dom, 13 dic')
+
+    // Sin datos de vigencia en la fila (lectura vieja), el mail no inventa nada.
+    const plain = await buildTicketConfirmationDelivery({
+      order: ORDER,
+      tickets: TICKETS,
+      event: { title: 'Pitbull', slug: 'pitbull' },
+      appUrl: 'https://plu.test',
+      now: new Date('2026-12-11T15:00:00.000Z'),
+      renderQr: async (text) => Buffer.from(text),
+    })
+    expect(plain.params.passes.map((pass) => pass.validity)).toEqual([[], []])
+  })
+
   it('el HTML muestra el código y el outbox lo redacta', () => {
     const { htmlContent } = renderEmail('ticket_confirmation', {
       name: 'Camila',

@@ -120,22 +120,25 @@ afterEach(() => {
 })
 
 describe('puesto: QR trampa leídos por la cámara', () => {
+  // El QR firmado falsificado tiene la forma exacta de uno de PLU: no se
+  // encontró. El resto no es de PLU, y así se dice (no "Código inválido").
   for (const trap of DOOR_TRAPS.filter((item) => !item.typed && item.online === 'invalid')) {
-    it(`${trap.title}: "Código inválido", nunca "No se entendió el código de puerta"`, async () => {
+    const expected = trap.id === 'firmado' ? /entrada no encontrada/i : /este qr no es una entrada de plu/i
+    it(`${trap.title}: ${expected.source}, nunca "No se entendió el código de puerta"`, async () => {
       await openStation()
       await scan(trap.text, 'camera')
-      await waitFor(() => expect(result()?.textContent ?? '').toMatch(/código inválido/i))
-      expect(result().textContent).not.toMatch(/no se entendió el código de puerta/i)
+      await waitFor(() => expect(result()?.textContent ?? '').toMatch(expected))
+      expect(result().textContent).not.toMatch(/no se entendió el código de puerta|código inválido/i)
       expect(document.querySelector('.station-confirm')).toBeNull()
       expect(api.scans.at(-1)?.code).toBe(trap.text)
     })
   }
 
-  it('una entrada inventada: "Credencial no encontrada", sin ficha para confirmar', async () => {
+  it('una entrada inventada: "Entrada no encontrada", sin ficha para confirmar', async () => {
     const trap = DOOR_TRAPS.find((item) => item.id === 'token')
     await openStation()
     await scan(trap.text, 'camera')
-    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/credencial no encontrada/i))
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/entrada no encontrada/i))
     expect(document.querySelector('.station-confirm')).toBeNull()
   })
 })
@@ -146,7 +149,7 @@ describe('puesto: el visor con el color del veredicto y "Escanear otra"', () => 
     await openStation()
     expect(scanner.props.onRescan).toBeNull()
     await scan(trap.text, 'camera')
-    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/credencial no encontrada/i))
+    await waitFor(() => expect(result()?.textContent ?? '').toMatch(/entrada no encontrada/i))
 
     const station = document.querySelector('main.checkin-app__station')
     // La tabla de tonos del CSS lee estos dos atributos: rojo, no pasa.
@@ -332,7 +335,7 @@ describe('puesto: entrada sin pagar', () => {
     expect(await screen.findByRole('button', { name: /cobré .*75\.000 · habilitar 5 entradas/i })).toBeTruthy()
   })
 
-  it('un QR que no figura no ofrece buscar (no hay DNI)', async () => {
+  it('un QR que no figura no busca una compra (no hay DNI): ofrece buscar a la persona', async () => {
     api.request.mockImplementation(async (path, options = {}) =>
       options.method === 'POST' && path === '/api/tickets/checkin/station'
         ? { outcome: 'not_found', person: null, previous: null }
@@ -342,6 +345,7 @@ describe('puesto: entrada sin pagar', () => {
     await scan('https://pluarg.com/c/zzz', 'camera')
     await waitFor(() => expect(result()).not.toBeNull())
     expect(screen.queryByRole('button', { name: /su compra/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Buscar por DNI o nombre' })).toBeTruthy()
   })
 
   it('sin venta en puerta no se ofrece', async () => {
@@ -461,5 +465,89 @@ describe('puesto: molinete', () => {
     await openStation({ kiosk: true })
     expect(screen.queryByRole('button', { name: /^Entrada/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Aprobar QRs/ })).toBeNull()
+  })
+})
+
+describe('puesto: rechazos sin ficha, cada uno con su texto', () => {
+  const TOKEN = 'c0ffee00-1234-4abc-8def-0123456789ab'
+
+  function routeStation(response, queries = []) {
+    api.request.mockImplementation(async (path, options = {}) => {
+      if (options.method === 'POST' && path === '/api/tickets/checkin/station') {
+        api.scans.push(JSON.parse(options.body))
+        return { person: null, previous: null, ...response }
+      }
+      if (path.startsWith('/api/tickets/door-queue/')) {
+        queries.push(new URL(path, 'http://x').searchParams.get('q') ?? '')
+        return { orders: [] }
+      }
+      return serverRoute(path, options)
+    })
+  }
+
+  const verdict = () => document.querySelector('.station-result__verdict')?.textContent ?? ''
+
+  it.each([
+    ['un QR de otro sitio', 'https://example.com/promo', { outcome: 'invalid' }, 'Este QR no es una entrada de PLU'],
+    ['el token leído a medias', TOKEN.slice(0, 20), { outcome: 'invalid' }, 'No se leyó bien: acercá la pantalla o subí el brillo'],
+    ['un QR de otro evento', TOKEN, { outcome: 'other_event' }, 'Este QR es de otro evento'],
+    ['un token que no existe', TOKEN, { outcome: 'not_found' }, 'Entrada no encontrada'],
+    ['un QR reemplazado', TOKEN, { outcome: 'invalid', reason: 'reissued' }, 'Este QR fue reemplazado: pedí el último que le llegó por mail'],
+  ])('%s: su título y «Buscar por DNI o nombre»', async (_, code, response, title) => {
+    routeStation(response)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan(code, 'camera')
+    await waitFor(() => expect(verdict()).toBe(title))
+    // El anuncio para lector de pantalla lee el título y qué hacer.
+    const announced = screen.getAllByRole('status').map((node) => node.textContent).join(' ')
+    expect(announced).toContain(title)
+    expect(announced).toMatch(/busca(lo|la) por dni o nombre/i)
+    expect(screen.getByRole('button', { name: 'Buscar por DNI o nombre' })).toBeTruthy()
+    expect(document.querySelector('.station-confirm')).toBeNull()
+  })
+
+  it('«Buscar por DNI o nombre» abre «Aprobar QRs» vacío, con el foco en la búsqueda', async () => {
+    const queries = []
+    routeStation({ outcome: 'not_found' }, queries)
+    await openStation({ onSellAtDoor: () => {} })
+    await scan(TOKEN, 'camera')
+    await act(async () => (await screen.findByRole('button', { name: 'Buscar por DNI o nombre' })).click())
+    const search = await screen.findByLabelText(/dni, nombre, mail o código/i)
+    await waitFor(() => expect(document.activeElement).toBe(search))
+    expect(search.value).toBe('')
+    // Ni el token ni nada de lo escaneado viaja a la búsqueda.
+    expect(queries.every((query) => !query.includes(TOKEN.slice(0, 8)))).toBe(true)
+  })
+
+  it('sin venta en puerta: el mismo título, sin botón y deriva a la mesa', async () => {
+    routeStation({ outcome: 'invalid' })
+    await openStation()
+    await scan('WIFI:T:WPA;S:Invitados;P:12345678;;', 'camera')
+    await waitFor(() => expect(verdict()).toBe('Este QR no es una entrada de PLU'))
+    expect(result().textContent).toMatch(/si no lo tiene, no pasa: derivá a la mesa/i)
+    expect(screen.queryByRole('button', { name: 'Buscar por DNI o nombre' })).toBeNull()
+  })
+
+  it('sin señal: lo que no es de PLU se dice igual; lo de PLU sigue «No está en la lista»', async () => {
+    const db = await import('../src/lib/offlineCheckinDb.js')
+    db.getAllowlist.mockResolvedValue({ downloadedAt: new Date().toISOString(), tickets: [], registrations: [] })
+    try {
+      await openStation({ onSellAtDoor: () => {} })
+      setOnline(false)
+      await scan('https://example.com/promo', 'camera')
+      await waitFor(() => expect(verdict()).toBe('Este QR no es una entrada de PLU'))
+      expect(result().textContent).toMatch(/si no lo tiene, no pasa: derivá a la mesa/i)
+      // La búsqueda necesita al servidor: sin señal no se ofrece.
+      expect(screen.queryByRole('button', { name: 'Buscar por DNI o nombre' })).toBeNull()
+
+      await scan(TOKEN.slice(0, 20), 'camera')
+      await waitFor(() => expect(verdict()).toBe('No se leyó bien: acercá la pantalla o subí el brillo'))
+
+      await scan(TOKEN, 'camera')
+      await waitFor(() => expect(verdict()).toBe('No está en la lista'))
+      expect(api.scans).toHaveLength(0)
+    } finally {
+      db.getAllowlist.mockResolvedValue(null)
+    }
   })
 })

@@ -14,6 +14,7 @@ import {
 } from './ticketApi.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { TICKET_ACCESS_USAGE_MODE } from '../lib/ticketValidityPolicy.js'
+import { ticketEntryIsWarmupApart } from '../lib/ticketEntryZone.js'
 import { doorDate } from '../lib/doorClock.js'
 import { staffPortraitUrl } from '../lib/athleteDoorProfile.js'
 import { withDoorDeadline } from './doorRetry.js'
@@ -438,10 +439,17 @@ export async function resolveTicketScan(
       }
     }
     if (!qrToken || !ticket) return { kind: 'ticket', outcome: 'not_found' }
-    const mapped = mapApiTicket(ticket)
-    if (defaultEventSlug && mapped.eventSlug && mapped.eventSlug !== defaultEventSlug) {
+    const read = mapApiTicket(ticket)
+    if (defaultEventSlug && read.eventSlug && read.eventSlug !== defaultEventSlug) {
       return { kind: 'ticket', outcome: 'other_event', canCheckIn: false }
     }
+    // El ingreso que trae la lectura es el de la puerta general. Un QR que
+    // también abre la entrada en calor tiene ahí su propio ingreso del día
+    // (20280131): en el calor, haber entrado por la puerta no lo deja "usado".
+    // Si ya entró al calor hoy, lo rechaza la confirmación (PLU06).
+    const mapped = ticketEntryIsWarmupApart(read.credentialScopes, zoneScope)
+      ? { ...read, checkedInAt: null, checkedInGate: null }
+      : read
     const status = mapped.checkedInAt ? 'usada' : mapped.status
     // La hora corregida con la del servidor: un teléfono con el reloj mal no
     // decide si la entrada está vigente.

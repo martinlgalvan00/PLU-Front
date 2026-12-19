@@ -14,12 +14,20 @@
  * - Tope por carga de página y la misma huella una vez cada 10 minutos.
  * - Sin señal: guarda unos pocos y los manda al volver la conexión.
  * - No corre en desarrollo ni en los tests.
+ * - Un módulo que no bajó desde una versión vieja de la app (el deploy en el
+ *   aire, según /version.json, es otro) no se reporta: es el desfasaje normal
+ *   después de un deploy y se arregla solo al recargar. Tampoco nada mientras
+ *   la página ya se está recargando por eso (staleChunkReload.js).
  */
+import { currentBuildId, fetchDeployedBuild } from './appVersionWatch.js'
+import { isChunkLoadError } from './lazyWithRetry.js'
+import { isStaleChunkReloadPending } from './staleChunkReload.js'
 
 const ENDPOINT = '/api/client-errors'
 const MAX_REPORTS_PER_PAGE = 10
 const SAME_FINGERPRINT_MS = 10 * 60 * 1000
 const MAX_QUEUED_OFFLINE = 5
+const DEPLOYED_BUILD_TTL_MS = 60_000
 
 const sentAt = new Map()
 let sentCount = 0
@@ -28,6 +36,7 @@ let sentCount = 0
 let seenAt = []
 let queue = []
 let installed = false
+let deployedCheck = null
 
 function isEnabled() {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return false
@@ -112,6 +121,37 @@ function send(report) {
   }
 }
 
+/**
+ * La pestaña corre una versión que ya no es la del deploy en el aire. Sin
+ * identificador compilado (desarrollo) o sin poder leer /version.json, no:
+ * ante la duda, el error se reporta.
+ */
+export async function runsOutdatedRelease() {
+  const current = currentBuildId()
+  if (current === 'dev') return false
+  const now = Date.now()
+  if (!deployedCheck || now - deployedCheck.at > DEPLOYED_BUILD_TTL_MS) {
+    deployedCheck = { at: now, build: fetchDeployedBuild() }
+  }
+  const deployed = await deployedCheck.build
+  return Boolean(deployed) && deployed !== current
+}
+
+function deliver(report) {
+  const fingerprint = fingerprintOf(report)
+  const now = Date.now()
+  const last = sentAt.get(fingerprint)
+  if (last && now - last < SAME_FINGERPRINT_MS) return
+  if (sentCount >= MAX_REPORTS_PER_PAGE) return
+  sentAt.set(fingerprint, now)
+  sentCount += 1
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (queue.length < MAX_QUEUED_OFFLINE) queue.push(report)
+    return
+  }
+  send(report)
+}
+
 function flushQueue() {
   const pending = queue
   queue = []
@@ -128,22 +168,21 @@ function flushQueue() {
 export function reportClientError(error, context = {}) {
   try {
     if (error?.name === 'AbortError') return
+    if (isStaleChunkReloadPending()) return
     seenAt.push(Date.now())
     if (seenAt.length > 200) seenAt = seenAt.slice(-200)
     if (!isEnabled()) return
     const report = buildClientErrorReport(error, { kind: 'action', ...context })
-    const fingerprint = fingerprintOf(report)
-    const now = Date.now()
-    const last = sentAt.get(fingerprint)
-    if (last && now - last < SAME_FINGERPRINT_MS) return
-    if (sentCount >= MAX_REPORTS_PER_PAGE) return
-    sentAt.set(fingerprint, now)
-    sentCount += 1
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      if (queue.length < MAX_QUEUED_OFFLINE) queue.push(report)
+    if (report.kind === 'chunk' || isChunkLoadError(error)) {
+      runsOutdatedRelease().then(
+        (outdated) => {
+          if (!outdated && !isStaleChunkReloadPending()) deliver(report)
+        },
+        () => {},
+      )
       return
     }
-    send(report)
+    deliver(report)
   } catch {
     // nada
   }
@@ -209,4 +248,5 @@ export function __resetClientErrorReporter() {
   sentCount = 0
   queue = []
   installed = false
+  deployedCheck = null
 }

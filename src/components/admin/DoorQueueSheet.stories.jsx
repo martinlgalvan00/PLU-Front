@@ -112,6 +112,34 @@ export const ComprobanteAbierto = {
   },
 }
 
+const DUPLICATE = {
+  id: 'o-dup',
+  kind: 'cash',
+  reference: 'TORD-DUP001',
+  buyerName: 'Rocío Ledesma',
+  amount: 15000,
+  currency: 'ARS',
+  createdAt: minutesAgo(60 * 30),
+  attendees: [{ name: 'Rocío Ledesma', dniTail: '•••845', ticketType: 'PÚBLICO GENERAL 1 DÍA' }],
+  duplicateOf: {
+    reference: 'TORD-7f3a9c21e0b44d18',
+    createdAt: minutesAgo(60 * 29),
+    total: 1,
+    entered: 1,
+  },
+}
+
+/** 13/12: la misma compra ya aprobada; va al final y se rechaza con el motivo listo. */
+export const PosibleDuplicada = {
+  args: { ...base, loadQueue: async () => ({ orders: [...ORDERS, DUPLICATE], dniStatus: null }) },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(await screen.findByRole('button', { name: /Rocío Ledesma/ }))
+    await waitFor(() => expect(screen.getByRole('note')).toBeVisible())
+    await expect(screen.getByRole('button', { name: 'Rechazar como duplicada' })).toBeVisible()
+  },
+}
+
 export const Habilitada = {
   args: base,
   play: async ({ canvasElement }) => {
@@ -146,9 +174,13 @@ const FAMILY = {
   currency: 'ARS',
   createdAt: minutesAgo(26 * 60),
   boughtByQuery: true,
-  attendees: ['Lucía Ferreyra', 'Ana Rossi', 'Tomás Ferreyra', 'Martina Ferreyra', 'Julia Rossi'].map(
-    (name, index) => ({ name, dniTail: `•••0${index}9`, ticketType: 'PÚBLICO GENERAL 1 DÍA' }),
-  ),
+  attendees: [
+    'Lucía Ferreyra',
+    'Ana Rossi',
+    'Tomás Ferreyra',
+    'Martina Ferreyra',
+    'Julia Rossi',
+  ].map((name, index) => ({ name, dniTail: `•••0${index}9`, ticketType: 'PÚBLICO GENERAL 1 DÍA' })),
 }
 
 const familyArgs = {
@@ -161,7 +193,9 @@ export const EfectivoDeUnGrupo = {
   args: familyArgs,
   play: async ({ canvasElement }) => {
     const screen = page(canvasElement)
-    const cobre = await screen.findByRole('button', { name: /^Cobré .*75\.000.* · habilitar 5 entradas$/ })
+    const cobre = await screen.findByRole('button', {
+      name: /^Cobré .*75\.000.* · habilitar 5 entradas$/,
+    })
     await waitFor(() => expect(cobre).toBeVisible())
   },
 }
@@ -346,9 +380,7 @@ const EXPIRED = {
   proofUploadedAt: null,
   createdAt: minutesAgo(60 * 26),
   emailHint: null,
-  attendees: [
-    { name: 'Martina Sosa', dniTail: '•••517', ticketType: 'PÚBLICO GENERAL 2 DÍAS' },
-  ],
+  attendees: [{ name: 'Martina Sosa', dniTail: '•••517', ticketType: 'PÚBLICO GENERAL 2 DÍAS' }],
 }
 
 /**
@@ -454,7 +486,14 @@ const ALL_ORDERS = [
   },
 ]
 
-const SUMMARY = { approved: 412, tickets: 538, entered: 301, pending: 25, closed: 37, mailIssues: 3 }
+const SUMMARY = {
+  approved: 412,
+  tickets: 538,
+  entered: 301,
+  pending: 25,
+  closed: 37,
+  mailIssues: 3,
+}
 
 const allArgs = {
   ...base,
@@ -475,8 +514,14 @@ export const TodasMailRebotado = {
   play: async ({ canvasElement }) => {
     const canvas = page(canvasElement)
     ;(await canvas.findByRole('button', { name: /Magali Villalba/ })).click()
-    await expect(await canvas.findByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' })).toBeTruthy()
+    await expect(
+      await canvas.findByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' }),
+    ).toBeTruthy()
     await expect(canvas.getByRole('button', { name: 'Reenviar igual' })).toBeTruthy()
+    // 13/12: compartir por WhatsApp es la acción principal con el mail rebotado.
+    await expect(canvas.getByRole('button', { name: 'Compartir entrada' }).className).not.toContain(
+      'btn--secondary',
+    )
   },
 }
 
@@ -486,6 +531,43 @@ export const TodasGrupoConIngresos = {
   play: async ({ canvasElement }) => {
     const canvas = page(canvasElement)
     ;(await canvas.findByRole('button', { name: /Camila Rearte/ })).click()
-    await expect(await canvas.findByRole('button', { name: 'Copiar el código de puerta T5V-1WX' })).toBeTruthy()
+    await expect(
+      await canvas.findByRole('button', { name: 'Copiar el código de puerta T5V-1WX' }),
+    ).toBeTruthy()
+  },
+}
+
+/**
+ * 13/12: efectivo abandonado de alguien que ya pagó por transferencia. Se
+ * marca «Ya tiene entrada», no muestra el monto a cobrar y no deja aprobar.
+ */
+export const YaTieneEntrada = {
+  args: {
+    ...base,
+    loadQueue: async () => ({
+      orders: [
+        {
+          id: 'o-dup',
+          kind: 'cash',
+          reference: 'TORD-EF01AB',
+          buyerName: 'Persona Duplicada',
+          amount: 15000,
+          currency: 'ARS',
+          proofUploadedAt: null,
+          createdAt: minutesAgo(180),
+          alreadyCovered: true,
+          coveredBy: '…PAGA99',
+          attendees: [{ name: 'Persona Duplicada', dniTail: '•••999', ticketType: 'PÚBLICO GENERAL 1 DÍA' }],
+        },
+        ...ORDERS,
+      ],
+      dniStatus: null,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(await screen.findByRole('button', { name: /Persona Duplicada/ }))
+    await waitFor(() => expect(screen.getByRole('note')).toBeVisible())
+    await expect(screen.getByRole('button', { name: /^Cobré/ })).toBeDisabled()
   },
 }

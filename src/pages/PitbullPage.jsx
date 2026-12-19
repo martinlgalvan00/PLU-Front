@@ -93,6 +93,7 @@ import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE, MOTION_STAGGER, MOTION_VIEWPORT } from '../motion/tokens.ts'
 import { hasFinePointer } from '../motion/useReducedMotion.ts'
 import { staggerContainer, staggerItem } from '../motion/variants.ts'
+import { isEventInProgress } from '../lib/eventInProgress.js'
 
 /** En el hero alcanza la ciudad: el código postal y la provincia quedan para la sede. */
 function shortHeroLocality(value) {
@@ -1614,7 +1615,12 @@ export default function PitbullPage({
         ? t('pages.pitbull.heroLead')
         : '')
   const heroCtaLabel = landingSlots.ctaLabel || undefined
-  const registrationPresentation = getPublicRegistrationPresentation(registration, t)
+  const basePresentation = getPublicRegistrationPresentation(registration, t)
+  // Mientras se disputa, el estado del meet es "En vivo" (no "Inscripción
+  // cerrada"). Solo cambia el rótulo: CTA, venta e inscripción siguen igual.
+  const registrationPresentation = isEventInProgress(pitbullEvent)
+    ? { ...basePresentation, badgeLabel: t('status.en_vivo'), badgeTone: 'success' }
+    : basePresentation
   const softLaunch = registration.softLaunch
   const closedByWindow = registration.closedByWindow
   const hasActiveMembership =

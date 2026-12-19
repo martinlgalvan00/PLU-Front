@@ -36,6 +36,11 @@ const FIXTURES = {
     resetUrl: `${appUrl}/?reset=preview-token`,
     expiresInMinutes: 30,
   },
+  login_code: {
+    name: 'Ana Gómez',
+    code: '204718',
+    expiresInMinutes: 10,
+  },
   staff_invitation: {
     name: 'Ana Gómez',
     email: 'ana.gomez@pluarg.com.ar',

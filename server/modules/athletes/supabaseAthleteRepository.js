@@ -1385,6 +1385,25 @@ export function createSupabaseAthleteRepository(
         'No se pudo guardar el código de verificación.',
       ),
 
+    // «Entrar con un código por mail» (20280202100000_athlete_login_codes.sql).
+    issueLoginCode: (athleteId, codeHash, expiresAt) =>
+      rpc(
+        'issue_athlete_login_code',
+        {
+          p_athlete_id: athleteId,
+          p_code_hash: codeHash,
+          p_expires_at: expiresAt instanceof Date ? expiresAt.toISOString() : expiresAt,
+        },
+        'No se pudo guardar el código de ingreso.',
+      ),
+
+    consumeLoginCode: (athleteId, codeHash, maxAttempts) =>
+      rpc(
+        'consume_athlete_login_code',
+        { p_athlete_id: athleteId, p_code_hash: codeHash, p_max_attempts: maxAttempts },
+        'No se pudo validar el código de ingreso.',
+      ),
+
     verifyEmailWithOtp: (athleteId, codeHash, maxAttempts = 8) =>
       rpc(
         'verify_athlete_email_with_otp',

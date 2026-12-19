@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { QrCode } from 'lucide-react'
+import { Camera, QrCode } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { listDoorQueue } from '../../services/ticketApi.js'
 import DoorQueueSheet from './DoorQueueSheet.jsx'
@@ -20,21 +20,30 @@ const REMINDER_EVERY_MS = 15 * 60_000
 // (AdminQrScanner): si el guardia lo silenció, el timbre de la fila también calla.
 const FEEDBACK_STORAGE_KEY = 'plu-checkin-feedback'
 
-function playReminder() {
+function playQueueFeedback(outcome) {
   let prefs = null
   try {
     prefs = JSON.parse(window.sessionStorage.getItem(FEEDBACK_STORAGE_KEY) ?? 'null')
   } catch {
     prefs = null
   }
-  playCheckinFeedback('door_queue_reminder', {
+  playCheckinFeedback(outcome, {
     soundEnabled: prefs?.soundEnabled !== false,
     vibrateEnabled: prefs?.vibrateEnabled !== false,
   })
 }
 
+const playReminder = () => playQueueFeedback('door_queue_reminder')
+// 13/12: de la foto a la aprobación pasaban 3 h de mediana y aprobar lleva
+// 13 s: el problema era enterarse. Una foto nueva suena y vibra una vez.
+const playFreshProof = () => playQueueFeedback('door_queue_new_proof')
+
+// Una compra cuyas personas ya tienen entrada pagada no es algo para aprobar:
+// no suena ni se marca como nueva.
 function proofIds(orders) {
-  return orders.filter((order) => order.kind === 'proof').map((order) => order.id)
+  return orders
+    .filter((order) => order.kind === 'proof' && !order.alreadyCovered)
+    .map((order) => order.id)
 }
 
 /**
@@ -55,10 +64,14 @@ export default function DoorQueueButton({
   /** El puesto está mostrando un escaneo: el timbre no pisa ese sonido. */
   quiet = false,
   remind = playReminder,
+  announce = playFreshProof,
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [count, setCount] = useState(0)
+  // De las que esperan, cuántas son fotos de transferencia: son las que sólo
+  // se resuelven aprobando (el efectivo espera a que la persona llegue).
+  const [proofCount, setProofCount] = useState(0)
   const [staleMinutes, setStaleMinutes] = useState(null)
   // Fotos de transferencia que este puesto ya vio. `null` hasta la primera
   // lectura: lo que esperaba al abrir el puesto no es "nuevo".
@@ -87,7 +100,17 @@ export default function DoorQueueButton({
           setCount(orders.length)
           const waitedMinutes = staleProofMinutes(orders)
           setStaleMinutes(waitedMinutes)
-          if (
+          const ids = proofIds(orders)
+          setProofCount(ids.length)
+          const seen = seenRef.current
+          const arrived = Boolean(seen) && ids.some((id) => !seen.has(id))
+          if (arrived) setFresh(true)
+          // Una foto nueva suena una vez (no en cada consulta) y cuenta como
+          // timbre: el recordatorio de la vieja no suena encima.
+          if (arrived && !quietRef.current) {
+            lastRemindedRef.current = Date.now()
+            announce()
+          } else if (
             waitedMinutes !== null &&
             waitedMinutes >= REMINDER_AFTER_MINUTES &&
             !quietRef.current &&
@@ -96,9 +119,6 @@ export default function DoorQueueButton({
             lastRemindedRef.current = Date.now()
             remind()
           }
-          const ids = proofIds(orders)
-          const seen = seenRef.current
-          if (seen && ids.some((id) => !seen.has(id))) setFresh(true)
           seenRef.current = new Set([...(seen ?? []), ...ids])
         })
         .catch(() => {})
@@ -113,7 +133,7 @@ export default function DoorQueueButton({
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [enabled, eventSlug, loadQueue, open, remind])
+  }, [announce, enabled, eventSlug, loadQueue, open, remind])
 
   if (!enabled || !eventSlug) return null
 
@@ -123,6 +143,11 @@ export default function DoorQueueButton({
   const stale = staleMinutes !== null
   const waited = stale ? waitLabel(staleMinutes) : ''
   const waitingText = count > 0 ? t('admin.ticketOrders.doorQueue.waiting', { count }) : ''
+  // El ámbar y «Nueva» ya nombran la foto: el conteo se suma sólo cuando no.
+  const proofsText =
+    proofCount > 0 && !stale && !fresh
+      ? t('admin.ticketOrders.doorQueue.proofsWaiting', { count: proofCount })
+      : ''
   const staleText = stale ? t('admin.ticketOrders.doorQueue.staleProof', { time: waited }) : ''
   const freshText = fresh ? t('admin.ticketOrders.doorQueue.freshProof') : ''
 
@@ -132,10 +157,10 @@ export default function DoorQueueButton({
         type="button"
         className={`${className} door-queue-trigger${stale ? ' door-queue-trigger--stale' : ''}${fresh ? ' door-queue-trigger--fresh' : ''}`}
         aria-haspopup="dialog"
-        aria-label={[label, [waitingText, staleText, freshText].filter(Boolean).join(' · ')]
+        aria-label={[label, [waitingText, proofsText, staleText, freshText].filter(Boolean).join(' · ')]
           .filter(Boolean)
           .join(': ')}
-        title={staleText || undefined}
+        title={staleText || proofsText || undefined}
         onClick={() => {
           setFresh(false)
           lastRemindedRef.current = Date.now()
@@ -146,6 +171,8 @@ export default function DoorQueueButton({
         <span>{variant === 'top' ? t('admin.ticketOrders.doorQueue.openShort') : label}</span>
         {count > 0 ? (
           <span className="door-queue-trigger__count" aria-hidden>
+            {/* La cámara dice que entre las que esperan hay fotos para aprobar. */}
+            {proofCount > 0 ? <Camera size={11} strokeWidth={2.5} aria-hidden /> : null}
             {count > 99 ? '99+' : count}
           </span>
         ) : null}

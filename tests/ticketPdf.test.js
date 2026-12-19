@@ -96,4 +96,9 @@ describe('maskDocument', () => {
     expect(maskDocument(null)).toBe('')
     expect(maskDocument('1234')).toBe('')
   })
+
+  it('un documento que ya llega enmascarado se imprime tal cual', () => {
+    expect(maskDocument('••••1222')).toBe('••••1222')
+    expect(maskDocument('•••222')).toBe('•••222')
+  })
 })

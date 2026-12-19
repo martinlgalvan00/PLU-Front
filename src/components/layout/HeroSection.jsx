@@ -26,6 +26,7 @@ import { getSeasonHomeActions } from '../../lib/eventNavigation.js'
 import { canBuyEventTickets } from '../../lib/eventPublicActions.js'
 import { isPaidCheckoutOpen } from '../../lib/registrationSchedule.js'
 import { getPublicEventStatus } from '../../lib/publicRegistrationPhase.js'
+import { isEventInProgress } from '../../lib/eventInProgress.js'
 import { isRegistrationOpen } from '../../lib/status.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import {
@@ -98,7 +99,9 @@ export default function HeroSection({
   // Mismo interruptor que PitbullSpotlight: si el evento vende entradas, el
   // hero no puede seguir diciendo "Cerrado" (eso es la inscripción de atletas).
   const ticketsAvailable = canBuyEventTickets(event, { config: env })
-  const statusLabelOverride = ticketsAvailable
+  const statusLabelOverride = isEventInProgress(event)
+    ? t('status.en_vivo')
+    : ticketsAvailable
     ? t('hero.statusTicketsOpen')
     : registrationAvailable
       ? t('hero.statusRegistrationOpen')

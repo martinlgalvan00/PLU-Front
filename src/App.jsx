@@ -105,6 +105,7 @@ import {
   canEnableTicketOrders,
   canOverrideCheckIn,
   canSellAtDoor,
+  canSetTicketAccessWindow,
   canDeleteAthletes,
   canDeleteEvents,
   canDeleteMemberships,
@@ -1192,6 +1193,7 @@ export default function App() {
             canCheckIn={canCheckIn(app.session)}
             canEnableTickets={canEnableTicketOrders(app.session)}
             canForceCheckIn={canOverrideCheckIn(app.session)}
+            canEnableToday={canSetTicketAccessWindow(app.session)}
             eventDays={checkinEvent?.eventDays ?? []}
             eventSlug={checkinEvent?.slug}
             eventTitle={checkinEvent?.title}

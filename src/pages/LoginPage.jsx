@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  KeyRound,
   Mail,
   Lock,
   UserPlus,
@@ -26,9 +27,21 @@ import { pushAdminEventRoute } from '../lib/adminEventRoute.js'
 import { buildSecurityGatePath } from '../lib/securityGateRoute.js'
 import { clearPasswordResetToken, readPasswordResetToken } from '../lib/passwordResetRoute.js'
 import { usePluOAuth } from '../providers/oauthContext.js'
-import { forgotAthletePassword, resetAthletePassword } from '../services/athleteApi.js'
+import {
+  forgotAthletePassword,
+  requestAthleteLoginCode,
+  resetAthletePassword,
+} from '../services/athleteApi.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const LOGIN_CODE_LENGTH = 6
+
+/** Sólo dígitos y a lo sumo seis: acepta pegar «204 718» o «204-718». */
+function sanitizeLoginCode(value) {
+  return String(value ?? '')
+    .replace(/\D/g, '')
+    .slice(0, LOGIN_CODE_LENGTH)
+}
 
 function normalizeEmail(value) {
   return String(value ?? '')
@@ -84,8 +97,15 @@ export default function LoginPage({ onLogin, onNavigate }) {
   const [submitError, setSubmitError] = useState('')
   // Cuenta de puerta usada en el login general: a qué puerta tiene que ir.
   const [doorSlug, setDoorSlug] = useState('')
+  // Clave rechazada (no un 429 ni el servicio caído): «Olvidé mi contraseña»
+  // aparece junto al error.
+  const [wrongPassword, setWrongPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState({})
   const [recoverMessage, setRecoverMessage] = useState('')
+  // «Entrar con un código por mail» (sólo atletas): el código tipeado y el
+  // aviso de «te mandamos uno nuevo».
+  const [loginCode, setLoginCode] = useState('')
+  const [codeNotice, setCodeNotice] = useState('')
 
   useEffect(() => {
     const token = readPasswordResetToken()
@@ -103,8 +123,10 @@ export default function LoginPage({ onLogin, onNavigate }) {
   function clearErrors() {
     setSubmitError('')
     setDoorSlug('')
+    setWrongPassword(false)
     setFieldErrors({})
     setRecoverMessage('')
+    setCodeNotice('')
   }
 
   // Bloq Mayús con la contraseña oculta es la causa silenciosa más común de
@@ -121,8 +143,23 @@ export default function LoginPage({ onLogin, onNavigate }) {
     switchMode('recover', 1)
   }
 
+  function openCode() {
+    clearErrors()
+    setPassword('')
+    setLoginCode('')
+    setCapsLock(false)
+    switchMode('code', 1)
+  }
+
+  function changeCodeEmail() {
+    clearErrors()
+    setLoginCode('')
+    switchMode('code', -1)
+  }
+
   function backToLogin() {
     clearErrors()
+    setLoginCode('')
     setPassword('')
     setPasswordConfirm('')
     setCapsLock(false)
@@ -156,6 +193,16 @@ export default function LoginPage({ onLogin, onNavigate }) {
     else if (!EMAIL_RE.test(normalized)) next.email = t('login.errorEmailInvalid')
     setFieldErrors(next)
     return Object.keys(next).length === 0
+  }
+
+  function validateCode() {
+    if (loginCode.length === LOGIN_CODE_LENGTH) {
+      setFieldErrors({})
+      return true
+    }
+    setFieldErrors({ code: t('login.errorCodeRequired') })
+    document.getElementById('login-code')?.focus()
+    return false
   }
 
   function validateReset() {
@@ -221,6 +268,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
       setSubmitError(
         showsServerMessage ? error.message || t('login.errorUnavailable') : t('login.errorInvalid'),
       )
+      setWrongPassword(!showsServerMessage)
     } finally {
       setIsSubmitting(false)
     }
@@ -239,6 +287,73 @@ export default function LoginPage({ onLogin, onNavigate }) {
       switchMode('recoverSent', 1)
     } catch (error) {
       setSubmitError(error?.message || t('login.forgotError'))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  // El servidor responde lo mismo exista o no la cuenta: acá sólo puede
+  // fallar la red o el tope de pedidos (429, que trae su propio texto).
+  async function sendLoginCode() {
+    try {
+      await requestAthleteLoginCode(normalizeEmail(email))
+      setLoginCode('')
+      return true
+    } catch (error) {
+      setSubmitError(
+        error?.status === 429 && error.message ? error.message : t('login.codeRequestError'),
+      )
+      return false
+    }
+  }
+
+  async function handleCodeRequestSubmit(event) {
+    event.preventDefault()
+    clearErrors()
+    if (!validateRecover()) return
+
+    setIsSubmitting(true)
+    try {
+      if (await sendLoginCode()) switchMode('codeEnter', 1)
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleCodeResend() {
+    clearErrors()
+    setIsSubmitting(true)
+    try {
+      if (await sendLoginCode()) {
+        setCodeNotice(t('login.codeResent'))
+        document.getElementById('login-code')?.focus()
+      }
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  async function handleCodeSubmit(event) {
+    event.preventDefault()
+    clearErrors()
+    if (!validateCode()) return
+
+    setIsSubmitting(true)
+    try {
+      await enter({ email: normalizeEmail(email), code: loginCode, remember: rememberMe })
+    } catch (error) {
+      // Incorrecto, vencido, usado o con los intentos agotados son el mismo
+      // rechazo (el servidor no distingue para no delatar cuentas). Un 429 o
+      // el servicio caído se muestran tal cual.
+      const status = error?.status
+      const showsServerMessage = status === 0 || status === 429 || status >= 500
+      setSubmitError(
+        showsServerMessage
+          ? error.message || t('login.errorUnavailable')
+          : t('login.errorCodeRejected'),
+      )
+      if (!showsServerMessage) setLoginCode('')
+      document.getElementById('login-code')?.focus()
     } finally {
       setIsSubmitting(false)
     }
@@ -281,7 +396,9 @@ export default function LoginPage({ onLogin, onNavigate }) {
   const cardEyebrow =
     mode === 'recover' || mode === 'recoverSent' || mode === 'reset'
       ? t('login.recoverEyebrow')
-      : t('login.eyebrow')
+      : mode === 'code' || mode === 'codeEnter'
+        ? t('login.codeEyebrow')
+        : t('login.eyebrow')
 
   const cardTitle =
     mode === 'recoverSent'
@@ -290,7 +407,11 @@ export default function LoginPage({ onLogin, onNavigate }) {
         ? t('login.forgotTitle')
         : mode === 'reset'
           ? t('login.resetTitle')
-          : t('login.title')
+          : mode === 'code'
+            ? t('login.codeTitle')
+            : mode === 'codeEnter'
+              ? t('login.codeEnterTitle')
+              : t('login.title')
 
   const cardLead =
     mode === 'recoverSent'
@@ -299,7 +420,11 @@ export default function LoginPage({ onLogin, onNavigate }) {
         ? t('login.forgotLead')
         : mode === 'reset'
           ? t('login.resetLead')
-          : t('login.subtitle')
+          : mode === 'code'
+            ? t('login.codeLead')
+            : mode === 'codeEnter'
+              ? t('login.codeEnterLead', { email: normalizeEmail(email) })
+              : t('login.subtitle')
 
   const capsLockHint = capsLock ? (
     <span className="login-field__hint" role="status">
@@ -502,6 +627,28 @@ export default function LoginPage({ onLogin, onNavigate }) {
                               <a href={buildSecurityGatePath(doorSlug)}>{t('login.goToDoor')}</a>
                             </>
                           ) : null}
+                          {/* Clave incorrecta: la salida queda al lado del error,
+                              no sólo arriba junto al campo. */}
+                          {wrongPassword && !doorSlug ? (
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                className="login-field__forgot"
+                                onClick={openRecover}
+                              >
+                                {t('login.forgotAfterError')}
+                              </button>
+                              {' · '}
+                              <button
+                                type="button"
+                                className="login-field__forgot"
+                                onClick={openCode}
+                              >
+                                {t('login.codeLink')}
+                              </button>
+                            </>
+                          ) : null}
                         </span>
                       </p>
                     ) : null}
@@ -511,6 +658,14 @@ export default function LoginPage({ onLogin, onNavigate }) {
                       busyLabel={t('login.submitting')}
                       label={t('login.submit')}
                     />
+
+                    {/* La salida para quien no recuerda la clave, a la vista y
+                        no sólo después de fallar (13/12: ~150 logins fallidos
+                        en dos días de torneo). Secundaria: borde, no relleno. */}
+                    <button type="button" className="login-form__back" onClick={openCode}>
+                      <Mail size={14} aria-hidden />
+                      {t('login.codeLink')}
+                    </button>
 
                     {recoverMessage ? (
                       <p className="login-form__notice" role="status">
@@ -625,6 +780,148 @@ export default function LoginPage({ onLogin, onNavigate }) {
                       </span>
                     </button>
                   </div>
+                )}
+
+                {mode === 'code' && (
+                  <form className="login-form" onSubmit={handleCodeRequestSubmit} noValidate>
+                    <label className={`login-field${fieldErrors.email ? ' is-invalid' : ''}`}>
+                      <span className="login-field__label">{t('login.email')}</span>
+                      <span className="login-field__control">
+                        <Mail size={16} className="login-field__icon" aria-hidden />
+                        <input
+                          type="email"
+                          name="email"
+                          value={email}
+                          onChange={(event) => setEmail(event.target.value)}
+                          placeholder={t('login.emailPlaceholder')}
+                          autoComplete="email"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          enterKeyHint="send"
+                          autoFocus
+                          aria-invalid={Boolean(fieldErrors.email)}
+                          aria-describedby={
+                            fieldErrors.email ? 'code-email-error' : 'code-athletes-only'
+                          }
+                          required
+                        />
+                      </span>
+                      {fieldErrors.email ? (
+                        <span className="login-field__error" id="code-email-error">
+                          <AlertCircle size={14} className="error-icon" />
+                          <span>{fieldErrors.email}</span>
+                        </span>
+                      ) : null}
+                    </label>
+
+                    <p className="login-form__hint" id="code-athletes-only">
+                      {t('login.codeAthletesOnly')}
+                    </p>
+
+                    {submitError ? (
+                      <p className="form-submit-error" role="alert">
+                        <AlertCircle size={14} className="error-icon" />
+                        <span>{submitError}</span>
+                      </p>
+                    ) : null}
+
+                    <AuthSubmit
+                      busy={isSubmitting}
+                      busyLabel={t('login.codeRequestSubmitting')}
+                      label={t('login.codeRequestSubmit')}
+                    />
+
+                    <button type="button" className="login-form__back" onClick={backToLogin}>
+                      <ArrowLeft size={14} aria-hidden />
+                      {t('login.backToLogin')}
+                    </button>
+                  </form>
+                )}
+
+                {mode === 'codeEnter' && (
+                  <form className="login-form" onSubmit={handleCodeSubmit} noValidate>
+                    <div className={`login-field${fieldErrors.code ? ' is-invalid' : ''}`}>
+                      <label htmlFor="login-code" className="login-field__label">
+                        {t('login.codeLabel')}
+                      </label>
+                      <span className="login-field__control">
+                        <KeyRound size={16} className="login-field__icon" aria-hidden />
+                        {/* text + inputMode numeric, no type=number: los ceros
+                            de adelante cuentan y el teclado sigue siendo el
+                            numérico. one-time-code deja que el teléfono
+                            proponga el código que llegó por mail. */}
+                        <input
+                          id="login-code"
+                          className="login-field__code"
+                          type="text"
+                          name="code"
+                          value={loginCode}
+                          onChange={(event) => setLoginCode(sanitizeLoginCode(event.target.value))}
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="[0-9]*"
+                          enterKeyHint="go"
+                          autoFocus
+                          aria-invalid={Boolean(fieldErrors.code)}
+                          aria-describedby={
+                            fieldErrors.code ? 'login-code-error login-code-hint' : 'login-code-hint'
+                          }
+                          required
+                        />
+                      </span>
+                      {fieldErrors.code ? (
+                        <span className="login-field__error" id="login-code-error">
+                          <AlertCircle size={14} className="error-icon" />
+                          <span>{fieldErrors.code}</span>
+                        </span>
+                      ) : null}
+                      <span className="login-form__hint" id="login-code-hint">
+                        {t('login.codeHint')}
+                      </span>
+                    </div>
+
+                    {submitError ? (
+                      <p className="form-submit-error" role="alert">
+                        <AlertCircle size={14} className="error-icon" />
+                        <span>{submitError}</span>
+                      </p>
+                    ) : null}
+
+                    <AuthSubmit
+                      busy={isSubmitting}
+                      busyLabel={t('login.codeSubmitting')}
+                      label={t('login.codeSubmit')}
+                    />
+
+                    <div className="login-code__actions">
+                      <button
+                        type="button"
+                        className="login-field__forgot"
+                        onClick={handleCodeResend}
+                        disabled={isSubmitting}
+                      >
+                        {t('login.codeResend')}
+                      </button>
+                      <button
+                        type="button"
+                        className="login-field__forgot"
+                        onClick={changeCodeEmail}
+                      >
+                        {t('login.codeChangeEmail')}
+                      </button>
+                    </div>
+
+                    {codeNotice ? (
+                      <p className="login-form__hint" role="status">
+                        {codeNotice}
+                      </p>
+                    ) : null}
+
+                    <button type="button" className="login-form__back" onClick={backToLogin}>
+                      <ArrowLeft size={14} aria-hidden />
+                      {t('login.backToLogin')}
+                    </button>
+                  </form>
                 )}
 
                 {mode === 'reset' && (

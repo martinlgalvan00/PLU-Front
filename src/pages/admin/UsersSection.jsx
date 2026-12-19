@@ -20,6 +20,7 @@ import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import StaffInvitationNotice from '../../components/admin/StaffInvitationNotice.jsx'
 import StaffProfileSheet from '../../components/admin/StaffProfileSheet.jsx'
+import RoleChangeAccessDialog from '../../components/admin/RoleChangeAccessDialog.jsx'
 import UserEventAccessDialog from '../../components/admin/UserEventAccessDialog.jsx'
 import UsersBulkRoleBar from '../../components/admin/UsersBulkRoleBar.jsx'
 import Button from '../../components/ui/Button.jsx'
@@ -34,6 +35,7 @@ import {
   listAssignableStaffRoles,
   matchesStaffQuery,
   normalizeEmail,
+  planRoleChangeEventAccess,
 } from '../../services/staffAccessService.js'
 import { isBulkRoleTarget, summarizeBulkRoleResults } from '../../services/userService.js'
 import UsersInviteForm from './UsersInviteForm.jsx'
@@ -144,6 +146,10 @@ export default function UsersSection({
   const [eventAccessError, setEventAccessError] = useState('')
   // Cambio de rol → Organizador: pide eventos antes de confirmar el rol.
   const [pendingOrganizerRole, setPendingOrganizerRole] = useState(null)
+  // Cambio de rol que le quita eventos asignados (acceso a la puerta): se
+  // confirma viendo qué pierde. `{ user, roleKey, plan }`.
+  const [pendingAccessRoleChange, setPendingAccessRoleChange] = useState(null)
+  const [roleChangeError, setRoleChangeError] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteNotice, setDeleteNotice] = useState('')
   const [editingUser, setEditingUser] = useState(null)
@@ -382,11 +388,34 @@ export default function UsersSection({
       setPendingOrganizerRole({ user: target, roleKey })
       return
     }
+    const plan = planRoleChangeEventAccess(target, roleKey)
+    if (plan.kind === 'confirm') {
+      setRoleChangeError('')
+      setPendingAccessRoleChange({ user: target, roleKey, plan })
+      return
+    }
     setUpdatingUserId(userId)
     try {
-      await onUpdateRole(userId, roleKey)
+      // Entre roles por evento se mandan sus eventos actuales: los conserva.
+      if (plan.kind === 'keep') await onUpdateRole(userId, roleKey, plan.eventIds)
+      else await onUpdateRole(userId, roleKey)
     } catch (error) {
       setFormError(error?.message ?? t('admin.users.errorRoleUpdate'))
+    } finally {
+      setUpdatingUserId(null)
+    }
+  }
+
+  async function handleConfirmAccessRoleChange({ keepEventAccess }) {
+    const pending = pendingAccessRoleChange
+    if (!pending || !onUpdateRole) return
+    setRoleChangeError('')
+    setUpdatingUserId(pending.user.id)
+    try {
+      await onUpdateRole(pending.user.id, pending.roleKey, undefined, { keepEventAccess })
+      setPendingAccessRoleChange(null)
+    } catch (error) {
+      setRoleChangeError(error?.message ?? t('admin.users.errorRoleUpdate'))
     } finally {
       setUpdatingUserId(null)
     }
@@ -1084,6 +1113,30 @@ export default function UsersSection({
           onCancel={closeEventAccessDialog}
           onSave={(eventIds) => void handleSaveEventAccess(eventIds)}
           userName={displayName(t, eventAccessTarget)}
+        />
+      ) : null}
+
+      {pendingAccessRoleChange ? (
+        <RoleChangeAccessDialog
+          athleteOnly={pendingAccessRoleChange.plan.athleteOnly}
+          busy={updatingUserId === pendingAccessRoleChange.user.id}
+          canKeep={pendingAccessRoleChange.plan.canKeep}
+          error={roleChangeError}
+          events={pendingAccessRoleChange.plan.grants.map((grant) => ({
+            id: grant.eventId,
+            title:
+              (adminEvents ?? []).find((event) => event.id === grant.eventId)?.title ?? grant.eventSlug,
+            slug: grant.eventSlug,
+          }))}
+          onCancel={() => {
+            if (!updatingUserId) setPendingAccessRoleChange(null)
+          }}
+          onConfirm={(options) => void handleConfirmAccessRoleChange(options)}
+          roleName={
+            assignableRoles.find((role) => role.key === pendingAccessRoleChange.roleKey)?.name ??
+            pendingAccessRoleChange.roleKey
+          }
+          userName={displayName(t, pendingAccessRoleChange.user)}
         />
       ) : null}
 

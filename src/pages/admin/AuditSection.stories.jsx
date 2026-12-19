@@ -34,7 +34,10 @@ export const RequiereRevision = {
     // Una sola línea de estado, con el desglose de qué requiere revisión.
     await expect(canvas.getByText(/3 incidencias de negocio/)).toBeTruthy()
     // Con incidencias abiertas, la lista arranca recortada a lo que falló.
-    await expect(await canvas.findByRole('heading', { level: 3, name: /^Hoy/ })).toBeTruthy()
+    // El webhook fallido es de hace 34 minutos: entre las 00:00 y las 00:34
+    // del navegador (21:00 a 21:34 en Argentina con el CI en UTC) cae ayer.
+    const [firstDay] = await canvas.findAllByRole('heading', { level: 3, name: /^(Hoy|Ayer)/ })
+    await expect(firstDay).toBeTruthy()
     await expect(canvas.getByText('Webhook de pago fallido')).toBeTruthy()
   },
 }

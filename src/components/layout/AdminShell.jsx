@@ -172,10 +172,26 @@ function toMenuItem([key, labelKey, iconName], navBadges, t, allowedSections) {
     ...(children
       ? {
           popupClassName: 'admin-shell__submenu-popup',
-          children: children.map(([sub, childLabelKey]) => ({
-            key: `${key}:${sub}`,
-            label: <span className="admin-shell__submenu-text">{t(childLabelKey)}</span>,
-          })),
+          children: children.map(([sub, childLabelKey]) => {
+            // Un hijo puede llevar su propio número (13/12: las fotos de
+            // transferencia en Cobros → Entradas), así no hay que abrir Cobros
+            // para saber dónde está lo que espera.
+            const childCount = Number(navBadges[`${key}:${sub}`]) || 0
+            return {
+              key: `${key}:${sub}`,
+              label:
+                childCount > 0 ? (
+                  <span className="admin-shell__menu-label">
+                    <span className="admin-shell__submenu-text">{t(childLabelKey)}</span>
+                    <span className="admin-shell__count admin-shell__count--alert">
+                      {childCount > 99 ? '99+' : childCount}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="admin-shell__submenu-text">{t(childLabelKey)}</span>
+                ),
+            }
+          }),
         }
       : {}),
     title: t(labelKey),

@@ -939,6 +939,7 @@ export default {
     switchToEs: 'Cambiar a español',
   },
   common: {
+    emailFix: '¿Quisiste decir {{email}}? Tocá para corregirlo.',
     openInApp: 'Abrir en {{app}} (se abre en otra pestaña)',
     loading: 'Cargando…',
     retry: 'Reintentar',
@@ -1000,6 +1001,7 @@ export default {
     agotado: 'Cupo lleno',
     cerrado: 'Cerrado',
     finalizado: 'Finalizado',
+    en_vivo: 'En vivo',
     usada: 'Ingresó',
     needs_membership: 'Falta la afiliación',
     processed: 'Procesado',
@@ -1185,6 +1187,26 @@ export default {
     submit: 'Ingresar',
     submitting: 'Ingresando…',
     errorInvalid: 'No pudimos iniciar sesión. Revisá el email y la contraseña.',
+    forgotAfterError: 'Olvidé mi contraseña',
+    codeLink: 'Entrar con un código por mail',
+    codeEyebrow: 'PLU Argentina · Acceso sin contraseña',
+    codeTitle: 'Entrar con un código',
+    codeLead: 'Te mandamos un código de 6 dígitos al correo de tu cuenta. No hace falta la contraseña.',
+    codeAthletesOnly: 'Sirve para cuentas de atleta. El equipo de PLU y Seguridad entra con su contraseña.',
+    codeRequestSubmit: 'Enviarme el código',
+    codeRequestSubmitting: 'Enviando…',
+    codeRequestError: 'No pudimos enviar el código. Probá de nuevo en unos minutos.',
+    codeEnterTitle: 'Ingresá el código',
+    codeEnterLead: 'Si {{email}} tiene una cuenta, ya te llegó. Vence en 10 minutos.',
+    codeLabel: 'Código de 6 dígitos',
+    codeHint: 'Si no llega en un minuto, mirá en spam o pedí otro.',
+    codeSubmit: 'Entrar',
+    codeSubmitting: 'Entrando…',
+    codeResend: 'Pedir otro código',
+    codeResent: 'Te mandamos un código nuevo. El anterior ya no sirve.',
+    codeChangeEmail: 'Usar otro correo',
+    errorCodeRequired: 'Ingresá los 6 dígitos del código.',
+    errorCodeRejected: 'El código no es válido o ya venció. Revisalo o pedí uno nuevo.',
     errorDoorAccount: 'Esta es una cuenta de puerta: se entra desde el link de seguridad del evento.',
     goToDoor: 'Ir a la puerta',
     errorUnavailable:
@@ -1309,6 +1331,7 @@ export default {
     connectionError: 'No pudimos conectar con el servidor. Probá de nuevo en unos segundos.',
     tooManyAttempts: 'Hubo demasiados intentos. Esperá unos minutos antes de volver a ingresar.',
     accessUnavailable: 'Pedile al administrador del evento que habilite el acceso a tu puesto.',
+    productionOnly: 'Este acceso funciona solo en www.powerliftingunited.ar. Abrí tu link desde ahí.',
     station: {
       admitVia: {
         title: 'Entra con su credencial {{credential}}',
@@ -1316,6 +1339,7 @@ export default {
       },
       // «Sin pagar» de una entrada: abre Aprobar QRs ya buscando a la persona.
       unpaidApprove: 'Aprobar su compra',
+      reentryAdmit: 'Dejar reingresar',
       // DNI que "no figura": la busca en Aprobar QRs, donde también se explica.
       unpaidSearch: 'Buscar su compra',
       // Buscado por DNI y compró para otros (familia, amigos) sin pagar todavía.
@@ -1328,6 +1352,37 @@ export default {
           proof: 'Compró {{count}} entradas para otras personas y subió la transferencia ({{amount}}). Revisala y habilitalas acá.',
           no_proof: 'Compró {{count}} entradas para otras personas, por transferencia sin foto ({{amount}}). Pedile el comprobante y habilitalas acá.',
           mixed: 'Compró {{count}} entradas para otras personas que faltan pagar. Resolvelas acá.',
+        },
+      },
+      // QR que no llevó a ninguna entrada (services/stationRejection.js): qué
+      // fue y qué hacer. `next` va con el botón de buscar; `nextDesk`, sin
+      // señal o sin la búsqueda. Nunca datos de otra persona.
+      rejection: {
+        search: 'Buscar por DNI o nombre',
+        not_plu: {
+          title: 'Este QR no es una entrada de PLU',
+          next: 'Pedile el QR de su entrada o de su cuenta. Si no lo tiene, buscalo por DNI o nombre.',
+          nextDesk: 'Pedile el QR de su entrada o de su cuenta. Si no lo tiene, no pasa: derivá a la mesa.',
+        },
+        other_event: {
+          title: 'Este QR es de otro evento',
+          next: 'Con ese QR no pasa. Puede tener una entrada de este evento: buscala por DNI o nombre.',
+          nextDesk: 'Con ese QR no pasa: derivá a la mesa.',
+        },
+        unreadable: {
+          title: 'No se leyó bien: acercá la pantalla o subí el brillo',
+          next: 'Volvé a escanear. Si sigue sin leerse, buscalo por DNI o nombre.',
+          nextDesk: 'Volvé a escanear. Si sigue sin leerse, derivá a la mesa.',
+        },
+        not_found: {
+          title: 'Entrada no encontrada',
+          next: 'Con ese QR no pasa. Buscalo por DNI o nombre; si no aparece, derivá a la mesa.',
+          nextDesk: 'Con ese QR no pasa. Sin la búsqueda, derivá a la mesa.',
+        },
+        replaced: {
+          title: 'Este QR fue reemplazado: pedí el último que le llegó por mail',
+          next: 'El QR anterior ya no vale. Si no tiene el nuevo, buscalo por DNI o nombre.',
+          nextDesk: 'El QR anterior ya no vale. Si no tiene el nuevo, derivá a la mesa.',
         },
       },
       practice: {
@@ -1365,6 +1420,9 @@ export default {
         athlete_verified: 'Atleta · ya ingresó hoy',
         used_other_day: 'Ya se usó el {{when}}',
         replayed_admission: 'Ingreso registrado hace {{seconds}} s',
+        reentry: 'Reingreso · entró hoy a las {{time}} por {{gate}}',
+        reentry_no_gate: 'Reingreso · entró hoy a las {{time}}',
+        reentered: 'Reingreso registrado',
         offline: 'Sin señal y sin lista',
         offline_not_found: 'No está en la lista',
         offline_door_code: 'Sin señal el código dictado no se valida',
@@ -1382,6 +1440,9 @@ export default {
         athlete_verified: 'Es competidor y ya entró hoy. Cotejá la cara con la foto. Si todavía no se pesó, va al pesaje; mirá su tanda abajo.',
         used_other_day: 'Es una entrada de 1 día y ya se usó ese día. Hoy no vale: no pasa. Si insiste, derivá a la mesa.',
         replayed_admission: 'Es el ingreso que quedó en duda en este teléfono. Si es la misma persona, pasa; si es otra, no pasa: derivá a la mesa.',
+        reentry: 'Salió y vuelve a entrar. Cotejá la cara con la foto, o el nombre y el DNI. Si es la persona, tocá «Dejar reingresar»; si no, no pasa.',
+        reentry_no_gate: 'Salió y vuelve a entrar. Cotejá la cara con la foto, o el nombre y el DNI. Si es la persona, tocá «Dejar reingresar»; si no, no pasa.',
+        reentered: 'Pasa. Queda registrado el reingreso; el ingreso del día sigue siendo uno.',
         offline: 'Derivá a la mesa o usá la planilla en papel.',
         offline_not_found: 'No pasa: derivá a la mesa.',
         offline_door_code: 'Escaneá el QR o derivá a la mesa.',
@@ -1766,6 +1827,8 @@ export default {
     submit: 'Entrar a seguridad',
     demoHint: 'Demo: usuario demo · contraseña 123',
     errorInvalid: 'Email, contraseña o evento incorrectos.',
+    tryDoorCodeHint: '¿Sos del equipo de puerta? Entrá con el código de puerta que te llegó por mail.',
+    tryDoorCodeAction: 'Entrar con el código',
     errorExpired: 'Tu acceso temporal venció. Pedile al organizador que te lo reenvíe.',
     errorOtherDoor: 'Esta cuenta es de la puerta de otro evento.',
     errorEventMismatch: 'Esta cuenta no tiene acceso a este evento.',
@@ -5421,6 +5484,7 @@ export default {
         ticketNumber: 'N° de entrada',
         venue: 'Sede',
         day: 'Jornada',
+        validity: 'Vigencia',
         access: 'Acceso',
         zones: 'Habilita',
         gateHint: 'Si no se puede escanear el QR, decile este código a seguridad.',
@@ -5456,6 +5520,27 @@ export default {
       attendeesFix_one: 'Completá los datos de la entrada marcada.',
       attendeesFix_other: 'Completá los datos de {{count}} entradas marcadas.',
       rowPrice: 'Precio',
+      // «La entrada dice qué vale» (ticketValidityCopy.js): Mis entradas, PDF y mail.
+      validity: {
+        or: ' o ',
+        and: ' y ',
+        oneDayPick: 'Válida un solo día: {{days}}',
+        oneDayRule: 'El primer ingreso lo deja válido sólo hasta el final de ese día.',
+        singleDay: 'Válida solo el {{date}}',
+        twoDays: 'Válida los dos días: {{days}}',
+        allDays: 'Válida las {{count}} jornadas: {{days}}',
+        lockedDay: 'Día fijado: {{date}}',
+        usedDay: 'Usada el {{date}} a las {{time}}',
+        usedDayOthers: 'Usada el {{date}} a las {{time}}. No vale el {{others}}.',
+        usedToday: 'Usada hoy a las {{time}}',
+        usedTodayOthers: 'Usada hoy a las {{time}}. No vale el {{others}}.',
+        enteredToday: 'Ya ingresó hoy a las {{time}}',
+        enteredTodayNext: 'Ya ingresó hoy a las {{time}}. Vuelve a valer el {{date}}.',
+        override: 'Habilitada por excepción hasta el {{date}} a las {{time}}',
+        pairSameDay:
+          'Mismo pase, mismo día: mostrá uno en la puerta y el otro en la entrada en calor.',
+        pairEachDay: 'Mismo pase: mostrá uno en la puerta y el otro en la entrada en calor.',
+      },
       wallet: {
         filterAria: 'Filtrar por jornada',
         filterAll: 'Todas',
@@ -5476,8 +5561,6 @@ export default {
         statusExpired: 'Venció',
         credentialExpired: 'Credencial vencida',
         credentialUsed: 'Ya ingresaste',
-        firstEntryDay: 'El primer ingreso lo deja válido sólo hasta el final de ese día.',
-        sameQr: 'Un solo QR para estas jornadas.',
         // Juego de QRs de una misma compra (Espectador + ENTRENADOR): una entrada.
         bundle: {
           eyebrow: 'Una entrada · {{count}} QRs',

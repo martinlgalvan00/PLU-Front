@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
 import { readSessionFromRequest } from '../server/services/sessionService.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
+import { HttpError } from '../server/lib/errors.js'
 
 vi.mock('../server/services/sessionService.js', () => ({
   readSessionFromRequest: vi.fn(),
@@ -199,6 +200,49 @@ describe('GET /door-queue/:eventSlug', () => {
             queueRow(),
             queueRow({ id: 'o-2', tickets: [{ attendee_name: 'Otro', attendee_dni: '40999888' }] }),
           ]),
+        },
+      },
+    )
+  })
+
+  it('marca la pendiente que repite una compra aprobada, sin mandar el mail', async () => {
+    const listApprovedForBuyers = vi.fn(async () => [
+      queueRow({ id: 'o-ok', reference: 'TORD-OK1234', status: 'aprobado' }),
+    ])
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}`)).json()
+        expect(listApprovedForBuyers).toHaveBeenCalledWith(EVENT_ID, {
+          athleteIds: [undefined],
+          emails: ['camila@example.com'],
+        })
+        expect(body.orders[0].duplicateOf).toMatchObject({ reference: 'TORD-OK1234', total: 1 })
+        expect(JSON.stringify(body)).not.toContain('camila@example.com')
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [queueRow({ status: 'pendiente' })]),
+          listApprovedForBuyers,
+        },
+      },
+    )
+  })
+
+  it('si no puede leer las aprobadas, la fila sale igual', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.orders).toHaveLength(1)
+        expect(body.orders[0].duplicateOf).toBeUndefined()
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [queueRow({ status: 'pendiente' })]),
+          listApprovedForBuyers: vi.fn(async () => {
+            throw new Error('caída')
+          }),
         },
       },
     )
@@ -711,7 +755,10 @@ describe('Aprobar QRs: aprobadas, reenvío y mail', () => {
         const response = await post(`/orders/${ORDER_ID}/door-passes`)
         expect(response.status).toBe(200)
         expect(response.headers.get('cache-control')).toContain('no-store')
-        expect(await response.json()).toEqual({ passes: [pass] })
+        const body = await response.json()
+        // El DNI completo no sale al teléfono de la puerta (13/12).
+        expect(body).toEqual({ passes: [{ ...pass, attendeeDni: '••••1222' }] })
+        expect(JSON.stringify(body)).not.toContain('30111222')
         expect(repo.listOrderPasses).toHaveBeenCalledWith(ORDER_ID)
         expect(repo.recordAudit).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -960,19 +1007,50 @@ describe('Aprobar QRs: dar de baja y deshacer', () => {
 
   it('sin comprobante (efectivo) cancela la compra abierta en vez de rechazarla', async () => {
     const reject = vi.fn()
-    const cancel = vi.fn(async () => ({ order: { ...rejectedOrder, status: 'cancelado' } }))
+    const cancel = vi.fn()
+    const cancelOpen = vi.fn(async () => ({ order: { ...rejectedOrder, status: 'cancelado' }, reasonSaved: true }))
     await withQueueApp(
       async ({ post }) => {
         const response = await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'No vino a pagar' })
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({ orderId: ORDER_ID, status: 'cancelado' })
         expect(reject).not.toHaveBeenCalled()
-        expect(cancel).toHaveBeenCalledWith(ORDER_ID, 'No vino a pagar', expect.any(String))
+        // Nunca la cancelación que también anula aprobadas.
+        expect(cancel).not.toHaveBeenCalled()
+        expect(cancelOpen).toHaveBeenCalledWith(ORDER_ID, 'No vino a pagar', expect.any(String))
       },
       {
         repo: {
           reject,
           cancel,
+          cancelOpen,
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ manual_payment_channel: 'cash_pitbull', payment_proof_path: null }),
+          ),
+        },
+      },
+    )
+  })
+
+  // Auditoría 13/12: otro guardia la aprueba entre la lectura (pendiente) y
+  // la cancelación. La cancelación se niega con la fila trabada: 409, sin mail.
+  it('si otro guardia la aprobó en el medio, el rechazo no la anula: 409 y sin mail', async () => {
+    const cancel = vi.fn()
+    const cancelOpen = vi.fn(async () => {
+      throw new HttpError(409, 'Esta compra ya no está pendiente.')
+    })
+    await withQueueApp(
+      async ({ post, send }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'No vino a pagar' })
+        expect(response.status).toBe(409)
+        expect(cancel).not.toHaveBeenCalled()
+        expect(cancelOpen).toHaveBeenCalledTimes(1)
+        expect(send).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          cancel,
+          cancelOpen,
           findOrderForDoorApproval: vi.fn(async () =>
             queuedOrder({ manual_payment_channel: 'cash_pitbull', payment_proof_path: null }),
           ),
@@ -1199,6 +1277,226 @@ describe('GET /door-queue/:eventSlug?view=all («Todas las entradas»)', () => {
         expect(listDoorOrders).not.toHaveBeenCalled()
       },
       { repo: { listDoorOrders } },
+    )
+  })
+})
+
+/**
+ * Compras duplicadas (13/12): en el Pitbull 11 de 42 pendientes eran compras en
+ * efectivo abandonadas de gente que después pagó por transferencia.
+ */
+describe('Aprobar QRs: compras que ya tienen entrada pagada', () => {
+  const OTHER_ORDER = '44444444-4444-4444-8444-444444444444'
+
+  function pendingAttendees(overrides = {}) {
+    return {
+      id: ORDER_ID,
+      event_id: EVENT_ID,
+      status: 'pendiente',
+      provider: 'manual',
+      buyer_email: 'comprador.prueba@example.com',
+      buyer_athlete_id: null,
+      reference: 'TORD-PEND01',
+      tickets: [{ attendee_dni: '30111222', ticket_type_id: 'tt-general', status: 'pendiente_pago' }],
+      ...overrides,
+    }
+  }
+
+  function paidTicket(overrides = {}) {
+    return {
+      attendee_dni: '30.111.222',
+      ticket_type_id: 'tt-general',
+      order_id: OTHER_ORDER,
+      ticket_orders: { reference: 'TORD-PAGA99', status: 'aprobado' },
+      ...overrides,
+    }
+  }
+
+  it('si la persona ya tiene su entrada pagada en otra compra: 409 con código y sin aprobar', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-enable`)
+        expect(response.status).toBe(409)
+        const body = await response.json()
+        expect(body.code).toBe('attendees_already_covered')
+        expect(body.error).toContain('…PAGA99')
+        expect(repo.approve).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket()]),
+        },
+      },
+    )
+  })
+
+  it('con un pase de OTRO tipo pagado (otro día) no es un duplicado: aprueba', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+        expect(repo.approve).toHaveBeenCalledTimes(1)
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket({ ticket_type_id: 'tt-dia2' })]),
+          listPendingManualOrders: vi.fn(async () => []),
+        },
+      },
+    )
+  })
+
+  it('si sólo algunas personas están cubiertas, aprueba igual', async () => {
+    await withQueueApp(
+      async ({ post, repo }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+        expect(repo.approve).toHaveBeenCalledTimes(1)
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () =>
+            pendingAttendees({
+              tickets: [
+                { attendee_dni: '30111222', ticket_type_id: 'tt-general', status: 'pendiente_pago' },
+                { attendee_dni: '41222333', ticket_type_id: 'tt-general', status: 'pendiente_pago' },
+              ],
+            }),
+          ),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket()]),
+          listPendingManualOrders: vi.fn(async () => []),
+        },
+      },
+    )
+  })
+
+  it('al aprobar cancela, sin mail, las gemelas pendientes del mismo comprador ya cubiertas', async () => {
+    const twinCovered = pendingAttendees({
+      id: 'gemela-cubierta',
+      buyer_email: ' Comprador.Prueba@Example.com ',
+      reference: 'TORD-EFEC01',
+    })
+    const twinOtherPerson = pendingAttendees({
+      id: 'gemela-otra-persona',
+      reference: 'TORD-EFEC02',
+      tickets: [{ attendee_dni: '42555666', ticket_type_id: 'tt-general', status: 'pendiente_pago' }],
+    })
+    const otherBuyer = pendingAttendees({
+      id: 'otro-comprador',
+      buyer_email: 'alguien.mas@example.com',
+      reference: 'TORD-AJEN01',
+    })
+    // Antes de aprobar nadie tiene entrada; después, la aprobada cubre a 30111222.
+    const findPaidTicketsByDni = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([paidTicket({ order_id: ORDER_ID, ticket_orders: { reference: 'TORD-PEND01' } })])
+    const cancel = vi.fn(async () => ({}))
+    await withQueueApp(
+      async ({ post, repo, send }) => {
+        expect((await post(`/orders/${ORDER_ID}/door-enable`)).status).toBe(200)
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
+        expect(cancel).toHaveBeenCalledWith(
+          'gemela-cubierta',
+          expect.stringContaining('ya tienen su entrada pagada'),
+          expect.anything(),
+        )
+        expect(repo.listPendingManualOrders).toHaveBeenCalledWith(EVENT_ID)
+        // Sólo el QR de la aprobada: la cancelación no le manda nada al comprador.
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni,
+          listPendingManualOrders: vi.fn(async () => [
+            pendingAttendees(),
+            twinCovered,
+            twinOtherPerson,
+            otherBuyer,
+          ]),
+          cancel,
+        },
+      },
+    )
+  })
+
+  it('si cancelar la gemela falla, la aprobación igual responde bien', async () => {
+    const findPaidTicketsByDni = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([paidTicket({ order_id: ORDER_ID })])
+    const cancel = vi.fn(async () => {
+      throw new Error('rpc caída')
+    })
+    await withQueueApp(
+      async ({ post }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-enable`)
+        expect(response.status).toBe(200)
+        expect((await response.json()).approved).toBe(true)
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))
+      },
+      {
+        repo: {
+          findOrderAttendees: vi.fn(async () => pendingAttendees()),
+          findPaidTicketsByDni,
+          listPendingManualOrders: vi.fn(async () => [pendingAttendees({ id: 'gemela' })]),
+          cancel,
+        },
+      },
+    )
+  })
+
+  it('la fila marca «Ya tiene entrada» con el final de la compra que la cubre', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}`)).json()
+        expect(body.orders[0]).toMatchObject({ alreadyCovered: true, coveredBy: '…PAGA99' })
+        expect(JSON.stringify(body)).not.toContain('30111222')
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [
+            queueRow({
+              status: 'pendiente',
+              provider: 'manual',
+              manual_payment_channel: 'bank_transfer',
+              payment_proof_path: `${ORDER_ID}/comprobante.jpg`,
+              tickets: [
+                {
+                  attendee_name: 'Persona Prueba',
+                  attendee_dni: '30111222',
+                  ticket_type_id: 'tt-general',
+                  ticket_types: { name: 'General' },
+                },
+              ],
+            }),
+          ]),
+          findPaidTicketsByDni: vi.fn(async () => [paidTicket()]),
+        },
+      },
+    )
+  })
+
+  it('si la lectura de entradas pagadas falla, la fila sale igual sin marca', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.orders).toHaveLength(1)
+        expect(body.orders[0].alreadyCovered).toBeUndefined()
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [
+            queueRow({ status: 'pendiente', provider: 'manual', manual_payment_channel: 'bank_transfer' }),
+          ]),
+          findPaidTicketsByDni: vi.fn(async () => {
+            throw new Error('base ocupada')
+          }),
+        },
+      },
     )
   })
 })

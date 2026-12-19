@@ -14,6 +14,12 @@ import {
 } from './ticketValidityPolicy.js'
 import { normalizeGateCode } from './ticketGateCode.js'
 import { WARMUP_ZONE_SCOPE } from './warmupAccess.js'
+import {
+  WARMUP_WINDOW_PREFIX,
+  credentialSharesGateAndWarmup,
+  isWarmupWindowKey,
+  ticketZoneWindowKey,
+} from './ticketEntryZone.js'
 
 /**
  * offlineCheckinDb.js — PLU ARG
@@ -115,13 +121,24 @@ function forgetAllowlist(eventSlug) {
  * Día que consume un ingreso de entrada. Un pase por jornadas se consume una
  * vez por día (`event_day:YYYY-MM-DD`); el resto, una vez en total. El
  * ingreso offline del día 1 no puede bloquear el día 2.
+ *
+ * Con `zoneScope`: un QR que abre la puerta y la entrada en calor consume en
+ * el calor otro ingreso, `warmup:<clave>` (misma regla que el servidor,
+ * `ticketEntryZone.js`). Sin zona, la clave de la puerta.
  */
-export function ticketLocalWindowKey(entry, now = doorDate()) {
+export function ticketLocalWindowKey(entry, now = doorDate(), zoneScope = null) {
+  const stored = String(entry?.accessWindowKey ?? '')
+  const base = isWarmupWindowKey(stored) ? stored.slice(WARMUP_WINDOW_PREFIX.length) : stored
   const perDay =
-    entry?.accessUsageMode === TICKET_ACCESS_USAGE_MODE.ONCE_PER_EVENT_DAY ||
-    String(entry?.accessWindowKey ?? '').startsWith('event_day:')
-  if (!perDay) return 'once_total'
-  return competitorAccessWindowKey(now) ?? 'once_total'
+    entry?.accessUsageMode === TICKET_ACCESS_USAGE_MODE.ONCE_PER_EVENT_DAY || base.startsWith('event_day:')
+  const day = perDay ? (competitorAccessWindowKey(now) ?? 'once_total') : 'once_total'
+  return ticketZoneWindowKey(day, entry?.credentialScopes, zoneScope)
+}
+
+/** Clave del ingreso al calor de un QR que también abre la puerta, o null. */
+function ticketWarmupWindowKey(item, now = doorDate()) {
+  if (!credentialSharesGateAndWarmup(item?.credentialScopes)) return null
+  return ticketLocalWindowKey(item, now, WARMUP_ZONE_SCOPE)
 }
 
 /**
@@ -220,6 +237,15 @@ function refreshCompetitorDay(allowlist, now = doorDate()) {
       item.checkedInLocally = false
       changed = true
     }
+    // El ingreso al calor de ayer tampoco consume el de hoy.
+    if (item.warmupCheckedInAt && item.accessWindowKey && item.accessWindowKey !== today) {
+      item.warmupCheckedInAt = null
+      changed = true
+    }
+    if (item.warmupCheckedInLocally && item.warmupLocalWindowKey !== ticketWarmupWindowKey(item, now)) {
+      item.warmupCheckedInLocally = false
+      changed = true
+    }
   }
   for (const item of allowlist.registrations ?? []) {
     if (
@@ -255,6 +281,12 @@ function applyLocalAdmits(allowlist, admits, now = doorDate()) {
       item.checkedInLocally = true
       item.localWindowKey = windowKey
     }
+    // El mismo QR en la entrada en calor: otra marca, otro ingreso.
+    const warmupKey = ticketWarmupWindowKey(item, now)
+    if (warmupKey && !item.warmupCheckedInAt && hasTicketAdmit(admits, itemTicketKey(item), warmupKey)) {
+      item.warmupCheckedInLocally = true
+      item.warmupLocalWindowKey = warmupKey
+    }
   }
   for (const item of allowlist.registrations ?? []) {
     const marked =
@@ -272,15 +304,18 @@ function applyLocalAdmits(allowlist, admits, now = doorDate()) {
 }
 
 function targetKey(entry) {
+  // Un reingreso (20280201100000) no es el ingreso: tiene su propia llave, y
+  // hay uno pendiente por credencial y día (el doble toque no se duplica).
+  const reentry = entry.reentry ? ':reentry' : ''
   if (entry.kind === 'registration') {
     const day = entry.windowKey ?? competitorAccessWindowKey(new Date(entry.queuedAt))
-    return `${entry.eventSlug}:r:${entry.registrationId}:${day}`
+    return `${entry.eventSlug}:r:${entry.registrationId}:${day}${reentry}`
   }
   // Una entrada de una sola vez conserva la llave de siempre; la de un pase
   // por jornadas lleva el día, así el pendiente de ayer no se come el de hoy.
   const window = entry.windowKey && entry.windowKey !== 'once_total' ? `:${entry.windowKey}` : ''
   // Las encoladas antes de la lista v2 no tienen `ticketKey`: su token.
-  return `${entry.eventSlug}:t:${entry.ticketKey ?? entry.qrToken}${window}`
+  return `${entry.eventSlug}:t:${entry.ticketKey ?? entry.qrToken}${window}${reentry}`
 }
 
 function rememberMemberCode(map, memberCode, item) {
@@ -377,7 +412,8 @@ function sameTicketRow(a, b) {
  * Otra credencial del mismo juego que ya entró hoy y abre la puerta general
  * (`plu_private.ticket_bundle_sibling_entry`, 20280122): un juego es una
  * persona en la puerta general. La del ENTRENADOR que solo abre la entrada en
- * calor no cuenta. Cuenta el ingreso que trae la lista y el que hizo este
+ * calor no cuenta; la que abre las dos zonas cuenta también si entró por el
+ * calor (20280131). Cuenta el ingreso que trae la lista y el que hizo este
  * teléfono sin señal. Devuelve esa credencial, o null.
  */
 export function bundleSiblingEntered(allowlist, entry, now = doorDate()) {
@@ -392,6 +428,15 @@ export function bundleSiblingEntered(allowlist, entry, now = doorDate()) {
       !sibling.accessWindowKey || !entry.accessWindowKey || sibling.accessWindowKey === entry.accessWindowKey
     if (sibling.checkedInAt && sameWindow) return sibling
     if (sibling.checkedInLocally && (!sibling.localWindowKey || sibling.localWindowKey === windowKey)) return sibling
+    // Una que abre las dos zonas cuenta aunque haya entrado por el calor
+    // (`warmup:…`, 20280131): es la misma persona.
+    if (sibling.warmupCheckedInAt && sameWindow) return sibling
+    if (
+      sibling.warmupCheckedInLocally &&
+      (!sibling.warmupLocalWindowKey || sibling.warmupLocalWindowKey === ticketWarmupWindowKey(sibling, now))
+    ) {
+      return sibling
+    }
   }
   return null
 }
@@ -565,9 +610,15 @@ function mergeTicketAdmissions(nextItems, previousItems, admits, now) {
       hasTicketAdmit(admits, key, windowKey) ||
       (previous.has(key) && (previousKey == null || previousKey === windowKey))
     const keep = Boolean(key) && local && !item.checkedInAt
-    return keep
+    const merged = keep
       ? { ...item, checkedInLocally: true, localWindowKey: windowKey }
       : { ...item, checkedInLocally: false }
+    const warmupKey = ticketWarmupWindowKey(item, now)
+    if (!warmupKey) return merged
+    const warmupLocal = Boolean(key) && !item.warmupCheckedInAt && hasTicketAdmit(admits, key, warmupKey)
+    return warmupLocal
+      ? { ...merged, warmupCheckedInLocally: true, warmupLocalWindowKey: warmupKey }
+      : { ...merged, warmupCheckedInLocally: false }
   })
 }
 
@@ -995,8 +1046,14 @@ export function enqueueCheckin({
   // De la entrada: para saber si consume el ingreso del día o el único.
   accessUsageMode = null,
   accessWindowKey = null,
+  // Zonas de la credencial: un QR con puerta y calor consume en el calor otro
+  // ingreso (`warmup:…`).
+  credentialScopes = null,
   // Zona del puesto: la entrada en calor es otro ingreso del competidor.
   zoneScope = null,
+  // «Dejar reingresar» sin señal: no consume ingreso, sólo se audita al
+  // sincronizar (20280201100000).
+  reentry = false,
 }) {
   // Una entrada se sincroniza con su token (escaneada) o con su id (fila de la
   // lista v2). Sin ninguno de los dos no hay con qué acreditarla después:
@@ -1019,9 +1076,9 @@ export function enqueueCheckin({
   const windowKey =
     kind === 'registration'
       ? registrationWindowKey(zoneScope, now)
-      : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
+      : ticketLocalWindowKey({ accessUsageMode, accessWindowKey, credentialScopes }, now, zoneScope)
   const ticketKey = kind === 'ticket' ? await ticketLocalKey(eventSlug, { qrToken, qrHash }) : null
-  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey })
+  const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, queuedAt, windowKey, reentry })
   const exception = forcedEntry(force, reason)
   const existing = queue.find((item) => targetKey(item) === key)
   if (existing) {
@@ -1065,8 +1122,18 @@ export function enqueueCheckin({
     nextAttemptAt: null,
     status: 'pending',
     ...(exception ?? {}),
+    ...(reentry ? { reentry: true } : {}),
   }
   await setPendingQueue([...queue, entry])
+  // El reingreso no es un ingreso: la marca del día ya está (entró antes).
+  if (reentry) {
+    try {
+      await recordSyncJournal({ ...entry, status: 'pending' })
+    } catch {
+      // Bitácora: sólo para mirar.
+    }
+    return entry
+  }
   // Desde acá el ingreso YA está en la cola y se va a sincronizar. Si la
   // marca local o la bitácora fallan, decir "no se pudo guardar" mandaba a la
   // persona a la mesa con un ingreso que igual se registraba (y el reescaneo
@@ -1105,6 +1172,7 @@ export async function findLocalAdmission(
     registrationId = null,
     accessUsageMode = null,
     accessWindowKey = null,
+    credentialScopes = null,
     zoneScope = null,
   } = {},
 ) {
@@ -1113,7 +1181,7 @@ export async function findLocalAdmission(
   const windowKey =
     kind === 'registration'
       ? registrationWindowKey(zoneScope, now)
-      : ticketLocalWindowKey({ accessUsageMode, accessWindowKey }, now)
+      : ticketLocalWindowKey({ accessUsageMode, accessWindowKey, credentialScopes }, now, zoneScope)
   const ticketKey = kind === 'registration' ? null : await ticketLocalKey(eventSlug, { qrToken, qrHash })
   const key = targetKey({ eventSlug, kind, qrToken, ticketKey, registrationId, windowKey })
   const queue = await getPendingQueue()
@@ -1154,11 +1222,14 @@ export function forgetLocalAdmission(
     }
     const allowlist = allowlistMemory.get(eventSlug)
     if (!allowlist) return
+    const warmupKey = isWarmupWindowKey(windowKey)
     for (const item of allowlist.tickets ?? []) {
       const key = itemTicketKey(item)
-      if (key && (key === localKey || key === qrToken)) item.checkedInLocally = false
+      if (!key || (key !== localKey && key !== qrToken)) continue
+      // La puerta y la entrada en calor de un mismo QR son marcas distintas.
+      if (!windowKey || warmupKey) item.warmupCheckedInLocally = false
+      if (!warmupKey) item.checkedInLocally = false
     }
-    const warmupKey = String(windowKey ?? '').startsWith('warmup:')
     for (const item of allowlist.registrations ?? []) {
       const match =
         (qrToken && item.qrToken === qrToken) || (registrationId && item.registrationId === registrationId)

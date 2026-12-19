@@ -21,7 +21,8 @@ import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/led
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 import { normalizeGateCode } from '../../../src/lib/ticketGateCode.js'
 import { lookupTicketAccessDays } from '../../../src/lib/buyerTicketDays.js'
-import { ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { competitorAccessWindowKey, ticketEntryUsedToday } from '../../../src/lib/ticketValidityPolicy.js'
+import { WARMUP_WINDOW_PREFIX, credentialSharesGateAndWarmup } from '../../../src/lib/ticketEntryZone.js'
 import { readOrderCredentialGenerations } from './ticketOpenLink.js'
 import { canonicalDni, dniStorageVariants } from '../../../shared/stationDniCode.js'
 
@@ -204,14 +205,22 @@ const BUYER_TICKET_CORE =
 // ingreso fija el día de las dos (20271203100000), pero sólo la que entró está
 // "usada". Sin esto la billetera escondía el QR de entrenador el mismo día en
 // que el de espectador entraba, justo cuando todavía tenía que mostrarlo.
-const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate)'
+// La clave dice si el ingreso fue a la entrada en calor (`warmup:…`): un QR
+// con puerta y calor no se agota al entrar por la puerta (ticketHolderState).
+const BUYER_TICKET_ENTRIES = 'check_ins(scanned_at, gate, access_window_key)'
 
 // Lo que necesita la credencial firmada (QR PT1). Va en una variante propia y
 // primera: si la migración 20280101100000 todavía no corrió, la lectura cae a
 // las de siempre y la entrada sale con su QR viejo, sin firma.
 const BUYER_TICKET_SIGNING = 'event_id, created_at, credential_generation'
 
+// La excepción de acceso ("Habilitar acceso" del staff): la billetera muestra
+// la ventana habilitada y vuelve a mostrar el QR que la puerta ya acepta.
+const BUYER_TICKET_OVERRIDE =
+  'access_override_enabled, access_override_valid_from, access_override_valid_until'
+
 const BUYER_TICKET_SELECTS = [
+  `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, ${BUYER_TICKET_OVERRIDE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, ${BUYER_TICKET_SIGNING}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}, ${BUYER_TICKET_ENTRIES}`,
   `${BUYER_TICKET_CORE}, gate_code, attendee_dni, valid_from, valid_until, qr_validity_mode, access_activated_at, chosen_event_day_id, ${BUYER_TICKET_DAYS}`,
@@ -659,6 +668,18 @@ const ORDER_PASSES_SELECT = `id, status, courtesy_label,
            ticket_types(name, ticket_type_days(event_days(id, label, date, day_index))))`
 
 /**
+ * ¿Ya no abre nada hoy? Un QR con puerta y calor (20280131) que entró por la
+ * puerta todavía abre la entrada en calor: se agota con el ingreso al calor.
+ */
+function passSpentToday(ticket, now) {
+  if (!ticketEntryUsedToday(ticket, now)) return false
+  if (!credentialSharesGateAndWarmup(ticket.credential_scopes)) return true
+  const today = competitorAccessWindowKey(now)
+  const warmupKeys = [`${WARMUP_WINDOW_PREFIX}once_total`, ...(today ? [`${WARMUP_WINDOW_PREFIX}${today}`] : [])]
+  return (ticket.check_ins ?? []).some((row) => warmupKeys.includes(row?.access_window_key))
+}
+
+/**
  * Pases para el PDF: solo entradas pagas, con QR y sin el ingreso de hoy usado
  * (el uso vive en check_ins, una llave por jornada). Un QR que no abre nada no
  * tiene sentido mandarlo.
@@ -666,9 +687,7 @@ const ORDER_PASSES_SELECT = `id, status, courtesy_label,
 function mapOrderPasses(rows, now) {
   return (rows ?? []).flatMap((order) =>
     (order.tickets ?? [])
-      .filter(
-        (ticket) => ticket.status === 'pagada' && ticket.qr_token && !ticketEntryUsedToday(ticket, now),
-      )
+      .filter((ticket) => ticket.status === 'pagada' && ticket.qr_token && !passSpentToday(ticket, now))
       .sort((a, b) => Number(b.is_primary_credential) - Number(a.is_primary_credential))
       .map((ticket) => {
         // Mismas jornadas que ve el comprador en su billetera: la elegida
@@ -742,6 +761,42 @@ export function createSupabaseTicketRepository(client) {
       return null
     }
     return extras
+  }
+
+  /**
+   * Ingresos a la entrada en calor de las entradas del evento (`warmup:…`,
+   * 20280131): un QR que abre la puerta y el calor tiene uno por zona y la RPC
+   * de la lista sólo trae el de la puerta. Clave `<ticketId>|<clave>` → hora.
+   * Si la lectura falla la lista sale igual: sin el dato, el puesto sin señal
+   * no sabe del ingreso al calor que hizo otro teléfono (el servidor lo
+   * rechaza al sincronizar, PLU06).
+   */
+  async function ticketWarmupEntries(eventSlug) {
+    const entries = new Map()
+    const PAGE = 1000
+    try {
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await client
+          .from('check_ins')
+          .select('ticket_id, access_window_key, scanned_at, event:events!inner(slug)')
+          .eq('event.slug', eventSlug)
+          .not('ticket_id', 'is', null)
+          .like('access_window_key', `${WARMUP_WINDOW_PREFIX}%`)
+          .order('id')
+          .range(from, from + PAGE - 1)
+        if (error) throw error
+        for (const row of data ?? []) {
+          if (row?.ticket_id && row.access_window_key) {
+            entries.set(`${row.ticket_id}|${row.access_window_key}`, row.scanned_at ?? null)
+          }
+        }
+        if (!data || data.length < PAGE) break
+      }
+    } catch (error) {
+      console.warn('No se pudieron leer los ingresos a la entrada en calor de la lista:', error?.message)
+      return null
+    }
+    return entries
   }
 
   /**
@@ -1206,24 +1261,29 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo actualizar la excepción de acceso de la entrada.',
       ),
     async allowlist(eventSlug) {
-      const [list, extras] = await Promise.all([
+      const [list, extras, warmupEntries] = await Promise.all([
         rpc(
           'staff_get_event_checkin_allowlist',
           { p_event_slug: eventSlug },
           'No se pudo descargar la lista de ingreso.',
         ),
         ticketListExtras(eventSlug),
+        ticketWarmupEntries(eventSlug),
       ])
-      if (!extras?.size || !Array.isArray(list?.tickets)) return list
+      if ((!extras?.size && !warmupEntries?.size) || !Array.isArray(list?.tickets)) return list
       return {
         ...list,
         tickets: list.tickets.map((ticket) => {
-          const extra = extras.get(ticket?.ticketId)
-          if (!extra) return ticket
+          const extra = extras?.get(ticket?.ticketId)
+          const warmupAt = credentialSharesGateAndWarmup(ticket?.credentialScopes)
+            ? (warmupEntries?.get(`${ticket.ticketId}|${WARMUP_WINDOW_PREFIX}${ticket.accessWindowKey}`) ?? null)
+            : null
+          if (!extra && !warmupAt) return ticket
           return {
             ...ticket,
-            ...(extra.bundleId ? { bundleId: extra.bundleId } : {}),
-            ...(extra.createdAt ? { createdAt: extra.createdAt } : {}),
+            ...(extra?.bundleId ? { bundleId: extra.bundleId } : {}),
+            ...(extra?.createdAt ? { createdAt: extra.createdAt } : {}),
+            ...(warmupAt ? { warmupCheckedInAt: warmupAt } : {}),
           }
         }),
       }
@@ -1541,6 +1601,24 @@ export function createSupabaseTicketRepository(client) {
         'staff_check_in_ticket',
         { p_qr_token: qrToken, p_gate: gate || 'Puerta', p_actor: actor, p_zone_scope: zoneScope },
         'No se pudo registrar el ingreso.',
+      ),
+    /**
+     * Reingreso del día (20280201100000): quien ya entró hoy por la puerta
+     * vuelve a pasar. No escribe otro ingreso; audita `ticket.reentered`.
+     * Devuelve `{ reentry: { at, gate, replayed }, checkIn }` (el ingreso de hoy).
+     */
+    reenterTicket: (qrToken, gate, actor, zoneScope = null) =>
+      rpc(
+        'staff_reenter_ticket',
+        { p_qr_token: qrToken, p_gate: gate || 'Puerta', p_actor: actor, p_zone_scope: zoneScope },
+        'No se pudo registrar el reingreso.',
+      ),
+    /** Lo mismo para el competidor: audita `registration.reentered`. */
+    reenterRegistration: (registrationId, gate, actor, zoneScope = null) =>
+      rpc(
+        'staff_reenter_registration',
+        { p_registration_id: registrationId, p_gate: gate || 'Puerta', p_actor: actor, p_zone_scope: zoneScope },
+        'No se pudo registrar el reingreso.',
       ),
     /**
      * Un ingreso que saltea solo vigencia o zona. La RPC no reescribe la
@@ -2158,6 +2236,39 @@ export function createSupabaseTicketRepository(client) {
         'No se pudo cancelar la orden.',
       )
     },
+    /**
+     * Cancela sólo una compra todavía abierta (creada o pendiente). La RPC sin
+     * motivo se niega a cancelar una aprobada, y lo decide con la fila de la
+     * orden trabada: si otro guardia la aprobó entre la lectura y este paso,
+     * gana la aprobación y no se anula una entrada cobrada (auditoría 13/12).
+     * El motivo se guarda después, sólo sobre la orden que este pedido canceló.
+     */
+    async cancelOpen(orderId, reason, actor) {
+      let result
+      try {
+        result = await rpc(
+          'staff_cancel_ticket_order',
+          { p_order_id: orderId, p_reason: null, p_actor: actor ?? null },
+          'No se pudo cancelar la orden.',
+        )
+      } catch (error) {
+        // PLU01 (aprobada sin motivo) o PLU03 (ya cerrada): cambió de estado.
+        if (![400, 409].includes(Number(error?.status))) throw error
+        throw new HttpError(409, 'Esta compra ya no está pendiente.')
+      }
+      const text = String(reason ?? '').trim()
+      if (!text || result?.duplicate) return { ...result, reasonSaved: !text }
+      const { data, error } = await client
+        .from('ticket_orders')
+        .update({ cancellation_reason: text })
+        .eq('id', orderId)
+        .eq('status', 'cancelado')
+        .is('cancellation_reason', null)
+        .select('cancellation_reason')
+        .maybeSingle()
+      if (error || !data) return { ...result, reasonSaved: false }
+      return { ...result, order: { ...result?.order, cancellation_reason: data.cancellation_reason }, reasonSaved: true }
+    },
     /** Rechazada o cancelada vuelve a `aprobado`, revalidando el cupo. */
     async reinstate(orderId, actor) {
       return rpc(
@@ -2352,7 +2463,7 @@ export function createSupabaseTicketRepository(client) {
      */
     async listDoorQueue(eventId, { limit = 200, includeApproved = false } = {}) {
       const select =
-        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,ticket_types(name))'
+        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,ticket_type_id,status,is_primary_credential,ticket_types(name))'
       const pending = client
         .from('ticket_orders')
         .select(select)
@@ -2405,6 +2516,34 @@ export function createSupabaseTicketRepository(client) {
       return [...(rows ?? []), ...(approvedRows ?? []), ...expiredRows]
     },
     /**
+     * Compras aprobadas de estos compradores (por cuenta o por mail), para
+     * marcar en «Aprobar QRs» la pendiente que repite una que ya salió.
+     */
+    async listApprovedForBuyers(eventId, { athleteIds = [], emails = [] } = {}) {
+      const ids = [...new Set(athleteIds.filter(Boolean))].slice(0, 300)
+      const mails = [...new Set(emails.map((mail) => String(mail ?? '').trim()).filter(Boolean))].slice(0, 300)
+      if (!ids.length && !mails.length) return []
+      const select =
+        'id, reference, status, buyer_athlete_id, buyer_email, created_at, tickets(is_primary_credential,access_activated_at,ticket_types(name))'
+      const base = () =>
+        client.from('ticket_orders').select(select).eq('event_id', eventId).eq('status', 'aprobado')
+      const results = await Promise.all([
+        ids.length ? base().in('buyer_athlete_id', ids) : null,
+        mails.length ? base().in('buyer_email', mails) : null,
+      ])
+      const seen = new Set()
+      const rows = []
+      for (const result of results) {
+        if (!result) continue
+        for (const row of assertSupabaseResult(result, 'No se pudieron leer las compras aprobadas.') ?? []) {
+          if (seen.has(row.id)) continue
+          seen.add(row.id)
+          rows.push(row)
+        }
+      }
+      return rows
+    },
+    /**
      * "Entradas → Todas" (12/12): todas las compras de un evento, de cualquier
      * canal y estado, para que Seguridad vea lo vendido, quién ya entró y a
      * quién no le llegó el mail. `buildDoorOrders` decide qué sale de acá
@@ -2415,7 +2554,7 @@ export function createSupabaseTicketRepository(client) {
         await client
           .from('ticket_orders')
           .select(
-            'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, approved_at, payment_proof_uploaded_at, cancelled_at, rejected_at, cancelled_from_status, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,gate_code,access_activated_at,status,ticket_types(name))',
+            'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, approved_at, payment_proof_uploaded_at, cancelled_at, rejected_at, cancelled_from_status, tickets(ticket_code,attendee_name,attendee_dni,ticket_type_id,is_primary_credential,gate_code,access_activated_at,status,ticket_types(name))',
           )
           .eq('event_id', eventId)
           .order('created_at', { ascending: false })
@@ -2451,6 +2590,60 @@ export function createSupabaseTicketRepository(client) {
           .in('buyer_athlete_id', athleteIds)
           .limit(10),
         'No se pudieron buscar las compras del comprador.',
+      )
+      return rows ?? []
+    },
+    /**
+     * Compras duplicadas (`orderCoverage`): las entradas `pagada` de compras
+     * aprobadas del evento para esos DNI, con el tipo y la compra. De a tandas
+     * para que el `in` de las variantes no alargue de más la URL.
+     */
+    async findPaidTicketsByDni(eventId, dnis) {
+      const canonical = [...new Set((dnis ?? []).map(canonicalDni).filter(Boolean))]
+      if (!eventId || !canonical.length) return []
+      const found = []
+      for (let start = 0; start < canonical.length; start += 25) {
+        const variants = canonical.slice(start, start + 25).flatMap(dniStorageVariants)
+        const rows = assertSupabaseResult(
+          await client
+            .from('tickets')
+            .select('attendee_dni, ticket_type_id, order_id, ticket_orders!inner(reference, status)')
+            .eq('event_id', eventId)
+            .eq('status', 'pagada')
+            .eq('ticket_orders.status', 'aprobado')
+            .in('attendee_dni', variants),
+          'No se pudieron buscar las entradas pagadas.',
+        )
+        found.push(...(rows ?? []))
+      }
+      return found
+    },
+    /** La compra con sus personas, para el control de duplicados al aprobar. */
+    async findOrderAttendees(orderId) {
+      return assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, provider, buyer_email, buyer_athlete_id, reference, tickets(attendee_dni, ticket_type_id, status)',
+          )
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+    },
+    /** Las compras manuales pendientes del evento, para cancelar gemelas. */
+    async listPendingManualOrders(eventId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, buyer_email, buyer_athlete_id, reference, tickets(attendee_dni, ticket_type_id, status)',
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('status', 'pendiente')
+          .limit(500),
+        'No se pudieron listar las compras pendientes.',
       )
       return rows ?? []
     },

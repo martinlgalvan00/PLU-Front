@@ -1,4 +1,5 @@
 import { canonicalDni } from '../../../shared/stationDniCode.js'
+import { referenceTail } from './orderCoverage.js'
 
 /**
  * "Aprobar QRs" (12/12): las compras de un evento que la puerta puede resolver.
@@ -106,8 +107,9 @@ function matches(row, query, buyerAthleteIds) {
   )
 }
 
-function toEntry(row, query) {
+function toEntry(row, query, coverage) {
   const kind = doorQueueKind(row)
+  const covered = coverage?.get(row.id)
   const isDni = /^[\d.\s-]+$/.test(String(query ?? '').trim())
   return {
     id: row.id,
@@ -122,6 +124,9 @@ function toEntry(row, query) {
     // Una vencida se explica distinto si era transferencia (pudo pagarla) o
     // efectivo (no pagó nada).
     ...(kind === 'expired' ? { channel: row.manual_payment_channel ?? null } : {}),
+    // Todas sus personas ya tienen entrada pagada en otra compra aprobada
+    // (`orderCoverage`): no se aprueba; `coveredBy` es el final de esa compra.
+    ...(covered ? { alreadyCovered: true, coveredBy: referenceTail(covered.reference) || null } : {}),
     // Encontrada por el DNI de quien compró, no por el de un asistente.
     ...(isDni && !matchesAttendeeDni(row, query) ? { boughtByQuery: true } : {}),
     attendees: attendeeTickets(row).map((ticket) => ({
@@ -136,13 +141,68 @@ function sortKey(entry) {
   return Date.parse(entry.proofUploadedAt ?? entry.createdAt ?? '') || 0
 }
 
+const PENDING_KINDS = new Set(['proof', 'cash', 'no_proof'])
+
+/** Qué compra: cuántas entradas de cada tipo (por credencial principal). */
+function purchaseShape(row) {
+  const counts = new Map()
+  for (const ticket of attendeeTickets(row)) {
+    const type = ticket.ticket_types?.name ?? ''
+    counts.set(type, (counts.get(type) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([type, count]) => `${count}×${type}`)
+    .join('|')
+}
+
+function sameBuyer(a, b) {
+  if (a.buyer_athlete_id && a.buyer_athlete_id === b.buyer_athlete_id) return true
+  const email = foldText(a.buyer_email)
+  return Boolean(email) && email === foldText(b.buyer_email)
+}
+
+/**
+ * La misma compra ya aprobada para quien espera en la fila (12/12: 23 de 42
+ * pendientes eran eso). Pasa cuando el comprador prueba otra vez —efectivo y
+ * después transferencia, dos clics— y una de las dos se aprueba: la otra queda
+ * esperando para siempre y tapa a la gente que sí está en la puerta.
+ *
+ * Mismo comprador (cuenta o mail) y mismas entradas. No decide: quien compra
+ * de nuevo para el otro día compra lo mismo, por eso la fila muestra cuándo
+ * fue la aprobada y cuántos ya entraron con ella.
+ */
+export function findApprovedTwin(row, approvedRows) {
+  const shape = purchaseShape(row)
+  if (!shape) return null
+  const twin = (approvedRows ?? []).find(
+    (other) =>
+      other.id !== row.id &&
+      other.status === 'aprobado' &&
+      sameBuyer(row, other) &&
+      purchaseShape(other) === shape,
+  )
+  if (!twin) return null
+  const tickets = attendeeTickets(twin)
+  return {
+    reference: twin.reference ?? null,
+    createdAt: twin.created_at ?? null,
+    total: tickets.length,
+    entered: tickets.filter((ticket) => Boolean(ticket.access_activated_at)).length,
+  }
+}
+
 /**
  * @param {Array<object>} rows  filas de `ticket_orders` con `tickets(...)`
  * @param {string} [query]
  * @returns las entradas, la más reciente primero (la foto recién subida
  *   arriba: es quien está esperando ahora en la puerta).
  */
-export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [] } = {}) {
+export function buildDoorQueue(
+  rows,
+  query = '',
+  { buyerAthleteIds = [], approvedRows = [], coverage = null } = {},
+) {
   const seen = new Set()
   const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
   const entries = (rows ?? [])
@@ -151,8 +211,17 @@ export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [] } = {}) 
       seen.add(row.id)
       return matches(row, query, buyers)
     })
-    .map((row) => toEntry(row, query))
-    .sort((a, b) => sortKey(b) - sortKey(a))
+    .map((row) => {
+      const entry = toEntry(row, query, coverage)
+      if (!PENDING_KINDS.has(entry.kind)) return entry
+      const twin = findApprovedTwin(row, approvedRows)
+      return twin ? { ...entry, duplicateOf: twin } : entry
+    })
+    // Las posibles duplicadas van al final: arriba, quien de verdad espera.
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.duplicateOf)) - Number(Boolean(b.duplicateOf)) || sortKey(b) - sortKey(a),
+    )
   // Una compra vencida sólo explica a quien no tiene otra: si la persona
   // volvió a comprar, la vigente es la que se mira.
   const live = entries.filter((entry) => entry.kind !== 'expired')
@@ -173,9 +242,9 @@ export function doorOrderKind(row) {
   return 'closed'
 }
 
-function toOrderEntry(row, query, full) {
+function toOrderEntry(row, query, full, coverage) {
   const kind = doorOrderKind(row)
-  const base = toEntry(row, query)
+  const base = toEntry(row, query, coverage)
   const email = String(row.buyer_email ?? '').trim()
   const tickets = attendeeTickets(row)
   return {
@@ -204,7 +273,11 @@ function toOrderEntry(row, query, full) {
  * los mismos criterios de búsqueda que la fila. `summary` cuenta sobre todo el
  * evento, no sobre lo que filtra la búsqueda.
  */
-export function buildDoorOrders(rows, query = '', { buyerAthleteIds = [], full = false } = {}) {
+export function buildDoorOrders(
+  rows,
+  query = '',
+  { buyerAthleteIds = [], full = false, coverage = null } = {},
+) {
   const seen = new Set()
   const unique = (rows ?? []).filter((row) => {
     if (seen.has(row.id)) return false
@@ -212,7 +285,7 @@ export function buildDoorOrders(rows, query = '', { buyerAthleteIds = [], full =
     return true
   })
   const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
-  const entries = unique.map((row) => ({ row, entry: toOrderEntry(row, query, full) }))
+  const entries = unique.map((row) => ({ row, entry: toOrderEntry(row, query, full, coverage) }))
   const summary = { approved: 0, pending: 0, closed: 0, mailIssues: 0, tickets: 0, entered: 0 }
   for (const { entry } of entries) {
     if (entry.kind === 'approved') {

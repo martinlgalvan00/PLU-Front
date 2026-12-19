@@ -13,7 +13,8 @@ const MIN_RELOAD_MS = 20_000
 export function useSecurityAccessActivity({ enabled, eventId, onLoad, refreshKey }) {
   const [byUser, setByUser] = useState(null)
   // De dónde salen los enlaces de este panel y si el registro de mails respondió.
-  const [meta, setMeta] = useState({ invitesAvailable: false, deployment: null })
+  // `coordinators`: responsables de Seguridad del evento (vacío para un organizador).
+  const [meta, setMeta] = useState({ invitesAvailable: false, deployment: null, coordinators: [] })
   const lastLoadRef = useRef(0)
   const aliveRef = useRef(true)
 
@@ -27,10 +28,14 @@ export function useSecurityAccessActivity({ enabled, eventId, onLoad, refreshKey
   const load = useCallback(async () => {
     lastLoadRef.current = Date.now()
     try {
-      const { activity, invitesAvailable = false, deployment = null } = await onLoad(eventId)
+      const { activity, coordinators, invitesAvailable = false, deployment = null } = await onLoad(eventId)
       if (!aliveRef.current) return
       setByUser(new Map((activity ?? []).map((row) => [row.userId, row])))
-      setMeta({ invitesAvailable: Boolean(invitesAvailable), deployment })
+      setMeta({
+        invitesAvailable: Boolean(invitesAvailable),
+        deployment,
+        coordinators: Array.isArray(coordinators) ? coordinators : [],
+      })
     } catch {
       if (aliveRef.current) setByUser(null)
     }

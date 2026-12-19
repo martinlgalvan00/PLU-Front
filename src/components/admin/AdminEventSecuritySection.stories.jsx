@@ -83,6 +83,10 @@ export default {
     onCreateSecurityAccessLink: mockCreateAccessLink,
     onDeactivateAllSecurityUsers: mockDeactivateAll,
     onListSecurityUsers: mockList,
+    // Sin datos de ingreso: el listado muestra el estado de la cuenta, como antes.
+    onLoadAccess: async () => {
+      throw new Error('sin datos de ingreso en la story')
+    },
     onUpdateSecurityUserStatus: mockUpdateStatus,
   },
 }
@@ -211,5 +215,87 @@ export const BuscarYEditar = {
     )
     await expect(canvas.getByText('Valeria Ortiz')).toBeVisible()
     await expect(canvas.queryByText('Nicolás Vera')).toBeNull()
+  },
+}
+
+/**
+ * «Equipo de puerta: ¿listo?» con una persona en cada estado y los
+ * responsables de Seguridad del evento. Datos ficticios.
+ */
+const inDays = (days) => new Date(Date.now() + days * 86_400_000).toISOString()
+const READY_TEAM = [
+  { id: 'rdy-1', name: 'Ana Prueba', email: 'ana.prueba@pluarg.test', status: 'active' },
+  { id: 'rdy-2', name: 'Bruno Ensayo', email: 'bruno.ensayo@pluarg.test', status: 'active' },
+  { id: 'rdy-3', name: 'Carla Demo', email: 'carla.demo@pluarg.test', status: 'active' },
+  { id: 'rdy-4', name: 'Diego Ficticio', email: 'diego.ficticio@pluarg.test', status: 'disabled' },
+].map((user) => ({ ...user, role: 'seguridad_plu_arg', securityZoneId: null, securityZone: null }))
+
+const readyActivity = (userId, extra = {}) => ({
+  userId,
+  firstLoginAt: null,
+  lastLoginAt: null,
+  activeSessions: 0,
+  activeDevices: 0,
+  sessions: [],
+  status: 'active',
+  accessIssued: true,
+  accessExpiresAt: inDays(2),
+  lastLogin: { method: null, deployment: null, at: null },
+  invite: { status: 'delivered', at: '2026-12-11T12:05:00.000Z', count: 1 },
+  ...extra,
+})
+
+export const EquipoDePuertaListo = {
+  args: {
+    onListSecurityUsers: async () => READY_TEAM,
+    onLoadAccess: async () => ({
+      invitesAvailable: true,
+      loginsAvailable: true,
+      deployment: { host: 'www.powerliftingunited.ar', target: 'production' },
+      activity: [
+        readyActivity('rdy-1', {
+          firstLoginAt: '2026-12-12T08:40:00.000Z',
+          lastLoginAt: '2026-12-12T08:40:00.000Z',
+          lastLogin: { method: 'security_gate', deployment: 'production', at: '2026-12-12T08:40:00.000Z' },
+        }),
+        readyActivity('rdy-2', {
+          firstLoginAt: '2026-12-12T09:10:00.000Z',
+          lastLoginAt: '2026-12-12T09:10:00.000Z',
+          lastLogin: { method: 'security_gate', deployment: 'preview', at: '2026-12-12T09:10:00.000Z' },
+        }),
+        readyActivity('rdy-3', { invite: { status: 'failed', at: '2026-12-11T12:06:00.000Z', count: 1 } }),
+        readyActivity('rdy-4', { status: 'disabled', accessIssued: false, accessExpiresAt: null, invite: null }),
+      ],
+      coordinators: [
+        {
+          userId: 'crd-1',
+          name: 'Elena Muestra',
+          email: 'elena.muestra@pluarg.test',
+          roleKey: 'coordinador_seguridad',
+          status: 'active',
+          securityTitle: 'Jefa de puerta',
+          lastLoginAt: '2026-12-12T07:55:00.000Z',
+          lastLogin: { method: 'athlete_password', deployment: 'production', at: '2026-12-12T07:55:00.000Z' },
+          gateUrl: 'https://www.powerliftingunited.ar/evento/pitbull-classic-2026/seguridad',
+        },
+        {
+          userId: 'crd-2',
+          name: 'Fabián Simulado',
+          email: 'fabian.simulado@pluarg.test',
+          roleKey: 'admin_plu_arg',
+          status: 'active',
+          securityTitle: null,
+          lastLoginAt: null,
+          lastLogin: { method: null, deployment: null, at: null },
+          gateUrl: 'https://www.powerliftingunited.ar/evento/pitbull-classic-2026/seguridad',
+        },
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('heading', { name: 'Equipo de puerta: ¿listo?' })).toBeVisible()
+    await expect(canvas.getByText(/en la preview de dev/)).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Copiar link · Carla Demo' })).toBeVisible()
   },
 }

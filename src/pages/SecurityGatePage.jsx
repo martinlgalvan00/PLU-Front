@@ -19,7 +19,7 @@ import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { formatManualScanInput } from '../lib/doorSpokenCode.js'
-import { canCheckIn, canViewScanReport, getRoleLabel } from '../lib/roles.js'
+import { canCheckIn, canSetTicketAccessWindow, canViewScanReport, getRoleLabel } from '../lib/roles.js'
 import { canAccessSecurityEvent } from '../lib/permissions.js'
 import {
   buildSecurityGatePath,
@@ -54,6 +54,8 @@ const CheckInAppPage = lazy(async () => {
 const SecurityStationPage = lazy(() => import('./SecurityStationPage.jsx'))
 
 function gateLoginMessage(error, fallback) {
+  // Preview de Vercel: la puerta solo abre en el sitio oficial.
+  if (error?.body?.code === 'door_login_production_only') return 'securityGate.productionOnly'
   if (securityStationAccessError(error) === 'closed') return 'securityGate.station.closed'
   if (error?.body?.code === 'security_role_unavailable') return 'securityGate.accessUnavailable'
   if (error?.status === 429) return 'securityGate.tooManyAttempts'
@@ -307,6 +309,7 @@ export default function SecurityGatePage({
         canCheckIn={canCheckIn(session)}
         canEnableTickets={canEnableTickets}
         canForceCheckIn={canForceCheckIn}
+        canEnableToday={canSetTicketAccessWindow(session)}
         canViewMetrics={canViewScanReport(session)}
         eventDays={event?.eventDays ?? []}
         eventSlug={eventSlug}
@@ -437,6 +440,10 @@ function SecurityGateLogin({
   const [submitError, setSubmitError] = useState('')
   // Cuenta de puerta de OTRO evento: la puerta a la que corresponde.
   const [otherDoorSlug, setOtherDoorSlug] = useState('')
+  // Clave rechazada: casi siempre es alguien del equipo de puerta probando
+  // una contraseña (13/12: ~150 intentos fallidos en dos días). Se le ofrece
+  // el código que le llegó por mail.
+  const [suggestDoorCode, setSuggestDoorCode] = useState(false)
   // El código entra solo al completarse. Se recuerda el último que se mandó
   // así, para no reintentar en bucle un código que el servidor rechazó; al
   // borrar un carácter se olvida y el mismo código se puede volver a mandar.
@@ -452,6 +459,7 @@ function SecurityGateLogin({
     setHasSwapped(true)
     setSubmitError('')
     setOtherDoorSlug('')
+    setSuggestDoorCode(false)
     setEntryMode(nextMode)
   }
 
@@ -460,6 +468,7 @@ function SecurityGateLogin({
     if (isSubmitting) return
     setSubmitError('')
     setOtherDoorSlug('')
+    setSuggestDoorCode(false)
 
     if (entryMode === 'code') {
       await submitDoorCode(doorCode)
@@ -490,7 +499,9 @@ function SecurityGateLogin({
         setSubmitError(t('securityGate.errorExpired'))
         return
       }
-      setSubmitError(t(gateLoginMessage(error, 'securityGate.errorInvalid')))
+      const messageKey = gateLoginMessage(error, 'securityGate.errorInvalid')
+      setSubmitError(t(messageKey))
+      setSuggestDoorCode(messageKey === 'securityGate.errorInvalid')
     } finally {
       setIsSubmitting(false)
     }
@@ -756,6 +767,18 @@ function SecurityGateLogin({
                       </span>
                     </p>
                   )}
+                  {entryMode === 'account' && submitError && suggestDoorCode ? (
+                    <p className="login-form__hint">
+                      <span>{t('securityGate.tryDoorCodeHint')}</span>{' '}
+                      <button
+                        type="button"
+                        className="login-field__forgot"
+                        onClick={() => switchEntryMode('code')}
+                      >
+                        {t('securityGate.tryDoorCodeAction')}
+                      </button>
+                    </p>
+                  ) : null}
 
                   <button type="submit" className="login-submit" disabled={isSubmitting}>
                     <span className="login-submit__label">

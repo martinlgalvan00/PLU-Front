@@ -753,6 +753,7 @@
   color: var(--color-brand-action-text, var(--color-bg-primary));
   display: inline-flex;
   font-size: 11px;
+  gap: 3px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   justify-content: center;
@@ -916,6 +917,31 @@
   color: var(--color-danger-text);
 }
 
+/* Posible duplicada: neutra, no es un error ni algo que cobrar. */
+.door-queue__kind--duplicate {
+  background: var(--admin-surface-raised, var(--color-bg-surface));
+  border: 1px dashed var(--admin-border, var(--color-border-default));
+  color: var(--admin-text-secondary, var(--color-text-secondary));
+}
+
+.door-queue__duplicate {
+  align-items: flex-start;
+  background: var(--color-warning-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-warning-text);
+  display: flex;
+  font-weight: 600;
+  gap: 8px;
+  line-height: 1.4;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.door-queue__duplicate svg {
+  flex: none;
+  margin-top: 2px;
+}
+
 .door-queue__kind--approved {
   background: var(--admin-surface-raised, var(--color-bg-surface));
   color: var(--admin-text-secondary, var(--color-text-secondary));
@@ -1021,6 +1047,12 @@
 .door-queue__kind--entered {
   background: var(--color-success-bg);
   color: var(--color-success-text);
+}
+
+/* «Ya tiene entrada»: sus personas ya pagaron en otra compra; no se cobra. */
+.door-queue__kind--covered {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
 }
 
 .door-queue__mail-issue {
@@ -1167,6 +1199,13 @@
 .door-queue__instruction {
   color: var(--admin-ink, var(--color-text-primary));
   font-weight: 600;
+}
+
+.door-queue__instruction.door-queue__covered {
+  background: var(--color-warning-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-warning-text);
+  padding: 10px 12px;
 }
 
 .door-queue__notice {

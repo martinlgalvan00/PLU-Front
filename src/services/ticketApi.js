@@ -77,6 +77,10 @@ function toCamelTicket(row, { event, checkIn, order } = {}) {
     // Ingreso de ESTA credencial (Mis entradas). En un juego de 2 QRs el día
     // puede estar fijado por la otra sin que esta haya entrado.
     checkedInAt: row.checked_in_at ?? row.checkedInAt ?? null,
+    lastCheckedInAt: row.last_checked_in_at ?? row.lastCheckedInAt ?? null,
+    // Ventana de una excepción de acceso cargada por el staff (si la hay).
+    accessOverrideValidFrom: row.access_override_valid_from ?? row.accessOverrideValidFrom ?? null,
+    accessOverrideValidUntil: row.access_override_valid_until ?? row.accessOverrideValidUntil ?? null,
     passSealed: row.pass_sealed === true || row.passSealed === true,
     revealAt: row.reveal_at ?? row.revealAt ?? null,
     // Vinculada a la cuenta sólo por DNI (que nadie verifica): se ve, pero el
@@ -740,12 +744,40 @@ export async function listTicketsForEvent(eventSlug) {
 }
 
 /** Excepción individual de una entrada; el QR no se reemplaza ni se reemite. */
-export async function setTicketAccessOverride(ticketId, { enabled, validFrom = null, validUntil = null }) {
+export async function setTicketAccessOverride(ticketId, { enabled, validFrom = null, validUntil = null, reason = '' }) {
+  const why = String(reason ?? '').trim()
   const result = await apiRequest(`/api/tickets/${encodeURIComponent(ticketId)}/access-override`, {
     method: 'PUT',
-    body: JSON.stringify({ enabled: Boolean(enabled), validFrom, validUntil }),
+    body: JSON.stringify({ enabled: Boolean(enabled), validFrom, validUntil, ...(why ? { reason: why } : {}) }),
   })
   return { ticket: toCamelTicket(result.ticket) }
+}
+
+/** Margen hacia atrás: el reloj del teléfono puede ir adelantado respecto del servidor. */
+const ENABLE_TODAY_SKEW_MS = 5 * 60_000
+
+/**
+ * Ventana de «Habilitar para hoy»: desde ahora hasta el final de la jornada
+ * en Argentina (23:59:59.999, UTC-3 sin horario de verano). El día es el de
+ * la sede, no el del teléfono.
+ */
+export function enableTodayWindow(now = new Date()) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(now)
+  return {
+    validFrom: new Date(now.getTime() - ENABLE_TODAY_SKEW_MS).toISOString(),
+    validUntil: new Date(`${day}T23:59:59.999-03:00`).toISOString(),
+  }
+}
+
+/**
+ * «Habilitar para hoy» desde la puerta: la misma vigencia individual que el
+ * informe de escaneos (no reemite el QR; vale para la credencial y su juego).
+ * El motivo queda en la auditoría.
+ */
+export function enableTicketForToday(ticketId, reason, now = new Date()) {
+  const why = String(reason ?? '').trim()
+  if (!ticketId || why.length < 3) return Promise.reject(new Error('reason_required'))
+  return setTicketAccessOverride(ticketId, { enabled: true, ...enableTodayWindow(now), reason: why })
 }
 
 /**
@@ -996,6 +1028,9 @@ export function mapApiTicket(apiTicket, purchaseEvent) {
     accessUsageMode: apiTicket.accessUsageMode ?? 'once_total',
     accessWindowKey: apiTicket.accessWindowKey ?? 'once_total',
     checkedInAt: apiTicket.checkIn?.scannedAt ?? apiTicket.checkedInAt ?? null,
+    lastCheckedInAt: apiTicket.lastCheckedInAt ?? null,
+    accessOverrideValidFrom: apiTicket.accessOverrideValidFrom ?? null,
+    accessOverrideValidUntil: apiTicket.accessOverrideValidUntil ?? null,
     checkedInGate: apiTicket.checkIn?.gate ?? null,
     eventSlug: purchaseEvent?.slug ?? apiTicket.event?.slug ?? apiTicket.eventSlug,
     eventTitle: purchaseEvent?.title ?? apiTicket.event?.title,

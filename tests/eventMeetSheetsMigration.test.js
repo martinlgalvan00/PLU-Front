@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const migration = readFileSync('supabase/migrations/20280201100000_event_meet_sheets.sql', 'utf8')
+const migration = readFileSync('supabase/migrations/20280204100000_event_meet_sheets.sql', 'utf8')
 
 describe('migración de estados de planilla', () => {
   it('guarda una hoja por evento con borrador o publicada', () => {
