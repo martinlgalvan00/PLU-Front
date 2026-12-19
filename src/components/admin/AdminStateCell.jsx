@@ -1,8 +1,17 @@
 import { StatusBadge } from './AdminDataTable.jsx'
 import Pill from '../ui/Pill.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { saleReading, saleReadingTone } from '../../lib/saleReading.js'
 import { actorLabel, formatStateDateTime, resolvePaymentReasonKeys } from '../../lib/stateProvenance.js'
 import { isPlaceholderReason } from '../../services/stateCoherenceService.js'
+
+/** La palabra de la venta. Si el estado no es una venta, queda el badge crudo. */
+export function SaleReadingBadge({ status }) {
+  const { t } = useI18n()
+  const reading = saleReading(status)
+  if (!reading) return <StatusBadge value={status} />
+  return <Pill tone={saleReadingTone(reading)}>{t(`admin.saleReading.${reading}`)}</Pill>
+}
 
 /**
  * AdminStateCell — PLU ARG
@@ -33,17 +42,18 @@ const ADMIN_PAYMENT_NAMESPACE = 'admin.paymentState'
  *
  * El estado que se pinta es `progress.state` (el agregado de la orden más su
  * libro de intentos), no `order.status` crudo: son distintos justamente en los
- * casos que importan -- una orden con un intento acreditado que el agregado
- * todavía no refleja se muestra "Acreditando", nunca "Rechazado".
+ * casos que importan: el motivo de abajo sigue contando el canal y el intento.
+ * La palabra de la fila es la lectura de la venta.
  */
 export function PaymentStateCell({ payment }) {
   const { locale, t } = useI18n()
   const progress = payment?.progress ?? null
 
   if (!progress) {
-    return <StatusBadge value={payment?.status} />
+    return <SaleReadingBadge status={payment?.status} />
   }
 
+  const reading = saleReading(progress.state)
   const keys = resolvePaymentReasonKeys(progress, {
     namespace: ADMIN_PAYMENT_NAMESPACE,
     locale,
@@ -69,7 +79,11 @@ export function PaymentStateCell({ payment }) {
           (`progress.state`), que trae su propio vocabulario y su propio tono ya
           resueltos. `StatusBadge` resuelve tono y label desde un status de
           dominio -- lo correcto para las otras dos celdas, no para ésta. */}
-      <Pill tone={progress.tone}>{t(`admin.paymentState.state.${progress.state}`)}</Pill>
+      {reading ? (
+        <Pill tone={saleReadingTone(reading)}>{t(`admin.saleReading.${reading}`)}</Pill>
+      ) : (
+        <Pill tone={progress.tone}>{t(`admin.paymentState.state.${progress.state}`)}</Pill>
+      )}
       {reason ? <p className="admin-state-cell__reason">{reason}</p> : null}
       {/* El cobro murió y el derecho quedó otorgado igual: sin decirlo, la ficha
           se contradice sola entre dos tabs.
@@ -99,13 +113,13 @@ export function PaymentStateCell({ payment }) {
  * "inscripto a un torneo" de Afiliaciones): va al lado del badge de estado, no
  * debajo, porque es otro hecho del socio y no una explicación del estado.
  */
-export function EntitlementStateCell({ status, backing, badge = null }) {
+export function EntitlementStateCell({ status, backing, badge = null, sale = false }) {
   const { locale, t } = useI18n()
   const manual = backing?.manualOverride ?? null
 
   const head = (
     <div className="admin-state-cell__head">
-      <StatusBadge value={status} />
+      {sale ? <SaleReadingBadge status={status} /> : <StatusBadge value={status} />}
       {badge}
     </div>
   )

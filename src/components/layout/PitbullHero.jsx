@@ -77,10 +77,12 @@ const HERO_COLLAGE = [
 function PitbullHeroPanel({
   athleteStatus = null,
   canRegister,
+  dateLabel = '',
   lead = '',
   onHome,
   onJoin,
   onRegister,
+  onShow,
   presentation,
   registerLabel = '',
   registrationFee,
@@ -88,10 +90,12 @@ function PitbullHeroPanel({
   t,
   ticketsOpen = false,
   title,
+  venueLabel = '',
   motion = false,
 }) {
   const isAthleteRegistered = athleteStatus === 'registered'
   const isPaymentPending = athleteStatus === 'pending_payment'
+  const isObserved = athleteStatus === 'observed'
   const isFinished = registrationPhase === PUBLIC_REGISTRATION_PHASE.finished
   const isComingSoon = registrationPhase === PUBLIC_REGISTRATION_PHASE.coming_soon
   const isClosedOrFull =
@@ -110,6 +114,9 @@ function PitbullHeroPanel({
     primaryDisabled = false
   } else if (isPaymentPending) {
     primaryLabel = t('pages.events.athleteStatusAction.pending_payment')
+    primaryDisabled = false
+  } else if (isObserved) {
+    primaryLabel = t('pages.pitbull.viewMyRegistration')
     primaryDisabled = false
   } else if (canRegister) {
     primaryLabel = registerLabel || t('pages.pitbull.register')
@@ -141,6 +148,8 @@ function PitbullHeroPanel({
   const statusTone = presentation.badgeTone
   const Item = motion ? m.div : 'div'
   const itemProps = motion ? { variants: heroSequenceItem } : {}
+  const meetFacts = [dateLabel, venueLabel].filter(Boolean).join(' · ')
+  const showMeetFacts = isFinished && Boolean(meetFacts)
 
   return (
     <div className="pitbull-hero-masthead__panel">
@@ -180,6 +189,12 @@ function PitbullHeroPanel({
         <Item {...itemProps}>
           <p className="pitbull-hero-masthead__lead">{lead || t('pages.pitbull.heroLead')}</p>
         </Item>
+
+        {showMeetFacts ? (
+          <Item {...itemProps}>
+            <p className="pitbull-hero-masthead__meet-facts">{meetFacts}</p>
+          </Item>
+        ) : null}
       </header>
 
       <Item {...itemProps}>
@@ -225,6 +240,16 @@ function PitbullHeroPanel({
               <span className="pitbull-hero-masthead__cta-icon" aria-hidden>
                 <ArrowRight size={15} strokeWidth={2} className="motion-icon-shift__target" />
               </span>
+            </button>
+          ) : null}
+          {isFinished && onShow ? (
+            <button
+              type="button"
+              className="pitbull-hero-masthead__text-link motion-icon-shift"
+              onClick={onShow}
+            >
+              <span>{t('pages.pitbull.heroShow')}</span>
+              <ArrowRight size={14} strokeWidth={2} className="motion-icon-shift__target" aria-hidden />
             </button>
           ) : null}
         </div>
@@ -297,6 +322,7 @@ function PitbullHeroFrame({ reducedMotion = false, heroImageUrl = null }) {
 export default function PitbullHero({
   athleteStatus = null,
   canRegister,
+  dateLabel = '',
   /** Bajada editable desde Vista publica. Vacia cae al copy del diseno. */
   lead = '',
   /** URL pública del hero (slot landing). Vacía = collage por defecto. */
@@ -304,6 +330,7 @@ export default function PitbullHero({
   onHome,
   onJoin,
   onRegister,
+  onShow,
   presentation,
   /**
    * Texto editable del boton principal. Solo reemplaza el caso "Inscribirme":
@@ -315,6 +342,7 @@ export default function PitbullHero({
   registrationPhase,
   ticketsOpen = false,
   title,
+  venueLabel = '',
 }) {
   const { t } = useI18n()
   const { reducedMotion } = useMotionConfig()
@@ -323,10 +351,12 @@ export default function PitbullHero({
     <PitbullHeroPanel
       athleteStatus={athleteStatus}
       canRegister={canRegister}
+      dateLabel={dateLabel}
       lead={lead}
       onHome={onHome}
       onJoin={onJoin}
       onRegister={onRegister}
+      onShow={onShow}
       presentation={presentation}
       registerLabel={registerLabel}
       registrationFee={registrationFee}
@@ -334,14 +364,17 @@ export default function PitbullHero({
       t={t}
       ticketsOpen={ticketsOpen}
       title={title}
+      venueLabel={venueLabel}
       motion={!reducedMotion}
     />
   )
 
   const frame = <PitbullHeroFrame heroImageUrl={heroImageUrl} reducedMotion={reducedMotion} />
+  const finished = registrationPhase === PUBLIC_REGISTRATION_PHASE.finished
 
   const className =
     'pitbull-hero-masthead pitbull-hero-masthead--bleed' +
+    (finished ? ' pitbull-hero-masthead--finished' : '') +
     (reducedMotion ? '' : ' pitbull-hero-masthead--motion')
 
   if (reducedMotion) {

@@ -204,18 +204,18 @@ describe('ActionQueue — Validar abre modal de revisión', () => {
 })
 
 describe('ActionQueue — Ver inspecciona el comprobante', () => {
-  it('muestra el chip de comprobante en la card', () => {
+  it('no repite el comprobante en la fila y avisa cuando falta el archivo', () => {
     renderQueue([PAYMENT_ITEM, PAYMENT_NO_PROOF])
 
-    expect(screen.getByRole('button', { name: 'Ver comprobante' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Ver comprobante' })).toBeNull()
     expect(screen.getByText('Sin adjuntar')).toBeTruthy()
   })
 
-  it('abre el preview desde el chip si hay archivo adjunto', async () => {
+  it('abre el preview desde Ver si hay archivo adjunto', async () => {
     const onApprovePayment = vi.fn(async () => ({}))
     renderQueue([PAYMENT_ITEM], { onApprovePayment })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver comprobante' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver' }))
 
     const dialog = await screen.findByRole('dialog')
     expect(dialog.className).toMatch(/payment-validation-dialog__panel--view/)
@@ -234,8 +234,8 @@ describe('ActionQueue — Ver inspecciona el comprobante', () => {
       },
     ])
 
-    expect(screen.getByRole('button', { name: 'Ver comprobante' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Ver comprobante' }))
+    expect(screen.queryByText('Sin adjuntar')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Ver' }))
 
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => {
@@ -295,7 +295,7 @@ describe('ActionQueue — Ver inspecciona el comprobante', () => {
       },
     ])
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ver comprobante' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver' }))
 
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => {

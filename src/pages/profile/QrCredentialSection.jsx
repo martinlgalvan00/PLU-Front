@@ -37,7 +37,7 @@ import {
 } from '../../services/storyCardService.js'
 import { storyCompeteCountdown, storyScheduleSlot } from '../../services/competeDayStory.js'
 import { UPCOMING_EVENTS } from '../../lib/events.js'
-import { formatShortDate, formatShortStamp } from '../../lib/format.js'
+import { formatShortDate, formatShortStamp, tidyPersonName } from '../../lib/format.js'
 
 // Three.js viaja en su propio chunk: solo se descarga al abrir la vista 3D.
 const Credential3DViewer = lazy(
@@ -362,7 +362,7 @@ export default function QrCredentialSection({
       owner: offlineCopyOwner({ athleteId: athlete.id }),
       athlete: offlineQrText
         ? {
-            name: athlete.fullName,
+            name: tidyPersonName(athlete.fullName),
             qrText: offlineQrText,
             gateCode: doorCode,
             memberCode: displayCode,
@@ -556,7 +556,7 @@ export default function QrCredentialSection({
   const credentialCard = (
     <CredentialCard
       eyebrow={t('account.credential.athlete')}
-      name={athlete.fullName}
+      name={tidyPersonName(athlete.fullName)}
       code={displayCode}
       codeLabel={t('account.qr.cardCodeLabel')}
       season={t('account.qr.cardSeason', { year: credentialSeasonYear })}
@@ -760,83 +760,85 @@ export default function QrCredentialSection({
       ) : (
         <>
         <div className="account-qr account-qr--locked">
-          <div
-            className={`account-qr__plate${waitingPayment || memberWithoutMeet ? '' : ' account-qr__plate--draft'}`}
-            aria-hidden="true"
-          >
-            <span className="account-qr__plate-stripe" />
-            <span className="account-qr__plate-grain" />
-            <span className="account-qr__plate-watermark">PLU</span>
-            <span className="account-qr__plate-frame" />
-            <div className="account-qr__plate-body">
-              <header className="account-qr__plate-head">
-                <span className="account-qr__plate-mark">PLU</span>
-                {waitingPayment || memberWithoutMeet ? (
-                  <span className="account-qr__plate-sub">Argentina</span>
-                ) : (
-                  <span className="account-qr__plate-badge">{t('account.qr.emptyPlateBadge')}</span>
-                )}
-              </header>
-              {waitingPayment ? (
-                <p className="account-qr__plate-status">
-                  <Lock size={14} strokeWidth={1.75} />
-                  {t('account.qr.pendingPlateStatus')}
-                </p>
-              ) : (
-                <div className="account-qr__plate-identity">
-                  <p className="account-qr__plate-name">{athlete?.fullName}</p>
+          <div className="account-qr__locked-body">
+            <div
+              className={`account-qr__plate${waitingPayment || memberWithoutMeet ? '' : ' account-qr__plate--draft'}`}
+              aria-hidden="true"
+            >
+              <span className="account-qr__plate-stripe" />
+              <span className="account-qr__plate-grain" />
+              <span className="account-qr__plate-watermark">PLU</span>
+              <span className="account-qr__plate-frame" />
+              <div className="account-qr__plate-body">
+                <header className="account-qr__plate-head">
+                  <span className="account-qr__plate-mark">PLU</span>
+                  {waitingPayment || memberWithoutMeet ? (
+                    <span className="account-qr__plate-sub">Argentina</span>
+                  ) : (
+                    <span className="account-qr__plate-badge">{t('account.qr.emptyPlateBadge')}</span>
+                  )}
+                </header>
+                {waitingPayment ? (
                   <p className="account-qr__plate-status">
-                    {memberWithoutMeet ? t('account.membershipActive') : t('account.qr.emptyStatus')}
+                    <Lock size={14} strokeWidth={1.75} />
+                    {t('account.qr.pendingPlateStatus')}
                   </p>
-                </div>
-              )}
+                ) : (
+                  <div className="account-qr__plate-identity">
+                    <p className="account-qr__plate-name">{athlete?.fullName}</p>
+                    <p className="account-qr__plate-status">
+                      {memberWithoutMeet ? t('account.membershipActive') : t('account.qr.emptyStatus')}
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
-          <div className="account-qr__issue">
-            <h3 className="account-qr__issue-title">
-              {waitingPayment
-                ? t('account.qr.pendingTitle')
-                : memberWithoutMeet
-                  ? t('account.qr.noMeetTitle')
-                  : t('account.qr.emptyTitle')}
-            </h3>
-            <p className="account-qr__issue-lead">
-              {waitingPayment
-                ? t('account.qr.pendingLead')
-                : memberWithoutMeet
-                  ? t('account.qr.noMeetLead')
-                  : t('account.qr.empty')}
-            </p>
-            {memberWithoutMeet ? (
-              onNavigate ? (
+            <div className="account-qr__issue">
+              <h3 className="account-qr__issue-title">
+                {waitingPayment
+                  ? t('account.qr.pendingTitle')
+                  : memberWithoutMeet
+                    ? t('account.qr.noMeetTitle')
+                    : t('account.qr.emptyTitle')}
+              </h3>
+              <p className="account-qr__issue-lead">
+                {waitingPayment
+                  ? t('account.qr.pendingLead')
+                  : memberWithoutMeet
+                    ? t('account.qr.noMeetLead')
+                    : t('account.qr.empty')}
+              </p>
+              {memberWithoutMeet ? (
+                onNavigate ? (
+                  <button
+                    type="button"
+                    className="account-primary-action"
+                    onClick={() => onNavigate('events')}
+                  >
+                    {t('account.qr.emptyCalendarAction')}
+                  </button>
+                ) : null
+              ) : (
                 <button
                   type="button"
                   className="account-primary-action"
+                  onClick={() =>
+                    onNavigateSection(waitingPayment ? 'account-payments' : 'account-membership')
+                  }
+                >
+                  {waitingPayment ? t('account.qr.pendingAction') : t('account.qr.emptyAction')}
+                </button>
+              )}
+              {onNavigate && !memberWithoutMeet ? (
+                <button
+                  type="button"
+                  className="account-empty__action"
                   onClick={() => onNavigate('events')}
                 >
                   {t('account.qr.emptyCalendarAction')}
                 </button>
-              ) : null
-            ) : (
-              <button
-                type="button"
-                className="account-primary-action"
-                onClick={() =>
-                  onNavigateSection(waitingPayment ? 'account-payments' : 'account-membership')
-                }
-              >
-                {waitingPayment ? t('account.qr.pendingAction') : t('account.qr.emptyAction')}
-              </button>
-            )}
-            {onNavigate && !memberWithoutMeet ? (
-              <button
-                type="button"
-                className="account-empty__action"
-                onClick={() => onNavigate('events')}
-              >
-                {t('account.qr.emptyCalendarAction')}
-              </button>
-            ) : null}
+              ) : null}
+            </div>
           </div>
           <CredentialStanding
             createdAt={athlete?.createdAt}

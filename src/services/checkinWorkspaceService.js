@@ -8,6 +8,7 @@ import {
   ticketValidityStatus,
 } from '../lib/ticketValidity.js'
 import { offlineDocumentLabel } from '../lib/offlineDocument.js'
+import { tidyPersonName } from '../lib/format.js'
 
 function belongsToEvent(record, eventSlug) {
   if (!eventSlug) return true
@@ -163,7 +164,7 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
   }))
   const athletes = (allowlist?.registrations ?? []).map((entry) => ({
     id: entry.registrationId,
-    fullName: entry.athleteName,
+    fullName: tidyPersonName(entry.athleteName),
     // La lista nueva trae solo los últimos cuatro: se muestran como ···1234.
     documentId: offlineDocumentLabel(entry),
   }))
@@ -295,6 +296,10 @@ export function buildCheckinRows({
       ticketTypeDescription: ticket.ticketTypeDescription ?? null,
       credentialLabel: ticket.credentialLabel ?? null,
       credentialScopes: ticket.credentialScopes ?? [],
+      // El juego y el tipo: en la puerta general el ENTRENADOR entra con el
+      // Espectador de su juego (20280130).
+      bundleId: ticket.bundleId ?? null,
+      ticketTypeId: ticket.ticketTypeId ?? null,
       purchasedAt: ticket.createdAt ?? null,
       orderId: ticket.orderId ?? ticket.order?.id ?? null,
       // De la compra (solo en la lista del staff): buscar por quien compró y

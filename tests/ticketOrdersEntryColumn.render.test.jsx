@@ -229,7 +229,7 @@ describe('TicketOrdersSection · Por validar vs Pendientes', () => {
     expect(screen.getByRole('button', { name: /^pendientes/i }).textContent).toBe('Pendientes2')
   })
 
-  it('una orden abierta con comprobante dice "Por validar"; sin comprobante, "Pendiente"', async () => {
+  it('una orden abierta con comprobante dice "Observada"; sin comprobante, "Pendiente"', async () => {
     listTicketOrders.mockResolvedValue({
       orders: [
         order({ orderId: 'a', reference: 'TORD-con', paymentProofPath: 'proofs/a.png', ticketTypes: [] }),
@@ -241,9 +241,9 @@ describe('TicketOrdersSection · Por validar vs Pendientes', () => {
     await waitFor(() => expect(screen.getByText('TORD-con')).toBeTruthy())
 
     const rowOf = (ref) => screen.getByText(ref).closest('tr') ?? screen.getByText(ref).closest('li')
-    expect(rowOf('TORD-con').textContent).toMatch(/Por validar/)
+    expect(rowOf('TORD-con').textContent).toMatch(/Observada/)
     expect(rowOf('TORD-sin').textContent).toMatch(/Pendiente/)
-    expect(rowOf('TORD-sin').textContent).not.toMatch(/Por validar/)
+    expect(rowOf('TORD-sin').textContent).not.toMatch(/Observada/)
   })
 
   it('sin nada por validar pero con compras esperando el pago, abre en Pendientes', async () => {

@@ -207,7 +207,9 @@ un torneo. Su payload contiene solamente `athletes.credential_token`, que no
 cambia al acreditar el combo o renovar. Al escanear, Supabase proyecta la
 afiliación y las inscripciones vigentes; el puesto de seguridad aporta el evento
 que está acreditando. Las entradas generales conservan un token opaco separado,
-con `tipo=ticket` y contexto de evento. La proyección pública
+con `tipo=ticket` y contexto de evento. La verificación pública de una entrada (`GET /api/tickets/verify/:qrToken`)
+recorta el código de puerta y el juego de QRs; el preview de staff los conserva.
+La proyección pública
 (`public.get_membership_by_code_or_token`, `security definer`) sólo acepta el
 token y recorta DNI, nacimiento, foto y puesto; la implementación en
 `plu_private` es sólo `service_role` y la usa la puerta por

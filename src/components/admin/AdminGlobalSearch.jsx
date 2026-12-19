@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowRight, CalendarDays, LayoutGrid, Receipt, Search } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { money } from '../../lib/format.js'
+import { money, tidyPersonName } from '../../lib/format.js'
 
 const MAX_RESULTS = 8
 const MIN_QUERY_LENGTH = 2
@@ -350,10 +350,10 @@ export default function AdminGlobalSearch({
                   >
                     <button type="button" onClick={() => selectAthlete(athlete)}>
                       <span className="admin-global-search__avatar" aria-hidden>
-                        {initialsOf(athlete.fullName)}
+                        {initialsOf(tidyPersonName(athlete.fullName))}
                       </span>
                       <span className="admin-global-search__option-copy">
-                        <span className="admin-global-search__option-name">{athlete.fullName}</span>
+                        <span className="admin-global-search__option-name">{tidyPersonName(athlete.fullName)}</span>
                         <span className="admin-global-search__option-sub">
                           {result.memberCode ||
                             athlete.gym ||

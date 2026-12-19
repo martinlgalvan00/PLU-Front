@@ -33,7 +33,8 @@ function advanceSteps(steps) {
   for (let i = 0; i < steps; i += 1) act(() => vi.advanceTimersByTime(INTRO_STEP_MS))
 }
 
-const plateCount = (container) => container.querySelectorAll('.construction-scene__plate').length / 2
+const plateCount = (container) =>
+  Number(container.querySelector('.construction-scene')?.dataset.plates)
 const caption = () => document.querySelector('.construction-scene__caption strong').textContent
 
 function stubReducedMotion(reduced) {

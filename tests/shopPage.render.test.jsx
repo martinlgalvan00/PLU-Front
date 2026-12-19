@@ -81,6 +81,17 @@ vi.mock('../src/services/shopService.js', async (importOriginal) => ({
   fetchPublicShopProducts: vi.fn(async () => PRODUCTS),
 }))
 vi.mock('../src/services/contactService.js', () => ({ submitContactMessage: vi.fn() }))
+vi.mock('../src/hooks/useTicketAvailability.js', () => ({
+  useTicketAvailability: () => null,
+  useTicketCheckoutAvailability: () => ({ ticketEnabled: true, ticketManualEnabled: false }),
+  usePublicTicketOffer: (event, { checkoutOpen = true } = {}) => {
+    if (!event || event.pricing?.ticketsEnabled !== true) {
+      return { status: 'off', reason: 'eventDisabled', canBuy: false }
+    }
+    if (!checkoutOpen) return { status: 'blocked', reason: 'platform', canBuy: false }
+    return { status: 'open', reason: null, canBuy: true }
+  },
+}))
 
 const ShopPage = (await import('../src/pages/ShopPage.jsx')).default
 const { resetShopProductsCache } = await import('../src/hooks/useShopProducts.js')
@@ -122,14 +133,35 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
-function renderShop() {
+function renderShop(events = []) {
   return render(
     <I18nProvider>
       <MotionProvider>
-        <ShopPage events={[]} onNavigate={vi.fn()} />
+        <ShopPage events={events} onNavigate={vi.fn()} />
       </MotionProvider>
     </I18nProvider>,
   )
+}
+
+function upcomingShopEvent(overrides = {}) {
+  const start = new Date()
+  start.setDate(start.getDate() + 40)
+  const dateISO = start.toISOString().slice(0, 10)
+  return {
+    id: 'evt-barbell',
+    slug: 'barbell-submission-2027',
+    title: 'Barbell Submission',
+    dateISO,
+    endsAt: `${dateISO}T20:00:00`,
+    venue: 'Virtus fitness',
+    location: 'Berazategui',
+    status: 'inscripcion_abierta',
+    published: true,
+    featured: true,
+    pricing: { ticketsEnabled: false },
+    ticketTypes: [],
+    ...overrides,
+  }
 }
 
 const openTab = (name) => fireEvent.click(screen.getByRole('tab', { name }))
@@ -252,5 +284,54 @@ describe('Tienda — catálogo público', () => {
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/i }))
     await waitFor(() => expect(screen.queryByText(/No pudimos actualizar/i)).toBeNull())
     expect(vi.mocked(fetchPublicShopProducts)).toHaveBeenCalledTimes(2)
+  })
+
+  it('sin fechas próximas el calendario lo dice y no inventa una venta', async () => {
+    renderShop()
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Todavía no hay fechas próximas en el calendario.',
+    )
+  })
+
+  it('el calendario lista el evento destacado con fecha, sede y estado de la venta', async () => {
+    renderShop([upcomingShopEvent()])
+
+    expect(await screen.findByRole('heading', { name: 'Calendario' })).toBeTruthy()
+    expect(screen.getAllByText('Barbell Submission').length).toBeGreaterThan(1)
+    expect(screen.getByText('Virtus fitness · Berazategui')).toBeTruthy()
+    expect(screen.getAllByText('Venta cerrada').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Todavía no hay fechas próximas en el calendario.')).toBeNull()
+    expect(screen.getByRole('tab', { name: /Entradas.*01/ })).toBeTruthy()
+  })
+
+  it('la entrada destacada muestra la fecha del catálogo', async () => {
+    const event = upcomingShopEvent()
+    renderShop([event])
+
+    const ticket = await screen.findByRole('region', { name: 'Barbell Submission' })
+    expect(within(ticket).getByText('Fecha')).toBeTruthy()
+    expect(within(ticket).getByText('Virtus fitness')).toBeTruthy()
+    expect(within(ticket).queryByText('Inscripción abierta')).toBeNull()
+  })
+
+  it('con la venta abierta la fila ofrece comprar y muestra el precio desde', async () => {
+    renderShop([
+      upcomingShopEvent({
+        pricing: { ticketsEnabled: true },
+        ticketTypes: [
+          {
+            id: 'tt-publico',
+            name: 'Público general',
+            price: 18000,
+            active: true,
+            credentials: [{ label: 'Entrada general', zoneScopes: ['gate_tickets'] }],
+          },
+        ],
+      }),
+    ])
+
+    expect(await screen.findAllByText('Entradas a la venta')).not.toHaveLength(0)
+    expect(screen.getAllByText(/Desde/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: /Barbell Submission/ })).toBeTruthy()
   })
 })

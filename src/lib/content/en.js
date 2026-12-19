@@ -213,7 +213,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
   {
     id: 'health',
     title: 'Medical certificate',
-    text: 'A photo or a small PDF. Payment stays closed without this file.',
+    text: 'Optional. A photo or a small PDF. It does not block payment.',
   },
   {
     id: 'age',

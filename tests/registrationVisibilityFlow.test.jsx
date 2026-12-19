@@ -109,7 +109,7 @@ describe('cuenta · Próximos torneos', () => {
     const { container } = renderAccountEvents([], publicEvent)
 
     const time = container.querySelector('time[datetime="2026-12-12"]')
-    expect(time?.textContent.trim()).toMatch(/^12[\s-]dic$/i)
+    expect(time?.textContent.replace(/\s+/g, '').toLowerCase()).toMatch(/^12dic$/)
   })
 
   it('aunque ya esté afiliado, el aviso de documentos abre Afiliación', () => {

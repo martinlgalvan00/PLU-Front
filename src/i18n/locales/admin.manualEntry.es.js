@@ -25,6 +25,7 @@ export default {
     forbidden: 'Tu rol no puede ver el padrón de atletas.',
     document: 'DNI {{value}}',
     change: 'Cambiar',
+    useTyped: 'Usar “{{query}}” igual',
   },
   payment: {
     title: 'Cobro',

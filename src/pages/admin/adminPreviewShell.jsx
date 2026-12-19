@@ -128,9 +128,11 @@ export function installAdminMockApi(overrides = {}) {
         previousOverview: PREVIEW_ANALYTICS.previousOverview,
         pages: PREVIEW_ANALYTICS.pages,
         funnel: PREVIEW_ANALYTICS.funnel,
+        formFunnels: PREVIEW_ANALYTICS.formFunnels,
         access: PREVIEW_ANALYTICS.access,
         operational: PREVIEW_ANALYTICS.operational,
         alerts: PREVIEW_ANALYTICS.alerts,
+        settledMemberships: { approved: 25, transfer: 22, online: 2, cash: 1 },
         timeseries: overrides.timeseries ?? previewTimeseries(days),
         unavailable: [],
       })
@@ -158,6 +160,62 @@ export function installAdminMockApi(overrides = {}) {
       return json({ elements: PREVIEW_ANALYTICS.elements })
     }
     if (url.includes('/api/analytics/heatmap')) return json(PREVIEW_ANALYTICS.heatmap)
+    if (url.includes('/api/events/results/competition')) {
+      return json({
+        publishedMeets: 1,
+        athletes: 42,
+        bestCoefficient: {
+          athleteName: 'Lucía Méndez',
+          score: 512.4,
+          eventSlug: 'pitbull-classic-2026',
+          eventTitle: 'Pitbull Classic 2026',
+        },
+        meets: [
+          {
+            slug: 'pitbull-classic-2026',
+            title: 'Pitbull Classic 2026',
+            athletes: 42,
+            bestCoefficient: { athleteName: 'Lucía Méndez', score: 512.4, totalKg: 410 },
+          },
+        ],
+      })
+    }
+    if (/\/api\/events\/[^/?]+\/results(?:\?|$)/.test(url)) {
+      return json({
+        sheet: { status: 'published' },
+        rows: [{ athleteName: 'Lucía Méndez' }],
+        analytics: {
+          bestCoefficient: { athleteName: 'Lucía Méndez', score: 512.4 },
+          bestTotal: { athleteName: 'Lucía Méndez', markKg: 410 },
+          bestSquat: { athleteName: 'Lucía Méndez', markKg: 160 },
+          bestBench: { athleteName: 'Martín Ríos', markKg: 120 },
+          bestDeadlift: { athleteName: 'Lucía Méndez', markKg: 190 },
+          counts: { lifters: 42, bySex: { M: 28, F: 14 } },
+          quality: { missingSex: 0, missingBodyweight: 0, mastersMissingAge: 0 },
+          standards: { available: false, reason: 'official_table_pending', best: null },
+        },
+      })
+    }
+    if (url.includes('/api/analytics/events/')) {
+      return json({
+        event: { slug: 'pitbull-classic-2026', title: 'Pitbull Classic', status: 'finalizado' },
+        registrations: { total: 251, confirmed: 248 },
+        tickets: { paid: 376, ordersApproved: 275, collectedArs: 6338001 },
+        checkIns: {
+          total: 665,
+          athletes: 298,
+          spectators: 367,
+          byDay: [
+            { day: '2026-12-12', entries: 348, athletes: 178, spectators: 170 },
+            { day: '2026-12-13', entries: 314, athletes: 120, spectators: 194 },
+          ],
+        },
+        pages: {
+          pageviews: 3698,
+          byPath: [{ path: '/pitbull', pageviews: 2812 }],
+        },
+      })
+    }
 
     return originalFetch ? originalFetch(input, init) : json({})
   }

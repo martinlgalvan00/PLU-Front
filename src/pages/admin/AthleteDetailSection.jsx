@@ -21,7 +21,7 @@ import Button from '../../components/ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { translateFilterOptions } from '../../i18n/adminHelpers.js'
 import { ATHLETE_FILTER_STATUSES, PAYMENT_METHODS } from '../../lib/constants.js'
-import { formatShortDate, money } from '../../lib/format.js'
+import { formatShortDate, money, tidyPersonName } from '../../lib/format.js'
 import { actorLabel, formatStateDateTime } from '../../lib/stateProvenance.js'
 import { canApproveManualOrder } from '../../services/paymentValidationService.js'
 import { isProfileNoticeComplete, getMissingProfileNoticeFields, profileFieldLabel } from '../../lib/athleteProfile.js'
@@ -353,7 +353,7 @@ export default function AthleteDetailSection({
         className="athlete-detail__profile"
         flat
         metaLayout="inline"
-        name={athlete.fullName}
+        name={tidyPersonName(athlete.fullName)}
         photoUrl={athlete.photoUrl}
         documentId={athlete.documentId}
         gym={athlete.gym}
@@ -664,6 +664,7 @@ export default function AthleteDetailSection({
                 mobile: 'badge',
                 render: (row) => (
                   <EntitlementStateCell
+                    sale
                     backing={backingByEntityId.get(row.id)}
                     status={row.status}
                   />
@@ -802,7 +803,7 @@ export default function AthleteDetailSection({
           onConfirm={() => void handleDeleteAthlete()}
           title={t('admin.athleteDetail.delete.confirmTitle')}
           description={t('admin.athleteDetail.delete.confirmDescription', {
-            name: athlete.fullName,
+            name: tidyPersonName(athlete.fullName),
             documentId: athlete.documentId,
             memberships: memberships.length,
             registrations: registrations.length,

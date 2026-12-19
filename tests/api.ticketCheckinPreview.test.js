@@ -72,7 +72,14 @@ describe('POST /api/tickets/checkin/preview', () => {
       ],
     }
     const verify = vi.fn(async (qrToken) => ({
-      ticket: { id: 't1', qr_token: qrToken, event_id: EVENT_ID, status: 'pagada' },
+      ticket: {
+        id: 't1',
+        qr_token: qrToken,
+        gate_code: 'K4M-7QP',
+        attendee_name: 'Camila Rearte',
+        event_id: EVENT_ID,
+        status: 'pagada',
+      },
       event: { id: EVENT_ID, slug: 'pitbull' },
       checkIn: null,
       bundle,
@@ -99,6 +106,8 @@ describe('POST /api/tickets/checkin/preview', () => {
       expect(publicVerify.status).toBe(200)
       const publicBody = await publicVerify.json()
       expect(publicBody.ticket.ticket.qr_token).toBe(QR)
+      expect(publicBody.ticket.ticket.attendee_name).toBe('Camila Rearte')
+      expect(publicBody.ticket.ticket).not.toHaveProperty('gate_code')
       expect(publicBody.ticket).not.toHaveProperty('bundle')
     } finally {
       await server.close()

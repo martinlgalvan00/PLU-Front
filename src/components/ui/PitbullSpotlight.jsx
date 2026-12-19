@@ -276,6 +276,9 @@ export default function PitbullSpotlight({
     } else if (athleteStatus === 'pending_payment') {
       primaryLabel = t('pages.events.athleteStatusAction.pending_payment')
       primaryAction = onRegister ?? onDetail
+    } else if (athleteStatus === 'observed') {
+      primaryLabel = t('pages.pitbull.viewMyRegistration')
+      primaryAction = onProfile ?? onDetail
     }
     const showSecondary = primaryAction !== onDetail
     const repeatsHomeAffiliation = primaryAction === onJoin

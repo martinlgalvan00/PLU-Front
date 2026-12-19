@@ -13,6 +13,7 @@ const MIN_WEEKS = 5
 const MAX_CHIPS_PER_DAY = 2
 /** Estados de la leyenda cuando no hay eventos que la definan. */
 const DEFAULT_LEGEND = ['proximamente', 'inscripcion_abierta', 'cupos_limitados']
+const CALENDAR_VIEWS = ['day', 'week', 'month']
 
 /**
  * Tono de la ficha en la grilla. El rojo queda para errores: un evento con la
@@ -68,6 +69,23 @@ function addDaysToKey(key, amount) {
   return toDayKey(date)
 }
 
+function startOfWeekKey(key) {
+  const date = dayKeyToDate(key)
+  const offset = (date.getDay() + 6) % 7
+  date.setDate(date.getDate() - offset)
+  return toDayKey(date)
+}
+
+function shiftMonthKey(key, step) {
+  const date = dayKeyToDate(key)
+  const day = date.getDate()
+  date.setDate(1)
+  date.setMonth(date.getMonth() + step)
+  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  date.setDate(Math.min(day, last))
+  return toDayKey(date)
+}
+
 /** Todos los días que ocupa un evento. Un meet de 2 jornadas aparece en ambas. */
 function getEventDayKeys(event) {
   const startKey = isoDayKey(event.startsAt) ?? isoDayKey(event.dateISO)
@@ -102,11 +120,8 @@ function buildMonthCells(year, month) {
   })
 }
 
-function monthFromISO(value, fallback) {
-  const key = isoDayKey(value)
-  if (!key) return fallback
-  const date = dayKeyToDate(key)
-  return { year: date.getFullYear(), month: date.getMonth() }
+function initialCursorKey(initialDate, todayKey) {
+  return isoDayKey(initialDate) ?? todayKey
 }
 
 /**
@@ -122,23 +137,35 @@ function showChipLabel(cell, entry) {
   )
 }
 
+function uniqueEvents(entries) {
+  const seen = new Set()
+  return entries.filter(({ event }) => {
+    if (seen.has(event.slug)) return false
+    seen.add(event.slug)
+    return true
+  })
+}
+
 export default function EventCalendar({
   events = [],
   onEventSelect,
   initialDate,
   focusDateISO,
+  focusNonce = 0,
   selectedEventSlug,
 }) {
   const { locale, t } = useI18n()
   const weekdays = useMemo(() => getWeekdayLabels(locale), [locale])
   const today = new Date()
-  const todayMonth = { year: today.getFullYear(), month: today.getMonth() }
-  const [cursor, setCursor] = useState(() => monthFromISO(initialDate, todayMonth))
+  const todayKey = toDayKey(today)
+  const [view, setView] = useState('month')
+  const [cursorKey, setCursorKey] = useState(() => initialCursorKey(initialDate, todayKey))
 
   useEffect(() => {
-    if (!focusDateISO) return
-    setCursor((current) => monthFromISO(focusDateISO, current))
-  }, [focusDateISO])
+    const next = isoDayKey(focusDateISO)
+    if (!next) return
+    setCursorKey(next)
+  }, [focusDateISO, focusNonce])
 
   const eventsByDay = useMemo(() => {
     const map = new Map()
@@ -163,152 +190,312 @@ export default function EventCalendar({
     return map
   }, [events])
 
-  const cells = useMemo(() => buildMonthCells(cursor.year, cursor.month), [cursor])
-  // La leyenda explica los colores que de verdad aparecen: los estados de los
-  // eventos del calendario, en el orden de EVENT_STATUS. Sin eventos, los tres
-  // de siempre.
+  const cursorDate = dayKeyToDate(cursorKey)
+  const cells = useMemo(() => {
+    const date = dayKeyToDate(cursorKey)
+    return buildMonthCells(date.getFullYear(), date.getMonth())
+  }, [cursorKey])
+  const weekStart = startOfWeekKey(cursorKey)
+  const weekDays = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, index) => {
+        const key = addDaysToKey(weekStart, index)
+        const date = dayKeyToDate(key)
+        return { key, date, day: date.getDate() }
+      }),
+    [weekStart],
+  )
   const legendStatuses = useMemo(() => {
     const present = new Set(events.map((event) => event?.status).filter(Boolean))
     const ordered = Object.keys(EVENT_STATUS).filter((key) => present.has(key))
     return ordered.length ? ordered : DEFAULT_LEGEND
   }, [events])
-  const todayKey = toDayKey(today)
-  const isTodayVisible = cursor.year === todayMonth.year && cursor.month === todayMonth.month
 
-  const monthTitle = new Intl.DateTimeFormat(intlLocale(locale), { month: 'long' }).format(
-    new Date(cursor.year, cursor.month, 1),
-  )
   const dayFormatter = new Intl.DateTimeFormat(intlLocale(locale), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
   })
+  const weekdayFormatter = new Intl.DateTimeFormat(intlLocale(locale), { weekday: 'long' })
+  const monthTitle = new Intl.DateTimeFormat(intlLocale(locale), { month: 'long' }).format(cursorDate)
+  const weekEndDate = dayKeyToDate(addDaysToKey(weekStart, 6))
+  const weekTitle = (() => {
+    const sameMonth =
+      cursorDate.getMonth() === weekEndDate.getMonth() &&
+      dayKeyToDate(weekStart).getFullYear() === weekEndDate.getFullYear()
+    if (sameMonth) {
+      return `${dayKeyToDate(weekStart).getDate()}–${weekEndDate.getDate()} ${monthTitle}`
+    }
+    const startLabel = new Intl.DateTimeFormat(intlLocale(locale), {
+      day: 'numeric',
+      month: 'short',
+    }).format(dayKeyToDate(weekStart))
+    const endLabel = new Intl.DateTimeFormat(intlLocale(locale), {
+      day: 'numeric',
+      month: 'short',
+    }).format(weekEndDate)
+    return `${startLabel} – ${endLabel}`
+  })()
 
-  function shiftMonth(step) {
-    setCursor((current) => {
-      const date = new Date(current.year, current.month + step, 1)
-      return { year: date.getFullYear(), month: date.getMonth() }
+  const title =
+    view === 'day' ? (
+      <>
+        {cursorDate.getDate()} <span>{monthTitle} {cursorDate.getFullYear()}</span>
+      </>
+    ) : view === 'week' ? (
+      <>
+        {weekTitle} <span>{weekEndDate.getFullYear()}</span>
+      </>
+    ) : (
+      <>
+        {monthTitle} <span>{cursorDate.getFullYear()}</span>
+      </>
+    )
+
+  const prevLabel =
+    view === 'day'
+      ? t('pages.events.calendarPrevDay')
+      : view === 'week'
+        ? t('pages.events.calendarPrevWeek')
+        : t('pages.events.calendarPrev')
+  const nextLabel =
+    view === 'day'
+      ? t('pages.events.calendarNextDay')
+      : view === 'week'
+        ? t('pages.events.calendarNextWeek')
+        : t('pages.events.calendarNext')
+
+  function shiftCursor(step) {
+    setCursorKey((current) => {
+      if (view === 'day') return addDaysToKey(current, step)
+      if (view === 'week') return addDaysToKey(current, step * 7)
+      return shiftMonthKey(current, step)
     })
   }
 
+  function openDay(key, dayEntries) {
+    setCursorKey(key)
+    setView('day')
+    if (dayEntries[0]) onEventSelect?.(dayEntries[0].event)
+  }
+
+  function openToday() {
+    setCursorKey(todayKey)
+    setView('day')
+  }
+
+  const dayEntries = uniqueEvents(eventsByDay.get(cursorKey) ?? [])
+
   return (
-    <div className="event-calendar event-calendar--premium">
+    <div className={`event-calendar event-calendar--premium event-calendar--${view}`}>
       <header className="event-calendar__header">
-        <h3 className="event-calendar__title">
-          {monthTitle} <span>{cursor.year}</span>
-        </h3>
+        <h3 className="event-calendar__title">{title}</h3>
         <div className="event-calendar__controls">
-          {!isTodayVisible && (
-            <button
-              type="button"
-              className="event-calendar__today-btn"
-              onClick={() => setCursor(todayMonth)}
-            >
-              {t('pages.events.calendarToday')}
-            </button>
-          )}
+          <div className="event-calendar__views" role="tablist" aria-label={t('pages.events.calendarViewsAria')}>
+            {CALENDAR_VIEWS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={view === item}
+                className={`event-calendar__view${view === item ? ' is-active' : ''}`}
+                onClick={() => (item === 'day' ? openToday() : setView(item))}
+              >
+                {t(
+                  item === 'day'
+                    ? 'pages.events.calendarViewDay'
+                    : item === 'week'
+                      ? 'pages.events.calendarViewWeek'
+                      : 'pages.events.calendarViewMonth',
+                )}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             className="event-calendar__nav"
-            onClick={() => shiftMonth(-1)}
-            aria-label={t('pages.events.calendarPrev')}
+            onClick={() => shiftCursor(-1)}
+            aria-label={prevLabel}
           >
             <ChevronLeft size={18} aria-hidden />
           </button>
           <button
             type="button"
             className="event-calendar__nav"
-            onClick={() => shiftMonth(1)}
-            aria-label={t('pages.events.calendarNext')}
+            onClick={() => shiftCursor(1)}
+            aria-label={nextLabel}
           >
             <ChevronRight size={18} aria-hidden />
           </button>
         </div>
       </header>
 
-      <div className="event-calendar__weekdays">
-        {weekdays.map((day) => (
-          <span key={day}>{day}</span>
-        ))}
-      </div>
+      <MotionContentSwap swapKey={`${view}-${cursorKey}`}>
+        {view === 'month' ? (
+          <div>
+            <div className="event-calendar__weekdays">
+              {weekdays.map((day) => (
+                <span key={day}>{day}</span>
+              ))}
+            </div>
+            <div className="event-calendar__grid">
+              {cells.map((cell) => {
+                const cellEntries = eventsByDay.get(cell.key) ?? []
+                const hasEvent = cellEntries.length > 0
+                const isSelected = cellEntries.some(({ event }) => event.slug === selectedEventSlug)
+                const className = [
+                  'event-calendar__cell',
+                  cell.inMonth ? '' : 'event-calendar__cell--outside',
+                  cell.key === todayKey ? 'event-calendar__cell--today' : '',
+                  hasEvent ? 'event-calendar__cell--event' : '',
+                  isSelected ? 'event-calendar__cell--selected' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')
 
-      <MotionContentSwap swapKey={`${cursor.year}-${cursor.month}`}>
-        <div className="event-calendar__grid">
-          {cells.map((cell) => {
-            const dayEntries = eventsByDay.get(cell.key) ?? []
-            const hasEvent = dayEntries.length > 0
-            const isSelected = dayEntries.some(({ event }) => event.slug === selectedEventSlug)
-            const className = [
-              'event-calendar__cell',
-              cell.inMonth ? '' : 'event-calendar__cell--outside',
-              cell.key === todayKey ? 'event-calendar__cell--today' : '',
-              hasEvent ? 'event-calendar__cell--event' : '',
-              isSelected ? 'event-calendar__cell--selected' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')
+                const dayNumber = <span className="event-calendar__day">{cell.day}</span>
+                const visible = cellEntries.slice(0, MAX_CHIPS_PER_DAY)
+                const hiddenCount = cellEntries.length - visible.length
 
-            const dayNumber = <span className="event-calendar__day">{cell.day}</span>
-
-            if (!hasEvent) {
-              return (
-                <div key={cell.key} className={className}>
-                  {dayNumber}
-                </div>
-              )
-            }
-
-            const visible = dayEntries.slice(0, MAX_CHIPS_PER_DAY)
-            const hiddenCount = dayEntries.length - visible.length
-
-            return (
-              <button
-                key={cell.key}
-                type="button"
-                className={className}
-                onClick={() => onEventSelect?.(dayEntries[0].event)}
-                aria-pressed={isSelected}
-                aria-label={`${dayFormatter.format(cell.date)}: ${dayEntries
-                  .map(({ event }) => event.title)
-                  .join(', ')}`}
-              >
-                {dayNumber}
-                <span className="event-calendar__chips">
-                  {visible.map((entry) => {
-                    const { event, isSpan, isStart, isEnd, labelCols } = entry
-                    const tone = chipTone(event.status)
-                    const labeled = showChipLabel(cell, entry)
-                    const runsAcross = labeled && labelCols > 1
-                    return (
-                      <span
-                        key={event.slug}
-                        className={[
-                          'event-calendar__chip',
-                          `event-calendar__chip--${tone}`,
-                          labeled ? 'event-calendar__chip--labeled' : '',
-                          runsAcross ? 'event-calendar__chip--label-run' : '',
-                          isSpan ? 'event-calendar__chip--span' : '',
-                          isSpan && isStart ? 'event-calendar__chip--span-start' : '',
-                          isSpan && isEnd ? 'event-calendar__chip--span-end' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        style={runsAcross ? { '--label-cols': labelCols } : undefined}
-                      >
-                        {labeled ? (
-                          <span className="event-calendar__chip-label">{event.title}</span>
+                return (
+                  <button
+                    key={cell.key}
+                    type="button"
+                    className={className}
+                    onClick={() => openDay(cell.key, cellEntries)}
+                    aria-pressed={isSelected}
+                    aria-label={
+                      hasEvent
+                        ? `${dayFormatter.format(cell.date)}: ${cellEntries
+                            .map(({ event }) => event.title)
+                            .join(', ')}`
+                        : dayFormatter.format(cell.date)
+                    }
+                  >
+                    {dayNumber}
+                    {hasEvent ? (
+                      <span className="event-calendar__chips">
+                        {visible.map((entry) => {
+                          const { event, isSpan, isStart, isEnd, labelCols } = entry
+                          const tone = chipTone(event.status)
+                          const labeled = showChipLabel(cell, entry)
+                          const runsAcross = labeled && labelCols > 1
+                          return (
+                            <span
+                              key={event.slug}
+                              className={[
+                                'event-calendar__chip',
+                                `event-calendar__chip--${tone}`,
+                                labeled ? 'event-calendar__chip--labeled' : '',
+                                runsAcross ? 'event-calendar__chip--label-run' : '',
+                                isSpan ? 'event-calendar__chip--span' : '',
+                                isSpan && isStart ? 'event-calendar__chip--span-start' : '',
+                                isSpan && isEnd ? 'event-calendar__chip--span-end' : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              style={runsAcross ? { '--label-cols': labelCols } : undefined}
+                            >
+                              {labeled ? (
+                                <span className="event-calendar__chip-label">{event.title}</span>
+                              ) : null}
+                            </span>
+                          )
+                        })}
+                        {hiddenCount > 0 ? (
+                          <span className="event-calendar__chip-more">+{hiddenCount}</span>
                         ) : null}
                       </span>
-                    )
-                  })}
-                  {hiddenCount > 0 ? (
-                    <span className="event-calendar__chip-more">+{hiddenCount}</span>
-                  ) : null}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {view === 'week' ? (
+          <div className="event-calendar__week">
+            {weekDays.map((day) => {
+              const cellEntries = uniqueEvents(eventsByDay.get(day.key) ?? [])
+              const isSelected = cellEntries.some(({ event }) => event.slug === selectedEventSlug)
+              return (
+                <button
+                  key={day.key}
+                  type="button"
+                  className={[
+                    'event-calendar__week-day',
+                    day.key === todayKey ? 'is-today' : '',
+                    day.key === cursorKey ? 'is-cursor' : '',
+                    isSelected ? 'is-selected' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => openDay(day.key, eventsByDay.get(day.key) ?? [])}
+                  aria-label={
+                    cellEntries.length
+                      ? `${dayFormatter.format(day.date)}: ${cellEntries
+                          .map(({ event }) => event.title)
+                          .join(', ')}`
+                      : dayFormatter.format(day.date)
+                  }
+                >
+                  <span className="event-calendar__week-name">
+                    {weekdays[(day.date.getDay() + 6) % 7]}
+                  </span>
+                  <span className="event-calendar__week-number">{day.day}</span>
+                  <span className="event-calendar__week-events">
+                    {cellEntries.map(({ event }) => (
+                      <span
+                        key={event.slug}
+                        className={`event-calendar__chip event-calendar__chip--${chipTone(event.status)} event-calendar__chip--labeled`}
+                      >
+                        <span className="event-calendar__chip-label">{event.title}</span>
+                      </span>
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
+
+        {view === 'day' ? (
+          <div className="event-calendar__agenda">
+            <p className="event-calendar__agenda-date">
+              {weekdayFormatter.format(cursorDate)}
+              {cursorKey === todayKey ? ` · ${t('pages.events.calendarToday')}` : ''}
+            </p>
+            {dayEntries.length ? (
+              <ul className="event-calendar__agenda-list">
+                {dayEntries.map(({ event }) => (
+                  <li key={event.slug}>
+                    <button
+                      type="button"
+                      className={`event-calendar__agenda-event${
+                        event.slug === selectedEventSlug ? ' is-selected' : ''
+                      }`}
+                      onClick={() => onEventSelect?.(event)}
+                    >
+                      <span
+                        className={`event-calendar__dot event-calendar__dot--${chipTone(event.status)}`}
+                      />
+                      <span className="event-calendar__agenda-copy">
+                        <strong>{event.title}</strong>
+                        <span>
+                          {[event.venue, event.location].filter(Boolean).join(', ')}
+                        </span>
+                        <span>{getStatusMeta(event.status, t).label}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="event-calendar__agenda-empty">{t('pages.events.calendarDayEmpty')}</p>
+            )}
+          </div>
+        ) : null}
       </MotionContentSwap>
 
       <footer className="event-calendar__footer">

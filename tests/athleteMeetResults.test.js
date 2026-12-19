@@ -104,6 +104,11 @@ describe('listAthleteMeetResults', () => {
       sheetRow('ev-2', 'Juan Pérez'),
       sheetRow('ev-4', 'Juan Pérez'),
     ],
+    event_meet_sheets: [
+      { event_id: 'ev-1', status: 'published', row_count: 2 },
+      { event_id: 'ev-2', status: 'published', row_count: 1 },
+      { event_id: 'ev-4', status: 'published', row_count: 1 },
+    ],
   }
 
   it('sólo torneos publicados y ya hechos donde estuvo inscripto, con su fila', async () => {
@@ -119,11 +124,21 @@ describe('listAthleteMeetResults', () => {
         bestBenchKg: 80,
         bestDeadliftKg: 170,
         totalKg: 390,
+        official: true,
+        dots: null,
       }),
     ])
   })
 
   it('sin ficha del atleta devuelve vacío', async () => {
     expect(await listAthleteMeetResults(fakeClient(tables), 'nadie', { now: NOW })).toEqual([])
+  })
+
+  it('no muestra una planilla en borrador', async () => {
+    const draft = {
+      ...tables,
+      event_meet_sheets: [{ event_id: 'ev-1', status: 'draft', row_count: 2 }],
+    }
+    expect(await listAthleteMeetResults(fakeClient(draft), 'ath-1', { now: NOW })).toEqual([])
   })
 })

@@ -36,7 +36,7 @@ import {
   MEMBERSHIP_FILTER_STATUSES,
   MEMBERSHIP_TOURNAMENT_FILTER_OPTIONS,
 } from '../../lib/constants.js'
-import { formatShortMemberCode } from '../../lib/format.js'
+import { formatShortMemberCode, tidyPersonName } from '../../lib/format.js'
 import {
   filterMemberships,
   getMembershipStats,
@@ -324,7 +324,7 @@ export default function MembershipsSection({
         })
         .map((item) => ({
         id: item.id,
-        athlete: item.athlete?.fullName ?? '—',
+        athlete: tidyPersonName(item.athlete?.fullName) || '—',
         athleteId: item.athleteId,
         document: item.athlete?.documentId ?? '—',
         gym: item.athlete?.gym ?? '',
@@ -332,7 +332,7 @@ export default function MembershipsSection({
         documentsAthlete: item.athlete
           ? {
               id: item.athlete.id ?? item.athleteId,
-              fullName: item.athlete.fullName,
+              fullName: tidyPersonName(item.athlete.fullName),
               birthDate: item.athlete.birthDate ?? null,
               documents: item.athlete.documents ?? null,
               documentsGrandfathered: item.athlete.documentsGrandfathered === true,

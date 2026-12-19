@@ -1,6 +1,5 @@
 /**
- * Landing `meet`: la ficha pública vive en EventsPage (catálogo + detalle).
- * Este módulo documenta la plantilla y reexporta la página por si el router
- * necesita el mismo entrypoint nombrado.
+ * Landing `meet`: ficha pública completa del torneo.
+ * El calendario sigue en /calendario; /evento/:slug abre esta página.
  */
-export { default } from './EventsPage.jsx'
+export { default } from './EventMeetPage.jsx'

@@ -223,6 +223,39 @@ describe('detalle del conflicto PLU06', () => {
     expect(result).toMatchObject({ byCurrentAccount: true, byThisDevice: true })
   })
 
+  it('12/12: entró con la hermana del juego; el rastro quedó con el QR escaneado y sigue siendo propio', async () => {
+    const seen = []
+    const build = (table, rows) => {
+      const filters = []
+      const query = {
+        select: () => query,
+        eq: (column, value) => (filters.push([column, [value]]), query),
+        in: (column, values) => (filters.push([column, values]), query),
+        like: () => query,
+        not: () => query,
+        order: () => query,
+        limit: async () => {
+          seen.push([table, filters])
+          return { data: rows.filter((row) => filters.every(([c, v]) => !(c in row) || v.includes(row[c]))), error: null }
+        },
+      }
+      return query
+    }
+    const client = {
+      from: (table) =>
+        table === 'checkin_scan_events'
+          ? build(table, [{ ticket_id: 'coach', outcome: 'checked_in', device_id: null, metadata: { stationDevice: 'station:A' } }])
+          : build(table, [{ ticket_id: 'spec', ...OWN[0] }]),
+    }
+    const result = await describeExistingCheckIn(client, {
+      ticketId: 'spec',
+      scanTicketId: 'coach',
+      userId: 'user-1',
+      deviceId: 'station:A',
+    })
+    expect(result).toMatchObject({ at: '2026-12-05T14:00:00Z', byCurrentAccount: true, byThisDevice: true })
+  })
+
   it('sin rastro del dispositivo no se afirma nada (queda como antes)', async () => {
     const client = clientWithTrail(OWN, [{ device_id: null, metadata: {} }])
     const result = await describeExistingCheckIn(client, { ticketId: 't1', userId: 'user-1', deviceId: 'station:A' })

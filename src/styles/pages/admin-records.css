@@ -1,0 +1,339 @@
+.admin-records {
+  display: grid;
+  gap: 20px;
+}
+
+.admin-records__form,
+.admin-records__rows {
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 16px;
+  padding: 18px;
+}
+
+.admin-records__group {
+  border: 0;
+  display: grid;
+  gap: 12px;
+  margin: 0 0 18px;
+  min-width: 0;
+  padding: 0;
+}
+
+.admin-records__group legend {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.admin-records__rows {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0 18px;
+}
+
+.admin-records__row {
+  border-top: 1px solid var(--color-border-subtle);
+  display: grid;
+  gap: 12px 20px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(8rem, 0.7fr) minmax(0, 1fr);
+  padding: 16px 0;
+}
+
+.admin-records__row:first-child {
+  border-top: 0;
+}
+
+.admin-records__row-who {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-records__row-who span {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.admin-records__review-note {
+  display: grid;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
+.admin-records__review-note label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.admin-records__review-note textarea {
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  font: inherit;
+  min-height: 72px;
+  padding: 10px 12px;
+}
+
+.admin-records__review-note textarea:focus-visible {
+  border-color: var(--color-brand-celeste);
+  outline: none;
+}
+
+.admin-records__form {
+  position: relative;
+  z-index: 2;
+}
+
+.admin-records__queue {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-records__form h2,
+.admin-records__queue h2 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.admin-records__form h2 {
+  margin-bottom: 12px;
+}
+
+.admin-records__grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-records__grid > .field,
+.admin-records__grid > .admin-records__date {
+  grid-column: span 1;
+}
+
+.admin-records__grid > .admin-records__meet {
+  grid-column: span 3;
+}
+
+.admin-records__grid > .admin-records__athlete,
+.admin-records__grid > .admin-records__marks,
+.admin-records__grid > .admin-records__duplicate,
+.admin-records__grid > .admin-records__notes,
+.admin-records__grid > .admin-athlete-picker,
+.admin-records__grid > .admin-sheet__field--wide {
+  grid-column: 1 / -1;
+}
+
+.admin-records__pending {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  margin: 0;
+}
+
+.admin-records__marks {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-records__mark-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-records__mark-card .field input {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  min-height: 52px;
+}
+
+.admin-records__mark-card.is-beats .field input {
+  color: var(--color-brand-distinction-ink);
+}
+
+.admin-records__mark-note,
+.admin-records__mark-cell span,
+.admin-records__duplicate {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  margin: 0;
+}
+
+.admin-records__mark-card.is-short .admin-records__mark-note,
+.admin-records__mark-cell.is-short span {
+  color: var(--color-text-primary);
+}
+
+.admin-records__mark-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-records__mark-cell strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.admin-records__mark-cell.is-beats strong {
+  color: var(--color-brand-distinction-ink);
+}
+
+.admin-records__row.is-busy {
+  opacity: 0.72;
+}
+
+.admin-records__row-actions button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .admin-records__mark-note,
+  .admin-records__row.is-busy {
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+
+  .admin-records__rows {
+    animation: admin-records-settle var(--motion-base) var(--ease-out);
+  }
+}
+
+@keyframes admin-records-settle {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.admin-records__notes {
+  margin: 0;
+}
+
+.admin-records__notes summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 44px;
+}
+
+.admin-records__notes textarea {
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  font: inherit;
+  min-height: 72px;
+  padding: 10px 12px;
+  width: 100%;
+}
+
+.admin-records__notes textarea:focus-visible {
+  border-color: var(--color-brand-celeste);
+  outline: none;
+}
+
+.admin-records__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.admin-records__actions .btn {
+  min-height: 44px;
+}
+
+.admin-records__scan-note {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 10px 0 0;
+  max-width: 62ch;
+}
+
+.admin-records__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-records__filters button,
+.admin-records__row-actions button,
+.admin-records__row button {
+  background: transparent;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.admin-records__filters button.is-active,
+.admin-records__row-actions button.is-primary {
+  background: var(--color-brand-action);
+  border-color: transparent;
+  color: var(--color-brand-action-text);
+}
+
+.admin-records__row-actions,
+.admin-records__history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-records__history {
+  color: var(--color-text-secondary);
+  display: grid;
+  font-size: 12px;
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
+.admin-records__history p {
+  margin: 0;
+}
+
+@media (max-width: 800px) {
+  .admin-records__grid,
+  .admin-records__marks {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-records__grid > .field,
+  .admin-records__grid > .admin-records__meet,
+  .admin-records__grid > .admin-records__athlete,
+  .admin-records__grid > .admin-records__marks,
+  .admin-records__grid > .admin-records__duplicate,
+  .admin-records__grid > .admin-records__notes,
+  .admin-records__grid > .admin-athlete-picker,
+  .admin-records__grid > .admin-sheet__field--wide {
+    grid-column: 1 / -1;
+  }
+
+  .admin-records__row {
+    grid-template-columns: 1fr;
+  }
+}

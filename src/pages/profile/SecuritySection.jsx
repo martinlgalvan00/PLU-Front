@@ -4,12 +4,15 @@ import { useTheme } from '../../providers/ThemeProvider.jsx'
 import { Field } from '../../components/ui/FormFields.jsx'
 import PreferenceChoice from '../../components/ui/PreferenceChoice.jsx'
 import MotionPreferencePicker from '../../components/ui/MotionPreferencePicker.jsx'
+import { apiPost } from '../../lib/api.js'
+import { env } from '../../config/env.js'
 
 const EMPTY_FORM = { currentPassword: '', newPassword: '', confirmPassword: '' }
 const LOCALES = [
   { value: 'es', label: 'Español' },
   { value: 'en', label: 'English' },
 ]
+const MIN_PASSWORD_LENGTH = 12
 
 /**
  * Ficha "Ajustes" de la cuenta. El id de ficha (`account-security`) y el
@@ -25,6 +28,7 @@ export default function SecuritySection({ session }) {
   const [form, setForm] = useState(EMPTY_FORM)
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
+  const [saving, setSaving] = useState(false)
 
   function changeField(event) {
     const { name, value } = event.target
@@ -32,13 +36,16 @@ export default function SecuritySection({ session }) {
     setMessage('')
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const nextErrors = {}
     if (!form.currentPassword) nextErrors.currentPassword = t('account.security.errorRequired')
-    if (form.newPassword.length < 8) nextErrors.newPassword = t('account.security.errorLength')
-    if (form.confirmPassword !== form.newPassword)
+    if (form.newPassword.length < MIN_PASSWORD_LENGTH) {
+      nextErrors.newPassword = t('account.security.errorLength')
+    }
+    if (form.confirmPassword !== form.newPassword) {
       nextErrors.confirmPassword = t('account.security.errorMatch')
+    }
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors)
@@ -46,8 +53,26 @@ export default function SecuritySection({ session }) {
     }
 
     setErrors({})
-    setForm(EMPTY_FORM)
-    setMessage(t('account.security.passwordUpdated'))
+    setSaving(true)
+    try {
+      if (env.demoMode) {
+        setForm(EMPTY_FORM)
+        setMessage(t('account.security.passwordUpdated'))
+        return
+      }
+      await apiPost('/api/athletes/me/password', {
+        currentPassword: form.currentPassword,
+        newPassword: form.newPassword,
+      })
+      setForm(EMPTY_FORM)
+      setMessage(t('account.security.passwordUpdated'))
+    } catch (error) {
+      setErrors({
+        currentPassword: error?.message || t('account.security.errorSave'),
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -116,9 +141,14 @@ export default function SecuritySection({ session }) {
                   onChange={changeField}
                 />
               </div>
+              {env.demoMode ? (
+                <p className="account-security-note">{t('account.security.demoNote')}</p>
+              ) : (
+                <p className="account-security-note">{t('account.security.passwordHint')}</p>
+              )}
               <div className="account-security-actions">
-                <button type="submit" className="account-primary-action">
-                  {t('account.security.updatePassword')}
+                <button type="submit" className="account-primary-action" disabled={saving}>
+                  {saving ? t('account.security.updatingPassword') : t('account.security.updatePassword')}
                 </button>
                 {message ? (
                   <p className="account-checkout-message" role="status">
@@ -126,7 +156,6 @@ export default function SecuritySection({ session }) {
                   </p>
                 ) : null}
               </div>
-              <p className="account-security-note">{t('account.security.demoNote')}</p>
             </form>
 
             <aside

@@ -226,6 +226,48 @@ describe('stationPreviewVerdict — juego Espectador + ENTRENADOR (una persona e
     ).resolves.toBeNull()
   })
 
+  // 12/12: el ENTRENADOR mostrado en la puerta general entra con su Espectador.
+  const coachAtGate = { ticketId: 'coach', holder: { credential_label: 'ENTRENADOR', credential_scopes: ['athletes_coaches'] } }
+
+  it('12/12: ENTRENADOR en la general con el Espectador libre: identificado vía la hermana', async () => {
+    const client = bundleClient({ tickets, checkIns: [] })
+    await expect(
+      stationPreviewVerdict(client, { target: coachAtGate, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toEqual({ outcome: 'identified', admitVia: { credentialLabel: 'Espectador', scannedLabel: 'ENTRENADOR' } })
+  })
+
+  it('12/12: ENTRENADOR en la general con el Espectador ya usado hoy: ya ingresó', async () => {
+    const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'spec', access_window_key: 'once_total' }] })
+    await expect(
+      stationPreviewVerdict(client, { target: coachAtGate, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toEqual({ outcome: 'already_used', errorCode: 'PLU06', siblingCredential: 'Espectador' })
+  })
+
+  it('12/12: el ENTRENADOR que ya entró hoy al calor igual entra por la general con su Espectador', async () => {
+    const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'coach', access_window_key: 'once_total' }] })
+    await expect(
+      stationPreviewVerdict(client, { target: coachAtGate, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toMatchObject({ outcome: 'identified' })
+  })
+
+  it('12/12: una credencial de calor sin juego sigue en otra zona en la general', async () => {
+    const solo = { ticketId: 'solo', holder: { credential_label: 'ENTRENADOR', credential_scopes: ['athletes_coaches'] } }
+    const client = bundleClient({
+      tickets: [...tickets, { id: 'solo', bundle_id: null, ticket_type_id: 'tt', credential_label: 'ENTRENADOR', credential_scopes: ['athletes_coaches'] }],
+      checkIns: [],
+    })
+    await expect(
+      stationPreviewVerdict(client, { target: solo, ticket: paid, zoneScope: 'gate_tickets', now }),
+    ).resolves.toEqual({ outcome: 'wrong_zone', errorCode: 'PLU16' })
+  })
+
+  it('12/12: el Espectador en la entrada en calor sigue en otra zona', async () => {
+    const client = bundleClient({ tickets, checkIns: [] })
+    await expect(
+      stationPreviewVerdict(client, { target: spectator, ticket: paid, zoneScope: 'athletes_coaches', now }),
+    ).resolves.toEqual({ outcome: 'wrong_zone', errorCode: 'PLU16' })
+  })
+
   it('el ingreso de una credencial de OTRO juego no cuenta', async () => {
     const client = bundleClient({ tickets, checkIns: [{ ticket_id: 'otro', access_window_key: 'once_total' }] })
     await expect(

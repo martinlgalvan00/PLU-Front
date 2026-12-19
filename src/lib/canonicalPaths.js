@@ -4,7 +4,7 @@
  * Flujos por query (credencial, reset, invitaciones) también viven en `/`.
  */
 
-import { matchAdminEventRoute } from './adminEventRoute.js'
+import { matchAdminEventRoute, matchAdminPanelRoute } from './adminEventRoute.js'
 import { matchEventPageRoute } from './eventPageRoute.js'
 import { matchPublicViewPath } from './publicViewPaths.js'
 import { matchRegistrationCheckoutRoute } from './registrationCheckoutRoute.js'
@@ -29,6 +29,7 @@ export function isCanonicalPathname(
   if (matchTicketsRoute(path)) return true
   if (matchSecurityGateRoute(path)) return true
   if (matchCashDeskRoute(path)) return true
+  if (matchAdminPanelRoute(path)) return true
   if (matchAdminEventRoute(path)) return true
   if (matchEventPageRoute(path)) return true
   if (matchRegistrationCheckoutRoute(path)) return true

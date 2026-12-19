@@ -467,7 +467,7 @@
 }
 
 .records-class__mark {
-  color: var(--color-text-primary) !important;
+  color: var(--color-brand-distinction-ink) !important;
   font-weight: 700;
 }
 
@@ -545,14 +545,23 @@
   letter-spacing: -0.01em;
 }
 
-.records-sheet__card-mark {
-  color: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
+.records-sheet__card-mark,
+.records-sheet__card .records-class__mark {
+  color: var(--color-brand-distinction-ink);
   font-family: var(--font-display);
   font-size: 22px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
+}
+
+.records-sheet__card-meta,
+.records-sheet__status {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
 }
 
 .records-sheet__foot {
@@ -584,28 +593,30 @@
   width: 100%;
 }
 
-/* Padrón sin marcas todavía: a la izquierda qué pasa y adónde ir; a la
-   derecha, cómo llega una marca al padrón (el recorrido real: meet →
-   planilla en Resultados → mejor marca por categoría). Sin medalla ni card. */
+/* Padrón sin marcas todavía: el aviso queda centrado y el recorrido real
+   (meet → planilla en Resultados → homologación) baja debajo, en una sola
+   columna de lectura. Sin medalla ni card. */
 .records-soon {
   border-block: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   display: grid;
-  gap: clamp(36px, 5vw, 72px);
-  grid-template-columns: minmax(0, 1fr);
-  padding-block: clamp(36px, 5.5vw, 80px);
+  gap: clamp(40px, 6vw, 76px);
+  justify-items: center;
+  padding-block: clamp(48px, 7vw, 96px);
   width: 100%;
 }
 
 .records-soon__copy {
   align-content: start;
   display: grid;
-  gap: clamp(12px, 1.6vw, 18px);
-  justify-items: start;
-  max-width: 36rem;
+  gap: clamp(14px, 1.8vw, 20px);
+  justify-items: center;
+  max-width: 40rem;
+  text-align: center;
+  width: 100%;
 }
 
 .records-soon__badge {
-  color: var(--color-brand-gold);
+  color: var(--color-brand-distinction-ink);
   font-size: var(--type-eyebrow, 11px);
   font-weight: 700;
   letter-spacing: var(--type-eyebrow-tracking, 0.14em);
@@ -614,15 +625,24 @@
   text-transform: uppercase;
 }
 
+.records-soon__badge::after {
+  background: var(--color-brand-distinction-ink);
+  content: '';
+  display: block;
+  height: 1px;
+  margin: 14px auto 0;
+  width: 40px;
+}
+
 .records-soon__title {
   color: var(--color-text-primary);
   font-family: var(--font-headline);
-  font-size: var(--type-display-sm);
+  font-size: var(--type-display-md);
   font-weight: var(--font-headline-weight);
   letter-spacing: var(--font-headline-tracking);
-  line-height: 1;
+  line-height: 0.94;
   margin: 0;
-  max-width: 14ch;
+  max-width: 16ch;
   text-transform: uppercase;
   text-wrap: balance;
 }
@@ -632,13 +652,19 @@
   font-size: clamp(15px, 1.15vw, 17px);
   line-height: 1.6;
   margin: 0;
-  max-width: 44ch;
+  max-width: 42ch;
   text-wrap: pretty;
 }
 
 .records-soon__actions {
-  justify-content: flex-start;
+  justify-content: center;
   margin-top: 8px;
+}
+
+.records-soon__flow {
+  max-width: 36rem;
+  text-align: left;
+  width: 100%;
 }
 
 .records-soon__flow-title {
@@ -647,6 +673,7 @@
   font-weight: 700;
   letter-spacing: var(--type-eyebrow-tracking, 0.14em);
   margin: 0 0 8px;
+  text-align: center;
   text-transform: uppercase;
 }
 
@@ -691,12 +718,6 @@
   line-height: 1.55;
   margin: 4px 0 0;
   max-width: 46ch;
-}
-
-@media (min-width: 900px) {
-  .records-soon {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
 }
 
 @media (min-width: 1600px) {
@@ -789,12 +810,7 @@
 
   .records-sheet__stamp {
     align-self: center;
-    background: color-mix(in srgb, var(--color-brand-gold) 12%, transparent);
-    border: 1px solid color-mix(in srgb, var(--color-brand-gold) 28%, transparent);
-    border-radius: 999px;
-    color: var(--color-brand-gold);
     letter-spacing: 0.08em;
-    padding: 5px 10px;
   }
 
   .records-sheet__export {
@@ -818,7 +834,9 @@
     display: grid;
   }
 
-  .records-page--federated .records-sheet__table-wrap {
+  .records-page--federated .records-sheet__table-wrap,
+  .records-page--federated .records-class__table-wrap,
+  .records-history .records-class__table {
     display: none;
   }
 
@@ -890,8 +908,52 @@
   border-color: rgba(15, 17, 23, 0.1);
 }
 
-[data-theme='light'] .records-sheet__stamp {
-  background: rgba(242, 183, 5, 0.1);
+
+.records-sheet__views {
+  border-bottom: 1px solid var(--color-border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+
+.records-sheet__views button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  font-size: 14px;
+  margin-bottom: -1px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.records-sheet__views button.is-active {
+  border-bottom-color: var(--color-text-primary);
+  color: var(--color-text-primary);
+}
+
+.records-history {
+  overflow-x: auto;
+}
+
+.records-history__replaced {
+  color: var(--color-text-secondary);
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+/* El botón de ayuda ocupa la esquina inferior: el texto de los pasos no
+   puede correr debajo. Los CTA de arriba quedan a ancho completo. */
+@media (max-width: 899px) {
+  :root[data-tab-bar='on'] .records-soon__step,
+  :root[data-tab-bar='on'] .records-sheet__hint,
+  :root[data-tab-bar='on'] .records-sheet__status,
+  :root[data-tab-bar='on'] .records-sheet__empty {
+    padding-inline-end: calc(44px + var(--space-sm));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

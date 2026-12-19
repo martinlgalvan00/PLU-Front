@@ -719,10 +719,10 @@ describe('E. puerta: zona del puesto', { retry: 0 }, () => {
     ['sólo atletas', ATHLETES_ONLY, 'genDia', 0, rejected('wrong_zone')],
     ['sólo staff', STAFF_ONLY, 'genDia', 0, rejected('wrong_zone')],
     ['cuenta sin zona', null, 'genDia', 0, admitted([KEY_TODAY])],
-    // 12/12: la credencial mostrada no abre la zona pero la otra de su juego
-    // sí; el puesto escanea esa (preferZoneSibling). El ingreso queda en ella.
-    ['entrenador: Espectador en la entrada en calor (entra con su ENTRENADOR)', WARMUP, 'coach', 0, admitted([KEY_TODAY]), 1],
+    ['entrenador: Espectador en la entrada en calor', WARMUP, 'coach', 0, rejected('wrong_zone')],
     ['entrenador: ENTRENADOR en la entrada en calor', WARMUP, 'coach', 1, admitted([KEY_TODAY])],
+    // 12/12: en la puerta general la base entra a través del Espectador de su
+    // juego (staff_check_in_ticket); el ingreso queda en esa credencial.
     ['entrenador: ENTRENADOR en la puerta general (entra con su Espectador)', GATE, 'coach', 1, admitted([KEY_TODAY]), 0],
   ]
   for (const [label, zone, type, credentialIndex, expected, landsOn = credentialIndex] of cases) {

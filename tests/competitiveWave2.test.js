@@ -37,6 +37,19 @@ describe('athleteEventStatus', () => {
     ).toBe('registered')
   })
 
+  it('marca observed si la inscripción está en revisión y no ofrece un alta nueva', () => {
+    expect(
+      resolveAthleteEventStatus({
+        event,
+        session: { role: 'athlete_plu', athleteId: 'a1' },
+        registrations: [
+          { athleteId: 'a1', eventSlug: 'pitbull-classic-2026', status: 'observada' },
+        ],
+        memberships: [{ athleteId: 'a1', status: 'activa' }],
+      }),
+    ).toBe('observed')
+  })
+
   it('marca needs_membership si el meet la exige y no hay afiliación', () => {
     expect(
       resolveAthleteEventStatus({

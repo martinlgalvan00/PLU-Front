@@ -77,14 +77,17 @@ async function loadTicketBeforeCheckIn(repository, qrToken) {
 }
 
 /**
- * La verificación pública de un QR no lleva el juego de credenciales: puesto y
- * hora de ingreso de la otra credencial de la compra son datos de la puerta
- * (`/checkin/preview`, sólo staff), no de cualquiera que tenga el link.
+ * La verificación pública de un QR no lleva datos de puerta: el juego de
+ * credenciales y el código dictado (`gate_code`) abren el ingreso. Eso lo
+ * resuelve `/checkin/preview` con sesión de staff, no cualquiera que tenga
+ * el link. El nombre queda para cotejar identidad en la puerta.
  */
 export function publicVerifiedTicket(verified) {
   if (!verified || typeof verified !== 'object') return verified
-  const { bundle: _doorOnly, ...rest } = verified
-  return rest
+  const { bundle: _doorOnly, ticket, ...rest } = verified
+  if (!ticket || typeof ticket !== 'object') return { ...rest, ticket }
+  const { gate_code: _gate, gateCode: _gateCamel, ...publicTicket } = ticket
+  return { ...rest, ticket: publicTicket }
 }
 
 async function resolveScopedRegistrationOpensAt(env, supabase, eventSlug) {
@@ -304,8 +307,7 @@ import {
   verifyStationPortraitToken,
 } from '../services/stationPortraitToken.js'
 import { WARMUP_ZONE_SCOPE } from '../../src/lib/warmupAccess.js'
-import { stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
-import { findBundleSiblingForZone } from '../modules/checkin/stationBundleSibling.js'
+import { bundleGateSibling, stationPreviewVerdict } from '../modules/checkin/stationPreviewVerdict.js'
 import { dniFingerprint, stationDniAttempts } from '../modules/checkin/stationDniLookup.js'
 import { projectStationDoorList } from '../modules/checkin/stationDoorList.js'
 import { loadDoorSheet } from '../modules/events/doorSheet.js'
@@ -1331,12 +1333,23 @@ export function createTicketRoutes({
     }
   }
 
+  /**
+   * 12/12 (20280130): en la puerta general el ENTRENADOR entra con el
+   * Espectador de su juego, así que su "ya ingresó" está en esa credencial.
+   * Sólo se consulta ante un conflicto.
+   */
+  async function gateEntryTarget(target, zoneScope) {
+    if (zoneScope !== 'gate_tickets' || !target?.ticketId) return target
+    const sibling = await bundleGateSibling(getSupabaseAdmin?.(), target.ticketId)
+    return sibling ? { ...target, ticketId: sibling.ticketId, scanTicketId: target.ticketId } : target
+  }
+
   /** Suma al conflicto PLU06 cuándo, dónde y si fue esta misma cuenta. */
-  async function attachExistingCheckIn(error, req, target) {
+  async function attachExistingCheckIn(error, req, target, zoneScope = null) {
     if (error?.details?.code !== 'PLU06') return
     const device = req.validatedBody?.deviceId ?? null
     const checkIn = await describeExistingCheckIn(getSupabaseAdmin?.(), {
-      ...target,
+      ...(await gateEntryTarget(target, zoneScope)),
       userId: req.auth?.user?.id ?? null,
       // La cola del puesto manda su dispositivo; el panel, no (queda null).
       deviceId: device ? `station:${device}` : null,
@@ -4957,27 +4970,6 @@ export function createTicketRoutes({
       : null
   }
 
-  /**
-   * El QR mostrado no abre la zona del puesto, pero otra credencial de su
-   * juego sí (el entrenador muestra ENTRENADOR en la puerta principal, o
-   * Espectador en la entrada en calor): se escanea esa. Lo demás (pago, ya
-   * ingresó) se decide sobre la elegida, igual que siempre. Sin hermana
-   * vigente que sirva, queda el QR mostrado y sale "otra zona" como antes.
-   */
-  async function preferZoneSibling(req, event, eventSlug, zoneScope, target) {
-    if (!target?.ticketId || !zoneScope) return target
-    if (credentialOpensZone(target.holder?.credential_scopes ?? null, zoneScope)) return target
-    const sibling = await findBundleSiblingForZone(getSupabaseAdmin?.(), target.ticketId, zoneScope)
-    if (!sibling) return target
-    const found = await lookupStationCredential(req, eventSlug, sibling.qrToken).catch(() => null)
-    const chosen = found ? await matchStationCredential(req, event, found).catch(() => null) : null
-    if (!chosen?.ticketId) return target
-    // Fuera de su ventana (un juego que ya venció) no se cambia: la ficha
-    // abriría "Cotejá y confirmá" para un rechazo seguro al confirmar.
-    if (chosen.ticketWindow && ticketOutsideWindow(chosen.ticketWindow)) return target
-    return { ...chosen, shownCredential: target.holder?.credential_label ?? null }
-  }
-
   const shortText = (value, max = 120) => {
     const text = String(value ?? '').replace(/\p{Cc}/gu, '').trim()
     return text ? text.slice(0, max) : null
@@ -5352,7 +5344,7 @@ export function createTicketRoutes({
           registrationId: body.kind === 'registration' ? body.registrationId : null,
           // Una entrada con puerta y calor tiene un ingreso por zona (20280131).
           warmup: zoneScope === WARMUP_ZONE_SCOPE,
-        })
+        }, zoneScope)
         if (
           eventId && !body.reentry && !isTechnicalFailure(error) && !isEngineNonVerdict(error)
           && !isOwnLostStationAdmission(error, body)
@@ -5531,6 +5523,10 @@ export function createTicketRoutes({
         let target = null
         let personRead = null
         let verdict = null
+        // 12/12 (20280130): entró, o va a entrar, con la credencial hermana
+        // del juego que abre la puerta general.
+        let admitVia = null
+        let admittedTicketId = null
         let reentry = null
         try {
           const lookup = await lookupRead
@@ -5553,13 +5549,7 @@ export function createTicketRoutes({
               fingerprint: lookup.dniLookup.fingerprint,
             })
           } else {
-            target = await preferZoneSibling(
-              req,
-              event,
-              eventSlug,
-              zoneScope,
-              await matchStationCredential(req, event, lookup),
-            )
+            target = await matchStationCredential(req, event, lookup)
           }
           timing.mark('locate')
           if (closesAt && closesAt.getTime() <= Date.now()) {
@@ -5581,7 +5571,6 @@ export function createTicketRoutes({
               holder: _holder,
               ticketStatus: _ticketStatus,
               ticketWindow: _ticketWindow,
-              shownCredential: _shownCredential,
               signedGeneration,
               ...located
             } = target
@@ -5621,6 +5610,7 @@ export function createTicketRoutes({
                 if (early) {
                   outcome = early.outcome
                   scan.errorCode = early.errorCode
+                  admitVia = early.admitVia ?? null
                 } else outcome = 'identified'
               }
             } else if (reenter) {
@@ -5641,7 +5631,17 @@ export function createTicketRoutes({
                 eventId: event.id, kind: 'ticket', qrToken: target.qrToken, gate, zoneScope,
                 expectedGeneration: signedGeneration ?? null,
               })
-              if (!verdict) await repo().checkIn(target.qrToken, gate, actor(req), zoneScope)
+              const admitted = verdict
+                ? verdict.result
+                : await repo().checkIn(target.qrToken, gate, actor(req), zoneScope)
+              if (admitted?.admittedVia === 'bundle_sibling') {
+                admitVia = {
+                  credentialLabel: admitted.admittedCredentialLabel ?? null,
+                  scannedLabel: target.holder?.credential_label ?? null,
+                }
+                admittedTicketId = admitted.admittedTicketId ?? null
+                scan.metadata = { ...scan.metadata, admittedVia: 'bundle_sibling' }
+              }
             } else {
               if (zoneScope && !canZoneScanCredential(zoneScope, 'registration')) {
                 throw new HttpError(409, 'La credencial de atleta no habilita esta zona.', { code: 'PLU16' })
@@ -5674,7 +5674,9 @@ export function createTicketRoutes({
           personRead,
           outcome === 'already_used'
             ? describeExistingCheckIn(getSupabaseAdmin?.(), {
-                ticketId: target?.ticketId ?? null,
+                ...(target?.ticketId
+                  ? await gateEntryTarget({ ticketId: target.ticketId }, zoneScope)
+                  : { ticketId: null }),
                 registrationId: target?.registrationId ?? null,
                 warmup: zoneScope === WARMUP_ZONE_SCOPE,
                 // Con esto el puesto reconoce su propio ingreso cuando la
@@ -5748,6 +5750,7 @@ export function createTicketRoutes({
           // tiene que enterarse en vez de recibir un 200 mudo.
           ...(outcome === 'denied_by_staff' ? { audited: recorded === true } : {}),
           ...(person ? { person } : {}),
+          ...(admitVia && (outcome === 'identified' || outcome === 'checked_in') ? { admitVia } : {}),
           ...(previous
             ? {
                 previous: {
@@ -5763,10 +5766,10 @@ export function createTicketRoutes({
           // Entró por DNI: el puesto no tiene el QR para marcarlo en su lista
           // sin señal. Va el id de la fila de esa lista (ya la tiene), nunca el
           // token ni el documento.
-          // Se tomó la otra credencial de su juego (ver preferZoneSibling): el
-          // puesto avisa cuál mostró, y su lista sin señal marca la que entró.
-          ...(target && 'shownCredential' in target ? { shownCredential: target.shownCredential } : {}),
-          ...(outcome === 'checked_in' && (scan.metadata?.lookup || (target && 'shownCredential' in target)) && target
+          // Entró con la hermana del juego: el teléfono la marca a ella.
+          ...(outcome === 'checked_in' && admittedTicketId
+            ? { admitted: { ticketId: admittedTicketId } }
+            : outcome === 'checked_in' && scan.metadata?.lookup && target
             ? {
                 admitted: target.ticketId
                   ? { ticketId: target.ticketId }
@@ -6197,7 +6200,9 @@ export function createTicketRoutes({
     } catch (caught) {
       // Vencida al sincronizar, pero escaneada sin señal dentro de la vigencia.
       const error = reviewExpiredOfflineScan(caught, ticket, req.body?.offlineScannedAt) || caught
-      await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null })
+      // La zona se resolvió dentro del try; acá se relee de la misma promesa.
+      const zoneScope = (await zoneScopeResult)?.scope ?? null
+      await attachExistingCheckIn(error, req, { ticketId: ticket?.ticket?.id ?? null }, zoneScope)
       // Un token que no resolvió a ninguna entrada no tiene event_id que
       // atribuirle acá (la tabla es por evento): ese caso lo cubre el
       // reporte del dispositivo (`evidence: 'operator'`), que sí conoce el

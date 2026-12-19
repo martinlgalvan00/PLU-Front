@@ -19,6 +19,7 @@ import {
 import { findMatchingView, useAdminSavedFilterViews } from '../../hooks/useAdminSavedFilterViews.js'
 import { matchesDateRange } from '../../lib/adminDateRangeFilter.js'
 import { isProfileComplete, profileFieldLabel } from '../../lib/athleteProfile.js'
+import { tidyPersonName } from '../../lib/format.js'
 import { isDocumentPackComplete } from '../../lib/athleteDocuments.js'
 import {
   createRegistrationPaymentIndex,
@@ -652,7 +653,7 @@ export default function AthletesSection({
         selectOnRowClick={picking}
         onVisibleRowKeysChange={handleVisibleRowKeysChange}
         getRowSelectLabel={(row) =>
-          t('admin.table.selectRow', { name: row.fullName ?? '' })
+          t('admin.table.selectRow', { name: tidyPersonName(row.fullName) })
         }
         columns={[
           {
@@ -664,7 +665,7 @@ export default function AthletesSection({
             defaultSort: 'asc',
             render: (row) => (
               <AdminIdentityCell
-                name={row.fullName}
+                name={tidyPersonName(row.fullName)}
                 photoUrl={row.photoUrl}
                 sub={row.gym || row.email}
               />

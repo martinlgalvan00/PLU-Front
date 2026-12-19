@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 export default function DetailTabs({
   tabs,
@@ -58,31 +58,38 @@ export default function DetailTabs({
         const isActive = activeTab === tab.id
         const showCount = typeof tab.count === 'number'
         return (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={isActive}
-            className={[
-              'detail-tabs__tab',
-              isActive ? 'is-active' : '',
-              showCount && tab.count === 0 ? 'is-empty' : '',
-            ]
-              .filter(Boolean)
-              .join(' ')}
-            onClick={() => onChange(tab.id)}
-          >
-            <span className="detail-tabs__label">{tab.label}</span>
-            {showCount ? (
-              <span
-                className="detail-tabs__count"
-                data-empty={tab.count === 0 ? 'true' : undefined}
-              >
-                {tab.count}
+          <Fragment key={tab.id}>
+            {tab.groupLabel ? (
+              <span className="detail-tabs__group" role="presentation">
+                {tab.groupLabel}
               </span>
             ) : null}
-            {tab.hasError ? <span className="detail-tabs__error-dot" aria-hidden /> : null}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={[
+                'detail-tabs__tab',
+                isActive ? 'is-active' : '',
+                showCount && tab.count === 0 ? 'is-empty' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              data-group={tab.group || undefined}
+              onClick={() => onChange(tab.id)}
+            >
+              <span className="detail-tabs__label">{tab.label}</span>
+              {showCount ? (
+                <span
+                  className="detail-tabs__count"
+                  data-empty={tab.count === 0 ? 'true' : undefined}
+                >
+                  {tab.count}
+                </span>
+              ) : null}
+              {tab.hasError ? <span className="detail-tabs__error-dot" aria-hidden /> : null}
+            </button>
+          </Fragment>
         )
       })}
     </div>

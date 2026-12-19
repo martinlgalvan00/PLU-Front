@@ -487,3 +487,6 @@ export const DemoPuerta = {
     roleLabel: 'Puerta principal',
   },
 }
+
+// Para el tutorial grabado de Seguridad: la lista sin `play` (el grabador busca).
+export const ResolverComprasParaTutorial = { args: ResolverCompras.args }

@@ -23,6 +23,13 @@ import photoCrowdAvif800 from '../assets/DSC00392-display-800.avif'
 import photoCrowdWebp from '../assets/DSC00392-display.webp'
 import photoCrowdWebp480 from '../assets/DSC00392-display-480.webp'
 import photoCrowdWebp800 from '../assets/DSC00392-display-800.webp'
+import photoMedals from '../assets/DSC01606-display.jpg'
+import photoMedalsAvif from '../assets/DSC01606-display.avif'
+import photoMedalsAvif480 from '../assets/DSC01606-display-480.avif'
+import photoMedalsAvif800 from '../assets/DSC01606-display-800.avif'
+import photoMedalsWebp from '../assets/DSC01606-display.webp'
+import photoMedalsWebp480 from '../assets/DSC01606-display-480.webp'
+import photoMedalsWebp800 from '../assets/DSC01606-display-800.webp'
 import PitbullHero from '../components/layout/PitbullHero.jsx'
 import CTASection from '../components/ui/CTASection.jsx'
 import EventVenueMap from '../components/ui/EventVenueMap.jsx'
@@ -87,6 +94,15 @@ import { MOTION_DURATION, MOTION_EASE, MOTION_STAGGER, MOTION_VIEWPORT } from '.
 import { hasFinePointer } from '../motion/useReducedMotion.ts'
 import { staggerContainer, staggerItem } from '../motion/variants.ts'
 import { isEventInProgress } from '../lib/eventInProgress.js'
+
+/** En el hero alcanza la ciudad: el código postal y la provincia quedan para la sede. */
+function shortHeroLocality(value) {
+  const head = String(value || '')
+    .split(',')[0]
+    .replace(/^B\d{4}\s+/i, '')
+    .trim()
+  return head
+}
 
 function scrollToSection(id) {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -174,11 +190,12 @@ function PitbullDossierSection({
   )
 }
 
-function PitbullSectionNav({ items, t }) {
+function PitbullSectionNav({ items, t, finished = false, onResults }) {
   // Ninguno hasta que la lectura llega al primer capítulo: sobre la portada y
   // la cuenta regresiva no se está "en" Inscripción todavía.
   const [activeId, setActiveId] = useState(null)
   const [stuck, setStuck] = useState(false)
+  const [overflow, setOverflow] = useState(false)
   const navRef = useRef(null)
   const trackRef = useRef(null)
   const { reducedMotion } = useMotionConfig()
@@ -218,6 +235,22 @@ function PitbullSectionNav({ items, t }) {
   // Los ids son estables; los labels cambian con el locale. Escuchar por key
   // evita reengancharse al scroll en cada render de la página.
   const itemIdsKey = items.map((item) => item.id).join('|')
+
+  useEffect(() => {
+    const track = trackRef.current
+    if (!track) return undefined
+    function measure() {
+      setOverflow(track.scrollWidth > track.clientWidth + 1)
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(track)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [itemIdsKey, finished])
 
   useEffect(() => {
     const ids = itemIdsKey.split('|').filter(Boolean)
@@ -274,8 +307,13 @@ function PitbullSectionNav({ items, t }) {
       aria-label={t('pages.pitbull.pageNavAria')}
     >
       <div className="pitbull-section-nav__inner">
-        <span className="pitbull-section-nav__label">{t('pages.pitbull.pageNavLabel')}</span>
-        <div className="pitbull-section-nav__track" ref={trackRef}>
+        <span className="pitbull-section-nav__label">
+          {t(finished ? 'pages.pitbull.pageNavLabelFinished' : 'pages.pitbull.pageNavLabel')}
+        </span>
+        <div
+          className={`pitbull-section-nav__track${overflow ? ' is-overflowing' : ''}`}
+          ref={trackRef}
+        >
           {items.map((item) => (
             <button
               key={item.id}
@@ -291,6 +329,15 @@ function PitbullSectionNav({ items, t }) {
               {item.label}
             </button>
           ))}
+          {finished && typeof onResults === 'function' ? (
+            <button
+              type="button"
+              className="pitbull-section-nav__item pitbull-section-nav__item--results"
+              onClick={onResults}
+            >
+              {t('pages.home.viewResults')}
+            </button>
+          ) : null}
         </div>
       </div>
     </nav>
@@ -437,30 +484,114 @@ function PitbullInscriptionCounter({
   )
 }
 
-function PitbullExperienceSection({ t, title, lead, index }) {
+function finishedPositivePrice(value) {
+  const amount = Number(value)
+  return Number.isFinite(amount) && amount > 0 ? amount : null
+}
+
+/** Preventa Pitbull: la inscripción quedó en ARS 85.000 (migración 20260819130000). */
+const PITBULL_EARLY_REGISTRATION = 85000
+
+function PitbullValuesSection({
+  benefits = [],
+  earlyPrice = null,
+  index,
+  locale,
+  pricing,
+  registered = 0,
+  t,
+}) {
+  const inscription =
+    finishedPositivePrice(pricing?.registrationManual) ??
+    finishedPositivePrice(pricing?.registration)
+  const earlier =
+    finishedPositivePrice(earlyPrice) != null && inscription != null && earlyPrice < inscription
+      ? earlyPrice
+      : null
+  const athleteCount = Number(registered)
+  const showDraw = Number.isFinite(athleteCount) && athleteCount > 0
+
+  if (inscription == null && !showDraw && benefits.length === 0) return null
+
+  return (
+    <PitbullDossierSection
+      id="valores"
+      className="pitbull-dossier__section--values"
+      eyebrow={t('pages.pitbull.valuesEyebrow')}
+      index={index}
+      title={t('pages.pitbull.valuesTitle')}
+      titleId="pitbull-values-title"
+    >
+      <div className="pitbull-values">
+        {inscription != null ? (
+          <p
+            className="pitbull-values__primary"
+            aria-label={
+              earlier != null
+                ? t('pages.pitbull.valuesPriceAriaEarlier', {
+                    amount: money(inscription, locale),
+                    earlier: money(earlier, locale),
+                  })
+                : t('pages.pitbull.valuesPriceAria', { amount: money(inscription, locale) })
+            }
+          >
+            <span className="pitbull-values__amount pitbull-values__amount--primary">
+              {money(inscription, locale)}
+            </span>
+            {earlier != null ? (
+              <span className="pitbull-values__before">
+                {t('pages.pitbull.valuesEarlier', { amount: money(earlier, locale) })}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+        {showDraw ? (
+          <p className="pitbull-values__draw">
+            <span className="pitbull-values__amount pitbull-values__amount--draw">{athleteCount}</span>
+            <span className="pitbull-values__label">{t('pages.pitbull.valuesDraw')}</span>
+          </p>
+        ) : null}
+        {benefits.length ? (
+          <div className="pitbull-values__benefits">
+            <p className="pitbull-values__label">{t('pages.pitbull.valuesBenefits')}</p>
+            <ul className="pitbull-values__benefit-list">
+              {benefits.map((benefit) => (
+                <li key={benefit.id}>{benefit.title}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </PitbullDossierSection>
+  )
+}
+
+function PitbullExperienceSection({ t, title, lead, index, finished = false }) {
   const { reducedMotion } = useMotionConfig()
-  const items = [
-    {
-      id: 'equipment',
-      label: t('pages.pitbull.experienceItemEquipment'),
-      text: t('pages.pitbull.experienceItemEquipmentDesc'),
-    },
-    {
-      id: 'judges',
-      label: t('pages.pitbull.experienceItemJudges'),
-      text: t('pages.pitbull.experienceItemJudgesDesc'),
-    },
-    {
-      id: 'media',
-      label: t('pages.pitbull.experienceItemMedia'),
-      text: t('pages.pitbull.experienceItemMediaDesc'),
-    },
-    {
-      id: 'warmup',
-      label: t('pages.pitbull.experienceItemWarmup'),
-      text: t('pages.pitbull.experienceItemWarmupDesc'),
-    },
-  ]
+  const items = finished
+    ? []
+    : [
+        {
+          id: 'equipment',
+          label: t('pages.pitbull.experienceItemEquipment'),
+          text: t('pages.pitbull.experienceItemEquipmentDesc'),
+        },
+        {
+          id: 'judges',
+          label: t('pages.pitbull.experienceItemJudges'),
+          text: t('pages.pitbull.experienceItemJudgesDesc'),
+        },
+        {
+          id: 'media',
+          label: t('pages.pitbull.experienceItemMedia'),
+          text: t('pages.pitbull.experienceItemMediaDesc'),
+        },
+        {
+          id: 'warmup',
+          label: t('pages.pitbull.experienceItemWarmup'),
+          text: t('pages.pitbull.experienceItemWarmupDesc'),
+        },
+      ]
   const sectionTitle = title || t('pages.pitbull.experienceTitle')
   const sectionLead = lead || t('pages.pitbull.experienceLead')
 
@@ -496,7 +627,15 @@ function PitbullExperienceSection({ t, title, lead, index }) {
       aria-labelledby="pitbull-experience-title"
     >
       <Reveal as="div" direction="up" className="pitbull-dossier__reveal">
-        <div className="pitbull-experience pitbull-experience--stage">
+        <div
+          className={[
+            'pitbull-experience',
+            'pitbull-experience--stage',
+            finished ? 'pitbull-experience--finished' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
           <StageTag className="pitbull-experience__stage" {...stageMotion}>
             <figure className="pitbull-experience__media">
               <ResponsivePhoto
@@ -534,18 +673,72 @@ function PitbullExperienceSection({ t, title, lead, index }) {
             </header>
           </StageTag>
 
-          <PillarsTag
-            className="pitbull-experience__pillars"
-            aria-label={t('pages.pitbull.experienceListAria')}
-            {...pillarsMotion}
-          >
-            {items.map((item) => (
-              <PillarTag key={item.id} className="pitbull-experience__pillar" {...pillarMotion}>
-                <h3 className="pitbull-experience__label">{item.label}</h3>
-                <p className="pitbull-experience__text">{item.text}</p>
-              </PillarTag>
-            ))}
-          </PillarsTag>
+          {finished ? (
+            <div
+              className="pitbull-experience__gallery"
+              aria-label={t('pages.pitbull.experienceGalleryAria')}
+            >
+              <figure className="pitbull-experience__shot pitbull-experience__shot--crowd">
+                <ResponsivePhoto
+                  className="pitbull-experience__shot-img"
+                  avif={{
+                    480: photoCrowdAvif480,
+                    800: photoCrowdAvif800,
+                    1153: photoCrowdAvif,
+                  }}
+                  webp={{
+                    480: photoCrowdWebp480,
+                    800: photoCrowdWebp800,
+                    1153: photoCrowdWebp,
+                  }}
+                  src={photoCrowd}
+                  alt={t('pages.pitbull.experienceGalleryCrowdAlt')}
+                  width={800}
+                  height={1200}
+                  sizes="(min-width: 900px) 58vw, 100vw"
+                  loading="lazy"
+                />
+                <figcaption>{t('pages.pitbull.experienceGalleryCrowd')}</figcaption>
+              </figure>
+              <figure className="pitbull-experience__shot pitbull-experience__shot--medals">
+                <ResponsivePhoto
+                  className="pitbull-experience__shot-img"
+                  avif={{
+                    480: photoMedalsAvif480,
+                    800: photoMedalsAvif800,
+                    1153: photoMedalsAvif,
+                  }}
+                  webp={{
+                    480: photoMedalsWebp480,
+                    800: photoMedalsWebp800,
+                    1153: photoMedalsWebp,
+                  }}
+                  src={photoMedals}
+                  alt={t('pages.pitbull.experienceGalleryMedalsAlt')}
+                  width={800}
+                  height={1200}
+                  sizes="(min-width: 900px) 36vw, 100vw"
+                  loading="lazy"
+                />
+                <figcaption>{t('pages.pitbull.experienceGalleryMedals')}</figcaption>
+              </figure>
+            </div>
+          ) : null}
+
+          {items.length ? (
+            <PillarsTag
+              className="pitbull-experience__pillars"
+              aria-label={t('pages.pitbull.experienceListAria')}
+              {...pillarsMotion}
+            >
+              {items.map((item) => (
+                <PillarTag key={item.id} className="pitbull-experience__pillar" {...pillarMotion}>
+                  <h3 className="pitbull-experience__label">{item.label}</h3>
+                  <p className="pitbull-experience__text">{item.text}</p>
+                </PillarTag>
+              ))}
+            </PillarsTag>
+          ) : null}
         </div>
       </Reveal>
     </section>
@@ -902,7 +1095,8 @@ function PitbullInscriptionSection({
   // puede decir "inscripción abierta" y esta persona ya tener su cupo.
   const isRegistered = athleteEventStatus === 'registered'
   const paymentPending = athleteEventStatus === 'pending_payment'
-  const showAthleteState = isRegistered || paymentPending
+  const observed = athleteEventStatus === 'observed'
+  const showAthleteState = isRegistered || paymentPending || observed
   const bodyGroupMotion = {
     hidden: {},
     show: { transition: { staggerChildren: MOTION_STAGGER.step, delayChildren: 0.24 } },
@@ -968,7 +1162,7 @@ function PitbullInscriptionSection({
         {showAthleteState ? (
           <p
             className="pitbull-inscription-mine"
-            data-state={isRegistered ? 'registered' : 'pending_payment'}
+            data-state={isRegistered ? 'registered' : observed ? 'observed' : 'pending_payment'}
           >
             <span className="pitbull-inscription-mine__dot" aria-hidden />
             <strong>{t(`pages.events.athleteStatus.${athleteEventStatus}`)}</strong>
@@ -1105,7 +1299,7 @@ function PitbullInscriptionSection({
                       className="pitbull-inscription__cta pitbull-inscription__cta--primary"
                       onClick={onRegister}
                     >
-                      {isRegistered
+                      {isRegistered || observed
                         ? t('pages.pitbull.viewMyRegistration')
                         : t('pages.events.athleteStatusAction.pending_payment')}
                       <ArrowRight size={14} aria-hidden />
@@ -1250,12 +1444,24 @@ function PitbullInscriptionSection({
 /** Categorías contadas como un film: el reproductor fijo acompaña la lectura de
  * tres capítulos (Modalidades, Equipamiento, Divisiones). Ver
  * `PitbullCategoriesFilm`. */
-function PitbullCategoriesSection({ pitbullClassic, onNavigate, t, title, lead, index }) {
+function PitbullCategoriesSection({
+  pitbullClassic,
+  onNavigate,
+  t,
+  title,
+  lead,
+  index,
+  finished = false,
+}) {
   const acts = [
     {
       id: 'modalities',
       label: t('pages.pitbull.categoriesModalities'),
-      hint: t('pages.pitbull.categoriesModalitiesHint'),
+      hint: t(
+        finished
+          ? 'pages.pitbull.categoriesModalitiesHintFinished'
+          : 'pages.pitbull.categoriesModalitiesHint',
+      ),
       rows: pitbullClassic.modalities,
     },
     {
@@ -1276,16 +1482,26 @@ function PitbullCategoriesSection({ pitbullClassic, onNavigate, t, title, lead, 
     <PitbullDossierSection
       id="categorias"
       className="pitbull-dossier__section--categories"
-      eyebrow={t('pages.pitbull.categoriesEyebrow')}
+      eyebrow={t(
+        finished ? 'pages.pitbull.categoriesEyebrowFinished' : 'pages.pitbull.categoriesEyebrow',
+      )}
       index={index ?? t('pages.pitbull.categoriesIndex')}
-      lead={lead || t('pages.pitbull.categoriesDesc')}
-      title={title || t('pages.pitbull.categoriesTitle')}
+      lead={
+        lead ||
+        t(finished ? 'pages.pitbull.categoriesDescFinished' : 'pages.pitbull.categoriesDesc')
+      }
+      title={
+        title ||
+        t(finished ? 'pages.pitbull.categoriesTitleFinished' : 'pages.pitbull.categoriesTitle')
+      }
       titleId="pitbull-categories-title"
       framed
     >
       <div className="pitbull-cat">
         <div className="pitbull-cat__toolbar">
-          <p className="pitbull-cat__status">{t('pages.pitbull.categoriesPendingLabel')}</p>
+          {finished ? null : (
+            <p className="pitbull-cat__status">{t('pages.pitbull.categoriesPendingLabel')}</p>
+          )}
           <button
             type="button"
             className="pitbull-cat__rulebook motion-icon-shift motif-tap-target"
@@ -1312,7 +1528,7 @@ export default function PitbullPage({
   registrations = [],
   checkoutAvailability = {},
 }) {
-  const { PITBULL_CLASSIC, PITBULL_VENUE } = useContent()
+  const { PITBULL_BENEFITS_ATHLETES, PITBULL_CLASSIC, PITBULL_VENUE } = useContent()
   const { locale, t } = useI18n()
 
   // Landing editorial: prioriza el slug pedido (cualquier meet con plantilla
@@ -1333,6 +1549,17 @@ export default function PitbullPage({
     pitbullEvent?.displayDate ||
     (pitbullEvent?.dateISO ? formatDayMonth(pitbullEvent.dateISO, locale) : '') ||
     (isLegacyPitbull ? PITBULL_CLASSIC.dateShort : '')
+  const heroDateLabel = (() => {
+    const start = pitbullEvent?.dateISO || String(pitbullEvent?.startsAt ?? '').slice(0, 10)
+    const end = String(pitbullEvent?.endsAt ?? '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return eventDateLabel
+    const startLabel = formatDayMonth(start, locale)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end <= start) return startLabel
+    const endLabel = formatDayMonth(end, locale)
+    return start.slice(0, 7) === end.slice(0, 7)
+      ? `${Number(start.slice(8, 10))}–${endLabel}`
+      : `${startLabel} – ${endLabel}`
+  })()
   // El nombre de la sede lo manda el panel (es el que ya muestran la entrada,
   // el PDF y la tienda); calle, coordenadas y link de Maps siguen siendo los
   // verificados. Sin "- Banfield": la localidad ya va en la línea de abajo.
@@ -1370,8 +1597,6 @@ export default function PitbullPage({
    */
   const heroTitle =
     landingSlots.heroTitle || pitbullEvent?.title || (isLegacyPitbull ? PITBULL_CLASSIC.title : '')
-  const heroLead = landingSlots.heroLead || (isLegacyPitbull ? t('pages.pitbull.heroLead') : '')
-  const heroCtaLabel = landingSlots.ctaLabel || undefined
   const registrationCheckoutEnabled = checkoutAvailability.registrationEnabled !== false
   const paidCheckoutOpen =
     registrationCheckoutEnabled &&
@@ -1382,6 +1607,14 @@ export default function PitbullPage({
   const registration = resolvePublicRegistrationPhase(pitbullEvent, {
     checkoutEnabled: paidCheckoutOpen,
   })
+  const heroLead =
+    landingSlots.heroLead ||
+    (registration.phase === PUBLIC_REGISTRATION_PHASE.finished
+      ? t('pages.pitbull.heroLeadFinished')
+      : isLegacyPitbull
+        ? t('pages.pitbull.heroLead')
+        : '')
+  const heroCtaLabel = landingSlots.ctaLabel || undefined
   const basePresentation = getPublicRegistrationPresentation(registration, t)
   // Mientras se disputa, el estado del meet es "En vivo" (no "Inscripción
   // cerrada"). Solo cambia el rótulo: CTA, venta e inscripción siguen igual.
@@ -1402,6 +1635,7 @@ export default function PitbullPage({
   })
   const isRegistered = athleteEventStatus === 'registered'
   const paymentPending = athleteEventStatus === 'pending_payment'
+  const observed = athleteEventStatus === 'observed'
   const canRegister = registration.canRegister
   const isFinished = registration.phase === PUBLIC_REGISTRATION_PHASE.finished
   const eventPricing = resolveEventPricing(pitbullEvent)
@@ -1430,7 +1664,7 @@ export default function PitbullPage({
     totalPublic,
   } = useEventRegistrationCapacity(resolvedEventSlug, {
     enabled: true,
-    observeRoot: 'inscripcion',
+    observeRoot: isFinished ? null : 'inscripcion',
     // Nunca inventar inscritos: el seed (48) distorsiona soft-launch.
     fallbackRegistered: 0,
     fallbackSlots: pitbullEvent?.slots ?? (isLegacyPitbull ? PITBULL_CLASSIC.slots : null) ?? 180,
@@ -1458,24 +1692,36 @@ export default function PitbullPage({
   // práctico primero (entradas, grilla, lugar, pesajes) y el estado de la
   // inscripción al final, en vez de abrir con un cartel de "cerrado".
   const practicalFirst =
-    showTickets && !canRegister && !softLaunch && !isFinished && !isRegistered && !paymentPending
-  const sectionOrder = practicalFirst
-    ? ['entradas', 'grilla', 'lugar', 'pesajes', 'categorias', 'experiencia', 'inscripcion']
-    : ['inscripcion', 'experiencia', 'pesajes', 'categorias', 'lugar', 'grilla', 'entradas']
+    showTickets && !canRegister && !softLaunch && !isFinished && !isRegistered && !paymentPending && !observed
+  // Meet terminado: la inscripción y la venta de público ya no son el relato.
+  // Abre el recorrido de lo que se compitió.
+  const finishedInscriptionPrice =
+    finishedPositivePrice(eventPricing.registrationManual) ??
+    finishedPositivePrice(eventPricing.registration)
+  const showFinishedValues = isFinished && finishedInscriptionPrice != null
+  const sectionOrder = isFinished
+    ? ['experiencia', 'valores', 'pesajes', 'lugar', 'grilla', 'entradas', 'inscripcion']
+    : practicalFirst
+      ? ['entradas', 'grilla', 'lugar', 'pesajes', 'categorias', 'experiencia', 'inscripcion']
+      : ['inscripcion', 'experiencia', 'pesajes', 'categorias', 'lugar', 'grilla', 'entradas']
   const sectionVisible = {
-    inscripcion: true,
+    inscripcion: !isFinished,
     experiencia: showExperience,
+    valores: showFinishedValues,
     pesajes: showWeighIns,
-    categorias: showCategories,
+    categorias: showCategories && !isFinished,
     lugar: showLocation,
     grilla: showSchedule,
-    entradas: showTickets,
+    entradas: showTickets && !isFinished,
   }
   const sectionLabelKey = {
     inscripcion: 'pages.pitbull.inscriptionEyebrow',
     experiencia: 'pages.pitbull.experienceEyebrow',
+    valores: 'pages.pitbull.valuesEyebrow',
     pesajes: 'pages.pitbull.weighInsEyebrow',
-    categorias: 'pages.pitbull.categoriesEyebrow',
+    categorias: isFinished
+      ? 'pages.pitbull.categoriesEyebrowFinished'
+      : 'pages.pitbull.categoriesEyebrow',
     lugar: 'pages.pitbull.locationEyebrow',
     grilla: 'pages.pitbull.gridEyebrow',
     entradas: 'pages.pitbull.ticketsEyebrow',
@@ -1501,7 +1747,7 @@ export default function PitbullPage({
 
   function handleHeroRegister() {
     // Quien ya tiene el cupo no vuelve al checkout: va a su inscripción.
-    if (isRegistered) {
+    if (isRegistered || observed) {
       onNavigate('profile')
       return
     }
@@ -1515,7 +1761,7 @@ export default function PitbullPage({
       return
     }
     if (isFinished) {
-      onNavigate('results')
+      onNavigate('results', pitbullEvent?.slug ? { meet: pitbullEvent.slug } : undefined)
       return
     }
     if (ticketsOpen) {
@@ -1531,7 +1777,7 @@ export default function PitbullPage({
   }
 
   function handlePitbullRegistration() {
-    if (isRegistered) {
+    if (isRegistered || observed) {
       onNavigate('profile')
       return
     }
@@ -1586,13 +1832,39 @@ export default function PitbullPage({
         />
       </>
     ),
+    valores: (
+      <>
+        <PitbullValuesSection
+          benefits={isLegacyPitbull ? PITBULL_BENEFITS_ATHLETES : []}
+          earlyPrice={isLegacyPitbull ? PITBULL_EARLY_REGISTRATION : null}
+          index={sectionIndex.valores}
+          locale={locale}
+          pricing={eventPricing}
+          registered={
+            capacityStatus === 'loading' || capacityStatus === 'fallback' ? 0 : liveRegistered
+          }
+          t={t}
+        />
+      </>
+    ),
     experiencia: (
       <>
         <PitbullExperienceSection
+          finished={isFinished}
           index={sectionIndex.experiencia}
-          lead={landingSlots.experienceBody}
+          lead={
+            landingSlots.experienceBody ||
+            (registration.phase === PUBLIC_REGISTRATION_PHASE.finished
+              ? t('pages.pitbull.experienceLeadFinished')
+              : undefined)
+          }
           t={t}
-          title={landingSlots.experienceTitle}
+          title={
+            landingSlots.experienceTitle ||
+            (registration.phase === PUBLIC_REGISTRATION_PHASE.finished
+              ? t('pages.pitbull.experienceTitleFinished')
+              : undefined)
+          }
         />
       </>
     ),
@@ -1612,6 +1884,7 @@ export default function PitbullPage({
     categorias: (
       <>
         <PitbullCategoriesSection
+          finished={isFinished}
           index={sectionIndex.categorias}
           lead={landingSlots.categoriesBody}
           onNavigate={onNavigate}
@@ -1676,7 +1949,12 @@ export default function PitbullPage({
         onHome={() => onNavigate('home')}
         onJoin={handleHeroJoin}
         onRegister={handleHeroRegister}
+        onShow={() => scrollToSection('experiencia')}
         presentation={registrationPresentation}
+        dateLabel={heroDateLabel}
+        venueLabel={[editorialVenue.name, shortHeroLocality(editorialVenue.locality)]
+          .filter(Boolean)
+          .join(', ')}
         registrationFee={money(eventPricing.registration, locale)}
         registrationPhase={registration.phase}
         ticketsOpen={ticketsOpen}
@@ -1685,7 +1963,14 @@ export default function PitbullPage({
         registerLabel={heroCtaLabel}
       />
 
-      <PitbullSectionNav items={sectionNavItems} t={t} />
+      <PitbullSectionNav
+        finished={isFinished}
+        items={sectionNavItems}
+        onResults={() =>
+          onNavigate('results', pitbullEvent?.slug ? { meet: pitbullEvent.slug } : undefined)
+        }
+        t={t}
+      />
 
       <div className="pitbull-page__body">
         <div className="pitbull-dossier pitbull-dossier--minimal">
@@ -1730,10 +2015,18 @@ export default function PitbullPage({
       </div>
 
       <CTASection
-        title={t('pages.pitbull.ctaFirstTimeTitle')}
-        description={t('pages.pitbull.ctaFirstTimeDesc')}
-        primaryLabel={t('pages.pitbull.ctaCreateProfile')}
-        onPrimary={() => onNavigate('register')}
+        title={t(isFinished ? 'pages.pitbull.ctaFinishedTitle' : 'pages.pitbull.ctaFirstTimeTitle')}
+        description={t(
+          isFinished ? 'pages.pitbull.ctaFinishedDesc' : 'pages.pitbull.ctaFirstTimeDesc',
+        )}
+        primaryLabel={t(
+          isFinished ? 'pages.home.viewResults' : 'pages.pitbull.ctaCreateProfile',
+        )}
+        onPrimary={() =>
+          isFinished
+            ? onNavigate('results', pitbullEvent?.slug ? { meet: pitbullEvent.slug } : undefined)
+            : onNavigate('register')
+        }
         secondaryLabel={t('pages.pitbull.ctaViewMembership')}
         onSecondary={() => onNavigate('members')}
       />

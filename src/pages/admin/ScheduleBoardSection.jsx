@@ -40,6 +40,7 @@ import { useGridTemplates } from '../../hooks/useGridTemplates.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { clockFromIso, draftTimesFromSession, isoFromDraftTime } from '../../lib/boardTimes.js'
 import { formatScheduleTime } from '../../lib/eventSchedule.js'
+import { tidyPersonName } from '../../lib/format.js'
 import { registrationDeclaredTotalView } from '../../../shared/declaredMeetTotal.js'
 import { formatDeclaredBodyWeight } from '../../../shared/exportRows.js'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
@@ -1676,10 +1677,10 @@ const AthleteRow = memo(function AthleteRow({
           type="checkbox"
           checked={checked}
           onChange={() => onToggle(athlete.registrationId)}
-          aria-label={t('admin.board.selectAthlete', { name: athlete.fullName })}
+          aria-label={t('admin.board.selectAthlete', { name: tidyPersonName(athlete.fullName) })}
         />
         <span className="admin-board__athlete-body">
-          <span className="admin-board__athlete-name">{athlete.fullName}</span>
+          <span className="admin-board__athlete-name">{tidyPersonName(athlete.fullName)}</span>
           {splitMeta ? (
             <>
               {athlete.bodyweightKg ? (
@@ -1745,7 +1746,7 @@ function DragOverlayContent({ days, selected, selectedIds, t }) {
   return (
     <DragChip
       count={count}
-      name={data.group ? data.group.name : data.athlete.fullName}
+      name={data.group ? data.group.name : tidyPersonName(data.athlete.fullName)}
       t={t}
       target={over ? dropLabel(over.id, days, t) : ''}
     />

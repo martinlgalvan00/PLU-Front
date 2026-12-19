@@ -8,8 +8,7 @@ const META_WIDTHS = ['38%', '30%', '42%', '34%', '36%', '28%']
  * Skeleton de lista dentro de una página que ya llegó (calendario, archivo de
  * resultados, catálogo): fecha, titular con su línea de datos y una acción,
  * separados por hairline como las filas reales. Usa las barras y el pulso de
- * PageSkeleton y entra con la misma demora, así una respuesta rápida (o una
- * precargada) no lo muestra.
+ * PageSkeleton y queda visible mientras dura la espera.
  */
 export default function ListSkeleton({ rows = 4, label }) {
   const { t } = useI18n()

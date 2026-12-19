@@ -26,6 +26,9 @@ const failureReasons = vi.fn()
 const accessMetrics = vi.fn()
 const live = vi.fn()
 const timeseries = vi.fn()
+const eventReport = vi.fn()
+const meetCompetition = vi.fn()
+const eventResults = vi.fn()
 
 vi.mock('../src/services/analyticsReportService.js', async () => {
   const actual = await vi.importActual('../src/services/analyticsReportService.js')
@@ -43,6 +46,7 @@ vi.mock('../src/services/analyticsReportService.js', async () => {
     fetchAccessMetrics: (...args) => accessMetrics(...args),
     fetchAnalyticsLive: (...args) => live(...args),
     fetchAnalyticsTimeseries: (...args) => timeseries(...args),
+    fetchEventAnalyticsReport: (...args) => eventReport(...args),
     // El informe llega en un solo pedido: se arma con los mismos dobles que
     // antes respondían cada bloque, en el orden del servidor (período actual
     // primero, después el anterior). Los opcionales que fallan vuelven vacíos.
@@ -64,9 +68,16 @@ vi.mock('../src/services/analyticsReportService.js', async () => {
         previousOverview,
         pages: pagesResult,
         funnel: funnelResult,
+        formFunnels: {
+          registrationForm: [],
+          registrationCheckout: [],
+          ticketsForm: [],
+          ticketsCheckout: [],
+        },
         access,
         operational,
         alerts,
+        settledMemberships: { approved: 25, transfer: 22, online: 2, cash: 1 },
         timeseries: series,
         unavailable: [],
       }
@@ -76,6 +87,11 @@ vi.mock('../src/services/analyticsReportService.js', async () => {
 
 vi.mock('../src/services/paymentService.js', () => ({
   getPaymentFailureReasons: (...args) => failureReasons(...args),
+}))
+
+vi.mock('../src/services/meetResultsService.js', () => ({
+  getPublishedMeetCompetition: (...args) => meetCompetition(...args),
+  getEventResults: (...args) => eventResults(...args),
 }))
 
 const AnalyticsSection = (await import('../src/pages/admin/AnalyticsSection.jsx')).default
@@ -177,6 +193,50 @@ beforeEach(() => {
     devices: [],
     countries: [],
     referrers: [],
+  })
+  meetCompetition.mockResolvedValue({
+    publishedMeets: 1,
+    athletes: 42,
+    bestCoefficient: {
+      athleteName: 'Lucía Méndez',
+      score: 512.4,
+      eventSlug: 'pitbull-classic-2026',
+      eventTitle: 'Pitbull Classic 2026',
+    },
+    meets: [
+      {
+        slug: 'pitbull-classic-2026',
+        title: 'Pitbull Classic 2026',
+        athletes: 42,
+        bestCoefficient: { athleteName: 'Lucía Méndez', score: 512.4 },
+      },
+    ],
+  })
+  eventResults.mockResolvedValue({
+    sheet: { status: 'published' },
+    rows: [{ athleteName: 'Lucía Méndez' }],
+    analytics: {
+      bestCoefficient: { athleteName: 'Lucía Méndez', score: 512.4 },
+      bestTotal: { athleteName: 'Lucía Méndez', markKg: 410 },
+      bestSquat: { athleteName: 'Lucía Méndez', markKg: 160 },
+      bestBench: { athleteName: 'Martín Ríos', markKg: 120 },
+      bestDeadlift: { athleteName: 'Lucía Méndez', markKg: 190 },
+      counts: { lifters: 42, bySex: { M: 28, F: 14 } },
+      quality: { missingSex: 0, missingBodyweight: 0, mastersMissingAge: 0 },
+      standards: { available: false, reason: 'official_table_pending', best: null },
+    },
+  })
+  eventReport.mockResolvedValue({
+    event: { slug: 'pitbull-classic-2026', title: 'Pitbull Classic', status: 'finalizado' },
+    registrations: { total: 251, confirmed: 248 },
+    tickets: { paid: 376, ordersApproved: 275, collectedArs: 6338001 },
+    checkIns: {
+      total: 665,
+      athletes: 298,
+      spectators: 367,
+      byDay: [{ day: '2026-12-12', entries: 348, athletes: 178, spectators: 170 }],
+    },
+    pages: { pageviews: 3698, byPath: [{ path: '/pitbull', pageviews: 2812 }] },
   })
   timeseries.mockResolvedValue({
     series: [
@@ -468,6 +528,78 @@ describe('geometría del mapa de calor', () => {
   })
 })
 
+describe('destacados del período', () => {
+  it('muestra las afiliaciones acreditadas aparte del embudo online', async () => {
+    renderSection()
+    expect(await screen.findByText('Afiliaciones acreditadas')).toBeTruthy()
+    expect(screen.getByText('22 por transferencia · 2 online · 1 en efectivo.')).toBeTruthy()
+    expect(screen.getByText('Embudo online')).toBeTruthy()
+  })
+
+  it('separa el formulario que no abrió checkout de la orden pendiente', async () => {
+    funnel.mockResolvedValue([
+      { step_index: 1, step_name: 'landing_view', visitors: 902 },
+      { step_index: 2, step_name: 'membership_view', visitors: 410 },
+      { step_index: 3, step_name: 'membership_checkout_opened', visitors: 164 },
+      { step_index: 4, step_name: 'membership_payment_submitted', visitors: 97 },
+      { step_index: 5, step_name: 'membership_payment_approved', visitors: 81 },
+    ])
+    renderSection()
+
+    expect(await screen.findByText('Formularios que no llegaron a ser una venta')).toBeTruthy()
+    expect(
+      screen.getByText('246 personas vieron el formulario y no abrieron el checkout.'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        '67 abrieron el checkout y no enviaron el pago. Esas órdenes se leen como Pendiente.',
+      ),
+    ).toBeTruthy()
+  })
+})
+
+describe('informe del evento', () => {
+  const events = [
+    { slug: 'barbell-classic-2026', title: 'Barbell Classic 2026', status: 'inscripcion_abierta' },
+    { slug: 'pitbull-classic-2026', title: 'Pitbull Classic 2026', status: 'finalizado' },
+  ]
+
+  it('no pide el evento hasta abrir la pestaña y muestra las cifras del meet', async () => {
+    renderSection({ events, canViewPaymentFailures: true })
+    await waitFor(() => expect(overview).toHaveBeenCalled())
+    expect(eventReport).not.toHaveBeenCalled()
+
+    await openTab('Evento')
+
+    expect(await screen.findByText('Inscripciones confirmadas')).toBeTruthy()
+    expect(screen.getByText('248')).toBeTruthy()
+    expect(screen.getByText('376')).toBeTruthy()
+    expect(screen.getByText('Cobrado en entradas')).toBeTruthy()
+    expect(eventReport).toHaveBeenCalledWith('pitbull-classic-2026')
+    expect(screen.queryByText('Visitantes únicos')).toBeNull()
+  })
+
+  it('sin permiso de cobros no muestra lo cobrado', async () => {
+    renderSection({ events, canViewPaymentFailures: false })
+    await openTab('Evento')
+    expect(await screen.findByText('Inscripciones confirmadas')).toBeTruthy()
+    expect(screen.queryByText('Cobrado en entradas')).toBeNull()
+  })
+
+  it('con permiso de resultados abre el evento y no mezcla la planilla en el informe', async () => {
+    renderSection({ events, canViewMeetResults: true })
+    expect(await screen.findByText('Competencia publicada')).toBeTruthy()
+    expect(meetCompetition).toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Ver analítica' }))
+    expect(await screen.findByText('Inscripciones confirmadas')).toBeTruthy()
+    expect(eventReport).toHaveBeenCalledWith('pitbull-classic-2026')
+    expect(screen.getByText('Finalizado')).toBeTruthy()
+    expect(screen.getByText('Acumulado')).toBeTruthy()
+    expect(screen.queryByText('Coeficiente')).toBeNull()
+    expect(screen.queryByText('Sentadilla')).toBeNull()
+  })
+})
+
 describe('lo más usado', () => {
   it('muestra clicks y personas, y agrupa cuando el elemento vive en varias rutas', async () => {
     renderSection()
@@ -485,7 +617,8 @@ describe('lo más usado', () => {
     expect(ranking.textContent).toContain('Afiliarme')
     expect(ranking.textContent).toContain('91')
     expect(ranking.textContent).toContain('44 personas')
-    expect(ranking.textContent).toContain('en 3 rutas')
+    expect(ranking.textContent).toContain('en 3 páginas')
+    expect(ranking.textContent).toContain('clics')
   })
 })
 
@@ -514,18 +647,18 @@ describe('límite del recorrido identificado', () => {
 })
 
 describe('alertas accionables', () => {
-  it('lleva la alerta a la orden de pagos que debe resolverse', async () => {
-    const onNavigate = vi.fn()
+  it('no muestra en Analítica el aviso de comprobante pendiente', async () => {
     operationalAlerts.mockResolvedValue([{
       kind: 'transfer_overdue',
       entity_id: 'order-1',
       subject: 'MORD-1',
       detail: 'Comprobante pendiente de validación por más de 48 horas',
     }])
-    renderSection({ onNavigate })
+    renderSection()
 
-    fireEvent.click(await screen.findByRole('button', { name: /revisar y resolver/i }))
-    expect(onNavigate).toHaveBeenCalledWith('payments', 'order-1')
+    expect((await screen.findAllByText('Visitantes únicos')).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: /revisar y resolver/i })).toBeNull()
+    expect(screen.queryByText(/MORD-1/)).toBeNull()
   })
 })
 

@@ -44,7 +44,7 @@ function ResultsArchiveRow({ entry, isExpanded, onSelect, onNavigate, t, locale,
     isPublished && (entry.resultsSource === 'sheet' || hasEventResults(entry.slug))
   const isPitbull = isPitbullClassicEvent(entry) || String(entry.slug ?? '').includes('pitbull')
   const isUpcoming = !isPublished && Boolean(entry.dateISO) && entry.dateISO >= todayISO()
-  const opensEvent = !canShowResults && !isPublished && entry.featured && isPitbull
+  const opensEvent = !canShowResults && Boolean(entry.slug)
   const { day, month, year } = formatArchiveDate(entry.dateISO, locale)
   const itemRef = useRef(null)
   const panelId = `results-sheet-${entry.slug}`
@@ -61,7 +61,7 @@ function ResultsArchiveRow({ entry, isExpanded, onSelect, onNavigate, t, locale,
 
   function activate() {
     if (canShowResults) onSelect(entry.slug)
-    else if (opensEvent) onNavigate?.('pitbull')
+    else if (opensEvent) onNavigate?.('events', { eventSlug: entry.slug })
   }
 
   function handleAction(event) {
@@ -69,12 +69,12 @@ function ResultsArchiveRow({ entry, isExpanded, onSelect, onNavigate, t, locale,
     activate()
   }
 
-  const status = isPublished ? 'published' : isUpcoming ? 'upcoming' : 'pending'
+  const status = isPublished ? 'published' : isUpcoming ? 'upcoming' : 'preparing'
   const statusLabel = isPublished
     ? t('pages.results.listPublished')
     : isUpcoming
       ? t('pages.results.listNext')
-      : t('pages.results.listPending')
+      : t('pages.results.listPreparing')
 
   const rowClass = [
     'results-archive-row',
@@ -156,6 +156,12 @@ function ResultsArchiveRow({ entry, isExpanded, onSelect, onNavigate, t, locale,
           </m.div>
         ) : null}
       </AnimatePresence>
+
+      {isExpanded && !canShowResults ? (
+        <p className="results-archive-item__pending" role="status">
+          {t('pages.results.sheetPreparing')}
+        </p>
+      ) : null}
     </li>
   )
 }

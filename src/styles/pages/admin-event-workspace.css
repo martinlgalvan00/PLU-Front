@@ -546,7 +546,7 @@
   }
 }
 
-/* Capítulo Resultados: premios y planilla, sin card adentro de card. */
+/* Capítulo Resultados: puesto de publicación, sin card adentro de card. */
 .admin-event-results {
   display: grid;
   gap: 20px;
@@ -559,6 +559,15 @@
   flex-wrap: wrap;
   gap: 12px 20px;
   justify-content: space-between;
+}
+
+.admin-event-results__eyebrow {
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin: 0 0 6px;
+  text-transform: uppercase;
 }
 
 .admin-event-results__head h2 {
@@ -581,13 +590,77 @@
   margin: 6px 0 0;
 }
 
+.admin-event-results__drop,
+.admin-event-results__confirm {
+  border-bottom: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 14px;
+  padding-bottom: 18px;
+}
+
+.admin-event-results__drop.is-dragging {
+  background: var(--admin-row-hover);
+}
+
+.admin-event-results__drop-title,
+.admin-event-results__confirm h3 {
+  color: var(--admin-ink);
+  font-size: 16px;
+  font-weight: 650;
+  margin: 0;
+}
+
+.admin-event-results__drop-lead,
+.admin-event-results__confirm p {
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 4px 0 0;
+  max-width: 62ch;
+}
+
 .admin-event-results__import {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.admin-event-results__import button {
+.admin-event-results__opl select {
+  background: transparent;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13px;
+  max-width: 280px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.admin-event-results__athlete {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0;
+  text-align: left;
+}
+
+.admin-event-results__athlete:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-event-results__detail td {
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.admin-event-results__import button,
+.admin-event-results__pager button {
   background: transparent;
   border: 1px solid var(--admin-hairline-strong);
   border-radius: 999px;
@@ -596,8 +669,8 @@
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  min-height: 36px;
-  padding: 0 14px;
+  min-height: 44px;
+  padding: 0 16px;
 }
 
 .admin-event-results__import button.is-primary {
@@ -634,31 +707,100 @@
 .admin-event-results__errors {
   display: grid;
   gap: 4px;
+  max-height: 220px;
+  overflow: auto;
   padding-left: 1.1rem;
 }
 
-.admin-event-results__awards {
+.admin-event-results__status {
+  border: 1px solid var(--admin-hairline-strong);
+  color: var(--admin-ink);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.admin-event-results__status.is-published {
+  border-color: var(--color-brand-distinction);
+}
+
+.admin-event-results__analytics {
   border-bottom: 1px solid var(--admin-hairline);
   display: grid;
-  gap: 18px 32px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
   padding-bottom: 16px;
 }
 
-.admin-event-results__awards h3 {
-  color: var(--admin-muted);
-  font-size: 12px;
-  font-weight: 600;
+.admin-event-results__analytics dl {
+  display: grid;
+  gap: 16px 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
 }
 
-.admin-event-results__awards strong {
+.admin-event-results__analytics dt {
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-event-results__analytics dd {
+  color: var(--admin-text-secondary);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+
+.admin-event-results__analytics strong {
   color: var(--admin-ink);
   display: block;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  margin-top: 4px;
+}
+
+.admin-event-results__quality {
+  color: var(--admin-muted);
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.admin-event-results__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.admin-event-results__filters label {
+  color: var(--admin-muted);
+  display: grid;
+  font-size: 12px;
+  gap: 4px;
+}
+
+.admin-event-results__filters input,
+.admin-event-results__filters select {
+  background: transparent;
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 8px;
+  color: var(--admin-ink);
+  font: inherit;
+  font-size: 13px;
+  min-height: 44px;
+  min-width: 140px;
+  padding: 0 10px;
+}
+
+.admin-event-results__pager {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 .admin-event-results__sheet {
@@ -688,7 +830,8 @@
 }
 
 .admin-event-results__sheet td:nth-child(2),
-.admin-event-results__sheet th:nth-child(2) {
+.admin-event-results__sheet th:nth-child(2),
+.admin-event-results__total {
   color: var(--admin-ink);
   font-weight: 600;
 }
@@ -702,13 +845,18 @@
     padding-inline: 14px;
   }
 
-  .admin-event-results__awards {
+  .admin-event-results__analytics dl {
     grid-template-columns: 1fr;
   }
 }
 
 @media (pointer: coarse) {
-  .admin-event-results__import button {
+  .admin-event-results__import button,
+  .admin-event-results__opl select,
+  .admin-event-results__pager button,
+  .admin-event-results__filters input,
+  .admin-event-results__filters select,
+  .admin-event-results__athlete {
     min-height: 44px;
   }
 }

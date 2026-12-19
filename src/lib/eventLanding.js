@@ -305,6 +305,10 @@ export function eventHasBuilderLanding(event) {
   return eventLandingTemplateId(event) === 'builder'
 }
 
+export function eventHasMeetLanding(event) {
+  return eventLandingTemplateId(event) === 'meet'
+}
+
 /** Colores propios del evento (vacío = rige el tema). */
 export function eventLandingPalette(event) {
   return eventLandingFromEvent(event).layout?.palette ?? {}
@@ -324,9 +328,10 @@ export function eventLandingPhase(event) {
 }
 
 /**
- * Submission marcada «En preparación»: la URL pública muestra el aviso y los
- * datos básicos, no la landing que todavía se está armando. «Publicada» la
- * muestra. El interruptor `publicVisible` es aparte (apagado = el mismo aviso).
+ * Submission marcada «En preparación»: la URL pública muestra la landing
+ * propia en modo de armado (aviso + datos + inscripción si está abierta).
+ * «Publicada» quita el aviso de armado. El interruptor `publicVisible` es
+ * aparte: apagado = cartel de «en construcción», aunque la fase sea publicada.
  */
 export function eventSubmissionLandingInPreparation(event) {
   const landing = eventLandingFromEvent(event)

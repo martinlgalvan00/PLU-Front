@@ -112,6 +112,35 @@ export function pushPublicViewPath(view) {
   }
 }
 
+const MEET_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i
+
+/**
+ * Planilla de un meet dentro de /resultados. El query no cambia la vista.
+ * @param {string} [meetSlug]
+ */
+export function buildResultsPath(meetSlug) {
+  const base = PUBLIC_VIEW_PATHS.results
+  const slug = String(meetSlug ?? '').trim()
+  if (!slug || !MEET_SLUG.test(slug)) return base
+  return `${base}?meet=${encodeURIComponent(slug)}`
+}
+
+export function readResultsMeetSlug(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+) {
+  const slug = new URLSearchParams(search).get('meet')?.trim() ?? ''
+  return slug && MEET_SLUG.test(slug) ? slug : null
+}
+
+export function writeResultsPath(meetSlug, { replace = false } = {}) {
+  if (typeof window === 'undefined') return
+  const target = buildResultsPath(meetSlug)
+  const current = `${window.location.pathname}${window.location.search}`
+  if (current === target) return
+  const method = replace ? 'replaceState' : 'pushState'
+  window.history[method]({ view: 'results', meet: meetSlug || null }, '', target)
+}
+
 export function clearPublicViewPath() {
   if (typeof window === 'undefined') return
   if (matchPublicViewPath()) {

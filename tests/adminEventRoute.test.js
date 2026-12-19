@@ -4,8 +4,10 @@ import {
   clearAdminEventRoute,
   isAdminEventCreateSlug,
   matchAdminEventRoute,
+  matchAdminPanelRoute,
   pushAdminEventCreateRoute,
   pushAdminEventRoute,
+  pushAdminPanelRoute,
   shouldClearAdminEventWorkspace,
 } from '../src/lib/adminEventRoute.js'
 import { isCanonicalPathname } from '../src/lib/canonicalPaths.js'
@@ -65,13 +67,14 @@ describe('ruta de administración de un evento', () => {
    * `App` manda a `notFound` cualquier path no canónico. El botón Volver del
    * workspace tiraba toda la SPA a 404.
    */
-  it('sale del workspace a un path canónico, no a /admin', () => {
+  it('sale del workspace al resumen canónico /admin', () => {
     pushAdminEventRoute('pitbull-classic-2026')
     clearAdminEventRoute()
 
     expect(matchAdminEventRoute()).toBeNull()
+    expect(matchAdminPanelRoute()).toBe(true)
     expect(isCanonicalPathname(window.location.pathname)).toBe(true)
-    expect(window.location.pathname).not.toBe('/admin')
+    expect(window.location.pathname).toBe('/admin')
   })
 
   it('suelta el workspace al ir a otra sección, o al volver a tocar Eventos', () => {
@@ -105,8 +108,17 @@ describe('ruta de administración de un evento', () => {
     ).toBe(false)
   })
 
-  it('deja la ruta del evento como path canónico, y /admin como no canónico', () => {
+  it('deja la ruta del evento y /admin como paths canónicos', () => {
     expect(isCanonicalPathname('/admin/eventos/pitbull-classic-2026')).toBe(true)
-    expect(isCanonicalPathname('/admin')).toBe(false)
+    expect(isCanonicalPathname('/admin')).toBe(true)
+    expect(matchAdminPanelRoute('/admin')).toBe(true)
+    expect(matchAdminPanelRoute('/admin/')).toBe(true)
+    expect(matchAdminPanelRoute('/admin/eventos/pitbull-classic-2026')).toBe(false)
+  })
+
+  it('empuja /admin al historial', () => {
+    pushAdminPanelRoute()
+    expect(window.location.pathname).toBe('/admin')
+    expect(matchAdminPanelRoute()).toBe(true)
   })
 })

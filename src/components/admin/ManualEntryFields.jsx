@@ -3,6 +3,7 @@ import { Check, Clock3, Search, UserRound } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { lookupAdminAthletes } from '../../services/athleteApi.js'
 import { MANUAL_PAYMENT_CHOICES } from '../../services/manualEntryService.js'
+import { tidyPersonName } from '../../lib/format.js'
 
 const LOOKUP_DELAY_MS = 220
 
@@ -12,7 +13,7 @@ const LOOKUP_DELAY_MS = 220
  * cancela el pedido anterior al seguir tipeando.
  */
 export const AdminAthletePicker = forwardRef(function AdminAthletePicker(
-  { value, onChange, error = '', disabled = false },
+  { allowUnlisted = false, value, onChange, onStatus, error = '', disabled = false },
   inputRef,
 ) {
   const { t } = useI18n()
@@ -27,6 +28,10 @@ export const AdminAthletePicker = forwardRef(function AdminAthletePicker(
   const changeRef = useRef(null)
 
   const term = query.trim()
+
+  useEffect(() => {
+    onStatus?.(status)
+  }, [onStatus, status])
 
   useEffect(() => {
     if (value || term.length < 2) {
@@ -173,7 +178,7 @@ export const AdminAthletePicker = forwardRef(function AdminAthletePicker(
                   onMouseEnter={() => setActive(index)}
                   onClick={() => choose(athlete)}
                 >
-                  <strong>{athlete.fullName}</strong>
+                  <strong>{tidyPersonName(athlete.fullName)}</strong>
                   <span>{athleteMeta(athlete, t)}</span>
                 </li>
               ))}
@@ -185,6 +190,24 @@ export const AdminAthletePicker = forwardRef(function AdminAthletePicker(
             <p className="admin-athlete-picker__message" role="status">
               {message}
             </p>
+          ) : null}
+          {allowUnlisted && status === 'ready' && !results.length ? (
+            <button
+              type="button"
+              className="admin-athlete-picker__unlisted"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() =>
+                choose({
+                  id: null,
+                  fullName: tidyPersonName(term),
+                  documentId: '',
+                  email: '',
+                  gym: '',
+                })
+              }
+            >
+              {t('admin.manualEntry.athlete.useTyped', { query: tidyPersonName(term) })}
+            </button>
           ) : null}
         </div>
       ) : term.length < 2 && !error ? (

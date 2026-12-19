@@ -218,9 +218,12 @@
 
 /* ── Lo que comparte el borde inferior ───────── */
 
-/* El contenido (y el footer) termina antes de la barra. */
+/* El contenido (y el footer) termina antes de la barra y del botón de ayuda,
+   que flota justo encima. Sin este tramo el último renglón quedaba debajo. */
 :root[data-tab-bar='on'] .app-shell {
-  padding-bottom: var(--tab-bar-clearance);
+  padding-bottom: calc(
+    var(--tab-bar-clearance) + 44px + var(--space-md) + var(--space-sm)
+  );
 }
 
 /* El botón de ayuda flota sobre la barra; el área segura ya la paga la barra. */

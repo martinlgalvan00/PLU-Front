@@ -337,9 +337,9 @@ describe('uso único con ventanas reales', { retry: 0 }, () => {
 })
 
 describe('juego de credenciales: una persona en la puerta general', { retry: 0 }, () => {
-  // 12/12: el ENTRENADOR mostrado en la puerta general se escanea como el
-  // Espectador de su juego (preferZoneSibling). Las cuatro lecturas apuntan a
-  // la misma credencial: entra una sola vez, en el Espectador.
+  // 12/12: el ENTRENADOR mostrado en la puerta general entra a través del
+  // Espectador de su juego (staff_check_in_ticket redirige a la hermana). Las
+  // cuatro lecturas apuntan a la misma credencial: entra una sola vez.
   it('las dos credenciales de 12 juegos a la vez en puestos de la puerta general: entra una vez, con el Espectador', async () => {
     const people = await issue(types.coach, 12)
 

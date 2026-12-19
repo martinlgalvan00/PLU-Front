@@ -1,6 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/results.css'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import Button from '../components/ui/Button.jsx'
@@ -10,6 +10,7 @@ import ResultsArchiveToolbar from '../components/ui/ResultsArchiveToolbar.jsx'
 import ResultsSpotlight from '../components/ui/ResultsSpotlight.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
+import { matchPublicViewPath, readResultsMeetSlug, writeResultsPath } from '../lib/publicViewPaths.js'
 import { useResource } from '../lib/resourceCache.js'
 import { PUBLIC_RESOURCES } from '../services/publicViewData.js'
 import ListSkeleton from '../components/ui/ListSkeleton.jsx'
@@ -31,7 +32,8 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('recent')
-  const [selectedSlug, setSelectedSlug] = useState(null)
+  const [selectedSlug, setSelectedSlug] = useState(() => readResultsMeetSlug())
+  const deepMeetRef = useRef(readResultsMeetSlug())
   // Caché de la visita: volver a Resultados (o llegar desde un link precargado)
   // pinta el archivo al instante y lo actualiza detrás.
   const published = useResource(
@@ -46,7 +48,9 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const slugsSettled = published.status !== 'loading'
 
   function handleSelectSlug(slug) {
-    setSelectedSlug((current) => (current === slug ? null : slug))
+    const next = selectedSlug === slug ? null : slug
+    setSelectedSlug(next)
+    writeResultsPath(next, { replace: Boolean(selectedSlug) })
   }
 
   /** Desde el destacado: abre la planilla en el archivo aunque un filtro la escondiera. */
@@ -54,6 +58,7 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
     setFilter('all')
     setQuery('')
     setSelectedSlug(slug)
+    writeResultsPath(slug)
   }
 
   const resultsFilters = useMemo(() => getResultsFilters(t), [t])
@@ -75,10 +80,37 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   }, [archive, filter, query, sort, locale])
 
   useEffect(() => {
+    const slug = deepMeetRef.current
+    if (!slug || !slugsSettled) return
+    if (archive.some((entry) => entry.slug === slug)) {
+      setFilter('all')
+      setQuery('')
+      setSelectedSlug(slug)
+    }
+    deepMeetRef.current = null
+  }, [archive, slugsSettled])
+
+  useEffect(() => {
+    if (!slugsSettled) return
     if (selectedSlug && !filteredEvents.some((entry) => entry.slug === selectedSlug)) {
       setSelectedSlug(null)
+      writeResultsPath(null, { replace: true })
     }
-  }, [filteredEvents, selectedSlug])
+  }, [filteredEvents, selectedSlug, slugsSettled])
+
+  useEffect(() => {
+    function onPopState() {
+      if (matchPublicViewPath() !== 'results') return
+      const slug = readResultsMeetSlug()
+      setSelectedSlug(slug)
+      if (slug) {
+        setFilter('all')
+        setQuery('')
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   const loading = archive.length === 0 && !slugsSettled
   const listKey = `${filter}:${sort}:${query.trim().toLowerCase()}`
@@ -115,14 +147,6 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
                   {t('pages.results.emptyPublishedCtaCalendar')}
                   <ArrowRight size={16} aria-hidden />
                 </Button>
-                <button
-                  type="button"
-                  className="results-text-link"
-                  onClick={() => onNavigate?.('members')}
-                >
-                  {t('pages.results.emptyPublishedCtaMembers')}
-                  <ArrowRight size={14} aria-hidden />
-                </button>
               </div>
             </section>
           </Reveal>

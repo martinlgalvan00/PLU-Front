@@ -124,10 +124,12 @@
   font-size: 13px;
   font-weight: 600;
   gap: 8px;
+  justify-content: center;
   margin-top: 6px;
-  min-height: 44px;
+  min-height: 36px;
   padding: 0 18px;
   transition: background-color var(--motion-fast) var(--ease-out);
+  width: 100%;
 }
 
 .notice-center__action:hover {

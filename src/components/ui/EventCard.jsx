@@ -5,7 +5,12 @@ import { resolveEventLogo } from '../../lib/eventMark.js'
 import SpotlightCard from './SpotlightCard.jsx'
 
 const LIVE_STATUSES = new Set(['inscripcion_abierta', 'cupos_limitados'])
-const PERSONAL_ATHLETE_STATUSES = new Set(['registered', 'pending_payment', 'needs_membership'])
+const PERSONAL_ATHLETE_STATUSES = new Set([
+  'registered',
+  'pending_payment',
+  'observed',
+  'needs_membership',
+])
 
 export default function EventCard({
   date,
@@ -59,7 +64,9 @@ export default function EventCard({
   const athleteTone =
     athleteStatus === 'registered'
       ? 'success'
-      : athleteStatus === 'pending_payment' || athleteStatus === 'needs_membership'
+      : athleteStatus === 'pending_payment' ||
+          athleteStatus === 'observed' ||
+          athleteStatus === 'needs_membership'
         ? 'warning'
         : athleteStatus === 'can_register'
           ? 'info'

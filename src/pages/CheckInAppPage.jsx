@@ -1111,7 +1111,9 @@ export default function CheckInAppPage({
                   fixed: 'right',
                   width: 176,
                   render: (row) => {
-                    if (row.status === 'usada') {
+                    // 12/12: el ENTRENADOR que pasó por el calor sigue
+                    // pudiendo entrar por la general con su Espectador.
+                    if (row.status === 'usada' && workspace.admitBlockReason(row) !== null) {
                       // La pastilla ya dice "Ingresó": acá solo la hora, que
                       // es lo que se pregunta ante un reclamo.
                       const at = formatAdmissionTime(row.checkedInAt, locale)

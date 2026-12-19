@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { isCanonicalPathname, resolvePathnamePublicView } from '../src/lib/canonicalPaths.js'
-import { buildPublicViewPath, matchPublicViewPath } from '../src/lib/publicViewPaths.js'
+import {
+  buildPublicViewPath,
+  buildResultsPath,
+  matchPublicViewPath,
+  readResultsMeetSlug,
+} from '../src/lib/publicViewPaths.js'
 
 describe('canonicalPaths', () => {
   it('reconoce la home y deep links de evento', () => {
@@ -35,8 +40,12 @@ describe('canonicalPaths', () => {
 
   it('marca paths desconocidos como no canonicos', () => {
     expect(isCanonicalPathname('/ruta-inventada')).toBe(false)
-    expect(isCanonicalPathname('/admin')).toBe(false)
     expect(isCanonicalPathname('/members')).toBe(false)
+  })
+
+  it('reconoce /admin como entrada del panel', () => {
+    expect(isCanonicalPathname('/admin')).toBe(true)
+    expect(isCanonicalPathname('/admin/')).toBe(true)
   })
 
   it('resuelve la vista publica inicial', () => {
@@ -68,6 +77,15 @@ describe('publicViewPaths', () => {
     expect(matchPublicViewPath('/afiliacion')).toBe('members')
     expect(matchPublicViewPath('/calendario/')).toBe('events')
     expect(matchPublicViewPath('/otro')).toBe(null)
+  })
+
+  it('abre una planilla de resultados por query sin cambiar la ruta', () => {
+    expect(buildResultsPath('open-2026')).toBe('/resultados?meet=open-2026')
+    expect(buildResultsPath('')).toBe('/resultados')
+    expect(buildResultsPath('../x')).toBe('/resultados')
+    expect(readResultsMeetSlug('?meet=open-2026')).toBe('open-2026')
+    expect(readResultsMeetSlug('?meet=')).toBe(null)
+    expect(matchPublicViewPath('/resultados')).toBe('results')
   })
 
   it('"/eventos" y "/evento" llevan al calendario en vez de caer en 404', () => {

@@ -15,6 +15,7 @@ beforeAll(() => {
     removeListener: () => {},
     dispatchEvent: () => false,
   })
+  Element.prototype.scrollIntoView ??= () => {}
 })
 
 afterEach(cleanup)
@@ -52,5 +53,35 @@ describe('archivo de resultados', () => {
     expect(document.querySelector('.results-archive-row__title.visually-hidden')?.textContent).toBe(
       'Pitbull Classic',
     )
+    expect(screen.getByText('Planilla en preparación')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ver evento' })).toBeTruthy()
+  })
+
+  it('si el deep link abre un meet sin planilla, explica que todavía no está publicada', () => {
+    render(
+      <I18nProvider>
+        <MotionProvider>
+          <ResultsArchiveList
+            entries={[
+              {
+                slug: 'pitbull-classic-2026',
+                title: 'Pitbull Classic',
+                venue: 'Maximal Strength Club',
+                location: 'Buenos Aires',
+                dateISO: '2026-12-12',
+                resultsStatus: 'pending',
+                featured: true,
+              },
+            ]}
+            onNavigate={() => {}}
+            onSelect={() => {}}
+            selectedSlug="pitbull-classic-2026"
+          />
+        </MotionProvider>
+      </I18nProvider>,
+    )
+
+    expect(screen.getByText('La planilla de este meet todavía no está publicada.')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Ver evento' })).toHaveLength(1)
   })
 })

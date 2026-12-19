@@ -19,7 +19,7 @@
   }
 
   .hero__cta.magnetic:hover {
-    transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 1px), 0);
+    transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
   }
 
   .hero__cta.magnetic:active {

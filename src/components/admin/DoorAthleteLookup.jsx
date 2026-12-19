@@ -4,6 +4,7 @@ import Button from '../ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { enableDoorAthlete, findDoorAthletes } from '../../services/ticketApi.js'
 import { doorAthleteView, isDoorAthleteQueryReady } from '../../services/doorAthleteService.js'
+import { tidyPersonName } from '../../lib/format.js'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -202,7 +203,7 @@ export default function DoorAthleteLookup({
           onClick={() => setOpenId(open ? null : id)}
         >
           <span className="door-queue__who">
-            <strong>{athlete.fullName}</strong>
+            <strong>{tidyPersonName(athlete.fullName)}</strong>
             {meta.length ? <small>{meta.join(' · ')}</small> : null}
           </span>
           <span className="door-queue__meta">
