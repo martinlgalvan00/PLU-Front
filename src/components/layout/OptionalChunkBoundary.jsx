@@ -2,6 +2,7 @@ import { Component } from 'react'
 import { announceAppUpdate } from '../../lib/appUpdateNotice.js'
 import { isChunkLoadError } from '../../lib/lazyWithRetry.js'
 import { reportClientError } from '../../lib/clientErrorReporter.js'
+import { isStaleChunkReloadPending } from '../../lib/staleChunkReload.js'
 
 /**
  * Para piezas diferidas que no son la vista (panel de ayuda, barra del modo
@@ -20,6 +21,7 @@ export default class OptionalChunkBoundary extends Component {
   }
 
   componentDidCatch(error) {
+    if (isStaleChunkReloadPending()) return
     if (isChunkLoadError(error)) announceAppUpdate()
     reportClientError(error, {
       kind: isChunkLoadError(error) ? 'chunk' : 'render',

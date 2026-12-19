@@ -11,6 +11,7 @@ import {
   waitForSheetsReady,
 } from '../services/ticketPdfService.js'
 import { reportClientError } from '../lib/clientErrorReporter.js'
+import { isStaleChunkReloadPending } from '../lib/staleChunkReload.js'
 import { createZipBytes, uniqueZipNames } from '../lib/zipFiles.js'
 
 /**
@@ -139,6 +140,9 @@ export function useTicketPdfExport() {
         const shared = job.share ? await shareTicketsPdf(blob, job.filename, { title: job.title }) : false
         if (!shared) saveTicketsPdf(blob, job.filename)
       } catch (error) {
+        // Recargando por un chunk viejo (staleChunkReload.js): no es una falla
+        // del PDF y la página se va en un instante.
+        if (isStaleChunkReloadPending()) return
         console.error('useTicketPdfExport: no se pudo armar el PDF', error)
         reportClientError(error, { action: 'ticket-pdf' })
         if (job.prepare) {

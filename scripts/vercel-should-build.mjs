@@ -29,6 +29,7 @@ const paths = [
   'index.html',
   'vite.config.js',
   'scripts/vercel-should-build.mjs',
+  'scripts/carry-previous-assets.mjs',
 ]
 
 try {

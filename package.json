@@ -20,7 +20,7 @@
     "setup:all": "node scripts/bootstrap-all.mjs",
     "start:all": "npm run dev:all",
     "postinstall": "prisma generate",
-    "build": "vite build",
+    "build": "vite build && node scripts/carry-previous-assets.mjs",
     "preview": "vite preview",
     "lint": "oxlint src server",
     "monitor:dev": "node scripts/monitor-dev.mjs",

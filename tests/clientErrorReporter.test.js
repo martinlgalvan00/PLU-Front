@@ -81,3 +81,77 @@ describe('clientErrorReporter', () => {
     expect(() => reporter.reportClientError(new Error('x'))).not.toThrow()
   })
 })
+
+describe('clientErrorReporter: chunks de una versión vieja', () => {
+  let reporter
+  let stale
+  let fetchMock
+  let deployed
+
+  beforeEach(async () => {
+    vi.resetModules()
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('MODE', 'production')
+    vi.stubEnv('VITE_PLU_BUILD_ID', 'build-viejo')
+    deployed = 'build-nuevo'
+    fetchMock = vi.fn((url) =>
+      String(url).startsWith('/version.json')
+        ? Promise.resolve(Response.json({ build: deployed }))
+        : Promise.resolve(new Response(null, { status: 204 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    reporter = await import('../src/lib/clientErrorReporter.js')
+    stale = await import('../src/lib/staleChunkReload.js')
+    reporter.__resetClientErrorReporter()
+    stale.__resetStaleChunkReload()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  const reports = () =>
+    fetchMock.mock.calls
+      .filter(([url]) => url === '/api/client-errors')
+      .map(([, init]) => JSON.parse(init.body))
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('no reporta un módulo que no bajó si el deploy en el aire es otro', async () => {
+    reporter.reportClientError(
+      new TypeError('Failed to fetch dynamically imported module: /assets/Seccion-viejo.js'),
+    )
+    reporter.reportClientError({ name: 'ResourceLoadError', message: 'No bajó X.js' }, { kind: 'chunk' })
+    await settle()
+    expect(reports()).toEqual([])
+    // Una sola lectura de /version.json para los dos.
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/version.json'))).toHaveLength(1)
+  })
+
+  it('sí lo reporta si la pestaña corre la versión en el aire (falla real)', async () => {
+    deployed = 'build-viejo'
+    reporter.reportClientError({ name: 'ResourceLoadError', message: 'No bajó X.js' }, { kind: 'chunk' })
+    await settle()
+    expect(reports()).toEqual([expect.objectContaining({ kind: 'chunk', message: 'No bajó X.js' })])
+  })
+
+  it('sin poder leer /version.json reporta igual', async () => {
+    deployed = null
+    reporter.reportClientError(new Error('error loading dynamically imported module'))
+    await settle()
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('los errores que no son de chunks no esperan a /version.json', () => {
+    reporter.reportClientError(new Error('otra cosa'))
+    expect(reports()).toEqual([expect.objectContaining({ message: 'otra cosa' })])
+  })
+
+  it('con la recarga por chunk viejo en curso no reporta nada (ni lo cuenta)', async () => {
+    stale.reloadForStaleChunk(() => {})
+    reporter.reportClientError(new TypeError("Cannot read properties of undefined (reading 'default')"))
+    await settle()
+    expect(reports()).toEqual([])
+    expect(reporter.clientErrorCountSince(0)).toBe(0)
+  })
+})

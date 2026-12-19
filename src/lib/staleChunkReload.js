@@ -3,6 +3,33 @@ import { canReloadUnasked, trackPageEdits } from './appUpdatePolicy.js'
 
 const RELOAD_KEY = 'plu-stale-chunk-reload-at'
 const RELOAD_COOLDOWN_MS = 30_000
+// Lo que tarda en irse la página una vez pedida la recarga. Si algo la frena
+// (un `beforeunload`), pasado este plazo los errores vuelven a verse.
+const PENDING_WINDOW_MS = 10_000
+
+let reloadStartedAt = 0
+
+/**
+ * Ya se decidió recargar por un chunk viejo. Con `preventDefault` en
+ * `vite:preloadError`, el `import()` que falló no rechaza: resuelve
+ * `undefined`, y quien lo pidió (abrir una sección, descargar un PDF) rompe
+ * con "reading 'default'" o similar seguido de la recarga. Ese error no es
+ * real: no se muestra (lazyWithRetry, PageErrorBoundary, las descargas) ni se
+ * reporta (clientErrorReporter).
+ */
+export function isStaleChunkReloadPending(now = Date.now()) {
+  return reloadStartedAt > 0 && now - reloadStartedAt < PENDING_WINDOW_MS
+}
+
+export function reloadForStaleChunk(reload = () => window.location.reload()) {
+  reloadStartedAt = Date.now()
+  reload()
+}
+
+/** Solo para tests. */
+export function __resetStaleChunkReload() {
+  reloadStartedAt = 0
+}
 
 /**
  * Una pestaña abierta antes de un deploy pide chunks con hashes que ya no
@@ -51,6 +78,6 @@ export function reloadOnStaleChunks() {
     })
     if (!reload) return
     event.preventDefault()
-    window.location.reload()
+    reloadForStaleChunk()
   })
 }
