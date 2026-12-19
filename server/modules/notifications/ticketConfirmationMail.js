@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto'
 import QRCode from 'qrcode'
 import { formatTicketRevealWhen, partitionTicketsByReveal } from '../../../src/lib/ticketReveal.js'
 import { SHORT_TICKETS_PATH } from '../../../src/lib/ticketsRoute.js'
+import { describeTicketValidity, ticketValidityLines } from '../../../src/lib/ticketValidityCopy.js'
+import es from '../../../src/i18n/locales/es.js'
+import { translate } from '../../../src/i18n/translate.js'
+
+const translateEs = (key, vars) => translate(es, key, vars)
 
 /**
  * Mail de una entrada ya paga: un PNG por credencial y el código de puerta
@@ -87,6 +92,24 @@ export function listMailablePasses(tickets = []) {
   })
 }
 
+/**
+ * «La entrada dice qué vale», con los mismos textos que Mis entradas: qué
+ * días vale cada QR y, en un par (puerta + entrada en calor), que es el
+ * mismo día. Sin datos de vigencia en la fila, no dice nada.
+ */
+export function passValidityLines(ticket, tickets = [], now = new Date()) {
+  const bundleId = field(ticket, 'bundle_id', 'bundleId')
+  const bundle = bundleId
+    ? tickets.filter((item) => field(item, 'bundle_id', 'bundleId') === bundleId)
+    : [ticket]
+  return ticketValidityLines(describeTicketValidity(ticket, { now, bundle }), {
+    t: translateEs,
+    locale: 'es',
+    // La regla del primer ingreso ya va en el aviso «Entrada de 1 día a elección».
+    withRule: false,
+  }).map((line) => line.text)
+}
+
 async function renderQrPng(text) {
   return QRCode.toBuffer(text, { errorCorrectionLevel: 'H', margin: 2, width: 640 })
 }
@@ -115,7 +138,8 @@ export async function buildTicketConfirmationDelivery({
   if (!order?.buyer_email) return null
 
   const slug = event?.slug ?? null
-  const split = partitionTicketsByReveal(listMailablePasses(tickets), event, now)
+  const mailable = listMailablePasses(tickets)
+  const split = partitionTicketsByReveal(mailable, event, now)
   const rendered = await Promise.all(
     split.visible.map(async ({ ticket }) => {
       const qrToken = field(ticket, 'qr_token', 'qrToken')
@@ -129,7 +153,11 @@ export async function buildTicketConfirmationDelivery({
           : null,
         pass:
           identity.name || identity.type || gateCode
-            ? { ...identity, gateCode: gateCode ?? '' }
+            ? {
+                ...identity,
+                gateCode: gateCode ?? '',
+                validity: passValidityLines(ticket, mailable, now),
+              }
             : null,
       }
     }),

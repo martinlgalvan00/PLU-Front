@@ -5,6 +5,7 @@ import { loadSecurityPdf } from '../../services/checkinExport.js'
 import { generateCredentialQr } from '../../lib/credentialQr.js'
 import { registerContingencyList } from '../../services/officialDocumentService.js'
 import { isChunkLoadError } from '../../lib/lazyWithRetry.js'
+import { isStaleChunkReloadPending } from '../../lib/staleChunkReload.js'
 import '../../styles/components/security-pdf-action.css'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')
@@ -72,6 +73,8 @@ export default function SecurityPdfButton({ kind, options, disabled = false }) {
           : t('admin.securityPdf.listLocalNotice', { reference: listMeta?.reference ?? '' }),
       )
     } catch (error) {
+      // Recargando por un chunk viejo: la descarga se vuelve a tocar en la versión nueva.
+      if (isStaleChunkReloadPending()) return
       setFailed(isChunkLoadError(error) ? 'stale' : 'retry')
     } finally {
       setBusy(false)

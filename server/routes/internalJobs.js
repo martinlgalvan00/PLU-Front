@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { Router } from 'express'
 import { runDomainMaintenanceJob } from '../jobs/domainMaintenanceJob.js'
 import { runTicketOrderReminderJob } from '../jobs/ticketOrderReminderJob.js'
+import { runTicketProofReminderJob } from '../jobs/ticketProofReminderJob.js'
 import { runEmailDispatchJob } from '../jobs/emailDispatchJob.js'
 import { runTicketRevealMailJob } from '../jobs/ticketRevealMailJob.js'
 import { runMembershipRenewalJob } from '../jobs/membershipRenewalJob.js'
@@ -90,6 +91,14 @@ function buildJobDefinitions(run) {
       enabled: (env) => env.TICKET_ORDER_REMINDER_JOB_ENABLED !== 'false',
       run: (ctx) => run.ticketOrderReminder({ client: ctx.client, env: ctx.env }),
     },
+    // Recordatorio a quien aprueba: foto de transferencia de entradas con 30
+    // min sin aprobar. Uno por compra y por persona (idempotencia del outbox).
+    {
+      key: 'ticket-proof-reminder',
+      everyMs: 5 * MINUTE,
+      enabled: (env) => env.TICKET_PROOF_REMINDER_JOB_ENABLED !== 'false',
+      run: (ctx) => run.ticketProofReminder({ client: ctx.client, prisma: ctx.prisma, env: ctx.env }),
+    },
     // Alarmas por mail a los administradores (comprobantes sin revisar, pagos
     // trabados, mails con QR rebotados, tareas paradas, conexiones de la base).
     {
@@ -168,6 +177,7 @@ function resolveRunners(runners = {}) {
     emailDispatch: runners.emailDispatch ?? runEmailDispatchJob,
     ticketReveal: runners.ticketReveal ?? runTicketRevealMailJob,
     ticketOrderReminder: runners.ticketOrderReminder ?? runTicketOrderReminderJob,
+    ticketProofReminder: runners.ticketProofReminder ?? runTicketProofReminderJob,
     membershipRenewal: runners.membershipRenewal ?? runMembershipRenewalJob,
     opsWatchdog: runners.opsWatchdog ?? runOpsWatchdogJob,
     mercadoPagoOAuthRefresh: runners.mercadoPagoOAuthRefresh ?? runMercadoPagoOAuthRefreshJob,

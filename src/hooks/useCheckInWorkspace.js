@@ -27,7 +27,7 @@ import {
 } from '../lib/offlineCheckinDb.js'
 import { createCoalescer } from './useBroadcastTopic.js'
 import { ApiError } from '../lib/api.js'
-import { checkInTicketById, lookupCheckinCredentials } from '../services/ticketApi.js'
+import { checkInTicketById, enableTicketForToday, lookupCheckinCredentials } from '../services/ticketApi.js'
 import { credentialOpensZone } from '../services/securityZoneService.js'
 import { WARMUP_ZONE_SCOPE } from '../lib/warmupAccess.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
@@ -248,6 +248,7 @@ async function guardLocalAdmission(result, eventSlug, zoneScope = null) {
       registrationId: result.kind === 'registration' ? (result.registrationId ?? null) : null,
       accessUsageMode: ticket.accessUsageMode ?? result.ticket?.accessUsageMode ?? null,
       accessWindowKey: ticket.accessWindowKey ?? result.ticket?.accessWindowKey ?? null,
+      credentialScopes: ticket.credentialScopes ?? result.ticket?.credentialScopes ?? null,
       zoneScope,
     })
     if (!found) return result
@@ -1189,10 +1190,15 @@ export function useCheckInWorkspace({
       : {
           qrToken: target.qrToken ?? row.qrToken ?? null,
           qrHash: row.qrHash ?? null,
-          windowKey: ticketLocalWindowKey({
-            accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
-            accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
-          }),
+          windowKey: ticketLocalWindowKey(
+            {
+              accessUsageMode: row.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
+              accessWindowKey: row.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+              credentialScopes: row.credentialScopes ?? target.ticket?.credentialScopes ?? null,
+            },
+            undefined,
+            zoneScope,
+          ),
         }
     if (!marker.registrationId && !marker.qrToken && !marker.qrHash) return
     void markCheckedInLocally(eventSlug, marker).catch(() => {})
@@ -1252,6 +1258,7 @@ export function useCheckInWorkspace({
     return {
       accessUsageMode: row?.accessUsageMode ?? null,
       accessWindowKey: row?.accessWindowKey ?? null,
+      credentialScopes: row?.credentialScopes ?? null,
     }
   }
 
@@ -1547,7 +1554,9 @@ export function useCheckInWorkspace({
   async function handleScanCheckIn() {
     if (!scanResult?.canCheckIn || !canCheckIn || checkInLockRef.current) return
 
-    if (scanResult.kind === 'ticket') {
+    // Recién habilitada para hoy: la vigencia que trae la ficha es la de antes
+    // (vencida, otro día). Decide el servidor con la excepción ya grabada.
+    if (scanResult.kind === 'ticket' && !scanResult.enabledToday) {
       const temporalOutcome = ticketTemporalOutcome(scanResult.row ?? scanResult.ticket)
       if (temporalOutcome) {
         const temporalResult = { ...scanResult, outcome: temporalOutcome, canCheckIn: false }
@@ -1632,6 +1641,7 @@ export function useCheckInWorkspace({
           ? {
               accessUsageMode: ticket?.accessUsageMode ?? target.ticket?.accessUsageMode ?? null,
               accessWindowKey: ticket?.accessWindowKey ?? target.ticket?.accessWindowKey ?? null,
+              credentialScopes: ticket?.credentialScopes ?? target.ticket?.credentialScopes ?? null,
             }
           : {}),
       })
@@ -1870,6 +1880,31 @@ export function useCheckInWorkspace({
       scanResult.status === 'usada' ||
       Boolean(scanResult.ticket?.checkedInAt))
 
+  /**
+   * «Habilitar para hoy»: entrada pagada rechazada por vigencia (vencida, otro
+   * día, todavía no). Deja la vigencia individual hasta el final de la jornada
+   * (misma excepción que el informe de escaneos; no reemite el QR) y la ficha
+   * queda lista para reintentar el ingreso con un toque. Sólo con señal: la
+   * excepción la graba el servidor. El error lo muestra la ficha.
+   */
+  async function handleEnableToday(reason) {
+    const ticketId = scanResult?.ticket?.id ?? scanResult?.row?.ticketId ?? null
+    if (scanResult?.kind !== 'ticket' || !ticketId || checkInLockRef.current) return
+    checkInLockRef.current = true
+    setScanBusy(true)
+    try {
+      await enableTicketForToday(ticketId, reason)
+      setScanResult((current) =>
+        current && (current.ticket?.id ?? current.row?.ticketId) === ticketId
+          ? { ...current, enabledToday: true, canCheckIn: true }
+          : current,
+      )
+    } finally {
+      checkInLockRef.current = false
+      setScanBusy(false)
+    }
+  }
+
   async function handleForceCheckIn(force, reason) {
     // Ref y no estado: dos toques seguidos llegan antes de que `scanBusy`
     // se vea en el render y mandaban dos excepciones.
@@ -1999,6 +2034,7 @@ export function useCheckInWorkspace({
     feedbackPrefs,
     handleCheckIn,
     handleEnableTicket,
+    handleEnableToday,
     handleForceCheckIn,
     handleHistorySelect,
     handleRejectTicket,

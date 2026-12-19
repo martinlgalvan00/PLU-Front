@@ -254,6 +254,8 @@ describe('organizador: cuentas de seguridad', () => {
       expect(propio.body.activity.map((row) => row.userId)).toEqual([guardA.id])
       expect(propio.body.activity[0].activeSessions).toBe(1)
       expect(JSON.stringify(propio.body)).not.toContain('ua-b')
+      // Los responsables de Seguridad (cuentas del panel de PLU) no se le listan.
+      expect(propio.body.coordinators).toEqual([])
 
       expect(
         notAssigned(await call(ctx, 'GET', `/api/auth/security-users/access-activity?eventId=${B.id}`)),

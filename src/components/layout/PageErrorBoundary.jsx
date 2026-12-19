@@ -2,7 +2,11 @@ import { Component } from 'react'
 import PageErrorState from '../ui/PageErrorState.jsx'
 import { isChunkLoadError } from '../../lib/lazyWithRetry.js'
 import { reportClientError } from '../../lib/clientErrorReporter.js'
-import { shouldReloadForStaleChunk } from '../../lib/staleChunkReload.js'
+import {
+  isStaleChunkReloadPending,
+  reloadForStaleChunk,
+  shouldReloadForStaleChunk,
+} from '../../lib/staleChunkReload.js'
 
 /**
  * Aísla el fallo de render de una vista.
@@ -32,6 +36,8 @@ export default class PageErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
+    // La página ya se está recargando por un chunk viejo: el error es eco de eso.
+    if (isStaleChunkReloadPending()) return
     console.error(
       `[PLU] Fallo de render en la vista "${this.props.resetKey}"`,
       error,
@@ -54,7 +60,7 @@ export default class PageErrorBoundary extends Component {
         online: navigator.onLine !== false,
       })
     ) {
-      window.location.reload()
+      reloadForStaleChunk()
     }
   }
 
@@ -69,6 +75,8 @@ export default class PageErrorBoundary extends Component {
   }
 
   render() {
+    // Sin pantalla de error por un instante antes de que la recarga se la lleve.
+    if (this.state.error && isStaleChunkReloadPending()) return null
     if (this.state.error) {
       return (
         <PageErrorState

@@ -228,7 +228,8 @@ export const EspectadorZonaIncorrecta = {
 export const NoEncontrada = {
   args: {
     status: 'not_found',
-    label: 'Credencial no encontrada',
+    label: 'Entrada no encontrada',
+    next: 'Con ese QR no pasa. Buscalo por DNI o nombre; si no aparece, derivá a la mesa.',
     Icon: CircleAlert,
     scanId: 5,
   },

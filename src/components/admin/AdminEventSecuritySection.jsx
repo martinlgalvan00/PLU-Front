@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Mail, Pencil, Plus, QrCode, Search, Shield, ShieldOff, UserPlus } from 'lucide-react'
 import Pill from '../ui/Pill.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
@@ -9,8 +9,21 @@ import SecurityPdfButton from './SecurityPdfButton.jsx'
 import SecurityTeamBuilder from './SecurityTeamBuilder.jsx'
 import SecurityTeamDelivery from './SecurityTeamDelivery.jsx'
 import StaffProfileSheet from './StaffProfileSheet.jsx'
+import {
+  DoorCoordinatorList,
+  DoorReadinessDetail,
+  DoorReadinessPill,
+  DoorReadinessSummary,
+} from './DoorTeamReadiness.jsx'
+import { useSecurityAccessActivity } from '../../hooks/useSecurityAccessActivity.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { getSecurityAccessActivityRequest } from '../../lib/api.js'
 import { securityEventClosesAt } from '../../lib/securityEventWindow.js'
+import {
+  coordinatorReadiness,
+  countDoorReadiness,
+  doorAccountReadiness,
+} from '../../services/securityAccessActivity.js'
 import {
   SECURITY_TEAM_MAX,
   countUnassignedActive,
@@ -43,6 +56,8 @@ export default function AdminEventSecuritySection({
   onAssignMember,
   onListSecurityUsers,
   onListZones,
+  // Actividad de ingreso del equipo (tablero «¿listo?»). Inyectable para stories y tests.
+  onLoadAccess = getSecurityAccessActivityRequest,
   // Avisa hacia arriba que el equipo cambió. Las zonas viven en otro componente
   // y leen las mismas cuentas: sin esto, una cuenta recién creada no aparecía
   // como pendiente de asignar hasta recargar la sección.
@@ -52,7 +67,7 @@ export default function AdminEventSecuritySection({
   reloadToken = 0,
   directory = null,
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const memberIdRef = useRef(1)
   const teamSubmittingRef = useRef(false)
   const shared = directory != null
@@ -92,8 +107,33 @@ export default function AdminEventSecuritySection({
     (options) => onCreateSecurityAccessLink(credentialUserId, options),
     [onCreateSecurityAccessLink, credentialUserId],
   )
+  // Tablero «Equipo de puerta: ¿listo?»: quién ya entró y a quién destrabar.
+  const access = useSecurityAccessActivity({
+    enabled: canManageUsers,
+    eventId,
+    onLoad: onLoadAccess,
+    refreshKey: reloadToken,
+  })
+  const whenFormatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'America/Argentina/Buenos_Aires',
+      }),
+    [locale],
+  )
+  const when = (iso) => whenFormatter.format(new Date(iso))
+  const readinessOf = (user) =>
+    access.byUser ? doorAccountReadiness(user, access.byUser.get(user.id)) : null
 
   const activeCount = users.filter((user) => user.status === 'active').length
+  const coordinators = access.coordinators ?? []
+  const readinessCounts = access.byUser
+    ? countDoorReadiness([...users.map(readinessOf), ...coordinators.map(coordinatorReadiness)])
+    : null
   const unassignedActive = countUnassignedActive(users)
   const roster = orderSecurityRoster(users)
   const visibleRoster = rosterQuery.trim()
@@ -337,10 +377,38 @@ export default function AdminEventSecuritySection({
       } else {
         setOperationError(`${user.email} · ${message}`)
       }
+      access.reload()
     } catch {
       setOperationError(t('admin.eventEditor.security.credentialEmailError'))
     } finally {
       setSendingEmailId(null)
+    }
+  }
+
+  // Copia el link vigente sin emitir otro (no corta a quien ya lo usa). Si no
+  // hay uno o el navegador no deja copiar, se abre la credencial para copiarlo
+  // a mano o generarlo.
+  async function handleCopyAccessLink(user) {
+    setOperationError('')
+    setOperationNotice('')
+    try {
+      const result = await onCreateSecurityAccessLink(user.id, { read: true })
+      if (!result?.url) throw new Error('sin link')
+      await navigator.clipboard.writeText(result.url)
+      setOperationNotice(t('admin.eventEditor.security.readiness.copied', { name: user.name }))
+    } catch {
+      setCredentialUser(user)
+    }
+  }
+
+  async function handleCopyGate(person) {
+    setOperationError('')
+    setOperationNotice('')
+    try {
+      await navigator.clipboard.writeText(person.gateUrl)
+      setOperationNotice(t('admin.eventEditor.security.readiness.copied', { name: person.name }))
+    } catch {
+      setOperationNotice(person.gateUrl)
     }
   }
 
@@ -508,7 +576,13 @@ export default function AdminEventSecuritySection({
           <strong>{t('admin.eventEditor.security.emptyTitle')}</strong>
           <span>{t('admin.eventEditor.security.empty')}</span>
         </div>
-      ) : hasRoster ? (
+      ) : null}
+
+      {readinessCounts && !loading && !loadError && (users.length > 0 || coordinators.length > 0) ? (
+        <DoorReadinessSummary counts={readinessCounts} t={t} />
+      ) : null}
+
+      {loading || (!loadError && users.length === 0 && !builderVisible) ? null : hasRoster ? (
         <div className="admin-event-security__roster">
           <div className="admin-event-security__roster-head">
             <span>{t('admin.eventEditor.security.rosterTitle')}</span>
@@ -592,6 +666,7 @@ export default function AdminEventSecuritySection({
             {visibleRoster.map((user) => {
               const active = user.status === 'active'
               const canAssign = canManageUsers && onAssignMember && zones.length > 0
+              const readiness = readinessOf(user)
               return (
                 <li key={user.id} className="admin-event-security__item">
                   <AdminIdentityCell
@@ -621,11 +696,15 @@ export default function AdminEventSecuritySection({
                       {user.securityZone?.name || t('admin.eventEditor.security.rosterNoZone')}
                     </span>
                   )}
-                  <Pill tone={active ? 'success' : 'neutral'}>
-                    {active
-                      ? t('admin.eventEditor.security.canEnter')
-                      : t('admin.eventEditor.security.cannotEnter')}
-                  </Pill>
+                  {readiness ? (
+                    <DoorReadinessPill state={readiness} t={t} />
+                  ) : (
+                    <Pill tone={active ? 'success' : 'neutral'}>
+                      {active
+                        ? t('admin.eventEditor.security.canEnter')
+                        : t('admin.eventEditor.security.cannotEnter')}
+                    </Pill>
+                  )}
                   {canManageUsers && (
                     <div className="admin-event-security__item-actions">
                       {onUpdateSecurityUserProfile ? (
@@ -667,11 +746,29 @@ export default function AdminEventSecuritySection({
                       />
                     </div>
                   )}
+                  <DoorReadinessDetail
+                    activity={access.byUser?.get(user.id)}
+                    busy={Boolean(sendingEmailId || pendingStatusId) || deactivatingAll}
+                    state={readiness}
+                    t={t}
+                    user={user}
+                    when={when}
+                    onCopyLink={
+                      !eventEnded && onCreateSecurityAccessLink ? () => void handleCopyAccessLink(user) : null
+                    }
+                    onResend={
+                      !eventEnded && onCreateSecurityAccessLink ? () => void handleResendEmail(user) : null
+                    }
+                  />
                 </li>
               )
             })}
           </ul>
         </div>
+      ) : null}
+
+      {!loading && !loadError ? (
+        <DoorCoordinatorList coordinators={coordinators} onCopyGate={handleCopyGate} t={t} when={when} />
       ) : null}
 
       {editingUser ? (
@@ -690,7 +787,10 @@ export default function AdminEventSecuritySection({
           user={credentialUser}
           key={credentialUser.id}
           onGenerate={generateCredential}
-          onClose={() => setCredentialUser(null)}
+          onClose={() => {
+            setCredentialUser(null)
+            access.reload()
+          }}
         />
       )}
     </section>

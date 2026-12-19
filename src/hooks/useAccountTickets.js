@@ -91,7 +91,9 @@ export function offlineTicketsFromWallets(wallets) {
         accessActivatedAt: ticket.accessActivatedAt ?? null,
         validFrom: ticket.validFrom ?? null,
         validUntil: ticket.validUntil ?? null,
-        entered: Boolean(ticket.checkedInAt),
+        // Un QR con puerta y calor que el servidor da por vivo después de
+        // entrar por la puerta todavía abre el calor: no se esconde.
+        entered: Boolean(ticket.checkedInAt) && ticket.credentialState !== 'live',
       })
     }
   }

@@ -38,6 +38,26 @@ const DUE_ORDER_SELECT = `
   )
 `
 
+// Lo que el mail necesita para decir qué vale cada QR (días, par de
+// entrenador, 1 día a elección). Si la base no lo tiene, sale el de siempre.
+const DUE_ORDER_SELECT_WITH_VALIDITY = `
+  id, buyer_name, buyer_email, reference, status, updated_at, event_id,
+  event:events(id, title, slug, starts_at, venue, ticket_reveal_lead_minutes),
+  tickets(
+    id, ticket_code, qr_token, gate_code, attendee_name, status,
+    credential_label, is_primary_credential, valid_from, valid_until,
+    bundle_id, credential_scopes, qr_validity_mode, access_activated_at,
+    ticket_types(name, qr_validity_mode, ticket_type_days(event_days(id, label, date, day_index)))
+  )
+`
+
+function validityReadCanRetry(error) {
+  if (!error) return false
+  if (isMissingSchemaColumn(error) || isMissingRelation(error)) return true
+  const message = String(error.message ?? '')
+  return error.code === 'PGRST201' || /could not embed|more than one relationship/i.test(message)
+}
+
 // El registro de este mail ya existía y quedó cerrado: el proveedor lo
 // entregó, lo rebotó o el despachador agotó los intentos. Volver a pedirlo
 // no cambia nada, y como el job toma las órdenes más viejas primero, una
@@ -67,7 +87,10 @@ export async function loadDueTicketRevealOrders(client, { limit = DEFAULT_BATCH_
   }
   const ids = (claimed.data ?? []).map((row) => row?.id ?? row).filter(Boolean)
   if (ids.length === 0) return []
-  const rows = await client.from('ticket_orders').select(DUE_ORDER_SELECT).in('id', ids)
+  let rows = await client.from('ticket_orders').select(DUE_ORDER_SELECT_WITH_VALIDITY).in('id', ids)
+  if (validityReadCanRetry(rows.error)) {
+    rows = await client.from('ticket_orders').select(DUE_ORDER_SELECT).in('id', ids)
+  }
   if (rows.error) {
     if (isMissingSchemaColumn(rows.error)) return null
     throw rows.error

@@ -210,6 +210,8 @@ export default function CheckInAppPage({
   canCheckIn,
   canEnableTickets = false,
   canForceCheckIn = false,
+  /** Administrador de Seguridad o admin: «Habilitar para hoy» en un rechazo por vigencia. */
+  canEnableToday = false,
   /** Administrador o Administrador de Seguridad: pestaña Métricas. */
   canViewMetrics = false,
   eventDays = [],
@@ -502,9 +504,11 @@ export default function CheckInAppPage({
       canCheckIn={canCheckIn}
       canEnableTickets={canEnableTickets}
       canForceCheckIn={canForceCheckIn}
+      canEnableToday={canEnableToday}
       locale={locale}
       onDismiss={workspace.dismissScanResult}
       onEnableTicket={workspace.handleEnableTicket}
+      onEnableToday={workspace.handleEnableToday}
       // Toda cuenta de puerta aprueba: sin permiso de Finanzas, por «Aprobar
       // QRs» (necesita señal, como en el puesto).
       onOpenDoorQueue={canResolvePurchases ? setApproveQuery : null}

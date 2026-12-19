@@ -57,6 +57,10 @@ Vercel no despliega ramas distintas de `dev` y `main`.
 El procedimiento, las compuertas de CI, las protecciones de ramas y el rollback
 están documentados en [docs/DEPLOYMENT_FLOW.md](./docs/DEPLOYMENT_FLOW.md).
 
+Durante un evento, `ops/deploy-freeze.json` declara las ventanas sin deploys a
+`main`: el check `Deploy freeze` falla en esos horarios salvo con la etiqueta
+`urgente` (ver la sección "Congelamiento de deploys" del mismo documento).
+
 ---
 
 ## Funcionalidades desarrolladas

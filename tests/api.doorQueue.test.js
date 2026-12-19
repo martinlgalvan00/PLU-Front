@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../server/app.js'
 import { readSessionFromRequest } from '../server/services/sessionService.js'
 import { listen } from './integration/helpers/supabaseTestClient.js'
+import { HttpError } from '../server/lib/errors.js'
 
 vi.mock('../server/services/sessionService.js', () => ({
   readSessionFromRequest: vi.fn(),
@@ -199,6 +200,49 @@ describe('GET /door-queue/:eventSlug', () => {
             queueRow(),
             queueRow({ id: 'o-2', tickets: [{ attendee_name: 'Otro', attendee_dni: '40999888' }] }),
           ]),
+        },
+      },
+    )
+  })
+
+  it('marca la pendiente que repite una compra aprobada, sin mandar el mail', async () => {
+    const listApprovedForBuyers = vi.fn(async () => [
+      queueRow({ id: 'o-ok', reference: 'TORD-OK1234', status: 'aprobado' }),
+    ])
+    await withQueueApp(
+      async ({ get }) => {
+        const body = await (await get(`/door-queue/${PITBULL}`)).json()
+        expect(listApprovedForBuyers).toHaveBeenCalledWith(EVENT_ID, {
+          athleteIds: [undefined],
+          emails: ['camila@example.com'],
+        })
+        expect(body.orders[0].duplicateOf).toMatchObject({ reference: 'TORD-OK1234', total: 1 })
+        expect(JSON.stringify(body)).not.toContain('camila@example.com')
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [queueRow({ status: 'pendiente' })]),
+          listApprovedForBuyers,
+        },
+      },
+    )
+  })
+
+  it('si no puede leer las aprobadas, la fila sale igual', async () => {
+    await withQueueApp(
+      async ({ get }) => {
+        const response = await get(`/door-queue/${PITBULL}`)
+        expect(response.status).toBe(200)
+        const body = await response.json()
+        expect(body.orders).toHaveLength(1)
+        expect(body.orders[0].duplicateOf).toBeUndefined()
+      },
+      {
+        repo: {
+          listDoorQueue: vi.fn(async () => [queueRow({ status: 'pendiente' })]),
+          listApprovedForBuyers: vi.fn(async () => {
+            throw new Error('caída')
+          }),
         },
       },
     )
@@ -963,19 +1007,50 @@ describe('Aprobar QRs: dar de baja y deshacer', () => {
 
   it('sin comprobante (efectivo) cancela la compra abierta en vez de rechazarla', async () => {
     const reject = vi.fn()
-    const cancel = vi.fn(async () => ({ order: { ...rejectedOrder, status: 'cancelado' } }))
+    const cancel = vi.fn()
+    const cancelOpen = vi.fn(async () => ({ order: { ...rejectedOrder, status: 'cancelado' }, reasonSaved: true }))
     await withQueueApp(
       async ({ post }) => {
         const response = await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'No vino a pagar' })
         expect(response.status).toBe(200)
         expect(await response.json()).toEqual({ orderId: ORDER_ID, status: 'cancelado' })
         expect(reject).not.toHaveBeenCalled()
-        expect(cancel).toHaveBeenCalledWith(ORDER_ID, 'No vino a pagar', expect.any(String))
+        // Nunca la cancelación que también anula aprobadas.
+        expect(cancel).not.toHaveBeenCalled()
+        expect(cancelOpen).toHaveBeenCalledWith(ORDER_ID, 'No vino a pagar', expect.any(String))
       },
       {
         repo: {
           reject,
           cancel,
+          cancelOpen,
+          findOrderForDoorApproval: vi.fn(async () =>
+            queuedOrder({ manual_payment_channel: 'cash_pitbull', payment_proof_path: null }),
+          ),
+        },
+      },
+    )
+  })
+
+  // Auditoría 13/12: otro guardia la aprueba entre la lectura (pendiente) y
+  // la cancelación. La cancelación se niega con la fila trabada: 409, sin mail.
+  it('si otro guardia la aprobó en el medio, el rechazo no la anula: 409 y sin mail', async () => {
+    const cancel = vi.fn()
+    const cancelOpen = vi.fn(async () => {
+      throw new HttpError(409, 'Esta compra ya no está pendiente.')
+    })
+    await withQueueApp(
+      async ({ post, send }) => {
+        const response = await post(`/orders/${ORDER_ID}/door-reject`, { reason: 'No vino a pagar' })
+        expect(response.status).toBe(409)
+        expect(cancel).not.toHaveBeenCalled()
+        expect(cancelOpen).toHaveBeenCalledTimes(1)
+        expect(send).not.toHaveBeenCalled()
+      },
+      {
+        repo: {
+          cancel,
+          cancelOpen,
           findOrderForDoorApproval: vi.fn(async () =>
             queuedOrder({ manual_payment_channel: 'cash_pitbull', payment_proof_path: null }),
           ),

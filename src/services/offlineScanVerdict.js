@@ -3,6 +3,7 @@ import { offlineDocumentLabel } from '../lib/offlineDocument.js'
 import { TICKET_VALIDITY_STATUS, ticketValidityStatus } from '../lib/ticketValidity.js'
 import { competitorAccessWindowKey, ticketRequiresLiveDoor } from '../lib/ticketValidityPolicy.js'
 import { WARMUP_ZONE_SCOPE, offlineWarmupAccess } from '../lib/warmupAccess.js'
+import { ticketEntryIsWarmupApart } from '../lib/ticketEntryZone.js'
 import {
   applyTicketZoneOutcome,
   athleteDoorWindowOutcome,
@@ -49,7 +50,12 @@ export function buildOfflineScanResult(found, zoneScope) {
   // Las demás zonas siguen con su regla (una vez por QR y día).
   const bundleSiblingUsed =
     kind === 'ticket' && Boolean(found.bundleSibling) && (zoneScope == null || zoneScope === 'gate_tickets')
-  const alreadyUsed = Boolean(entry.checkedInAt) || entry.checkedInLocally || bundleSiblingUsed
+  // Un QR que abre la puerta y la entrada en calor tiene en el calor su propio
+  // ingreso del día (20280131): ahí cuenta ése, no el de la puerta.
+  const warmupApart = kind === 'ticket' && ticketEntryIsWarmupApart(entry.credentialScopes, zoneScope)
+  const alreadyUsed = warmupApart
+    ? Boolean(entry.warmupCheckedInAt) || Boolean(entry.warmupCheckedInLocally)
+    : Boolean(entry.checkedInAt) || entry.checkedInLocally || bundleSiblingUsed
 
   if (kind === 'ticket') {
     if (ticketRequiresLiveDoor(entry)) {

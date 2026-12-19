@@ -23,3 +23,21 @@ describe('recarga ante chunks de un deploy anterior', () => {
     expect(shouldReloadForStaleChunk({ storage })).toBe(false)
   })
 })
+
+describe('recarga por chunk viejo en curso', () => {
+  it('marca la recarga como en curso por unos segundos y llama a recargar', async () => {
+    const { isStaleChunkReloadPending, reloadForStaleChunk, __resetStaleChunkReload } = await import(
+      '../src/lib/staleChunkReload.js'
+    )
+    __resetStaleChunkReload()
+    expect(isStaleChunkReloadPending()).toBe(false)
+    let reloaded = 0
+    reloadForStaleChunk(() => {
+      reloaded += 1
+    })
+    expect(reloaded).toBe(1)
+    expect(isStaleChunkReloadPending()).toBe(true)
+    expect(isStaleChunkReloadPending(Date.now() + 60_000)).toBe(false)
+    __resetStaleChunkReload()
+  })
+})

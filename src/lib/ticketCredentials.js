@@ -50,15 +50,14 @@ export function isDefaultSpectatorCredentials(credentials) {
 }
 
 /**
- * El par del entrenador. No es una plantilla estética: es el reparto real
- * —tribuna + entrada en calor— y tenerlo en un botón evita que alguien arme
- * la mitad y venda una entrada de entrenador que no abre el calentamiento.
+ * El pase del entrenador: UN solo QR que abre la tribuna y la entrada en
+ * calor. Entra una vez por día por la puerta general y una vez por día al
+ * calor, cada ingreso con su clave (`ticketEntryZone.js`). Con dos QRs la
+ * gente creía que eran uno por día. Tenerlo en un botón evita que alguien
+ * arme la mitad y venda un pase que no abre el calentamiento.
  */
 export function coachTicketCredentials() {
-  return [
-    { label: 'Espectador', zoneScopes: ['gate_tickets'] },
-    { label: 'ENTRENADOR', zoneScopes: ['athletes_coaches'] },
-  ]
+  return [{ label: 'ENTRENADOR', zoneScopes: ['gate_tickets', 'athletes_coaches'] }]
 }
 
 /** Normaliza una credencial suelta. No inventa: sin zonas válidas queda vacía. */

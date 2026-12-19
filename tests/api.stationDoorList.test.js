@@ -285,6 +285,51 @@ describe('GET /api/tickets/checkin/station/:slug/door-list', () => {
     }
   })
 
+  // Auditoría 13/12: el tope se chequeaba antes y se contaba después de
+  // entregar, así que una ráfaga de la misma cuenta pasaba entera.
+  it('diez pedidos simultáneos de la misma cuenta: seis listas y cuatro 429', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession())
+    loadDoorSheet.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return {
+        eventId: EVENT_ID,
+        event: { slug: 'torneo-a', title: 'Torneo A', startsAt: null },
+        days: [],
+        rows: SHEET_ROWS,
+      }
+    })
+    const inserts = []
+    const server = listen(appWith(supabaseDouble({ inserts })))
+    try {
+      const statuses = await Promise.all(Array.from({ length: 10 }, () => download(server).then((r) => r.status)))
+      expect(statuses.filter((status) => status === 200)).toHaveLength(6)
+      expect(statuses.filter((status) => status === 429)).toHaveLength(4)
+      expect(loadDoorSheet).toHaveBeenCalledTimes(6)
+      expect(inserts).toHaveLength(6)
+    } finally {
+      loadDoorSheet.mockReset()
+      server.close()
+    }
+  })
+
+  it('una ráfaga con la base caída no gasta lugares', async () => {
+    readSessionFromRequest.mockResolvedValue(securitySession())
+    loadDoorSheet.mockRejectedValue({ status: 503, message: 'base ocupada' })
+    const server = listen(appWith(supabaseDouble()))
+    try {
+      const statuses = await Promise.all(Array.from({ length: 8 }, () => download(server).then((r) => r.status)))
+      expect(statuses.every((status) => status === 503 || status === 429)).toBe(true)
+      expect(statuses.filter((status) => status === 503).length).toBeGreaterThanOrEqual(6)
+      sheet()
+      for (let index = 0; index < 6; index += 1) {
+        expect((await download(server)).status).toBe(200)
+      }
+      expect((await download(server)).status).toBe(429)
+    } finally {
+      server.close()
+    }
+  })
+
   it('no baja la lista de otro evento ni la baja una cuenta que no es de puerta', async () => {
     readSessionFromRequest.mockResolvedValue(securitySession())
     sheet()

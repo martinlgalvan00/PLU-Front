@@ -13,7 +13,9 @@ import {
   LogOut,
   History,
   QrCode,
+  RotateCcw,
   ScanLine,
+  Search,
   ShieldCheck,
   UserCheck,
   WifiOff,
@@ -64,6 +66,7 @@ import {
   scanStationOffline,
   securityStationAccessError,
   stationFailureIsOutage,
+  stationReentryVerdict,
 } from '../services/securityStation.js'
 import { parsePracticeScan, practicePerson } from '../lib/practiceQr.js'
 import { parsePurchaseScan } from '../lib/purchaseScan.js'
@@ -79,6 +82,7 @@ import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
 import DoorSaleButton from '../components/admin/DoorSaleButton.jsx'
 import DoorQueueButton from '../components/admin/DoorQueueButton.jsx'
 import DoorQueueSheet from '../components/admin/DoorQueueSheet.jsx'
+import { stationRejection, stationScanFormat } from '../services/stationRejection.js'
 
 const ACCESS_REFRESH_MS = 60_000
 // El resultado (con el nombre y la foto de quien pasó) no queda en pantalla
@@ -96,6 +100,10 @@ const STATION_BRIEF = new Set([
   'entry_verified',
   // Ingreso que quedó en duda y se reconoció: ámbar con "hace X s".
   'replayed_admission',
+  // Ya entró hoy por la puerta: ámbar con «Dejar reingresar» (20280201100000).
+  'reentry',
+  // Reingreso registrado: pasa, sin sumar otro ingreso.
+  'reentered',
   'offline',
   'offline_not_found',
   'offline_door_code',
@@ -364,6 +372,23 @@ export default function SecurityStationPage({
     clearTimerRef.current = setTimeout(() => setScan(NO_SCAN), RESULT_CLEAR_MS)
   }, [])
 
+  // «Ya ingresó» de alguien que entró HOY por esta puerta → ámbar con «Dejar
+  // reingresar» (no en el molinete: no hay quién coteje). Guarda el código
+  // para el reingreso.
+  const withReentry = useCallback(
+    (result, code, { typedDni = false, feedback = undefined } = {}) => {
+      if (kiosk) return result
+      const next = stationReentryVerdict(result, {
+        zoneScope: zoneScopeRef.current,
+        verifiesEntry: verifiesEntryRef.current,
+      })
+      return next.outcome === 'reentry'
+        ? { ...next, reentry: { code, typedDni: Boolean(typedDni), feedback } }
+        : next
+    },
+    [kiosk],
+  )
+
   const lockStation = useCallback(
     (reason) => {
       lockedRef.current = true
@@ -536,19 +561,27 @@ export default function SecurityStationPage({
         gate: zoneName || null,
       })
       if (!activeRef.current || lockedRef.current) return result.outcome
-      showScan({
-        outcome: result.outcome,
-        person: result.person,
-        previous: result.previous,
-        listAt: result.listAt,
-        local: Boolean(result.local),
-      })
-      playCheckinFeedback(result.outcome, feedback)
+      const shown = withReentry(
+        {
+          outcome: result.outcome,
+          person: result.person,
+          previous: result.previous,
+          listAt: result.listAt,
+          local: Boolean(result.local),
+          byThisPhone: Boolean(result.byThisPhone),
+          format: stationScanFormat(code),
+          ...(result.replaced ? { replaced: true } : {}),
+        },
+        code,
+        { feedback },
+      )
+      showScan(shown)
+      playCheckinFeedback(shown.outcome, feedback)
       void readOffline()
       if (kiosk && result.outcome === 'queued_offline') await pulseTurnstile()
       return result.outcome
     },
-    [eventSlug, kiosk, pulseTurnstile, readOffline, showScan, zoneName],
+    [eventSlug, kiosk, pulseTurnstile, readOffline, showScan, withReentry, zoneName],
   )
 
   /** Registra el ingreso: directo en el molinete, o al confirmar la ficha. */
@@ -633,13 +666,19 @@ export default function SecurityStationPage({
         if (!activeRef.current || lockedRef.current) return
         updateDeadline(result.closesAt)
         if (lockedRef.current) return
-        showScan({
-          ...normalizeStationScan(result),
-          viaDni,
-          dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
-        })
+        const shown = withReentry(
+          {
+            ...normalizeStationScan(result),
+            viaDni,
+            dni: viaDni ? (parseStationDniCode(code)?.dni ?? null) : null,
+            format: stationScanFormat(code),
+          },
+          code,
+          { typedDni: typedDni && viaDni, feedback },
+        )
+        showScan(shown)
         playCheckinFeedback(
-          result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome,
+          shown.outcome === 'checked_in' ? 'checkin_ok' : shown.outcome,
           feedback,
         )
         if (stationOutcomeAdmits(result.outcome)) {
@@ -691,7 +730,7 @@ export default function SecurityStationPage({
             pendingScanRef.current = null
             forgetStationPending(eventSlug)
           }
-        } else showScan({ ...NO_SCAN, outcome })
+        } else showScan({ ...NO_SCAN, outcome, format: stationScanFormat(code) })
       } finally {
         scanningRef.current = false
         if (activeRef.current) setBusy(false)
@@ -709,6 +748,7 @@ export default function SecurityStationPage({
       showScan,
       syncOffline,
       updateDeadline,
+      withReentry,
       zoneName,
     ],
   )
@@ -771,6 +811,62 @@ export default function SecurityStationPage({
     }
     void commitScan(current.code, current.feedback, { typedDni: current.typedDni })
   }, [admitPractice, closeCandidate, commitScan])
+
+  /**
+   * «Dejar reingresar»: quien ya entró hoy vuelve a pasar. No registra otro
+   * ingreso (los conteos no cambian): el servidor lo revalida y lo deja en la
+   * auditoría. Sin señal, va a la cola como reingreso y se audita al volver.
+   */
+  const reenterScan = useCallback(async () => {
+    const current = scan.reentry
+    if (!current?.code || scanningRef.current || lockedRef.current || access !== 'ready') return
+    scanningRef.current = true
+    setBusy(true)
+    const { code, typedDni, feedback } = current
+    const keep = { person: scan.person, previous: scan.previous }
+    try {
+      let shown
+      const offlineReentry = async () => {
+        const local = await scanStationOffline({
+          eventSlug,
+          code,
+          zoneScope: zoneScopeRef.current,
+          gate: zoneName || null,
+          reentry: true,
+        })
+        return { ...NO_SCAN, ...local, person: local.person ?? keep.person, previous: local.previous ?? keep.previous }
+      }
+      if (!navigator.onLine || Date.now() < degradedUntilRef.current) {
+        shown = parseStationDniCode(code) ? { ...NO_SCAN, outcome: 'offline_dni' } : await offlineReentry()
+      } else {
+        try {
+          const response = await scanSecurityStation(eventSlug, code, { reenter: true, typedDni })
+          updateDeadline(response.closesAt)
+          const normalized = normalizeStationScan(response)
+          shown = { ...normalized, person: normalized.person ?? keep.person, previous: normalized.previous ?? keep.previous }
+        } catch (error) {
+          const reason = securityStationAccessError(error)
+          if (reason) {
+            lockStation(reason)
+            return
+          }
+          // Sin respuesta: el reingreso no escribe ingresos, así que ir a la
+          // cola no duplica nada (la base junta dos confirmaciones seguidas).
+          shown =
+            !parseStationDniCode(code) && (await getAllowlist(eventSlug).catch(() => null))
+              ? await offlineReentry()
+              : { ...NO_SCAN, outcome: error.status === 429 ? 'rate_limited' : 'uncertain' }
+        }
+      }
+      if (!activeRef.current || lockedRef.current) return
+      showScan(shown)
+      playCheckinFeedback(shown.outcome === 'reentered' ? 'reentered' : shown.outcome, feedback)
+      if (shown.local) void readOffline()
+    } finally {
+      scanningRef.current = false
+      if (activeRef.current) setBusy(false)
+    }
+  }, [access, eventSlug, lockStation, readOffline, scan, showScan, updateDeadline, zoneName])
 
   const rejectCandidate = useCallback(() => {
     const current = candidateRef.current
@@ -983,13 +1079,17 @@ export default function SecurityStationPage({
         ) {
           result = { ...result, outcome: 'entry_verified' }
         }
+        // Ya entró hoy por esta puerta: ámbar con «Dejar reingresar».
+        result = withReentry(result, code, { typedDni, feedback })
         if (result.outcome === 'identified') {
           // Pitido corto de "leído": quien escanea sabe sin mirar que ya está la ficha.
           playCheckinFeedback('identified', feedback)
           openCandidate(code, feedback, result)
           return
         }
-        showScan(result)
+        // Con la forma de lo escaneado, el rechazo sin ficha dice qué pasó
+        // (no es de PLU, no se leyó bien…): ver stationRejection.
+        showScan({ ...result, format: stationScanFormat(code) })
         playCheckinFeedback(result.outcome === 'checked_in' ? 'checkin_ok' : result.outcome, feedback)
         if (result.local) void readOffline()
       } finally {
@@ -1012,6 +1112,7 @@ export default function SecurityStationPage({
       showScan,
       syncOffline,
       updateDeadline,
+      withReentry,
       zoneName,
     ],
   )
@@ -1104,11 +1205,21 @@ export default function SecurityStationPage({
   const briefKey =
     !candidate && status === 'entry_verified' && resultPerson?.kind === 'athlete'
       ? 'athlete_verified'
+      : !candidate && status === 'reentry' && !scan.previous?.gate
+        ? 'reentry_no_gate'
       : usedWhen
         ? 'used_other_day'
         : STATION_BRIEF.has(status)
           ? status
           : null
+  // QR que no llevó a ninguna entrada: qué fue (no es de PLU, no se leyó,
+  // otro evento, reemplazado, no existe) en vez de un "no encontrada" mudo.
+  const rejection = !candidate && showPerson ? stationRejection(scan) : null
+  // Con señal se ofrece buscar a la persona por DNI o nombre en «Aprobar QRs».
+  // Si el veredicto salió de la lista del teléfono (todo lo que viene de ahí
+  // trae `listAt`), el servidor no respondía: la búsqueda tampoco andaría.
+  const fromList = Boolean(scan.local) || scan.listAt !== undefined
+  const canLookup = Boolean(rejection) && online && !degraded && !fromList && Boolean(onSellAtDoor)
   // Una entrada sin pagar se resuelve acá mismo si la cuenta vende en la
   // puerta: efectivo cobrado o transferencia vista, y el QR sale por mail.
   // Sin conexión no: aprobar necesita al servidor.
@@ -1124,19 +1235,30 @@ export default function SecurityStationPage({
           ? 'search'
           : scan.viaDni && scan.dni && scan.buyerPending
             ? 'buyer'
-            : null
+            : canLookup
+              ? 'lookup'
+              : null
+  // Ya entró hoy: «Dejar reingresar» con lo que se escaneó (o el DNI tipeado).
+  const reentryAction = !candidate && showPerson && status === 'reentry' && Boolean(scan.reentry?.code)
+  useEffect(() => {
+    if (!reentryAction) return
+    clearTimeout(clearTimerRef.current)
+    clearTimerRef.current = setTimeout(() => setScan(NO_SCAN), ACTION_CLEAR_MS)
+  }, [scanId, reentryAction])
   const unpaidQuery = unpaidAction
     ? String(
         scan.dni ?? scan.purchaseCode ?? (unpaidAction === 'approve' ? resultPerson?.name : '') ?? '',
       ).trim()
     : ''
+  // «Buscar por DNI o nombre» abre la búsqueda vacía, con el foco en el campo.
+  const hasAction = unpaidAction === 'lookup' || Boolean(unpaidQuery)
   // El resultado con acción no se borra a los 8 s: queda 30 s o hasta el
   // próximo escaneo, para que el guardia llegue a tocar el botón.
   useEffect(() => {
-    if (!unpaidQuery) return
+    if (!hasAction) return
     clearTimeout(clearTimerRef.current)
     clearTimerRef.current = setTimeout(() => setScan(NO_SCAN), ACTION_CLEAR_MS)
-  }, [scanId, unpaidQuery])
+  }, [scanId, hasAction])
   const customStatus = [
     'closed',
     'identified',
@@ -1162,10 +1284,12 @@ export default function SecurityStationPage({
     'uncertain',
     'preview_uncertain',
   ].includes(status)
-  const passed = status === 'checked_in' || status === 'entry_verified'
+  const passed = status === 'checked_in' || status === 'entry_verified' || status === 'reentered'
   const waiting = status === 'ready' || status === 'loading'
   const StatusIcon = status === 'identified'
     ? UserCheck
+    : status === 'reentry'
+    ? RotateCcw
     : status === 'replayed_admission'
     ? History
     : status === 'practice_ok'
@@ -1199,7 +1323,7 @@ export default function SecurityStationPage({
       : ''
     : showPerson && (scan.outcome === 'queued_offline' || scan.local) && scan.listAt
       ? t(
-          scan.outcome === 'queued_offline'
+          scan.outcome === 'queued_offline' || scan.queued
             ? 'securityGate.station.offlineNote.queued'
             : 'securityGate.station.offlineNote.local',
           { time: formatStampTime(scan.listAt, locale, doorDate()) },
@@ -1372,22 +1496,30 @@ export default function SecurityStationPage({
             // Práctica confirmada: dice qué pasaría, sin el verde de un ingreso.
             status === 'practice_ok'
               ? t('securityGate.station.practice.admitted')
+              : rejection
+              ? t(`securityGate.station.rejection.${rejection}.title`)
               : t(
                   briefKey
                     ? `securityGate.station.brief.${briefKey}`
                     : customStatus
                       ? `securityGate.station.${status}`
                       : `admin.checkin.scanner.outcome.${status}`,
-                  { seconds: scan.agoSeconds ?? 0, when: usedWhen },
+                  {
+                    seconds: scan.agoSeconds ?? 0,
+                    when: usedWhen,
+                    time: scan.previous?.at ? formatScheduleTime(scan.previous.at, locale) : '',
+                    gate: scan.previous?.gate ?? '',
+                  },
                 )
           }
           person={resultPerson}
-          previous={!candidate && showPerson ? scan.previous : null}
+          // El reingreso ya dice en el título a qué hora y por dónde entró.
+          previous={!candidate && showPerson && status !== 'reentry' ? scan.previous : null}
           scanId={candidate || showPerson ? scanId : 0}
           clearMs={
             candidate
               ? CONFIRM_TIMEOUT_MS
-              : unpaidQuery
+              : hasAction || reentryAction
                 ? ACTION_CLEAR_MS
                 : showPerson
                   ? RESULT_CLEAR_MS
@@ -1403,6 +1535,8 @@ export default function SecurityStationPage({
                       ? money(scan.buyerPending.amount, locale, scan.buyerPending.currency)
                       : '',
                 })
+              : rejection && unpaidAction !== 'search'
+              ? t(`securityGate.station.rejection.${rejection}.${canLookup ? 'next' : 'nextDesk'}`)
               : unpaidAction
               ? t(`securityGate.station.unpaidNext.${unpaidAction}`)
               : !candidate && briefKey
@@ -1417,7 +1551,7 @@ export default function SecurityStationPage({
           }
         />
         )}
-        {unpaidQuery && (
+        {hasAction && (
           <button
             type="button"
             className="btn btn--primary station-unpaid__approve"
@@ -1427,14 +1561,27 @@ export default function SecurityStationPage({
               setApproveQuery(unpaidQuery)
             }}
           >
-            <QrCode size={20} aria-hidden />
+            {unpaidAction === 'lookup' ? <Search size={20} aria-hidden /> : <QrCode size={20} aria-hidden />}
             {t(
-              unpaidAction === 'search'
+              unpaidAction === 'lookup'
+                ? 'securityGate.station.rejection.search'
+                : unpaidAction === 'search'
                 ? 'securityGate.station.unpaidSearch'
                 : unpaidAction === 'buyer'
                   ? 'securityGate.station.unpaidBuyer'
                   : 'securityGate.station.unpaidApprove',
             )}
+          </button>
+        )}
+        {reentryAction && (
+          <button
+            type="button"
+            className="btn btn--primary station-unpaid__approve"
+            disabled={busy}
+            onClick={() => void reenterScan()}
+          >
+            <RotateCcw size={20} aria-hidden />
+            {t('securityGate.station.reentryAdmit')}
           </button>
         )}
         {approveQuery !== null && (

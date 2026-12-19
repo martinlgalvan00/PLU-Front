@@ -14,8 +14,13 @@ import {
   updateSecurityUserStatusSchema,
 } from '../../src/lib/schemas/auth.js'
 import { isPendingInviteEmail, PENDING_INVITE_NAME } from '../../src/lib/staffInvitationRoute.js'
+import { buildSecurityGatePath } from '../../src/lib/securityGateRoute.js'
 import { HttpError } from '../lib/errors.js'
-import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
+import {
+  doorLoginAllowedHere,
+  OFFICIAL_APP_URL,
+  resolveDoorAccessAppUrl,
+} from '../lib/deploymentEnvironment.js'
 import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
 import { createSecurityAccessNotificationService } from '../modules/notifications/securityAccessNotificationService.js'
 import { createStaffAccountNotificationService } from '../modules/notifications/staffAccountNotificationService.js'
@@ -36,6 +41,7 @@ import {
   ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
   ACCESS_INVITE_TEMPLATE,
   classifyAppLink,
+  readLastLoginMethods,
   summarizeAccessActivity,
   summarizeAccessInvites,
 } from '../services/securityAccessActivity.js'
@@ -199,8 +205,10 @@ export function createAuthRoutes({
     brevo: brevo ?? createBrevoAdapter({ env: env ?? process.env }),
     env: env ?? process.env,
   })
+  // Links y códigos de puerta: siempre al sitio oficial, aunque el panel se
+  // use desde una preview (ver resolveDoorAccessAppUrl).
   const configuredAppUrl = (
-    resolveDeploymentAppUrl(env ?? process.env) ||
+    resolveDoorAccessAppUrl(env ?? process.env) ||
     env?.VITE_APP_URL ||
     process.env.VITE_APP_URL ||
     ''
@@ -288,6 +296,18 @@ export function createAuthRoutes({
     securityZone: {
       select: { id: true, name: true, scope: true, shiftStart: true, shiftEnd: true },
     },
+  }
+
+  // La puerta cerrada en las previews (ver doorLoginAllowedHere). Se corta
+  // antes de mirar credenciales: es una regla del deployment, no de la cuenta,
+  // así que no revela nada y no gasta un bcrypt.
+  function assertDoorLoginDeployment() {
+    if (doorLoginAllowedHere(env ?? process.env)) return
+    const host = new URL(OFFICIAL_APP_URL).host
+    throw new HttpError(403, `Este acceso funciona solo en ${host}`, {
+      code: 'door_login_production_only',
+      appUrl: OFFICIAL_APP_URL,
+    })
   }
 
   async function denyGate(req, entityId, reason) {
@@ -721,6 +741,7 @@ export function createAuthRoutes({
       try {
         const prisma = getPrisma()
         const { email, password, eventSlug, remember = false } = req.validatedBody
+        if (eventSlug) assertDoorLoginDeployment()
         const identity = {
           scope: IDENTITY_SCOPES.staffLogin,
           identity: email,
@@ -1580,8 +1601,36 @@ export function createAuthRoutes({
     }
   })
 
+  // Responsables de Seguridad con el evento asignado (los mismos que acepta
+  // coordinatesSecurityOfEvent): entran a la puerta con su clave, sin link.
+  async function listEventCoordinators(prisma, eventId) {
+    if (typeof prisma.userEventAccess?.findMany !== 'function') return []
+    const grants = await prisma.userEventAccess.findMany({
+      where: { eventId },
+      select: {
+        eventSlug: true,
+        securityTitle: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            status: true,
+            lastLoginAt: true,
+            profile: true,
+            accessRole: { select: { key: true, active: true } },
+          },
+        },
+      },
+    })
+    return grants.filter(({ user }) =>
+      ['coordinador_seguridad', 'admin_plu_arg'].includes(user?.accessRole?.key),
+    )
+  }
+
   // Cómo entró cada cuenta de puerta del evento (primer/último ingreso, sesiones
-  // abiertas, dispositivos). Solo lectura; mismos permisos que la lista de cuentas.
+  // abiertas, dispositivos, método del último ingreso, vigencia del acceso) y,
+  // para quien administra toda la organización, los responsables de Seguridad
+  // del evento. Solo lectura; mismos permisos que la lista de cuentas.
   router.get(
     '/security-users/access-activity',
     ...manageUsersGuard,
@@ -1595,15 +1644,35 @@ export function createAuthRoutes({
         assertEventAccess(req, { eventId })
 
         const where = { role: 'seguridad_plu_arg', eventId }
-        const [users, sessions] = await Promise.all([
-          prisma.user.findMany({ where, select: { id: true, lastLoginAt: true } }),
+        // Un organizador ve su equipo de puerta como hoy; los responsables de
+        // Seguridad (cuentas del panel de la organización) quedan para quien
+        // administra usuarios de toda la organización.
+        const [users, sessions, coordinatorGrants] = await Promise.all([
+          prisma.user.findMany({
+            where,
+            select: {
+              id: true,
+              lastLoginAt: true,
+              status: true,
+              eventSlug: true,
+              securityAccessCode: true,
+              securityAccessExpiresAt: true,
+            },
+          }),
           prisma.session.findMany({
             where: { user: where },
             select: { userId: true, userAgent: true, createdAt: true, expiresAt: true, revokedAt: true },
             orderBy: { createdAt: 'desc' },
             take: ACCESS_ACTIVITY_SESSION_SCAN_LIMIT,
           }),
+          isEventScoped(req) ? [] : listEventCoordinators(prisma, eventId),
         ])
+        const logins = await readLastLoginMethods(auditClient(), [
+          ...users.map((user) => user.id),
+          ...coordinatorGrants.map(({ user }) => user.id),
+        ])
+        const loginOf = (userId) =>
+          logins ? (logins.get(userId) ?? { method: null, deployment: null, at: null }) : undefined
         // El mail de acceso de cada cuenta: si llegó y a qué despliegue lleva su
         // enlace. Si el registro de mails no responde, el ingreso se informa
         // igual y la pantalla muestra el mail como "sin dato", no como fallido.
@@ -1622,14 +1691,41 @@ export function createAuthRoutes({
             invites = null
           }
         }
-        const activity = summarizeAccessActivity({ users, sessions }).map((row) => ({
-          ...row,
-          invite: invites ? (invites.get(row.userId) ?? null) : undefined,
+        const userById = new Map(users.map((user) => [user.id, user]))
+        const activity = summarizeAccessActivity({ users, sessions }).map((row) => {
+          const user = userById.get(row.userId)
+          // Solo si tiene un código emitido y hasta cuándo vale: el código nunca sale.
+          const stored = readStoredSecurityAccess(user)
+          return {
+            ...row,
+            status: user?.status ?? null,
+            accessIssued: Boolean(stored),
+            accessExpiresAt: stored ? stored.expiresAt.toISOString() : null,
+            lastLogin: loginOf(row.userId),
+            invite: invites ? (invites.get(row.userId) ?? null) : undefined,
+          }
+        })
+        const appUrl = resolveAppUrl(req)
+        const coordinators = coordinatorGrants.map(({ eventSlug, securityTitle, user }) => ({
+          userId: user.id,
+          name:
+            user.profile?.displayName ||
+            [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim() ||
+            user.email,
+          email: user.email,
+          roleKey: user.accessRole.key,
+          status: user.accessRole.active === false ? 'disabled' : user.status,
+          securityTitle: securityTitle ?? null,
+          lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
+          lastLogin: loginOf(user.id),
+          gateUrl: appUrl && eventSlug ? `${appUrl}${buildSecurityGatePath(eventSlug)}` : null,
         }))
         res.json({
           activity,
+          coordinators,
           invitesAvailable: invites != null,
-          deployment: classifyAppLink(resolveAppUrl(req)),
+          loginsAvailable: logins != null,
+          deployment: classifyAppLink(appUrl),
         })
       } catch (error) {
         next(error)
@@ -1870,6 +1966,7 @@ export function createAuthRoutes({
     async (req, res, next) => {
       res.set('Cache-Control', 'no-store')
       try {
+        assertDoorLoginDeployment()
         const prisma = getPrisma()
         const { token, code, eventSlug } = req.validatedBody
         let user = null

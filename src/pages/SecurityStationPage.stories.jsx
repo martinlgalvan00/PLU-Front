@@ -28,6 +28,8 @@ const stationCommits = []
 const stationDenials = []
 /** Todo pedido al endpoint del puesto (preview, ingreso o rechazo). */
 const stationPosts = []
+/** «Dejar reingresar» que llegaron al servidor (no son ingresos). */
+const stationReentries = []
 
 function mockStation(scanResponse, { zoneScope } = {}) {
   return () => {
@@ -35,6 +37,7 @@ function mockStation(scanResponse, { zoneScope } = {}) {
     stationCommits.length = 0
     stationDenials.length = 0
     stationPosts.length = 0
+    stationReentries.length = 0
     globalThis.fetch = async (input, init) => {
       const url = String(typeof input === 'string' ? input : (input?.url ?? ''))
       const snapshot = {
@@ -47,12 +50,23 @@ function mockStation(scanResponse, { zoneScope } = {}) {
         if (url.endsWith('/allowlist') || url.endsWith('/sync')) return new Response(null, { status: 503 })
         return json(snapshot)
       }
+      // «Aprobar QRs» abierto desde un rechazo: la búsqueda arranca vacía.
+      if (url.includes('/api/tickets/door-queue/')) return json({ orders: [] })
       if (url.endsWith('/api/tickets/checkin/station')) {
         const body = JSON.parse(init?.body ?? '{}')
         stationPosts.push(body.code)
         if (body.mode === 'deny') {
           stationDenials.push(body.code)
           return json({ outcome: 'denied_by_staff', ...snapshot })
+        }
+        if (body.mode === 'reenter') {
+          stationReentries.push(body.code)
+          return json({
+            ...scanResponse,
+            outcome: 'reentered',
+            reentry: { at: new Date().toISOString(), replayed: false },
+            ...snapshot,
+          })
         }
         if (body.mode === 'preview' && !PREVIEW_FINAL.has(scanResponse.outcome)) {
           return json({ outcome: 'identified', person: scanResponse.person, ...snapshot })
@@ -230,6 +244,37 @@ export const EscaneoYaIngreso = {
       expect(canvas.getByText('Ingresó a las 10:20 por Puerta principal')).toBeInTheDocument(),
     )
     await expect(canvas.getByRole('status')).toHaveTextContent('Ya ingresó')
+  },
+}
+
+/**
+ * Reingreso del día: ya entró hoy por la puerta y salió. Ámbar con la hora y
+ * la puerta, la persona para cotejar y «Dejar reingresar»; no suma otro ingreso.
+ */
+export const EscaneoReingreso = {
+  args: { zoneName: 'Puerta principal' },
+  beforeEach: mockStation(
+    {
+      outcome: 'already_used',
+      reentry: true,
+      person: { kind: 'ticket', name: 'Lucía Ferreyra', credential: 'GENERAL', detail: 'DNI ···4821' },
+      previous: { at: ENTERED_TODAY_AT, gate: 'Puerta principal' },
+    },
+    { zoneScope: 'gate_tickets' },
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = await confirmEntry(await scanByCode(canvasElement))
+    await waitFor(() =>
+      expect(canvas.getByRole('status')).toHaveTextContent('Reingreso · entró hoy a las 10:20 por Puerta principal'),
+    )
+    await expect(canvas.getByText('Lucía Ferreyra')).toBeInTheDocument()
+    await expect(canvas.getByText(/···4821/)).toBeInTheDocument()
+    const commitsBefore = stationCommits.length
+    await userEvent.click(canvas.getByRole('button', { name: 'Dejar reingresar' }))
+    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Reingreso registrado'))
+    await expect(stationReentries).toHaveLength(1)
+    await expect(stationCommits).toHaveLength(commitsBefore)
+    await expect(canvas.queryByRole('button', { name: 'Dejar reingresar' })).toBeNull()
   },
 }
 
@@ -663,3 +708,65 @@ export const DniFrenoDeBusquedas = {
     await expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).toBeNull()
   },
 }
+
+/*
+ * Rechazos sin ficha (13/12): cada uno dice qué fue y ofrece buscar a la
+ * persona por DNI o nombre en «Aprobar QRs». Ninguno muestra datos de nadie.
+ */
+const REJECTION_TOKEN = 'c0ffee00-1234-4abc-8def-0123456789ab'
+// Pegado entero, como lo entrega un lector: el campo tipeado da formato de
+// código de puerta y no deja escribir un token completo.
+const REJECTION_LINK = `https://www.powerliftingunited.ar/credencial?credencial=${REJECTION_TOKEN}&tipo=ticket`
+
+function rejectionStory(code, response, title, extra) {
+  return {
+    args: { zoneName: 'Puerta principal', eventTitle: 'Pitbull Classic 2026', onSellAtDoor: async () => ({}) },
+    beforeEach: mockStation(response),
+    play: async ({ canvasElement }) => {
+      const canvas = await scanByCode(canvasElement, code)
+      const verdict = await canvas.findByText(title, { selector: 'strong' }, { timeout: 10000 })
+      await waitFor(() => expect(verdict).toBeVisible())
+      const search = canvas.getByRole('button', { name: 'Buscar por DNI o nombre' })
+      await expect(search).toBeVisible()
+      await expect(canvas.queryByRole('button', { name: /confirmar ingreso/i })).toBeNull()
+      await extra?.(canvas, search)
+    },
+  }
+}
+
+export const RechazoNoEsDePlu = rejectionStory(
+  'https://example.com/promo',
+  { outcome: 'invalid' },
+  'Este QR no es una entrada de PLU',
+)
+
+export const RechazoNoSeLeyoBien = rejectionStory(
+  `https://www.powerliftingunited.ar/credencial?credencial=${REJECTION_TOKEN.slice(0, 13)}`,
+  { outcome: 'invalid' },
+  'No se leyó bien: acercá la pantalla o subí el brillo',
+)
+
+export const RechazoOtroEvento = rejectionStory(
+  REJECTION_LINK,
+  { outcome: 'other_event' },
+  'Este QR es de otro evento',
+)
+
+export const RechazoQrReemplazado = rejectionStory(
+  REJECTION_LINK,
+  { outcome: 'invalid', reason: 'reissued' },
+  'Este QR fue reemplazado: pedí el último que le llegó por mail',
+)
+
+/** «Buscar por DNI o nombre» abre «Aprobar QRs» con el foco en la búsqueda, vacía. */
+export const RechazoEntradaNoEncontrada = rejectionStory(
+  REJECTION_LINK,
+  { outcome: 'not_found' },
+  'Entrada no encontrada',
+  async (canvas, search) => {
+    await userEvent.click(search)
+    const field = await within(document.body).findByLabelText(/dni, nombre, mail o código/i, {}, { timeout: 10000 })
+    await waitFor(() => expect(field).toHaveFocus())
+    await expect(field).toHaveValue('')
+  },
+)

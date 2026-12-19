@@ -76,6 +76,10 @@ vi.mock('../src/lib/api.js', async (importOriginal) => ({
 }))
 
 beforeEach(() => {
+  // Todo el archivo corre en NOW: los componentes que miran el reloj real
+  // (afiliación que vence el 31/12) dejaban de ofrecer los pasos en 2027.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
   window.localStorage.clear()
   resetUiFlags()
   document.documentElement.removeAttribute('data-assist')
@@ -112,7 +116,10 @@ function renderLayerWithTours(props = {}) {
   )
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 /** Geometría en la que la barra fija de la portada se considera visible. */
 function scrolledIntoStickyRange() {

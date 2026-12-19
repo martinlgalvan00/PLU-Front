@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runTicketRevealMailJob } from '../server/jobs/ticketRevealMailJob.js'
+import {
+  loadDueTicketRevealOrders,
+  runTicketRevealMailJob,
+} from '../server/jobs/ticketRevealMailJob.js'
 
 const NOW = new Date('2026-11-02T15:00:00.000Z')
 
@@ -155,5 +158,39 @@ describe('ticketRevealMailJob', () => {
     })
 
     expect(markRevealed).not.toHaveBeenCalled()
+  })
+})
+
+describe('lectura de órdenes del mail con la vigencia de cada QR', () => {
+  function clientWith(results) {
+    const selects = []
+    return {
+      selects,
+      rpc: async () => ({ data: [{ id: 'o1' }], error: null }),
+      from: () => ({
+        select(columns) {
+          selects.push(columns)
+          return { in: async () => results[selects.length - 1] }
+        },
+      }),
+    }
+  }
+
+  it('pide los días del tipo y el par de credenciales', async () => {
+    const client = clientWith([{ data: [{ id: 'o1' }], error: null }])
+    expect(await loadDueTicketRevealOrders(client)).toEqual([{ id: 'o1' }])
+    expect(client.selects).toHaveLength(1)
+    expect(client.selects[0]).toContain('ticket_type_days')
+    expect(client.selects[0]).toContain('bundle_id')
+  })
+
+  it('si la base no tiene esa relación, sale con la lectura de siempre', async () => {
+    const client = clientWith([
+      { data: null, error: { code: 'PGRST200', message: 'Could not find a relationship' } },
+      { data: [{ id: 'o1' }], error: null },
+    ])
+    expect(await loadDueTicketRevealOrders(client)).toEqual([{ id: 'o1' }])
+    expect(client.selects).toHaveLength(2)
+    expect(client.selects[1]).not.toContain('ticket_type_days')
   })
 })

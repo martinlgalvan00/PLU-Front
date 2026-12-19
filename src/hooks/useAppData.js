@@ -2782,13 +2782,13 @@ export function useAppData() {
   // La asignación se persiste y se vuelve a validar en Express. El fallback
   // local queda únicamente para la sesión demo.
   const updateUserRoleAction = useCallback(
-    async (userId, nextRole, eventIds) => {
+    async (userId, nextRole, eventIds, options) => {
       if (isDemoSession(session)) {
         setUsers((current) => updateUserRole(current, userId, nextRole))
         return users.find((user) => user.id === userId) ?? null
       }
 
-      const { user } = await updateStaffUserRoleRequest(userId, nextRole, eventIds)
+      const { user } = await updateStaffUserRoleRequest(userId, nextRole, eventIds, options)
       setUsers((current) => current.map((item) => (item.id === user.id ? user : item)))
       return user
     },

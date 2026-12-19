@@ -141,13 +141,68 @@ function sortKey(entry) {
   return Date.parse(entry.proofUploadedAt ?? entry.createdAt ?? '') || 0
 }
 
+const PENDING_KINDS = new Set(['proof', 'cash', 'no_proof'])
+
+/** Qué compra: cuántas entradas de cada tipo (por credencial principal). */
+function purchaseShape(row) {
+  const counts = new Map()
+  for (const ticket of attendeeTickets(row)) {
+    const type = ticket.ticket_types?.name ?? ''
+    counts.set(type, (counts.get(type) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([type, count]) => `${count}×${type}`)
+    .join('|')
+}
+
+function sameBuyer(a, b) {
+  if (a.buyer_athlete_id && a.buyer_athlete_id === b.buyer_athlete_id) return true
+  const email = foldText(a.buyer_email)
+  return Boolean(email) && email === foldText(b.buyer_email)
+}
+
+/**
+ * La misma compra ya aprobada para quien espera en la fila (12/12: 23 de 42
+ * pendientes eran eso). Pasa cuando el comprador prueba otra vez —efectivo y
+ * después transferencia, dos clics— y una de las dos se aprueba: la otra queda
+ * esperando para siempre y tapa a la gente que sí está en la puerta.
+ *
+ * Mismo comprador (cuenta o mail) y mismas entradas. No decide: quien compra
+ * de nuevo para el otro día compra lo mismo, por eso la fila muestra cuándo
+ * fue la aprobada y cuántos ya entraron con ella.
+ */
+export function findApprovedTwin(row, approvedRows) {
+  const shape = purchaseShape(row)
+  if (!shape) return null
+  const twin = (approvedRows ?? []).find(
+    (other) =>
+      other.id !== row.id &&
+      other.status === 'aprobado' &&
+      sameBuyer(row, other) &&
+      purchaseShape(other) === shape,
+  )
+  if (!twin) return null
+  const tickets = attendeeTickets(twin)
+  return {
+    reference: twin.reference ?? null,
+    createdAt: twin.created_at ?? null,
+    total: tickets.length,
+    entered: tickets.filter((ticket) => Boolean(ticket.access_activated_at)).length,
+  }
+}
+
 /**
  * @param {Array<object>} rows  filas de `ticket_orders` con `tickets(...)`
  * @param {string} [query]
  * @returns las entradas, la más reciente primero (la foto recién subida
  *   arriba: es quien está esperando ahora en la puerta).
  */
-export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [], coverage = null } = {}) {
+export function buildDoorQueue(
+  rows,
+  query = '',
+  { buyerAthleteIds = [], approvedRows = [], coverage = null } = {},
+) {
   const seen = new Set()
   const buyers = new Set((buyerAthleteIds ?? []).filter(Boolean))
   const entries = (rows ?? [])
@@ -156,8 +211,17 @@ export function buildDoorQueue(rows, query = '', { buyerAthleteIds = [], coverag
       seen.add(row.id)
       return matches(row, query, buyers)
     })
-    .map((row) => toEntry(row, query, coverage))
-    .sort((a, b) => sortKey(b) - sortKey(a))
+    .map((row) => {
+      const entry = toEntry(row, query, coverage)
+      if (!PENDING_KINDS.has(entry.kind)) return entry
+      const twin = findApprovedTwin(row, approvedRows)
+      return twin ? { ...entry, duplicateOf: twin } : entry
+    })
+    // Las posibles duplicadas van al final: arriba, quien de verdad espera.
+    .sort(
+      (a, b) =>
+        Number(Boolean(a.duplicateOf)) - Number(Boolean(b.duplicateOf)) || sortKey(b) - sortKey(a),
+    )
   // Una compra vencida sólo explica a quien no tiene otra: si la persona
   // volvió a comprar, la vigente es la que se mira.
   const live = entries.filter((entry) => entry.kind !== 'expired')
