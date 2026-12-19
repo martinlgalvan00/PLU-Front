@@ -717,3 +717,151 @@ describe('cambio de rol en lote (/api/users/bulk-role)', () => {
     expect(status).toBe(401)
   })
 })
+
+describe('cambio de rol de alguien con acceso a la puerta de eventos', () => {
+  // 12/12: pasar a una coordinadora de Seguridad a Administrador le borró los
+  // eventos asignados y con ellos el único login que tenía. Datos inventados.
+  const EVENT_A = '11111111-1111-4111-8111-111111111111'
+  const EVENT_B = '22222222-2222-4222-8222-222222222222'
+
+  function withGrants(prisma, grants) {
+    prisma.userEventAccess = {
+      findMany: async ({ where }) =>
+        grants
+          .filter((grant) =>
+            where?.userId?.in ? where.userId.in.includes(grant.userId) : grant.userId === where?.userId,
+          )
+          .map((grant) => ({ ...grant })),
+      deleteMany: async ({ where }) => {
+        const before = grants.length
+        for (let index = grants.length - 1; index >= 0; index -= 1) {
+          const grant = grants[index]
+          if (grant.userId !== where.userId) continue
+          if (where.eventId?.notIn && where.eventId.notIn.includes(grant.eventId)) continue
+          grants.splice(index, 1)
+        }
+        return { count: before - grants.length }
+      },
+      createMany: async () => ({ count: 0 }),
+      updateMany: async () => ({ count: 0 }),
+    }
+    return prisma
+  }
+
+  const coordinator = () => ({
+    id: 'usr-coord',
+    email: 'coordinacion@pluarg.test',
+    passwordHash: null,
+    role: 'operador_plu_arg',
+    status: 'active',
+    accessRole: { key: 'coordinador_seguridad', scope: 'event', active: true, permissions: [] },
+    profile: { firstName: 'Coordinación', lastName: 'Prueba' },
+    eventId: null,
+    eventSlug: null,
+  })
+
+  async function changeRole(prisma, body) {
+    const target = listen(createApp({ prisma, env: ENV }))
+    try {
+      const cookie = await loginAdmin(target.url)
+      const response = await fetch(`${target.url}/api/users/usr-coord/role`, {
+        method: 'PATCH',
+        headers: authHeaders(cookie),
+        body: JSON.stringify(body),
+      })
+      return { status: response.status, body: await response.json() }
+    } finally {
+      await target.close()
+    }
+  }
+
+  const grantsFor = () => [
+    { userId: 'usr-coord', eventId: EVENT_A, eventSlug: 'torneo-a', securityTitle: null },
+    { userId: 'usr-coord', eventId: EVENT_B, eventSlug: 'torneo-b', securityTitle: null },
+  ]
+
+  it('la respuesta informa los eventos que pierde al pasar a un rol global', async () => {
+    const grants = grantsFor()
+    const prisma = withGrants(createPrismaDouble([await buildAdmin('admin_maximal'), coordinator()]), grants)
+
+    const { status, body } = await changeRole(prisma, { roleKey: 'admin_plu_arg' })
+
+    expect(status).toBe(200)
+    expect(body.removedEventAccess).toEqual([
+      { eventId: EVENT_A, eventSlug: 'torneo-a' },
+      { eventId: EVENT_B, eventSlug: 'torneo-b' },
+    ])
+    expect(grants).toEqual([])
+  })
+
+  it('a Administrador puede conservar sus eventos en el mismo paso', async () => {
+    const grants = grantsFor()
+    const prisma = withGrants(createPrismaDouble([await buildAdmin('admin_maximal'), coordinator()]), grants)
+
+    const { status, body } = await changeRole(prisma, { roleKey: 'admin_plu_arg', keepEventAccess: true })
+
+    expect(status).toBe(200)
+    expect(body.removedEventAccess).toEqual([])
+    expect(grants).toHaveLength(2)
+    expect(body.user.eventAccess.map((grant) => grant.eventId)).toEqual([EVENT_A, EVENT_B])
+  })
+
+  it('otro rol global no los conserva aunque se pida: la regla no cambia', async () => {
+    const grants = grantsFor()
+    const prisma = withGrants(createPrismaDouble([await buildAdmin('admin_maximal'), coordinator()]), grants)
+
+    const { status, body } = await changeRole(prisma, { roleKey: 'plu_arg', keepEventAccess: true })
+
+    expect(status).toBe(200)
+    expect(body.removedEventAccess).toHaveLength(2)
+    expect(grants).toEqual([])
+  })
+
+  it('el listado de usuarios dice con qué entró por última vez quien tiene eventos', async () => {
+    const prisma = withGrants(
+      createPrismaDouble([await buildAdmin('admin_maximal'), coordinator()]),
+      grantsFor(),
+    )
+    prisma.user.findMany = async () => prisma._state.users
+    const logs = [
+      {
+        organization_id: '00000000-0000-4000-8000-000000000001',
+        entity_type: 'staff_user',
+        entity_id: 'usr-coord',
+        action: 'auth.login_succeeded',
+        metadata: { method: 'athlete_password', deployment: 'production' },
+        created_at: '2026-12-12T10:00:00.000Z',
+      },
+    ]
+    const supabaseAdmin = {
+      from() {
+        const filters = []
+        const query = {
+          insert: async () => ({ error: null }),
+          select: () => query,
+          eq: (column, value) => {
+            filters.push((row) => row[column] === value)
+            return query
+          },
+          in: (column, values) => {
+            filters.push((row) => values.includes(row[column]))
+            return query
+          },
+          order: () => query,
+          limit: async () => ({ data: logs.filter((row) => filters.every((keep) => keep(row))), error: null }),
+        }
+        return query
+      },
+    }
+    const target = listen(createApp({ prisma, env: ENV, supabaseAdmin }))
+    try {
+      const cookie = await loginAdmin(target.url)
+      const response = await fetch(`${target.url}/api/users`, { headers: authHeaders(cookie) })
+      const { users } = await response.json()
+      expect(users.find((user) => user.id === 'usr-coord').lastLoginMethod).toBe('athlete_password')
+      expect(users.find((user) => user.id === 'usr-admin').lastLoginMethod).toBeUndefined()
+    } finally {
+      await target.close()
+    }
+  })
+})

@@ -1310,6 +1310,7 @@ export default {
     connectionError: 'Could not connect to the server. Try again in a few seconds.',
     tooManyAttempts: 'Too many attempts. Wait a few minutes before trying again.',
     accessUnavailable: 'Ask the event administrator to enable access to your station.',
+    productionOnly: 'This access only works on www.powerliftingunited.ar. Open your link there.',
     station: {
       // Unpaid ticket: opens Approve QRs already searching for this person.
       unpaidApprove: 'Approve their purchase',

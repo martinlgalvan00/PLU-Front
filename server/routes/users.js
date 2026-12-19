@@ -38,6 +38,7 @@ import {
   tempPasswordExpiry,
 } from '../services/passwordService.js'
 import { fetchSupabaseEventsByIds } from '../services/securityEventService.js'
+import { readLastLoginMethods } from '../services/securityAccessActivity.js'
 import { revokeSessionsForUser, serializeUser } from '../services/sessionService.js'
 import { revokeSupabaseBridge } from '../services/supabaseAuthBridge.js'
 import {
@@ -179,8 +180,25 @@ async function replaceUserEventAccess(prisma, getSupabaseAdmin, { userId, eventI
 // Cola común del cambio de rol (individual y en lote): aplica el rol, lo deja en
 // auditoría y corta las sesiones abiertas para que el próximo request se
 // resuelva con la matriz nueva. Las validaciones previas son de quien llama.
-async function applyRoleChange(prisma, getSupabaseAdmin, { actorId, target, accessRole, eventIds }) {
+async function applyRoleChange(
+  prisma,
+  getSupabaseAdmin,
+  { actorId, target, accessRole, eventIds, keepEventAccess = false },
+) {
   const beforeRoleKey = target.accessRole?.key ?? target.role
+  // Los eventos que tenía, para informar cuáles pierde con el cambio: el 12/12
+  // pasar a una coordinadora a Administrador le borró el único login que tenía
+  // (su clave de atleta por el link de la puerta del evento) sin que nadie lo viera.
+  const grantsBefore =
+    typeof prisma.userEventAccess?.findMany === 'function'
+      ? await prisma.userEventAccess.findMany({
+          where: { userId: target.id },
+          select: { eventId: true, eventSlug: true },
+        })
+      : []
+  // Solo el Administrador general puede seguir figurando en el equipo de
+  // Seguridad de un evento sin ser un rol por evento (ver isEventMemberAdmin).
+  const keepsGrants = keepEventAccess && isEventMemberAdmin({ accessRole })
   const updated = await prisma.user.update({
     where: { id: target.id },
     data: {
@@ -201,7 +219,11 @@ async function applyRoleChange(prisma, getSupabaseAdmin, { actorId, target, acce
 
   // Salir del rol por evento borra sus eventos asignados: si no, volver a asignarlo
   // meses después le devolvería en silencio acceso a eventos que ya no recordamos.
-  if (!isEventScopedRole(accessRole) && typeof prisma.userEventAccess?.deleteMany === 'function') {
+  if (
+    !isEventScopedRole(accessRole) &&
+    !keepsGrants &&
+    typeof prisma.userEventAccess?.deleteMany === 'function'
+  ) {
     await prisma.userEventAccess.deleteMany({ where: { userId: target.id } })
   }
 
@@ -221,11 +243,28 @@ async function applyRoleChange(prisma, getSupabaseAdmin, { actorId, target, acce
     admin: getSupabaseAdmin?.() ?? null,
   })
 
+  const kept = isEventScopedRole(accessRole)
+    ? new Set(eventAccess.map((grant) => grant.eventId))
+    : keepsGrants
+      ? new Set(grantsBefore.map((grant) => grant.eventId))
+      : new Set()
+  const removedEventAccess = grantsBefore
+    .filter((grant) => !kept.has(grant.eventId))
+    .map(({ eventId, eventSlug }) => ({ eventId, eventSlug }))
+
   const user = serializeUser(updated.accessRole?.key ? updated : { ...updated, accessRole })
   if (isEventScopedRole(accessRole)) {
-    return { ...user, eventAccess }
+    return { user: { ...user, eventAccess }, removedEventAccess }
   }
-  return user
+  // Administrador que conserva sus equipos de Seguridad: la lista de usuarios
+  // los muestra (GET / los suma igual para este rol).
+  if (isEventMemberAdmin({ accessRole })) {
+    return {
+      user: { ...user, eventAccess: grantsBefore.filter((grant) => kept.has(grant.eventId)) },
+      removedEventAccess,
+    }
+  }
+  return { user, removedEventAccess }
 }
 
 async function auditStatusChange(prisma, { actorId, userId, beforeStatus, afterStatus }) {
@@ -385,9 +424,23 @@ export function createUserRoutes({
           }
         }
       }
+      // Con qué entró por última vez quien tiene eventos asignados: el cambio de
+      // rol avisa si su único login era la clave de atleta por el link de la puerta.
+      let logins = null
+      const grantedIds = [...new Set(grants.map((grant) => grant.userId))]
+      if (grantedIds.length > 0) {
+        try {
+          logins = await readLastLoginMethods(getSupabaseAdmin?.(), grantedIds)
+        } catch {
+          logins = null
+        }
+      }
       res.json({
         users: users.map((user) => {
-          const serialized = serializeUser(user)
+          const serialized = {
+            ...serializeUser(user),
+            ...(logins?.has(user.id) ? { lastLoginMethod: logins.get(user.id).method } : {}),
+          }
           // serializeUser solo publica eventAccess de los roles por evento (es
           // también la forma de la sesión). Para el Administrador general se suma
           // acá: no le cambia el alcance, dice en qué equipos de Seguridad figura.
@@ -660,14 +713,16 @@ export function createUserRoutes({
           throw new HttpError(400, 'Asigná Seguridad desde el evento correspondiente.')
         }
 
-        const user = await applyRoleChange(prismaClient, getSupabaseAdmin, {
+        const { user, removedEventAccess } = await applyRoleChange(prismaClient, getSupabaseAdmin, {
           actorId: req.auth.user.id,
           target,
           accessRole,
           eventIds: req.validatedBody.eventIds,
+          keepEventAccess: req.validatedBody.keepEventAccess,
         })
 
-        res.json({ user })
+        // `removedEventAccess`: eventos que perdió con el cambio (vacío si ninguno).
+        res.json({ user, removedEventAccess })
       } catch (error) {
         next(error)
       }
@@ -723,12 +778,12 @@ export function createUserRoutes({
               continue
             }
 
-            const user = await applyRoleChange(prismaClient, getSupabaseAdmin, {
+            const { user, removedEventAccess } = await applyRoleChange(prismaClient, getSupabaseAdmin, {
               actorId: req.auth.user.id,
               target,
               accessRole,
             })
-            results.push({ userId, status: 'updated', user })
+            results.push({ userId, status: 'updated', user, removedEventAccess })
           } catch (error) {
             results.push({
               userId,

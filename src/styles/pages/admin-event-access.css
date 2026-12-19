@@ -81,3 +81,25 @@
   font-size: 12.5px;
   margin: var(--space-sm, 10px) 0 0;
 }
+
+/* Aviso de cambio de rol con acceso a la puerta (RoleChangeAccessDialog). */
+.admin-event-access__icon--warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.admin-event-access__keep {
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-top: var(--space-xs, 6px);
+}
+
+.admin-user-delete-dialog__copy .admin-event-access__warning {
+  border-left: 2px solid var(--color-warning-text);
+  color: var(--color-text-primary, inherit);
+  font-weight: 600;
+  padding-left: 10px;
+}
+
+.admin-event-access__item--static {
+  cursor: default;
+}

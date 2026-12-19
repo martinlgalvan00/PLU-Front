@@ -411,10 +411,13 @@ export function resetStaffPasswordRequest(userId, sendEmail = true) {
   })
 }
 
-export function updateStaffUserRoleRequest(userId, roleKey, eventIds) {
+// `keepEventAccess`: al pasar a Administrador, conservar los eventos en los que
+// figura en el equipo de Seguridad. La respuesta trae `removedEventAccess`.
+export function updateStaffUserRoleRequest(userId, roleKey, eventIds, { keepEventAccess = false } = {}) {
   return apiPatch(`/api/users/${encodeURIComponent(userId)}/role`, {
     roleKey,
     ...(Array.isArray(eventIds) ? { eventIds } : {}),
+    ...(keepEventAccess ? { keepEventAccess: true } : {}),
   })
 }
 

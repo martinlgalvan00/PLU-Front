@@ -1,6 +1,6 @@
 import { createEmailDispatcher } from './emailDispatcher.js'
 import { buildSecurityGatePath } from '../../../src/lib/securityGateRoute.js'
-import { resolveDeploymentAppUrl } from '../../lib/deploymentEnvironment.js'
+import { resolveDoorAccessAppUrl } from '../../lib/deploymentEnvironment.js'
 
 /**
  * securityAccessNotificationService.js — PLU ARG
@@ -22,7 +22,9 @@ export function createSecurityAccessNotificationService({
   env = process.env,
 }) {
   const mailer = dispatcher ?? createEmailDispatcher({ repository, brevo, env })
-  const appUrl = (resolveDeploymentAppUrl(env) || env.VITE_APP_URL || '').replace(/\/$/, '')
+  // El link de la puerta lleva al sitio oficial aunque el alta se haga desde
+  // una preview, donde la puerta está cerrada.
+  const appUrl = (resolveDoorAccessAppUrl(env) || env.VITE_APP_URL || '').replace(/\/$/, '')
 
   return function notifySecurityAccess({
     user,
