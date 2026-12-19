@@ -178,7 +178,8 @@ function ticketAddonCatalog(rules) {
 }
 import { isSafeStorageObjectPath, validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
-import { createDoorCodeAttemptGuard, doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
+import { doorCodeAttempts, memberCodeAttempts } from '../lib/doorCodeAttempts.js'
+import { createSharedQuota } from '../lib/defense/sharedQuota.js'
 import { isMemberCodeInput } from '../../shared/spokenMemberCode.js'
 import { canonicalDni, parseStationDniCode } from '../../shared/stationDniCode.js'
 import { checkinZoneScope, enteredToday, verifiesTodaysEntry } from '../../shared/securityZoneScope.js'
@@ -3173,7 +3174,13 @@ export function createTicketRoutes({
           res.json({ orderId, status: result?.order?.status ?? 'rechazado' })
           return
         }
-        const result = await repo().cancel(orderId, reason, actor(req))
+        // cancelOpen, no cancel: si otro guardia la aprobó después de la
+        // lectura de arriba, la cancelación se niega (409) en vez de anular
+        // una entrada cobrada.
+        const result = await repo().cancelOpen(orderId, reason, actor(req))
+        if (result?.reasonSaved === false) {
+          logger.warn('tickets.door_reject_reason_not_saved', { orderId })
+        }
         await notifyTicketCancelled(result, reason).catch((error) =>
           logger.warn('email.ticket_cancelled_failed', { orderId, err: error }),
         )
@@ -4641,12 +4648,13 @@ export function createTicketRoutes({
     next()
   }
 
-  const stationDoorListAttempts = createDoorCodeAttemptGuard({
-    maxFailures: 6,
+  // Seis bajadas cada 10 minutos por cuenta (regla de privacidad: no cambiar
+  // el número). Se reserva antes de entregar y es compartido entre instancias:
+  // con "chequear y contar después", pedidos simultáneos pasaban todos.
+  const stationDoorListQuota = createSharedQuota({
+    name: 'station-door-list-quota',
+    max: 6,
     windowMs: 10 * 60_000,
-    lockMs: 10 * 60_000,
-    // Compartido entre instancias: el tope de bajadas es por cuenta, no por lambda.
-    name: 'station-door-list',
   })
 
   async function stationEvent(req, eventSlug) {
@@ -5117,38 +5125,44 @@ export function createTicketRoutes({
       assertEventSlugScope(req, eventSlug)
       await stationEvent(req, eventSlug)
       const user = req.auth.user
-      const attemptKey = `door-list:${user.id}`
-      if (!stationDoorListAttempts.check(attemptKey).ok) {
+      const client = getSupabaseAdmin?.()
+      if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
+      // El lugar se reserva antes de cargar la lista (atómico y compartido) y
+      // se devuelve si la entrega falla: una base lenta (503) no gasta una de
+      // las seis bajadas, y la cuenta de la puerta la comparten varios teléfonos.
+      const slot = await stationDoorListQuota.reserve(`door-list:${user.id}`)
+      if (!slot.ok) {
         throw new HttpError(429, 'Ya bajaste la lista varias veces. Probá en unos minutos.', {
           code: 'door_list_throttled',
         })
       }
-      const client = getSupabaseAdmin?.()
-      if (!client) throw new HttpError(503, 'Supabase no está configurado en el servidor.')
-      const zoneScope = checkinZoneScope(user.securityZone?.scope ?? null)
-      const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
-      const list = projectStationDoorList(rows, { zoneScope })
-      const audit = await client.from('domain_audit_logs').insert({
-        action: 'event.station_door_list_exported',
-        entity_type: 'event',
-        entity_id: eventId,
-        actor_type: 'staff',
-        actor_id: `${user.id}:${user.email}`,
-        metadata: { eventSlug, rows: list.length, zoneScope },
-      })
-      if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
-      // Cuenta recién acá, con la lista entregada: una base lenta (503) gastaba
-      // una de las seis bajadas sin dar nada, y la cuenta de la puerta la
-      // comparten varios teléfonos.
-      await stationDoorListAttempts.record(attemptKey, false)
+      let payload
+      try {
+        const zoneScope = checkinZoneScope(user.securityZone?.scope ?? null)
+        const { eventId, event, days, rows } = await loadDoorSheet(client, eventSlug)
+        const list = projectStationDoorList(rows, { zoneScope })
+        const audit = await client.from('domain_audit_logs').insert({
+          action: 'event.station_door_list_exported',
+          entity_type: 'event',
+          entity_id: eventId,
+          actor_type: 'staff',
+          actor_id: `${user.id}:${user.email}`,
+          metadata: { eventSlug, rows: list.length, zoneScope },
+        })
+        if (audit?.error) throw new HttpError(503, 'No se pudo registrar la descarga de la lista.')
+        payload = {
+          event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },
+          zoneName: user.securityZone?.name ?? null,
+          days,
+          rows: list,
+          generatedAt: new Date().toISOString(),
+        }
+      } catch (error) {
+        await slot.release()
+        throw error
+      }
       res.set('Cache-Control', 'private, no-store')
-      res.json({
-        event: { slug: event?.slug ?? eventSlug, title: event?.title ?? '' },
-        zoneName: user.securityZone?.name ?? null,
-        days,
-        rows: list,
-        generatedAt: new Date().toISOString(),
-      })
+      res.json(payload)
     } catch (error) {
       next(error)
     }
