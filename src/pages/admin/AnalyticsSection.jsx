@@ -908,6 +908,7 @@ export default function AnalyticsSection({
   const traffic = report?.timeseries ?? null
   const flows = usage?.flows ?? []
   const elements = usage?.elements ?? []
+  const maxElementClicks = Math.max(...elements.map((element) => Number(element.clicks ?? 0)), 1)
   const loading = updating && !report
 
   useEffect(() => {
@@ -1597,15 +1598,19 @@ export default function AnalyticsSection({
                   <p className="admin-analytics__empty">{t('admin.analytics.elementsEmpty')}</p>
                 ) : (
                   <ol className="admin-analytics__ranking">
-                    {elements.map((element) => {
+                    {elements.map((element, index) => {
                       const where =
                         Number(element.paths) > 1
                           ? t('admin.analytics.elementsPaths', {
                               count: count(element.paths, locale),
                             })
                           : formatAnalyticsPath(element.sample_path, t).label
+                      const clicks = Number(element.clicks ?? 0)
                       return (
                         <li key={element.element_selector}>
+                          <span className="admin-analytics__ranking-index" aria-hidden>
+                            {index + 1}
+                          </span>
                           <div className="admin-analytics__ranking-copy">
                             <p
                               className="admin-analytics__ranking-label"
@@ -1620,6 +1625,12 @@ export default function AnalyticsSection({
                                 visitors: count(element.visitors, locale),
                               })}
                             </p>
+                            <span className="admin-analytics__ranking-track" aria-hidden>
+                              <span
+                                className="admin-analytics__ranking-fill"
+                                style={{ '--bar-fill': clicks / maxElementClicks }}
+                              />
+                            </span>
                           </div>
                           <p className="admin-analytics__flow-count">
                             <strong>{count(element.clicks, locale)}</strong>
