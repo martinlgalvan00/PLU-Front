@@ -30,13 +30,18 @@ import {
   matchRegistrationCheckoutRoute,
   pushRegistrationCheckoutRoute,
 } from './lib/registrationCheckoutRoute.js'
-import { matchAdminEventRoute } from './lib/adminEventRoute.js'
+import {
+  matchAdminEventRoute,
+  matchAdminPanelRoute,
+  pushAdminPanelRoute,
+} from './lib/adminEventRoute.js'
 import { isCanonicalPathname, resolvePathnamePublicView } from './lib/canonicalPaths.js'
 import {
   buildPublicViewPath,
   clearPublicViewPath,
   matchPublicViewPath,
   pushPublicViewPath,
+  writeResultsPath,
 } from './lib/publicViewPaths.js'
 import { readPasswordResetToken } from './lib/passwordResetRoute.js'
 import { buildSecurityGatePath, matchSecurityGateRoute } from './lib/securityGateRoute.js'
@@ -75,9 +80,9 @@ import { isEventRegistrationOpen } from './lib/eventPublicActions.js'
 import {
   eventHasBuilderLanding,
   eventHasEditorialLanding,
+  eventHasMeetLanding,
   eventHasSubmissionLanding,
   eventLandingSeo,
-  eventSubmissionLandingInPreparation,
 } from './lib/eventLanding.js'
 import { UPCOMING_EVENTS } from './lib/events.js'
 import { reconcileMercadoPagoReturn } from './services/paymentService.js'
@@ -221,6 +226,7 @@ const MembersPage = lazyWithRetry(() => import('./pages/MembersPage.jsx'))
 const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage.jsx'))
 const PitbullPage = lazyWithRetry(() => import('./pages/PitbullPage.jsx'))
 const EventLandingEditorial = lazyWithRetry(() => import('./pages/EventLandingEditorial.jsx'))
+const EventMeetPage = lazyWithRetry(() => import('./pages/EventMeetPage.jsx'))
 const SubmissionLandingPage = lazyWithRetry(() => import('./pages/SubmissionLandingPage.jsx'))
 const EventBuilderLandingPage = lazyWithRetry(() => import('./pages/EventBuilderLandingPage.jsx'))
 const EventUnderConstructionPage = lazyWithRetry(() => import('./pages/EventUnderConstructionPage.jsx'))
@@ -304,7 +310,7 @@ const IDLE_PREFETCH_VIEWS = ['events', 'results', 'members', 'records', 'tickets
 export default function App() {
   const [view, setView] = useState(() => {
     if (readPasswordResetToken()) return 'login'
-    if (matchAdminEventRoute()) return 'admin'
+    if (matchAdminEventRoute() || matchAdminPanelRoute()) return 'admin'
     return resolvePathnamePublicView()
   })
   const [adminEventWorkspaceSlug, setAdminEventWorkspaceSlug] = useState(() =>
@@ -461,6 +467,38 @@ export default function App() {
     })
     if (buildPublicViewPath('login')) pushPublicViewPath('login')
     setView('login')
+  }, [app.session, app.sessionPending, view])
+
+  // `/admin` y `/admin/eventos/:slug` abren el panel. Sin sesión de staff, el
+  // acceso es el mismo login que el resto del sitio; el staff, al entrar, ya
+  // navega a admin.
+  useEffect(() => {
+    if (app.sessionPending) return
+    if (view !== 'admin') return
+    if (canViewAdmin(app.session)) return
+
+    // El staff puede estar en modo atleta. `/admin` tiene que recuperar el
+    // panel, igual que el ítem Administración del menú de cuenta.
+    if (app.session?.role === 'athlete_plu' && app.session?.staffAvailable) {
+      let cancelled = false
+      staffReturnPendingRef.current = true
+      void app.returnToStaffContext().catch((error) => {
+        if (cancelled) return
+        staffReturnPendingRef.current = false
+        if (error?.status !== 401) {
+          console.warn('No se pudo volver al panel staff desde /admin.', error)
+        }
+        if (buildPublicViewPath('login')) pushPublicViewPath('login')
+        setView('login')
+      })
+      return () => {
+        cancelled = true
+      }
+    }
+
+    if (buildPublicViewPath('login')) pushPublicViewPath('login')
+    setView('login')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [app.session, app.sessionPending, view])
 
   // Calendario → página de un evento (y de un evento a otro) es la misma vista
@@ -652,6 +690,10 @@ export default function App() {
       // Salir de /admin/eventos/:slug tiene que soltar el slug: si no, el
       // workspace queda pegado y el listado nunca vuelve a aparecer.
       setAdminEventWorkspaceSlug(null)
+      if (matchAdminPanelRoute()) {
+        setView('admin')
+        return
+      }
       if (!isCanonicalPathname()) {
         setView('notFound')
         return
@@ -675,6 +717,7 @@ export default function App() {
         // El checkout tiene URL propia: volver a `/` es volver a la portada.
         if (current === 'competition') return 'home'
         if (current === 'notFound') return 'home'
+        if (current === 'admin') return 'home'
         if (matchPublicViewPath() == null && buildPublicViewPath(current)) return 'home'
         return current
       })
@@ -785,7 +828,7 @@ export default function App() {
       if (resolvedView === 'tickets') {
         pushTicketsRoute(resolvedOptions.eventSlug)
         setTicketEventSlug(resolvedOptions.eventSlug ?? null)
-      } else if (view === 'tickets') {
+      } else if (view === 'tickets' && resolvedView !== 'admin') {
         clearTicketsRoute()
       }
 
@@ -800,21 +843,42 @@ export default function App() {
         // Si el destino tiene URL propia la empuja él. Limpiar antes dejaba una
         // entrada "/" intermedia: desde el evento, "Inscribirme" llevaba a
         // /crear-cuenta y "Atrás" caía en la portada en vez de volver al evento.
-        if (!buildPublicViewPath(resolvedView) && resolvedView !== 'competition') {
+        if (
+          !buildPublicViewPath(resolvedView) &&
+          resolvedView !== 'competition' &&
+          resolvedView !== 'admin'
+        ) {
           clearEventPageRoute()
         }
         setEventPageSlug(null)
       }
 
-      if (buildPublicViewPath(resolvedView) && !(resolvedView === 'events')) {
+      if (resolvedView === 'results') {
+        writeResultsPath(resolvedOptions.meet)
+      } else if (buildPublicViewPath(resolvedView) && !(resolvedView === 'events')) {
         pushPublicViewPath(resolvedView)
       } else if (
         matchPublicViewPath() &&
         resolvedView !== 'tickets' &&
         resolvedView !== 'events' &&
-        resolvedView !== 'competition'
+        resolvedView !== 'competition' &&
+        resolvedView !== 'admin'
       ) {
         clearPublicViewPath()
+      }
+
+      if (resolvedView === 'admin') {
+        if (!matchAdminEventRoute() && !matchSecurityGateRoute()) {
+          pushAdminPanelRoute()
+        }
+      } else if (
+        matchAdminPanelRoute() &&
+        resolvedView !== 'tickets' &&
+        resolvedView !== 'events' &&
+        resolvedView !== 'competition'
+      ) {
+        const nextPath = buildPublicViewPath(resolvedView) ?? '/'
+        window.history.pushState({ view: resolvedView }, '', nextPath)
       }
 
       if (view === 'notFound' && resolvedView !== 'notFound') {
@@ -1104,11 +1168,17 @@ export default function App() {
           code={credential.code}
           eventSlug={credential.eventSlug}
           type={credential.type}
-          onCheckIn={app.checkInTicketAction}
-          onCheckInRegistration={app.checkInRegistrationAction}
+          onCheckIn={canCheckIn(app.session) ? app.checkInTicketAction : undefined}
+          onCheckInRegistration={
+            canCheckIn(app.session) ? app.checkInRegistrationAction : undefined
+          }
         />
       </Suspense>
     )
+  }
+
+  if (view === 'admin' && (app.sessionPending || !canViewAdmin(app.session))) {
+    return <PageLoadFallback variant="admin" />
   }
 
   if (view === 'admin' && canViewAdmin(app.session)) {
@@ -1363,8 +1433,7 @@ export default function App() {
   const showUnderConstruction =
     view === 'events' &&
     Boolean(eventPageEvent) &&
-    (isUnderConstructionEvent(eventPageEvent) ||
-      eventSubmissionLandingInPreparation(eventPageEvent))
+    isUnderConstructionEvent(eventPageEvent)
   const eventPageLandingSeo = eventPageEvent ? eventLandingSeo(eventPageEvent) : null
   const showEditorialLanding =
     !showUnderConstruction &&
@@ -1380,6 +1449,11 @@ export default function App() {
     view === 'events' &&
     Boolean(eventPageEvent) &&
     eventHasBuilderLanding(eventPageEvent)
+  const showMeetLanding =
+    !showUnderConstruction &&
+    view === 'events' &&
+    Boolean(eventPageEvent) &&
+    eventHasMeetLanding(eventPageEvent)
   const Page = showUnderConstruction
     ? EventUnderConstructionPage
     : showBuilderLanding
@@ -1388,6 +1462,8 @@ export default function App() {
     ? SubmissionLandingPage
     : showEditorialLanding
       ? EventLandingEditorial
+      : showMeetLanding
+        ? EventMeetPage
       : view === 'competition'
         ? // Checkout por URL mientras se resuelve la sesión: espera, no 404.
           PageLoadFallback
@@ -1438,6 +1514,16 @@ export default function App() {
       }
     : showEditorialLanding
     ? editorialPageProps
+    : showMeetLanding
+    ? {
+        event: eventPageEvent,
+        onNavigate: navigate,
+        onSelectEvent: selectEvent,
+        session: app.session,
+        memberships: app.memberships,
+        registrations: app.registrations,
+        checkoutAvailability: app.checkoutAvailability,
+      }
     : view === 'register'
       ? {
           createdOrder: app.createdOrder,
@@ -1628,9 +1714,9 @@ export default function App() {
       <OfflinePassLauncher session={app.session} sessionPending={app.sessionPending} />
       <DocumentMetaSync
         view={view}
-        eventSlug={view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding ? eventPageSlug : null}
+        eventSlug={view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding || showMeetLanding ? eventPageSlug : null}
         eventTitle={
-          (view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding) && eventPageSlug
+          (view === 'events' || showEditorialLanding || showSubmissionLanding || showBuilderLanding || showMeetLanding) && eventPageSlug
             ? eventPageEvent?.title
             : null
         }

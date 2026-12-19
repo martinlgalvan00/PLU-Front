@@ -57,7 +57,7 @@ import { useI18n } from '../i18n/I18nProvider.jsx'
 import { suggestWeightClass, weightClassLabelsForSex } from '../../shared/pluWeightClasses.js'
 import { getFormOptions } from '../lib/formOptions.js'
 import { isNewGymName } from '../lib/gymNormalize.js'
-import { formatShortDate, formatShortStamp, money } from '../lib/format.js'
+import { formatShortDate, formatShortStamp, money, tidyPersonName } from '../lib/format.js'
 import { describeDiscountPreviewError } from '../lib/discountPreviewError.js'
 import { resolveEventPricing } from '../lib/eventPricing.js'
 import { getStatusMeta, isRegistrationAdmitted, normalizeStatus } from '../lib/status.js'
@@ -444,7 +444,7 @@ function RegisterMembershipAside({ athlete, locale, t, total }) {
           {t('pages.register.membershipValidityNote')}
         </p>
         {athlete?.fullName ? (
-          <p className="register-membership-ticket__athlete">{athlete.fullName}</p>
+          <p className="register-membership-ticket__athlete">{tidyPersonName(athlete.fullName)}</p>
         ) : null}
         <div className="register-membership-ticket__total">
           <span>{t('pages.register.total')}</span>
@@ -1024,7 +1024,7 @@ export default function RegisterPage({
     })
     const declaredKg = carriedTotals.firstMeet ? carriedTotals.training : carriedTotals.competition
     return [
-      [t('account.personalData.fullName'), athlete.fullName],
+      [t('account.personalData.fullName'), tidyPersonName(athlete.fullName)],
       [
         t('account.personalData.birthDate'),
         athlete.birthDate
@@ -1056,7 +1056,7 @@ export default function RegisterPage({
     if (flow !== 'competition' || !athlete) return ''
     const age = ageOnDate(athlete.birthDate, competitionEventDate)
     return [
-      athlete.fullName,
+      tidyPersonName(athlete.fullName),
       age === null ? '' : `${age} ${t('pages.register.competitionProfileYears')}`,
       athlete.sex,
       athlete.gym,
@@ -3044,7 +3044,7 @@ export default function RegisterPage({
       <p className="register-intro__desc">{t('pages.register.membershipDesc')}</p>
       {athlete?.fullName ? (
         <div className="register-intro__meta register-intro__meta--membership">
-          <strong className="register-intro__athlete">{athlete.fullName}</strong>
+          <strong className="register-intro__athlete">{tidyPersonName(athlete.fullName)}</strong>
         </div>
       ) : null}
     </header>
@@ -3077,7 +3077,7 @@ export default function RegisterPage({
       {competitionSettling && !registrationAdmitted ? null : (
         <div className="register-intro__meta register-intro__meta--competition">
           {athlete?.fullName ? (
-            <strong className="register-intro__athlete">{athlete.fullName}</strong>
+            <strong className="register-intro__athlete">{tidyPersonName(athlete.fullName)}</strong>
           ) : null}
           {competitionEventDay ? (
             <span className="register-intro__fact">
@@ -4653,9 +4653,9 @@ export default function RegisterPage({
                   <div className="register-competition-fields__group">
                   {athlete && competitionProfileMissing.length === 0 ? (
                     <div className="register-profile-ready">
-                      <RegisterAthleteAvatar name={athlete.fullName} photoUrl={athlete.photoUrl} />
+                      <RegisterAthleteAvatar name={tidyPersonName(athlete.fullName)} photoUrl={athlete.photoUrl} />
                       <span className="register-profile-ready__identity">
-                        <strong className="register-profile-ready__name">{athlete.fullName}</strong>
+                        <strong className="register-profile-ready__name">{tidyPersonName(athlete.fullName)}</strong>
                         <span
                           className="register-profile-ready__summary"
                           title={competitionProfileSummary}

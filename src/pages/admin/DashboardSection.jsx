@@ -19,13 +19,14 @@ import { previewQueueByType } from '../../services/adminService.js'
 import { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
 import AnimatedNumber from '../../motion/AnimatedNumber.tsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { apiGet } from '../../lib/api.js'
 import { useAdminTour } from '../../providers/AdminTourProvider.jsx'
 import { getAdminIntroTourSteps } from '../../lib/adminTourSteps.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { METRIC_LABEL_KEYS } from '../../i18n/adminHelpers.js'
 import { getStatusMeta } from '../../lib/status.js'
 import { selectBreakdownLegendItems } from '../../lib/adminOpsBreakdown.js'
-import { formatDayMonth, formatShortMemberCode, initials, money } from '../../lib/format.js'
+import { formatDayMonth, formatShortMemberCode, initials, money, tidyPersonName } from '../../lib/format.js'
 import '../../styles/pages/admin-ops-board.css'
 
 const QUEUE_PREVIEW_LIMIT = 6
@@ -80,6 +81,27 @@ const QUICK_ACTIONS = [
 const LAUNCH_SOURCE_LABEL_KEYS = {
   pitbull_page: 'admin.dashboard.launchInterest.sources.pitbullPage',
   launch_teaser: 'admin.dashboard.launchInterest.sources.launchTeaser',
+}
+
+// Estos temas ya viven caso por caso en la cola. Atención de hoy solo
+// conserva lo que la cola no lista: consistencia de eventos, cierres y cupos.
+const QUEUE_COVERED_REMINDER_KINDS = new Set([
+  'manual_payments',
+  'observed_registrations',
+  'ticket_orders',
+  'gate_registrations',
+  'expiring_memberships',
+])
+
+function remindersOutsideWorkQueue(reminders) {
+  const items = (reminders?.items ?? []).filter(
+    (item) => !QUEUE_COVERED_REMINDER_KINDS.has(item.kind),
+  )
+  return {
+    items,
+    openCount: items.length,
+    urgentCount: items.filter((item) => item.severity === 'urgent').length,
+  }
 }
 
 function humanizeLaunchSource(source, t) {
@@ -479,9 +501,9 @@ function RecentAthletesList({ athletes, locale, onSelectAthlete, t }) {
             className="admin-ops__recent-open"
             onClick={() => onSelectAthlete?.(athlete.id)}
           >
-            <RecentAvatar fullName={athlete.fullName} photoUrl={athlete.photoUrl} />
+            <RecentAvatar fullName={tidyPersonName(athlete.fullName)} photoUrl={athlete.photoUrl} />
             <span className="admin-ops__recent-body">
-              <strong>{athlete.fullName}</strong>
+              <strong>{tidyPersonName(athlete.fullName)}</strong>
               <span>{athlete.gym || t('admin.dashboard.recentAthletesNoGym')}</span>
             </span>
             <span className="admin-ops__recent-date">
@@ -864,10 +886,39 @@ export default function DashboardSection({
   onSelectAthlete,
   getAthleteDetail,
   canViewAnalytics = false,
+  canSeeFinance = false,
+  canSeeResults = false,
 }) {
   const { locale, t } = useI18n()
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [recordsPending, setRecordsPending] = useState(null)
+  const [recordsSchemaReady, setRecordsSchemaReady] = useState(true)
   const { startTour } = useAdminTour()
+
+  useEffect(() => {
+    if (!canSeeResults) return undefined
+    let alive = true
+    apiGet('/api/records/admin')
+      .then((payload) => {
+        if (!alive) return
+        const rows = Array.isArray(payload?.records) ? payload.records : []
+        setRecordsPending(rows.filter((row) => row.status === 'pending' || row.status === 'observed').length)
+        setRecordsSchemaReady(true)
+      })
+      .catch((error) => {
+        if (!alive) return
+        if (error?.status === 503) {
+          setRecordsPending(null)
+          setRecordsSchemaReady(false)
+          return
+        }
+        setRecordsPending(null)
+        setRecordsSchemaReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [canSeeResults])
 
   // Arranca solo la primera vez que el navegador ve este panel (el provider
   // chequea `localStorage`) -- el Dashboard es la primera pantalla que ve
@@ -931,9 +982,20 @@ export default function DashboardSection({
   )
   const queueMix = useMemo(() => formatQueueMix(pendingActions, t), [pendingActions, t])
 
-  const hasWork = pendingActions.length > 0 || finance.pendingItems.length > 0
+  const attentionReminders = useMemo(
+    () => remindersOutsideWorkQueue(dashboardOverview.reminders),
+    [dashboardOverview.reminders],
+  )
+  const showAttentionBoard = attentionReminders.items.length > 0 || pendingActions.length === 0
+
+  const hasWork =
+    pendingActions.length > 0 || (canSeeFinance && finance.pendingItems.length > 0)
   const hasQueue = pendingActions.length > 0
-  const workCount = hasQueue ? pendingActions.length : finance.pendingCount
+  const workCount = hasQueue
+    ? pendingActions.length
+    : canSeeFinance
+      ? finance.pendingCount
+      : 0
   const workFigureLabel = hasQueue
     ? t(workCount === 1 ? 'admin.dashboard.queueFigureOne' : 'admin.dashboard.queueFigure')
     : t(workCount === 1 ? 'admin.dashboard.queueFigurePaymentOne' : 'admin.dashboard.queueFigurePayments')
@@ -984,6 +1046,14 @@ export default function DashboardSection({
                 onClick={() => onNavigate?.(item.section)}
               />
             ))}
+            {canSeeResults ? (
+              <DashboardKpiTile
+                label={t('admin.dashboard.recordsPending')}
+                tone="default"
+                value={recordsSchemaReady ? (recordsPending ?? '—') : t('admin.dashboard.recordsSchemaMissing')}
+                onClick={() => onNavigate?.('results')}
+              />
+            ) : null}
           </div>
           <nav
             className="admin-ops__links"
@@ -1008,8 +1078,12 @@ export default function DashboardSection({
           </nav>
         </section>
 
-        <div className="admin-ops__attention">
-          <AdminPriorityBoard reminders={dashboardOverview.reminders} onNavigate={onNavigate} />
+        <div
+          className={`admin-ops__attention${showAttentionBoard ? '' : ' admin-ops__attention--queue-only'}`}
+        >
+          {showAttentionBoard ? (
+            <AdminPriorityBoard reminders={attentionReminders} onNavigate={onNavigate} />
+          ) : null}
 
           <div className="admin-ops__work" data-tour="dashboard-queue">
             <header className="admin-ops__work-head">
@@ -1059,7 +1133,7 @@ export default function DashboardSection({
               />
             ) : null}
 
-            {finance.pendingItems.length > 0 && pendingActions.length === 0 ? (
+            {canSeeFinance && finance.pendingItems.length > 0 && pendingActions.length === 0 ? (
               <ul className="admin-ops__pending-list">
                 {finance.pendingItems.map((item) => (
                   <li key={item.id}>
@@ -1111,6 +1185,7 @@ export default function DashboardSection({
           <div className="admin-ops__layout">
             <div className="admin-ops__main">
               <div className="admin-ops__period">
+                {canSeeFinance ? (
                 <section className="admin-ops__finance" aria-labelledby="admin-ops-finance-title">
                   <header className="admin-ops__section-head">
                     <div className="admin-ops__chart-copy">
@@ -1149,7 +1224,13 @@ export default function DashboardSection({
                       <dd>{money(finance.totalAmount, locale)}</dd>
                     </div>
                   </dl>
+                  {finance.amountsTruncated ? (
+                    <p className="admin-ops__finance-note" role="status">
+                      {t('admin.dashboard.financeTruncated')}
+                    </p>
+                  ) : null}
                 </section>
+                ) : null}
 
                 <BreakdownPanel
                   breakdowns={breakdowns}

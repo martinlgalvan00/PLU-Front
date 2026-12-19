@@ -9604,6 +9604,38 @@
   overflow: hidden;
 }
 
+/* Meet cerrado: la fecha y la sede cuentan que el torneo ya pasó. El oro
+   queda en la acción; esta línea solo ordena el dato. */
+.pitbull-hero-masthead--finished .pitbull-hero-masthead__meet-facts {
+  color: color-mix(in oklab, var(--plu-warm-50) 82%, transparent);
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  margin: 2px 0 0;
+  max-width: 36ch;
+}
+
+.pitbull-hero-masthead--finished .pitbull-hero-masthead__actions {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+@media (min-width: 720px) {
+  .pitbull-hero-masthead--bleed.pitbull-hero-masthead--finished .pitbull-hero-masthead__actions {
+    align-items: center;
+    flex-direction: row;
+  }
+}
+
+.pitbull-hero-masthead--finished .pitbull-hero-masthead__text-link {
+  color: color-mix(in oklab, var(--plu-warm-50) 78%, transparent);
+  opacity: 1;
+}
+
 .pitbull-hero-masthead--bleed .pitbull-hero-masthead__meta {
   border-color: color-mix(in oklab, var(--plu-warm-50) 18%, transparent);
   max-width: min(40rem, 100%);
@@ -10840,8 +10872,16 @@
   color: var(--color-text-secondary);
 }
 
+[data-theme='light'] .pitbull-hero-masthead--finished .pitbull-hero-masthead__text-link {
+  color: color-mix(in oklab, var(--plu-warm-50) 78%, transparent);
+}
+
 [data-theme='light'] .pitbull-hero-masthead__text-link:hover {
   color: var(--color-text-primary);
+}
+
+[data-theme='light'] .pitbull-hero-masthead--finished .pitbull-hero-masthead__text-link:hover {
+  color: var(--plu-warm-50);
 }
 
 [data-theme='light'] .pitbull-hero-masthead--text .pitbull-hero-masthead__meta {
@@ -12309,6 +12349,7 @@
 .pitbull-section-nav__track {
   display: flex;
   min-width: 0;
+  width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-padding-inline: 20px;
@@ -12330,12 +12371,12 @@
   display: inline-flex;
   flex: none;
   font-family: var(--font-family);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   gap: 8px;
   letter-spacing: -0.01em;
-  min-height: 48px;
-  padding: 0 14px;
+  min-height: 52px;
+  padding: 0 16px;
   position: relative;
   scroll-snap-align: start;
   transition:
@@ -12412,6 +12453,11 @@
   border-radius: 2px;
   outline: 2px solid var(--color-brand-celeste);
   outline-offset: -4px;
+}
+
+.pitbull-section-nav__item--results {
+  color: var(--color-text-primary);
+  margin-left: auto;
 }
 
 /* Capítulos */
@@ -12993,7 +13039,7 @@
 
   /* El track desborda en mobile: el fade lateral comunica "hay más" sin
      scrollbar visible y suaviza el corte de los ítems contra el borde. */
-  .pitbull-section-nav__track {
+  .pitbull-section-nav__track.is-overflowing {
     -webkit-mask-image: linear-gradient(
       90deg,
       transparent 0,
@@ -13016,11 +13062,11 @@
 
   .pitbull-section-nav__item {
     min-height: 48px;
-    padding-inline: 12px;
+    padding-inline: 8px;
   }
 
   .pitbull-section-nav__item:first-child {
-    padding-left: 12px;
+    padding-left: 8px;
   }
 
   .pitbull-page--premium .pitbull-page__body {
@@ -13029,6 +13075,10 @@
 
   .pitbull-dossier--minimal .pitbull-dossier__section {
     padding-block: clamp(48px, 12vw, 72px);
+  }
+
+  :root[data-tab-bar='on'] .pitbull-page--premium .pitbull-dossier--minimal .pitbull-dossier__section {
+    padding-inline-end: calc(44px + var(--space-sm));
   }
 
   .pitbull-dossier--minimal .pitbull-dossier__section--feature {
@@ -13218,6 +13268,167 @@
   line-height: 1.5;
   margin: 0;
   max-width: 36ch;
+}
+
+.pitbull-experience__gallery {
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  grid-template-columns: 1fr;
+  margin: clamp(18px, 2.6vw, 28px) 0 clamp(28px, 3.4vw, 44px);
+}
+
+.pitbull-experience--finished .pitbull-experience__gallery {
+  margin-bottom: 0;
+}
+
+.pitbull-dossier--minimal .pitbull-dossier__section--values .pitbull-dossier__title {
+  font-size: clamp(1.7rem, 2.6vw, 2.15rem);
+  letter-spacing: -0.03em;
+}
+
+.pitbull-values {
+  display: grid;
+  gap: clamp(28px, 4vw, 44px);
+  margin: clamp(22px, 3vw, 32px) 0 0;
+}
+
+.pitbull-values__primary,
+.pitbull-values__draw {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.pitbull-values__amount--primary::after {
+  background: var(--color-accent);
+  content: '';
+  display: block;
+  height: 2px;
+  margin-top: 12px;
+  width: 2.5rem;
+}
+
+.pitbull-values__label {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.pitbull-values__amount--primary,
+.pitbull-values__amount--draw {
+  color: var(--color-text-primary);
+  display: block;
+  font-family: var(--font-headline);
+  font-size: clamp(3.6rem, 9vw, 6.25rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 0.86;
+}
+
+.pitbull-values__before {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 550;
+  margin: 2px 0 0;
+}
+
+.pitbull-values__benefits {
+  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 12%, transparent);
+  display: grid;
+  gap: 14px;
+  padding-top: 18px;
+}
+
+.pitbull-values__benefit-list {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pitbull-values__benefit-list li {
+  border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 14%, transparent);
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  padding: 12px 0;
+}
+
+@media (min-width: 720px) {
+  .pitbull-values {
+    align-items: start;
+    column-gap: clamp(48px, 7vw, 88px);
+    grid-template-columns: max-content max-content;
+    justify-content: start;
+  }
+
+  .pitbull-values__benefits {
+    grid-column: 1 / -1;
+  }
+
+  .pitbull-values__benefit-list {
+    grid-template-columns: repeat(2, minmax(0, 16rem));
+    column-gap: 40px;
+  }
+}
+
+.pitbull-experience__shot {
+  margin: 0;
+  min-width: 0;
+}
+
+.pitbull-experience__shot-img {
+  display: block;
+  filter: grayscale(0.08) contrast(1.06) saturate(1.02);
+  height: clamp(220px, 62vw, 340px);
+  object-fit: cover;
+  width: 100%;
+}
+
+.pitbull-experience__shot--crowd .pitbull-experience__shot-img {
+  object-position: center 42%;
+}
+
+.pitbull-experience__shot--medals .pitbull-experience__shot-img {
+  object-position: center 58%;
+}
+
+.pitbull-experience__shot figcaption {
+  color: var(--color-text-muted);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  margin: 10px 0 0;
+  text-transform: uppercase;
+}
+
+[data-theme='light'] .pitbull-experience__shot-img {
+  filter: grayscale(0.12) contrast(1.04) saturate(0.96);
+}
+
+@media (min-width: 900px) {
+  .pitbull-experience__gallery {
+    align-items: end;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.9fr);
+  }
+
+  .pitbull-experience__shot-img {
+    height: clamp(280px, 32vw, 420px);
+  }
+
+  .pitbull-experience__shot--medals .pitbull-experience__shot-img {
+    height: clamp(240px, 28vw, 360px);
+  }
 }
 
 .pitbull-experience__pillars {

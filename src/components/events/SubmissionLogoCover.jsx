@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { prefersReducedMotion } from '../../motion/useReducedMotion.ts'
-import { MOTION_DURATION, MOTION_EASE, scaleDuration } from '../../motion/tokens.ts'
+import { MOTION_EASE, scaleDuration } from '../../motion/tokens.ts'
 
 /** Pausa para leer el logo antes de que viaje al hero. */
-const HOLD_S = 0.4
+const HOLD_S = 0.72
 
 /**
  * Delta en transform para que el logo centrado caiga sobre el del hero.
@@ -37,18 +37,21 @@ export default function SubmissionLogoCover({
   heroLogoRef,
   themeId,
   paletteStyle,
+  onExit,
   onDone,
 }) {
   const { reducedMotion, tier } = useMotionConfig()
   const coverLogoRef = useRef(null)
   const finished = useRef(false)
   const startedExit = useRef(false)
+  const onExitRef = useRef(onExit)
   const onDoneRef = useRef(onDone)
   const [phase, setPhase] = useState('hold')
   const [travel, setTravel] = useState(null)
   const still = tier === 'low'
-  const travelDuration = scaleDuration(MOTION_DURATION.cinematic, tier)
+  const travelDuration = scaleDuration(0.92, tier)
 
+  onExitRef.current = onExit
   onDoneRef.current = onDone
 
   const finish = useCallback(() => {
@@ -62,6 +65,7 @@ export default function SubmissionLogoCover({
     startedExit.current = true
     setTravel(still ? null : measureTravel(coverLogoRef.current, heroLogoRef?.current))
     setPhase('exit')
+    onExitRef.current?.()
   }, [heroLogoRef, still])
 
   useEffect(() => {
@@ -132,9 +136,9 @@ export default function SubmissionLogoCover({
           alt=""
           className="submission-logo-cover__logo"
           src={logoUrl}
-          initial={false}
-          animate={logoAnimate}
-          transition={{ duration: travelDuration, ease: MOTION_EASE.cinematic }}
+          initial={still ? false : { opacity: 0, scale: 0.92 }}
+          animate={exiting ? logoAnimate : { x: 0, y: 0, scale: 1, opacity: 1 }}
+          transition={{ duration: exiting ? travelDuration : 0.55, ease: MOTION_EASE.cinematic }}
         />
       </m.div>
     </AnimatePresence>,

@@ -93,6 +93,22 @@ export function createSupabaseAnalyticsRepository(
       )
     },
 
+    async membershipSettlements({ from, to }) {
+      return cachedRpc(
+        'get_analytics_membership_settlements',
+        { p_from: from, p_to: to, p_organization_id: organizationId },
+        'No se pudieron contar las afiliaciones acreditadas.',
+      )
+    },
+
+    async eventReport(eventSlug) {
+      return rpc(
+        'get_event_analytics_report',
+        { p_event_slug: eventSlug, p_organization_id: organizationId },
+        'No se pudo leer el informe del evento.',
+      )
+    },
+
     /**
      * Consumo del plan de Supabase: cuanto pesa la base, que tabla la ocupa y
      * cuanto de la cuota diaria de analitica se gasto hoy.

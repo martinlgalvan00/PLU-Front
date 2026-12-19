@@ -252,6 +252,10 @@
   gap: 4px;
 }
 
+.admin-ops__attention--queue-only .admin-ops__work {
+  border-top: 0;
+}
+
 .admin-ops__focus-head {
   padding-bottom: 4px;
 }
@@ -613,10 +617,6 @@
   font-size: 12px;
 }
 
-.admin-ops__work button.action-queue__proof {
-  min-height: 28px;
-}
-
 @container ops-work (min-width: 560px) {
   .admin-ops__work .action-queue__card.action-queue__card {
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -636,8 +636,10 @@
 /* Fila de la cola: "Validar" es la única acción llena; "Ver" queda como
    enlace; ocultar aparece al pasar o al llegar con el teclado. */
 .admin-ops__work .action-queue__btn--primary.action-queue__btn {
-  background: var(--admin-ink);
-  border: 0;
+  /* `.action-queue__btn` deja el fondo en transparente con !important.
+     Sin el mismo peso, Validar queda texto claro sobre la fila clara. */
+  background: var(--admin-ink) !important;
+  border: 0 !important;
   border-radius: 8px;
   color: var(--admin-surface) !important;
   font-weight: 650;
@@ -645,7 +647,7 @@
 }
 
 .admin-ops__work .action-queue__btn--primary.action-queue__btn:hover {
-  background: color-mix(in srgb, var(--admin-ink) 86%, var(--admin-surface));
+  background: color-mix(in srgb, var(--admin-ink) 86%, var(--admin-surface)) !important;
   color: var(--admin-surface) !important;
 }
 
@@ -1250,6 +1252,14 @@
   .admin-ops__work {
     border-left: 1px solid var(--admin-hairline);
     border-top: 0;
+  }
+
+  .admin-ops__attention--queue-only {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-ops__attention--queue-only .admin-ops__work {
+    border-left: 0;
   }
 
   .admin-ops__layout:has(> .admin-ops__rail:not(:empty)) {

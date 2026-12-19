@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, CalendarDays, MapPin } from 'lucide-react'
 import SubmissionLogoCover from '../components/events/SubmissionLogoCover.jsx'
 import ConstructionScene from '../components/events/construction/ConstructionScene.jsx'
+import EmblemMedallion from '../components/events/EmblemMedallion.jsx'
 import { BRAND } from '../lib/brand.js'
 import { eventExternalForm } from '../lib/eventExternalForm.js'
 import { eventLandingFromEvent } from '../lib/eventLanding.js'
@@ -16,7 +17,6 @@ import {
 } from '../lib/eventPublicSurface.js'
 import EventPublicMaterials from '../components/ui/EventPublicMaterials.jsx'
 import HeroTitleWords from '../components/ui/HeroTitleWords.jsx'
-import TiltCard from '../motion/TiltCard.tsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../motion/MotionProvider.tsx'
 import { prefersReducedMotion } from '../motion/useReducedMotion.ts'
@@ -78,7 +78,7 @@ function copyFor(locale) {
           'Barbell Submission brings athletes, coaches, and the technical team together around a single competitive standard.',
         categories: 'Competition information',
         categoriesFallback:
-          'The official format, divisions, and registration requirements will be published on this page before registration opens.',
+          'The official format, divisions, and registration requirements are published on this page as they are confirmed.',
         date: 'Date',
         venue: 'Venue',
         location: 'Location',
@@ -114,7 +114,7 @@ function copyFor(locale) {
           'Barbell Submission reúne atletas, entrenadores y equipo técnico alrededor de un mismo estándar de competencia.',
         categories: 'Información de competencia',
         categoriesFallback:
-          'El formato oficial, las divisiones y los requisitos de inscripción se publicarán en esta página antes de la apertura.',
+          'El formato oficial, las divisiones y los requisitos de inscripción se publican en esta página a medida que se confirman.',
         date: 'Fecha',
         venue: 'Sede',
         location: 'Ubicación',
@@ -165,9 +165,14 @@ export default function SubmissionLandingPage({
   const mainRef = useRef(null)
   const heroLogoRef = useRef(null)
   const [dismissedSlug, setDismissedSlug] = useState(null)
+  const [exitingSlug, setExitingSlug] = useState(null)
   const coverEnabled =
     Boolean(event?.logoUrl) && motion !== 'none' && !reducedMotion && !prefersReducedMotion()
   const coverActive = coverEnabled && dismissedSlug !== eventSlug
+  const coverExiting = coverActive && exitingSlug === eventSlug
+  // La entrada arranca cuando el logo empieza a viajar y no se reinicia al
+  // sacar la portada: si la clase de animación cambia, el hero vuelve a cero.
+  const heroEnter = !coverActive || coverExiting
   const paletteStyle = landingPaletteStyle(landing.layout, { withBackground: false })
   useRevealOnScroll(mainRef, motion, event?.slug)
   const copy = copyFor(locale)
@@ -206,7 +211,7 @@ export default function SubmissionLandingPage({
   return (
     <main
       ref={mainRef}
-      className={`page submission-landing event-landing-theme${coverActive ? ' submission-landing--logo-cover' : ''}`}
+      className={`page submission-landing event-landing-theme${coverActive ? ' submission-landing--logo-cover' : ''}${heroEnter ? ' submission-landing--hero-enter' : ''}`}
       data-event-theme={landing.themeId}
       data-motion={motion}
       data-phase={landing.phase}
@@ -219,7 +224,11 @@ export default function SubmissionLandingPage({
           logoUrl={event.logoUrl}
           paletteStyle={paletteStyle}
           themeId={landing.themeId}
-          onDone={() => setDismissedSlug(eventSlug)}
+          onExit={() => setExitingSlug(eventSlug)}
+          onDone={() => {
+            setDismissedSlug(eventSlug)
+            setExitingSlug(null)
+          }}
         />
       ) : null}
       {/* Sin foto propia la portada es un cartel: banda oscura a sangre con el
@@ -283,46 +292,44 @@ export default function SubmissionLandingPage({
             </div>
             {event?.logoUrl && stage ? (
               <figure className="submission-landing__emblem">
-                <TiltCard
-                  className="submission-landing__tilt"
-                  innerClassName="submission-landing__tilt-inner"
-                  maxTilt={6}
-                >
-                  <svg
-                    className="submission-landing__dial"
-                    viewBox="0 0 200 200"
-                    aria-hidden
-                    focusable="false"
-                  >
-                    {DIAL_TICKS.map((tick) => (
-                      <line
-                        key={tick}
-                        data-major={tick % 5 === 0 ? '' : undefined}
-                        transform={`rotate(${tick * 6} 100 100)`}
-                        x1="100"
-                        x2="100"
-                        y1="1"
-                        y2={tick % 5 === 0 ? 9 : 5}
-                      />
-                    ))}
-                  </svg>
-                  <svg
-                    className="submission-landing__ring"
-                    viewBox="0 0 200 200"
-                    aria-hidden
-                    focusable="false"
-                  >
-                    <circle className="submission-landing__ring-track" cx="100" cy="100" r="96" />
-                    <circle className="submission-landing__ring-draw" cx="100" cy="100" r="96" />
-                  </svg>
-                  <img
-                    ref={heroLogoRef}
-                    alt={`Logo de ${title}`}
-                    className="submission-landing__emblem-logo"
-                    src={event.logoUrl}
-                  />
-                  <span className="submission-landing__glint" aria-hidden />
-                </TiltCard>
+                <div className="submission-landing__tilt">
+                  <div className="submission-landing__tilt-inner">
+                    <svg
+                      className="submission-landing__dial"
+                      viewBox="0 0 200 200"
+                      aria-hidden
+                      focusable="false"
+                    >
+                      {DIAL_TICKS.map((tick) => (
+                        <line
+                          key={tick}
+                          data-major={tick % 5 === 0 ? '' : undefined}
+                          transform={`rotate(${tick * 6} 100 100)`}
+                          x1="100"
+                          x2="100"
+                          y1="1"
+                          y2={tick % 5 === 0 ? 9 : 5}
+                        />
+                      ))}
+                    </svg>
+                    <svg
+                      className="submission-landing__ring"
+                      viewBox="0 0 200 200"
+                      aria-hidden
+                      focusable="false"
+                    >
+                      <circle className="submission-landing__ring-track" cx="100" cy="100" r="96" />
+                      <circle className="submission-landing__ring-draw" cx="100" cy="100" r="96" />
+                    </svg>
+                    <EmblemMedallion
+                      alt={`Logo de ${title}`}
+                      animate={motion !== 'none'}
+                      deferred={coverActive}
+                      imgRef={heroLogoRef}
+                      src={event.logoUrl}
+                    />
+                  </div>
+                </div>
               </figure>
             ) : null}
           </div>

@@ -8,7 +8,7 @@ import AdminEventCredentialSend from './AdminEventCredentialSend.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
 import RegistrationSheetImportDialog from './RegistrationSheetImportDialog.jsx'
 import RegistrationStatusDialog from './RegistrationStatusDialog.jsx'
-import StatusPill from '../ui/StatusPill.jsx'
+import { SaleReadingBadge } from './AdminStateCell.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { translateFilterOptions } from '../../i18n/adminHelpers.js'
 import { isRegistrationForEvent } from '../../lib/athleteEventStatus.js'
@@ -399,7 +399,7 @@ export default function AdminEventRegistrationsPanel({
                       ) : null}
                     </span>
                   ) : null}
-                  <StatusPill value={registration.status} />
+                  <SaleReadingBadge status={registration.status} />
                   {canSetStatus && onSetRegistrationStatus ? (
                     <AdminIconButton
                       icon={PencilLine}

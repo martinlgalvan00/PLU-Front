@@ -35,6 +35,7 @@ const ACTION_TONES = {
   'payment.rejected_manually': 'danger',
   // Revisión de transferencias (20271212100000).
   'payment_order.cancelled_by_staff': 'warning',
+  'payment_order.resolved_off_platform': 'warning',
   'payment.proof_flagged_fraudulent': 'danger',
   'payment.approval_revoked': 'danger',
   // El reloj del financiamiento corta igual que un rechazo, pero no es uno:

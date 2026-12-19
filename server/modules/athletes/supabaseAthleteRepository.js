@@ -2,6 +2,7 @@ import { pickCompetitorCheckInToday } from '../../../src/lib/ticketValidityPolic
 import { EXPORT_ROW_LIMIT, normalizeExportDate } from '../../../shared/exportRows.js'
 import { memberCodeLookupCandidates } from '../../../shared/spokenMemberCode.js'
 import { HttpError } from '../../lib/errors.js'
+import { stripAthleteSnapshotSecrets } from './athleteSnapshotSecrets.js'
 import { PRIMARY_ORGANIZATION_ID } from '../../lib/organizations.js'
 import { isSafeStorageObjectPath } from '../../lib/validate.js'
 import { authenticatedPortraitUrl } from '../../lib/publicPortraitUrl.js'
@@ -240,7 +241,9 @@ export function createSupabaseAthleteRepository(
   function attachPortraitUrls(payload) {
     const athletes = payload.athletes ?? (payload.athlete ? [payload.athlete] : [])
     athletes.forEach((athlete) => {
-      delete athlete.password_hash
+      // `get_athlete_snapshot` arma el atleta con `to_jsonb(v_athlete)`: sin
+      // este recorte el JSON de sesión lleva hashes de contraseña y OTP.
+      stripAthleteSnapshotSecrets(athlete)
       athlete.photo_url = authenticatedPortraitUrl(athlete.photo_path)
     })
     return payload

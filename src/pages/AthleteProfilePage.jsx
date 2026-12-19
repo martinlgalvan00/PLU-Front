@@ -473,7 +473,12 @@ export default function AthleteProfilePage({
       />
     ),
     'account-history': (
-      <HistorySection athleteRegistrations={athleteRegistrations} onNavigateSection={openTab} />
+      <HistorySection
+        athleteRegistrations={athleteRegistrations}
+        onNavigateSection={openTab}
+        onNavigate={onNavigate}
+        demoMode={demoMode}
+      />
     ),
     'account-membership': (
       <MembershipPurchaseSection
@@ -555,45 +560,49 @@ export default function AthleteProfilePage({
 
         <div className="account-main">
           <EmailVerificationBanner athlete={athlete} />
-          <CoachQuestionBanner
-            athlete={athlete}
-            onSave={onSaveCoach}
-            onSearch={searchCoachCandidates}
-          />
-          {affiliationStep == null ? (
-            <ProfileIncompleteNoticeBanner
-              athlete={athlete}
-              onComplete={() => openTab('account-personal-data')}
-              onDismiss={onDismissProfileNotice}
-              onRead={onReadProfileNotice}
-            />
-          ) : null}
-          {affiliationStep === 'file' ? (
-            <DocumentsPendingBanner
-              athlete={athlete}
-              step="file"
-              onComplete={() => {
-                openTab(ACCOUNT_MEMBERSHIP_TAB)
-                revealAccountStep('[data-account-membership-file]')
-              }}
-            />
-          ) : null}
-          {affiliationStep === 'documents' ? (
-            <DocumentsPendingBanner
-              athlete={athlete}
-              membershipCurrent={Boolean(membership)}
-              onComplete={() => {
-                openTab(ACCOUNT_MEMBERSHIP_TAB)
-                revealAccountStep('[data-account-documents]')
-              }}
-            />
-          ) : null}
-          {affiliationStep == null ? (
-            <GateMembershipBanner
-              pendingEvents={gatePendingRegistrations}
-              onCompleteMembership={() => openTab(ACCOUNT_MEMBERSHIP_TAB)}
-            />
-          ) : null}
+          {resolvedTab === 'account-history' || resolvedTab === 'account-events' ? null : (
+            <>
+              <CoachQuestionBanner
+                athlete={athlete}
+                onSave={onSaveCoach}
+                onSearch={searchCoachCandidates}
+              />
+              {affiliationStep == null ? (
+                <ProfileIncompleteNoticeBanner
+                  athlete={athlete}
+                  onComplete={() => openTab('account-personal-data')}
+                  onDismiss={onDismissProfileNotice}
+                  onRead={onReadProfileNotice}
+                />
+              ) : null}
+              {affiliationStep === 'file' ? (
+                <DocumentsPendingBanner
+                  athlete={athlete}
+                  step="file"
+                  onComplete={() => {
+                    openTab(ACCOUNT_MEMBERSHIP_TAB)
+                    revealAccountStep('[data-account-membership-file]')
+                  }}
+                />
+              ) : null}
+              {affiliationStep === 'documents' ? (
+                <DocumentsPendingBanner
+                  athlete={athlete}
+                  membershipCurrent={Boolean(membership)}
+                  onComplete={() => {
+                    openTab(ACCOUNT_MEMBERSHIP_TAB)
+                    revealAccountStep('[data-account-documents]')
+                  }}
+                />
+              ) : null}
+              {affiliationStep == null ? (
+                <GateMembershipBanner
+                  pendingEvents={gatePendingRegistrations}
+                  onCompleteMembership={() => openTab(ACCOUNT_MEMBERSHIP_TAB)}
+                />
+              ) : null}
+            </>
+          )}
           {/* Una sola hoja: el panel se remonta con la clave de la pestaña y
               sólo sus bloques entran, desde el lado de la cinta por el que se
               movió el foco (ver .account-tab-panel[data-swap] en account.css).

@@ -2840,8 +2840,14 @@
 }
 
 @media (max-width: 1023px) {
+  /* En angosto el mes va primero: la página es el calendario. La ficha queda
+     debajo y el foco de un día la trae a la vista. */
+  .events-page--list-first .events-calendar-board__calendar {
+    order: 0;
+  }
+
   .events-page--list-first .events-calendar-board__panel {
-    order: -1;
+    order: 1;
     scroll-margin-top: calc(var(--header-height-scrolled, 52px) + 16px);
   }
 }
@@ -2897,13 +2903,14 @@
 
 .events-page--list-first .events-detail--minimal .events-detail__title {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.35rem, 2.6vw, 1.85rem);
-  font-weight: 650;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
+  font-family: var(--font-headline);
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.92;
   margin: 0;
-  max-width: 22ch;
+  max-width: 14ch;
+  text-transform: uppercase;
   text-wrap: balance;
 }
 
@@ -3021,14 +3028,21 @@
 }
 
 .events-page--list-first .events-detail--minimal .events-detail__text-link--primary {
-  color: var(--institution-gold, var(--color-brand-gold));
+  background: var(--color-brand-action);
+  border-radius: var(--border-radius-sm);
+  color: var(--color-brand-action-text);
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
+  padding: 0 18px;
 }
 
 .events-page--list-first .events-detail--minimal .events-detail__text-link:hover {
   color: var(--color-text-primary);
+}
+
+.events-page--list-first .events-detail--minimal .events-detail__text-link--primary:hover {
+  color: var(--color-brand-action-text);
 }
 
 .events-page--list-first .events-detail--minimal .events-detail__text-link:focus-visible {
@@ -3768,6 +3782,309 @@
   z-index: 1;
 }
 
+/* En la grilla angosta el nombre no entra en una línea ni usando los dos
+   días del meet. Pasa a dos renglones dentro del tramo, y la fila crece
+   pareja para que el segundo día conserve la barra detrás del texto. */
+@media (max-width: 720px) {
+  .events-page--list-first .events-calendar-board .event-calendar__chip {
+    height: auto;
+    min-height: 28px;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__chip--labeled {
+    align-items: flex-start;
+    padding: 3px;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__chip-label {
+    font-size: 10px;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__chip--label-run .event-calendar__chip-label {
+    max-width: calc(var(--label-cols) * (100cqw / 7) - 10px);
+    overflow: visible;
+    text-overflow: unset;
+    white-space: normal;
+    width: calc(var(--label-cols) * (100cqw / 7) - 10px);
+  }
+}
+
+/* El botón de ayuda queda sobre la columna del domingo. El mes se corre
+   para que el día y la ficha sigan tocables. */
+@media (max-width: 899px) {
+  :root[data-tab-bar='on'] .events-page--list-first .events-calendar-board {
+    padding-inline-end: calc(44px + var(--space-sm));
+  }
+
+  /* El mes se corre por el botón de ayuda; la ficha recupera el eje del ancho. */
+  :root[data-tab-bar='on'] .events-page--list-first .events-calendar-board__panel {
+    padding-inline-start: calc(44px + var(--space-sm));
+  }
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__header {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__views {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__view {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  min-height: 44px;
+  padding: 0 10px;
+  text-transform: uppercase;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__view.is-active {
+  border-bottom-color: var(--institution-gold, var(--color-brand-gold));
+  color: var(--color-text-primary);
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__view:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-brand-celeste) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__cell {
+  cursor: pointer;
+  font: inherit;
+  width: 100%;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-day {
+  align-items: stretch;
+  background: transparent;
+  border: 0;
+  border-right: 1px solid color-mix(in oklab, var(--color-text-primary) 5%, transparent);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  font: inherit;
+  gap: 8px;
+  min-height: 168px;
+  min-width: 0;
+  padding: 12px 8px 14px;
+  text-align: left;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-day:last-child {
+  border-right: 0;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-name {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-number {
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-day.is-today .event-calendar__week-number,
+.events-page--list-first .events-calendar-board .event-calendar__week-day.is-selected .event-calendar__week-number {
+  color: var(--institution-gold, var(--color-brand-gold));
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-day.is-selected {
+  background: color-mix(in oklab, var(--institution-gold, var(--color-brand-gold)) 8%, transparent);
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week .event-calendar__chip {
+  height: auto;
+  min-height: 22px;
+  padding: 3px 5px;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week .event-calendar__chip-label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__week-day:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-brand-celeste) 50%, transparent);
+  outline-offset: -2px;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar--day .event-calendar__header {
+  align-items: flex-end;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar--day .event-calendar__title {
+  font-family: var(--font-headline);
+  font-size: clamp(3.2rem, 6vw, 4.75rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.84;
+  text-transform: none;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar--day .event-calendar__title span {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.28em;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  margin: 8px 0 0;
+  opacity: 1;
+  text-transform: uppercase;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin-inline: auto;
+  max-width: 28rem;
+  padding: 20px 0 8px;
+  text-align: center;
+  width: 100%;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar--day .event-calendar__agenda-date {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-date,
+.events-page--list-first .events-calendar-board .event-calendar__agenda-empty {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-event {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid color-mix(in oklab, var(--color-text-primary) 8%, transparent);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 12px;
+  justify-content: center;
+  min-height: 64px;
+  padding: 14px 8px 4px;
+  text-align: center;
+  width: 100%;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-event.is-selected {
+  color: var(--color-text-primary);
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-copy {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-copy strong {
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-copy span {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.events-page--list-first .events-calendar-board .event-calendar__agenda-event:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--color-brand-celeste) 50%, transparent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .events-page--list-first .events-calendar-board .event-calendar__week {
+    grid-template-columns: 1fr;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__week-day {
+    border-bottom: 1px solid color-mix(in oklab, var(--color-text-primary) 6%, transparent);
+    border-right: 0;
+    display: grid;
+    gap: 4px 12px;
+    grid-template-columns: 3.2rem minmax(0, 1fr);
+    min-height: 64px;
+    padding: 12px 4px;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__week-name {
+    grid-column: 1;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__week-number {
+    grid-column: 1;
+  }
+
+  .events-page--list-first .events-calendar-board .event-calendar__week-events {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-content: center;
+  }
+}
+
 .events-page--list-first .events-calendar-board .event-calendar__chip-more {
   color: var(--color-text-muted);
   font-size: 11px;
@@ -3847,11 +4164,11 @@
 
 .events-page--list-first .events-detail--minimal .events-detail__date-day {
   color: var(--color-text-primary);
-  font-family: var(--font-display);
-  font-size: clamp(1.85rem, 3vw, 2.35rem);
-  font-weight: 650;
-  letter-spacing: -0.07em;
-  line-height: 0.88;
+  font-family: var(--font-headline);
+  font-size: clamp(3.4rem, 6vw, 4.75rem);
+  font-weight: var(--font-headline-weight);
+  letter-spacing: var(--font-headline-tracking);
+  line-height: 0.84;
 }
 
 .events-page--list-first .events-detail--minimal .events-detail__date-month {
@@ -3860,6 +4177,85 @@
   font-weight: 650;
   letter-spacing: 0.16em;
   text-transform: uppercase;
+}
+
+/* La ficha queda centrada en su columna, con el mismo eje en desktop y en el stack. */
+.events-page--list-first .events-calendar-board__panel {
+  align-items: center;
+  justify-items: center;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail--minimal,
+.events-page--list-first .events-calendar-board__panel .events-public-tickets--minimal {
+  margin-inline: auto;
+  max-width: 28rem;
+  text-align: center;
+  width: 100%;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail--minimal::before {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__brief {
+  grid-template-columns: 1fr;
+  justify-items: center;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__date-hero {
+  justify-items: center;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__head {
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__identity,
+.events-page--list-first .events-calendar-board__panel .events-detail__meta-line,
+.events-page--list-first .events-calendar-board__panel .events-detail__actions,
+.events-page--list-first .events-calendar-board__panel .event-calendar-actions__links {
+  justify-content: center;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__identity {
+  width: auto;
+  max-width: 100%;
+}
+
+/* Entradas: el estado queda en el mismo eje que la ficha, sin la fila estirada. */
+.events-page--list-first .events-calendar-board__panel .events-public-tickets--minimal .events-public-tickets__band,
+.events-page--list-first .events-calendar-board__panel .events-public-tickets--closed .events-public-tickets__band {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  grid-template-columns: none;
+  justify-content: center;
+  text-align: center;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-public-tickets__price,
+.events-page--list-first .events-calendar-board__panel .events-public-tickets__price-closed {
+  justify-items: center;
+  text-align: center;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__title {
+  max-width: none;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__status-copy,
+.events-page--list-first .events-calendar-board__panel .events-detail__athlete-hint {
+  margin-inline: auto;
+}
+
+.events-page--list-first .events-calendar-board__panel .events-detail__calendar.event-calendar-actions--minimal,
+.events-page--list-first .events-calendar-board__panel .event-calendar-actions--minimal {
+  text-align: center;
 }
 
 /* Light: board y celdas siguen transparentes */
@@ -3896,6 +4292,8 @@
   .events-page--list-first .events-calendar-board .event-calendar__cell,
   .events-page--list-first .events-calendar-board .event-calendar__chip,
   .events-page--list-first .events-calendar-board .event-calendar__nav,
+  .events-page--list-first .events-calendar-board .event-calendar__view,
+  .events-page--list-first .events-calendar-board .event-calendar__week-day,
   .events-page--list-first .events-calendar-board .event-calendar__today-btn {
     transition: none;
   }

@@ -28,6 +28,19 @@ function createAnalyticsRepositoryDouble() {
     peak: { day: '2026-08-30', visitors: 12, pageviews: 40, sessions: 15 },
     firstDay: '2026-08-30',
   }))
+  const membershipSettlements = vi.fn(async () => ({
+    approved: 25,
+    transfer: 22,
+    online: 2,
+    cash: 1,
+  }))
+  const eventReport = vi.fn(async () => ({
+    event: { slug: 'pitbull-classic-2026', title: 'Pitbull Classic', status: 'finalizado' },
+    registrations: { total: 251, confirmed: 248 },
+    tickets: { paid: 376, ordersApproved: 275, collectedArs: 6338001 },
+    checkIns: { total: 665, athletes: 298, spectators: 367, byDay: [] },
+    pages: { pageviews: 3698, byPath: [] },
+  }))
   const dashboardSummary = vi.fn(async () => ({
     today: { visitors: 3, pageviews: 9, sessions: 4 },
     yesterday: { visitors: 5, pageviews: 11, sessions: 6 },
@@ -37,7 +50,18 @@ function createAnalyticsRepositoryDouble() {
     firstDay: '2026-08-01',
   }))
   return {
-    repository: { ingest, overview, pages, flows, heatmap, funnel, timeseries, dashboardSummary },
+    repository: {
+      ingest,
+      overview,
+      pages,
+      flows,
+      heatmap,
+      funnel,
+      timeseries,
+      dashboardSummary,
+      membershipSettlements,
+      eventReport,
+    },
     ingest,
     overview,
     pages,
@@ -45,6 +69,8 @@ function createAnalyticsRepositoryDouble() {
     funnel,
     timeseries,
     dashboardSummary,
+    membershipSettlements,
+    eventReport,
   }
 }
 
@@ -223,6 +249,7 @@ describe('lectura del informe', () => {
         'funnel',
         'timeseries',
         'dashboard-summary',
+        'events/pitbull-classic-2026/report',
       ]) {
         const response = await fetch(`${target.url}/api/analytics/${path}`, {
           headers: { Cookie: cookie },
@@ -340,6 +367,23 @@ describe('lectura del informe', () => {
       expect(report.overview).toMatchObject({ visitors: 12 })
       expect(report.pages).toEqual([{ path: '/', pageviews: 20, visitors: 10 }])
       expect(report.timeseries.series).toHaveLength(1)
+      expect(report.settledMemberships).toEqual({
+        approved: 25,
+        transfer: 22,
+        online: 2,
+        cash: 1,
+      })
+      expect(report.formFunnels.registrationCheckout).toHaveLength(1)
+      expect(analytics.funnel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          steps: ['registration_checkout_opened', 'registration_payment_submitted'],
+        }),
+      )
+      expect(analytics.funnel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          steps: ['tickets_view', 'tickets_checkout_opened'],
+        }),
+      )
 
       // El resumen se pide dos veces: el período y el inmediatamente anterior.
       expect(analytics.overview).toHaveBeenCalledTimes(2)
@@ -372,6 +416,69 @@ describe('lectura del informe', () => {
       expect(report.funnel).toHaveLength(1)
     } finally {
       warn.mockRestore()
+      await target.close()
+    }
+  })
+
+  it('el informe del evento llega agregado y con lo cobrado para quien ve cobros', async () => {
+    const { target, cookie, analytics } = await setup()
+
+    try {
+      const response = await fetch(
+        `${target.url}/api/analytics/events/pitbull-classic-2026/report`,
+        { headers: { Cookie: cookie } },
+      )
+      expect(response.status).toBe(200)
+      const report = await response.json()
+      expect(report.registrations.confirmed).toBe(248)
+      expect(report.tickets.paid).toBe(376)
+      expect(report.tickets.collectedArs).toBe(6338001)
+      expect(analytics.eventReport).toHaveBeenCalledWith('pitbull-classic-2026')
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('sin permiso de cobros el informe del evento no baja lo cobrado', async () => {
+    const staff = await buildStaffUser({
+      role: 'operador_plu_arg',
+      email: 'analytics-sin-cobros@analytics.test',
+    })
+    staff.accessRole = {
+      key: 'plu_arg',
+      name: 'PLU',
+      active: true,
+      permissions: [{ permission: { key: 'admin.analytics.read' } }],
+    }
+    const prisma = createPrismaDouble([staff])
+    const analytics = createAnalyticsRepositoryDouble()
+    const target = listen(createApp({ prisma, analyticsRepository: analytics.repository }))
+
+    try {
+      const { cookie } = await loginStaff(target.url, { email: staff.email })
+      const response = await fetch(
+        `${target.url}/api/analytics/events/pitbull-classic-2026/report`,
+        { headers: { Cookie: cookie } },
+      )
+      expect(response.status).toBe(200)
+      const report = await response.json()
+      expect(report.tickets.paid).toBe(376)
+      expect(report.tickets.collectedArs).toBeUndefined()
+    } finally {
+      await target.close()
+    }
+  })
+
+  it('un slug de evento inválido no llega al informe', async () => {
+    const { target, cookie, analytics } = await setup()
+
+    try {
+      const response = await fetch(`${target.url}/api/analytics/events/Pitbull!/report`, {
+        headers: { Cookie: cookie },
+      })
+      expect(response.status).toBe(400)
+      expect(analytics.eventReport).not.toHaveBeenCalled()
+    } finally {
       await target.close()
     }
   })

@@ -885,6 +885,14 @@
   padding-inline: var(--national-inset);
 }
 
+/* El botón de ayuda flota sobre el borde derecho: el texto de Prime Time
+   termina antes, como en el resto de las páginas públicas. */
+@media (max-width: 899px) {
+  :root[data-tab-bar='on'] .national-prime__inner {
+    padding-inline-end: calc(var(--national-inset) + 44px + var(--space-sm));
+  }
+}
+
 .national-prime__title {
   background: linear-gradient(
     115deg,
@@ -1357,30 +1365,32 @@
   }
 }
 
-/* Importante: lo que no cambia frente a lo que cambia, como ficha de dos
-   columnas; el acento queda solo en "Cambia". */
+/* Importante: la tesis ocupa el ancho y, debajo, lo que se mantiene frente
+   a lo único que cambia. El acento queda solo en "Cambia". */
 .national-prime__note {
   border-top: 1px solid var(--color-border);
   display: grid;
-  gap: 24px clamp(24px, 4vw, 56px);
-  padding-top: clamp(28px, 4vw, 40px);
+  gap: clamp(28px, 4vw, 44px) clamp(32px, 5vw, 64px);
+  padding-top: clamp(32px, 4.5vw, 48px);
 }
 
 .national-prime__note-title {
   color: var(--color-text-primary);
   font-family: var(--font-headline);
-  font-size: clamp(26px, 2.6vw, 36px);
+  font-size: clamp(32px, 4.2vw, 56px);
   font-weight: 700;
-  line-height: 1;
-  margin: 10px 0 0;
+  letter-spacing: 0.01em;
+  line-height: 0.92;
+  margin: 8px 0 0;
   text-transform: uppercase;
+  text-wrap: balance;
 }
 
 .national-prime__note-label {
   color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   margin: 0;
   text-transform: uppercase;
 }
@@ -1391,83 +1401,117 @@
 
 .national-prime__note-col ul {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   list-style: none;
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   padding: 0;
 }
 
 .national-prime__note-col li {
-  border-left: 2px solid var(--color-border-strong);
   color: var(--color-text-primary);
-  font-size: 15px;
-  line-height: 1.55;
-  padding-left: 14px;
+  font-size: clamp(16px, 1.25vw, 18px);
+  line-height: 1.45;
+  text-wrap: pretty;
 }
 
 .national-prime__note-col--changes li {
-  border-left-color: var(--color-accent);
+  color: var(--color-text-primary);
 }
 
-@media (min-width: 900px) {
+@media (min-width: 720px) {
   .national-prime__note {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr) minmax(0, 0.5fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .national-prime__note-head {
+    grid-column: 1 / -1;
+  }
+
+  .national-prime__note-col--changes {
+    border-left: 1px solid var(--color-border);
+    padding-left: clamp(20px, 3vw, 48px);
   }
 }
 
 /* ── Por qué Prime Time ──
-   Lista editorial: el verbo manda (Barlow, acento) y la frase lo completa.
-   Encabezado a la izquierda y razones en dos columnas: sin cards ni íconos. */
+   Lista reglada: el verbo abre la fila y la frase sigue en la misma línea.
+   Sin cards, sin íconos y sin grilla de dos columnas. */
 .national-prime__why {
   border-top: 1px solid var(--color-border);
   display: grid;
-  gap: 28px clamp(24px, 4vw, 56px);
-  padding-top: clamp(28px, 4vw, 40px);
+  gap: clamp(22px, 3vw, 36px);
+  padding-top: clamp(32px, 4.5vw, 48px);
 }
 
 .national-prime__reasons {
   display: grid;
-  gap: 0 clamp(24px, 3vw, 40px);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
 .national-prime__reason {
+  align-items: baseline;
   border-top: 1px solid var(--color-border-subtle);
   color: var(--color-text-secondary);
-  font-size: 15px;
-  line-height: 1.55;
-  padding: 16px 0 18px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: clamp(16px, 1.25vw, 18px);
+  gap: 6px 18px;
+  line-height: 1.45;
+  padding: 18px 0;
+}
+
+.national-prime__reason:first-child {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .national-prime__reason strong {
   color: var(--color-accent);
-  display: block;
   font-family: var(--font-headline);
-  font-size: clamp(22px, 2vw, 28px);
+  font-size: clamp(24px, 2.4vw, 32px);
   font-weight: 700;
   letter-spacing: 0.02em;
-  line-height: 1.05;
-  margin-bottom: 4px;
+  line-height: 1;
   text-transform: uppercase;
 }
 
-@media (min-width: 640px) {
-  .national-prime__reasons {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.national-prime__reason span {
+  flex: 1 1 14rem;
+  max-width: 46ch;
+}
+
+/* La columna del verbo toma el más largo, así las frases arrancan alineadas. */
+@supports (grid-template-columns: subgrid) {
+  @media (min-width: 520px) {
+    .national-prime__reasons {
+      column-gap: 18px;
+      grid-template-columns: max-content minmax(0, 46ch);
+    }
+
+    .national-prime__reason {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
+
+    .national-prime__reason span {
+      flex: none;
+      max-width: none;
+    }
   }
 }
 
-@media (min-width: 900px) {
-  .national-prime__why {
-    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+@media (max-width: 519px) {
+  .national-prime__reason {
+    display: grid;
+    gap: 4px;
+    padding-block: 16px;
   }
 
-  /* La primera fila de razones arranca sin regla: la del bloque ya separa. */
-  .national-prime__reason:nth-child(-n + 2) {
-    border-top: 0;
-    padding-top: 0;
+  .national-prime__reason span {
+    flex: none;
   }
 }
 

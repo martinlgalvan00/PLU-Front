@@ -4,7 +4,7 @@ import AdminFilterChipGroup from './AdminFilterChipGroup.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
 import PaymentValidationAction from './PaymentValidationAction.jsx'
 import PaymentValidationDialog from './PaymentValidationDialog.jsx'
-import StatusPill from '../ui/StatusPill.jsx'
+import { SaleReadingBadge } from './AdminStateCell.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
@@ -171,7 +171,7 @@ export default function AdminEventPaymentsTriage({
                     </span>
                   </div>
                   <div className="admin-event-payments__row-meta">
-                    <StatusPill value={row.status} />
+                    <SaleReadingBadge status={row.status} />
                     <em>{amountLabel}</em>
                   </div>
                 </div>

@@ -19,7 +19,7 @@ import {
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { AutocompleteField, DateField, Field, Select } from '../../components/ui/FormFields.jsx'
 import GymNameConfirmationDialog from '../../components/ui/GymNameConfirmationDialog.jsx'
-import { formatIdentityDocumentId, formatShortDate, initials } from '../../lib/format.js'
+import { formatIdentityDocumentId, formatShortDate, initials, tidyPersonName } from '../../lib/format.js'
 import { isNewGymName } from '../../lib/gymNormalize.js'
 import { isProfileComplete, PROFILE_FIELD_GROUPS } from '../../lib/athleteProfile.js'
 import { getFormOptions } from '../../lib/formOptions.js'
@@ -553,7 +553,7 @@ export default function PersonalDataSection({
               <span className="account-photo__avatar-frame">
                 <PhotoOrInitials
                   src={photoPreview || athlete.photoUrl}
-                  fallback={<span aria-hidden>{initials(athlete.fullName)}</span>}
+                  fallback={<span aria-hidden>{initials(tidyPersonName(athlete.fullName))}</span>}
                 />
                 <span className="account-photo__scrim" aria-hidden>
                   <Camera size={20} strokeWidth={1.75} />
@@ -601,7 +601,7 @@ export default function PersonalDataSection({
 
         <div className="account-identity__official">
           <p className="account-identity__eyebrow">{t('account.personalData.officialGroup')}</p>
-          <h3 className="account-identity__name">{athlete.fullName}</h3>
+          <h3 className="account-identity__name">{tidyPersonName(athlete.fullName)}</h3>
           <dl className="account-identity__meta">
             <div className="account-identity__meta-item">
               <dt>{t('pages.register.country')}</dt>
@@ -972,7 +972,7 @@ export default function PersonalDataSection({
                 previewLabel={t('account.personalData.coachSwitchPreview')}
                 preview={
                   <CoachPerson
-                    fullName={athlete.fullName}
+                    fullName={tidyPersonName(athlete.fullName)}
                     meta={[form.gym, form.city].filter(Boolean).join(' · ')}
                   />
                 }

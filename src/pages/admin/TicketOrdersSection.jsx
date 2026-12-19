@@ -13,7 +13,8 @@ import {
   RotateCcw,
   Ticket,
 } from 'lucide-react'
-import AdminDataTable, { StatusBadge } from '../../components/admin/AdminDataTable.jsx'
+import AdminDataTable from '../../components/admin/AdminDataTable.jsx'
+import { SaleReadingBadge } from '../../components/admin/AdminStateCell.jsx'
 import AdminAppliedFilters from '../../components/admin/AdminAppliedFilters.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminFilterChipGroup from '../../components/admin/AdminFilterChipGroup.jsx'
@@ -1428,14 +1429,9 @@ export default function TicketOrdersSection({
                   OPEN_TICKET_STATUSES.includes(row.status) && Boolean(row.paymentProofPath)
                 return (
                   <div className="admin-orders-block__stack">
-                    {awaitingReview ? (
-                      <Pill tone="info">{t('admin.ticketOrders.statusToValidate')}</Pill>
-                    ) : (
-                      // "Creado" (Mercado Pago, checkout abierto) y "Pendiente"
-                      // (transferencia reservada) son lo mismo para quien cobra:
-                      // esperan el pago. Un solo nombre en la lista.
-                      <StatusBadge value={row.status === 'creado' ? 'pendiente' : row.status} />
-                    )}
+                    <SaleReadingBadge
+                      status={awaitingReview ? 'validacion_manual' : row.status}
+                    />
                     {reason ? (
                       <span className="admin-orders-block__status-reason" title={reason}>
                         {reason}

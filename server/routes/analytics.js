@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { HttpError } from '../lib/errors.js'
 import { validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
+import { hasPermission } from '../../src/lib/permissions.js'
 import { analyticsIngestLimiter, liveLimiter, staffLimiter } from '../middleware/rateLimit.js'
 import { createSupabaseAnalyticsRepository } from '../modules/analytics/supabaseAnalyticsRepository.js'
 import { createRpcResultCache, RPC_RESULT_TTL_MS } from '../lib/rpcResultCache.js'
@@ -49,6 +50,28 @@ export const MEMBERSHIP_FUNNEL_STEPS = Object.freeze([
   'membership_checkout_opened',
   'membership_payment_submitted',
   'membership_payment_approved',
+])
+
+// Formularios de inscripción y entradas. El de afiliación ya viaja en el embudo
+// canónico. El cliente no elige estos pasos: los fija el informe.
+export const REGISTRATION_FORM_FUNNEL_STEPS = Object.freeze([
+  'registration_view',
+  'registration_checkout_opened',
+])
+
+export const REGISTRATION_CHECKOUT_FUNNEL_STEPS = Object.freeze([
+  'registration_checkout_opened',
+  'registration_payment_submitted',
+])
+
+export const TICKETS_FORM_FUNNEL_STEPS = Object.freeze([
+  'tickets_view',
+  'tickets_checkout_opened',
+])
+
+export const TICKETS_CHECKOUT_FUNNEL_STEPS = Object.freeze([
+  'tickets_checkout_opened',
+  'tickets_payment_submitted',
 ])
 
 const eventSchema = z.object({
@@ -291,9 +314,33 @@ export function createAnalyticsRoutes({
         previousOverview: [() => repo().overview(previous), null],
         pages: [() => repo().pages({ ...range, limit: query.limit }), []],
         funnel: [() => repo().funnel({ ...range, steps: [...MEMBERSHIP_FUNNEL_STEPS] }), []],
+        formFunnels: [
+          async () => {
+            const [registrationForm, registrationCheckout, ticketsForm, ticketsCheckout] =
+              await Promise.all([
+                repo().funnel({ ...range, steps: [...REGISTRATION_FORM_FUNNEL_STEPS] }),
+                repo().funnel({ ...range, steps: [...REGISTRATION_CHECKOUT_FUNNEL_STEPS] }),
+                repo().funnel({ ...range, steps: [...TICKETS_FORM_FUNNEL_STEPS] }),
+                repo().funnel({ ...range, steps: [...TICKETS_CHECKOUT_FUNNEL_STEPS] }),
+              ])
+            return {
+              registrationForm,
+              registrationCheckout,
+              ticketsForm,
+              ticketsCheckout,
+            }
+          },
+          {
+            registrationForm: [],
+            registrationCheckout: [],
+            ticketsForm: [],
+            ticketsCheckout: [],
+          },
+        ],
         access: [() => repo().accessMetrics(range), null],
         operational: [() => repo().operationalSummary(range), null],
         alerts: [() => repo().operationalAlerts(), []],
+        settledMemberships: [() => repo().membershipSettlements(range), null],
         timeseries: [() => repo().timeseries(range), null],
       }
       const keys = Object.keys(optional)
@@ -363,6 +410,31 @@ export function createAnalyticsRoutes({
       next(error)
     }
   })
+  router.get(
+    '/events/:eventSlug/report',
+    ...analyticsGuard,
+    staffLimiter,
+    async (req, res, next) => {
+      try {
+        const eventSlug = String(req.params.eventSlug ?? '').trim()
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
+          throw new HttpError(400, 'Evento inválido.')
+        }
+        const report = await repo().eventReport(eventSlug)
+        if (!report?.event) throw new HttpError(404, 'Evento no encontrado.')
+        const canSeeMoney = hasPermission(req.auth?.user, 'admin.payments.read')
+        if (!canSeeMoney && report.tickets) {
+          const { collectedArs: _collected, ...tickets } = report.tickets
+          res.json({ ...report, tickets })
+          return
+        }
+        res.json(report)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
   router.get('/operational-alerts', ...analyticsGuard, staffLimiter, async (_req, res, next) => {
     try {
       res.json({ alerts: await repo().operationalAlerts() })

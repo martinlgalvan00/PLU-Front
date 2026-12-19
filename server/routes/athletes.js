@@ -37,6 +37,7 @@ import { requirePermission } from '../middleware/auth.js'
 import { assertEventAccess } from '../lib/eventScope.js'
 import { readSessionFromRequest } from '../services/sessionService.js'
 import { linkedStaffForAthlete } from '../services/staffAthleteBridge.js'
+import { tidyPersonName } from '../../src/lib/format.js'
 import {
   athleteAuthAccountLimiter,
   athleteAuthLimiter,
@@ -1301,14 +1302,14 @@ export function createAthleteRoutes({
 
     return sendBestEffort('email_verification', {
       to: row.email,
-      toName: row.full_name,
+      toName: tidyPersonName(row.full_name),
       entityType: 'athlete',
       entityId: row.id,
       // Un reenvío tiene que llegar de verdad, así que la clave lleva la
       // marca de tiempo: si no, la idempotencia lo descartaría en silencio.
       idempotencyKey: `email:verification:${row.id}:${Date.now()}`,
       params: {
-        name: row.full_name,
+        name: tidyPersonName(row.full_name),
         verificationUrl: buildEmailVerificationUrl(appUrl, token),
         verificationCode,
       },
@@ -2004,7 +2005,7 @@ export function createAthleteRoutes({
           user: {
             role: 'athlete_plu',
             athleteId: row.id,
-            name: row.full_name,
+            name: tidyPersonName(row.full_name),
             email: row.email,
             ...(linked.staffAvailable ? { staffAvailable: true } : {}),
             ...(linked.staffDoorEventSlug ? { staffDoorEventSlug: linked.staffDoorEventSlug } : {}),
@@ -2033,14 +2034,14 @@ export function createAthleteRoutes({
           const resetUrl = buildPasswordResetUrl(appUrl, token)
           await sendBestEffort('password_reset', {
             to: row.email,
-            toName: row.full_name,
+            toName: tidyPersonName(row.full_name),
             entityType: 'athlete',
             entityId: row.id,
             // Cada pedido genera un token nuevo, así que la clave lleva el
             // vencimiento: si el atleta pide dos veces, recibe dos enlaces.
             idempotencyKey: `email:password-reset:${row.id}:${expiresAt.getTime()}`,
             params: {
-              name: row.full_name,
+              name: tidyPersonName(row.full_name),
               resetUrl,
               expiresInMinutes: PASSWORD_RESET_TTL_MINUTES,
             },
@@ -2141,7 +2142,7 @@ export function createAthleteRoutes({
         user: {
           role: 'athlete_plu',
           athleteId: auth.athleteId,
-          name: data.athlete.full_name,
+          name: tidyPersonName(data.athlete.full_name),
           email: data.athlete.email,
           photoUrl: data.athlete.photo_url ?? null,
           ...(staffAvailable ? { staffAvailable: true } : {}),
@@ -3767,7 +3768,7 @@ export function createAthleteRoutes({
 
     const common = {
       to: athlete.email,
-      toName: athlete.full_name,
+      toName: tidyPersonName(athlete.full_name),
       entityType: 'athlete_payment_order',
       entityId: order.id,
     }
@@ -3793,7 +3794,7 @@ export function createAthleteRoutes({
           paymentMethod: order.method,
         },
         result,
-        recipientName: athlete.full_name,
+        recipientName: tidyPersonName(athlete.full_name),
         appUrl,
         registrationEvent,
         isFirstMembership,
@@ -3816,12 +3817,12 @@ export function createAthleteRoutes({
 
     await sendBestEffort('payment_rejected', {
       to: athlete.email,
-      toName: athlete.full_name,
+      toName: tidyPersonName(athlete.full_name),
       entityType: 'athlete_payment_order',
       entityId: order.id,
       idempotencyKey: `email:payment-rejected:manual:${order.id}:${order.updated_at}`,
       params: {
-        name: athlete.full_name,
+        name: tidyPersonName(athlete.full_name),
         amount: order.amount,
         concept: displayPaymentConcept(order.concept),
         reason,
@@ -4477,7 +4478,7 @@ export function createAthleteRoutes({
    */
   function buildRegistrationNotifyParams(registration, type, message) {
     const eventUrl = registration.event?.slug ? `${appUrl}/eventos/${registration.event.slug}` : ''
-    const base = { name: registration.athlete.full_name, eventTitle: registration.event?.title ?? '', eventUrl }
+    const base = { name: tidyPersonName(registration.athlete.full_name), eventTitle: registration.event?.title ?? '', eventUrl }
     if (type !== 'registration_cancelled') return base
     const reason = (message || registration.manual_override_reason || DEFAULT_CANCELLED_REASON).trim()
     return { ...base, reason }
@@ -4535,7 +4536,7 @@ export function createAthleteRoutes({
 
           const sendResult = await sendBestEffort(type, {
             to: registration.athlete.email,
-            toName: registration.athlete.full_name,
+            toName: tidyPersonName(registration.athlete.full_name),
             entityType: 'event_registration',
             entityId: registration.id,
             idempotencyKey: registrationNotifyIdempotencyKey(registration, type),
@@ -4778,7 +4779,7 @@ export function createAthleteRoutes({
                   : 'affiliation_cancelled'
               await sendBestEffort(type, {
                 to: contact.email,
-                toName: contact.full_name,
+                toName: tidyPersonName(contact.full_name),
                 entityType: 'membership',
                 entityId: membership.id,
                 // `updated_at` identifica esta transición concreta: repetir el
@@ -4791,13 +4792,13 @@ export function createAthleteRoutes({
                 params:
                   type === 'affiliation_approved'
                     ? {
-                        name: contact.full_name,
+                        name: tidyPersonName(contact.full_name),
                         memberCode: membership.member_code,
                         expirationDate: membership.expiration_date,
                         accountUrl: `${appUrl}/mi-cuenta`,
                       }
                     : {
-                        name: contact.full_name,
+                        name: tidyPersonName(contact.full_name),
                         memberCode: membership.member_code,
                         status: membership.status,
                         accountUrl: `${appUrl}/mi-cuenta`,

@@ -99,8 +99,9 @@ function EventsDetailPanel({
     isPaidCheckoutOpen(event, env, new Date(), { checkoutKind: 'registration' })
   const statusAllowsRegister =
     event.status === 'inscripcion_abierta' || event.status === 'cupos_limitados'
-  const canRegister = checkoutOpen && statusAllowsRegister && athleteStatus !== 'registered'
-  const showComingSoonCta = !checkoutOpen && statusAllowsRegister && athleteStatus !== 'registered'
+  const holdsSpot = athleteStatus === 'registered' || athleteStatus === 'observed'
+  const canRegister = checkoutOpen && statusAllowsRegister && !holdsSpot
+  const showComingSoonCta = !checkoutOpen && statusAllowsRegister && !holdsSpot
   const statusCopy = t(`pages.events.statusCopy.${event.status}`)
   const hasStatusCopy = statusCopy && statusCopy !== `pages.events.statusCopy.${event.status}`
   const athleteStatusLabel = athleteStatus ? t(`pages.events.athleteStatus.${athleteStatus}`) : null
@@ -612,6 +613,7 @@ export default function EventsPage({
   const selected = events.find((event) => event.slug === selectedSlug) ?? null
   const [filter, setFilter] = useState('all')
   const [calendarFocus, setCalendarFocus] = useState(spotlightEvent?.dateISO ?? '2026-12-01')
+  const [calendarFocusNonce, setCalendarFocusNonce] = useState(0)
 
   // El catálogo público llega de forma asíncrona. Si el deep-link apunta a
   // un evento que todavía no estaba en el seed inicial, no hay que perder ese
@@ -676,6 +678,7 @@ export default function EventsPage({
   function focusEvent(event, { revealPanel = false } = {}) {
     setSelectedSlug(event.slug)
     setCalendarFocus(event.dateISO)
+    setCalendarFocusNonce((current) => current + 1)
     if (!revealPanel || typeof window === 'undefined') return
     if (!window.matchMedia('(max-width: 1023px)').matches) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -937,6 +940,7 @@ export default function EventsPage({
                     events={filteredEvents}
                     initialDate="2026-12-01"
                     focusDateISO={calendarFocus}
+                    focusNonce={calendarFocusNonce}
                     selectedEventSlug={selected?.slug}
                     onEventSelect={(event) => focusEvent(event, { revealPanel: true })}
                   />

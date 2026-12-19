@@ -139,6 +139,24 @@ describe('días hábiles contra fines de semana', () => {
   })
 })
 
+describe('afiliaciones acreditadas', () => {
+  it('separa las acreditadas del embudo online', () => {
+    const insight = byId(
+      buildAnalyticsInsights({
+        settledMemberships: { approved: 25, transfer: 22, online: 2, cash: 1 },
+      }),
+      'settled',
+    )
+    expect(insight).toMatchObject({ approved: 25, transfer: 22, online: 2, cash: 1 })
+  })
+
+  it('no se emite si en el período no se acreditó ninguna', () => {
+    expect(
+      byId(buildAnalyticsInsights({ settledMemberships: { approved: 0 } }), 'settled'),
+    ).toBeUndefined()
+  })
+})
+
 describe('página más vista', () => {
   it('usa las páginas vistas del período como denominador', () => {
     const insight = byId(
@@ -170,16 +188,23 @@ describe('página más vista', () => {
 })
 
 describe('conjunto de titulares', () => {
-  it('emite a lo sumo cuatro, en orden de prioridad', () => {
+  it('emite a lo sumo cinco, en orden de prioridad', () => {
     const insights = buildAnalyticsInsights({
       funnel: FUNNEL,
       series: twoWeeks({ '2026-10-08': { visitors: 200 } }),
       pages: [{ path: '/', pageviews: 300 }],
       pageviews: 1000,
+      settledMemberships: { approved: 25, transfer: 22, online: 2, cash: 1 },
     })
 
-    expect(insights).toHaveLength(4)
-    expect(insights.map((item) => item.id)).toEqual(['conversion', 'leak', 'bestDay', 'rhythm'])
+    expect(insights).toHaveLength(5)
+    expect(insights.map((item) => item.id)).toEqual([
+      'settled',
+      'conversion',
+      'leak',
+      'bestDay',
+      'rhythm',
+    ])
   })
 
   it('sin datos no devuelve nada en vez de rellenar', () => {

@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   CalendarDays,
   CircleAlert,
+  ClipboardList,
   Flame,
   LogIn,
   Minus,
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react'
 import AdminPageHeader from '../../components/admin/AdminPageHeader.jsx'
 import AnalyticsCalendarHeatmap from '../../components/admin/AnalyticsCalendarHeatmap.jsx'
+import AnalyticsEventPanel from '../../components/admin/AnalyticsEventPanel.jsx'
+import PublishedMeetCompetition from '../../components/admin/PublishedMeetCompetition.jsx'
 import AnalyticsStatTile from '../../components/admin/AnalyticsStatTile.jsx'
 import AnalyticsTrafficChart from '../../components/admin/AnalyticsTrafficChart.jsx'
 import DetailTabs from '../../components/admin/DetailTabs.jsx'
@@ -29,9 +32,10 @@ import ErrorState from '../../components/ui/ErrorState.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { buildAnalyticsInsights } from '../../lib/analyticsInsights.js'
+import { hasFormActivity, readIncompleteForms } from '../../lib/incompleteForms.js'
 import { formatAnalyticsPath } from '../../lib/analyticsPathLabels.js'
 import { findDayExtremes } from '../../lib/analyticsCalendar.js'
-import { formatDayMonth } from '../../lib/format.js'
+import { formatDayMonth, tidyPersonName } from '../../lib/format.js'
 import { adminResourceKey } from '../../lib/adminResources.js'
 import { fetchResource, peekResource } from '../../lib/resourceCache.js'
 import {
@@ -66,6 +70,7 @@ const TABS = {
   pages: 'pages',
   usage: 'usage',
   athlete: 'athlete',
+  event: 'event',
 }
 
 /**
@@ -282,6 +287,16 @@ function describeInsight(insight, { locale, t }) {
   const base = 'admin.analytics.insights'
 
   switch (insight.id) {
+    case 'settled':
+      return {
+        label: t(`${base}.settled.label`),
+        value: count(insight.approved, locale),
+        detail: t(`${base}.settled.detail`, {
+          transfer: count(insight.transfer, locale),
+          online: count(insight.online, locale),
+          cash: count(insight.cash, locale),
+        }),
+      }
     case 'conversion':
       return {
         label: t(`${base}.conversion.label`),
@@ -289,7 +304,6 @@ function describeInsight(insight, { locale, t }) {
         detail: t(`${base}.conversion.detail`, {
           completed: count(insight.completed, locale),
           entered: count(insight.entered, locale),
-          step: funnelLabel(insight.lastStep, t),
         }),
       }
     case 'leak':
@@ -338,7 +352,7 @@ function describeInsight(insight, { locale, t }) {
 }
 
 /**
- * Lo que se destaca del período, en cifras grandes: una lectura de cuatro
+ * Lo que se destaca del período, en cifras grandes: una lectura de hasta cinco
  * titulares antes de entrar al detalle. Salen de los mismos datos que el resto
  * del informe, así que no hay nada que no se pueda verificar más abajo.
  */
@@ -351,15 +365,84 @@ function AnalyticsHighlights({ insights, locale, t }) {
       <h3 id="analytics-highlights" className="admin-analytics__highlights-title">
         {t('admin.analytics.insights.title')}
       </h3>
-      <ul className="admin-analytics__highlights-list">
-        {items.map((item) => (
-          <li key={item.insight.id} className="admin-analytics__highlight">
-            <p className="admin-analytics__highlight-label">{item.label}</p>
-            <p className="admin-analytics__highlight-value">{item.value}</p>
-            <p className="admin-analytics__highlight-detail">{item.detail}</p>
+      <div className="admin-analytics__highlights-list">
+        <ul>
+          <li className="admin-analytics__highlight is-lead">
+            <p className="admin-analytics__highlight-value">{items[0].value}</p>
+            <div className="admin-analytics__highlight-copy">
+              <p className="admin-analytics__highlight-label">{items[0].label}</p>
+              <p className="admin-analytics__highlight-detail">{items[0].detail}</p>
+            </div>
           </li>
-        ))}
-      </ul>
+        </ul>
+        {items.length > 1 ? (
+          <ul>
+            {items.slice(1).map((item) => (
+              <li key={item.insight.id} className="admin-analytics__highlight">
+                <p className="admin-analytics__highlight-label">{item.label}</p>
+                <p className="admin-analytics__highlight-value">{item.value}</p>
+                <p className="admin-analytics__highlight-detail">{item.detail}</p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
+function formLine(flow, locale, t) {
+  const lines = []
+  if (flow.viewed === 0 && flow.opened === 0) {
+    return [t('admin.analytics.forms.idle')]
+  }
+  if (!flow.viewsTracked) {
+    lines.push(t('admin.analytics.forms.viewsPending'))
+  } else if (flow.incomplete === 1) {
+    lines.push(t('admin.analytics.forms.incompleteOne'))
+  } else if (flow.incomplete > 1) {
+    lines.push(t('admin.analytics.forms.incomplete', { count: count(flow.incomplete, locale) }))
+  }
+
+  if (flow.unpaid === 1) {
+    lines.push(t('admin.analytics.forms.unpaidOne'))
+  } else if (flow.unpaid > 1) {
+    lines.push(t('admin.analytics.forms.unpaid', { count: count(flow.unpaid, locale) }))
+  }
+
+  if (lines.length === 0) lines.push(t('admin.analytics.forms.settled'))
+  return lines
+}
+
+/**
+ * Formularios y checkouts, separados de las listas de cobro. No nombra a
+ * nadie: el informe llega agregado.
+ */
+function AnalyticsForms({ flows, locale, t }) {
+  return (
+    <section className="admin-analytics__block" aria-labelledby="analytics-forms">
+      <AnalyticsBlockHead
+        id="analytics-forms"
+        icon={ClipboardList}
+        title={t('admin.analytics.forms.title')}
+        subtitle={t('admin.analytics.forms.lead')}
+      />
+      {!hasFormActivity(flows) ? (
+        <p className="admin-analytics__empty">{t('admin.analytics.forms.empty')}</p>
+      ) : (
+        <ul className="admin-analytics__forms">
+          {flows.map((flow) => (
+            <li key={flow.id}>
+              <p className="admin-analytics__forms-name">{t(`admin.analytics.forms.flow.${flow.id}`)}</p>
+              {formLine(flow, locale, t).map((line) => (
+                <p key={line} className="admin-analytics__forms-line">
+                  {line}
+                </p>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
@@ -407,9 +490,6 @@ function PageRankingList({ pages, locale, t, selectedPath, onSelect }) {
                 </span>
                 <span className="admin-analytics__page-rank-metrics">
                   <span>
-                    {count(page.pageviews, locale)} {t('admin.analytics.columns.pageviews')}
-                  </span>
-                  <span>
                     {count(page.visitors, locale)} {t('admin.analytics.columns.visitors')}
                   </span>
                   <span>
@@ -422,6 +502,10 @@ function PageRankingList({ pages, locale, t, selectedPath, onSelect }) {
                     style={{ '--bar-fill': Number(page.pageviews ?? 0) / maxPageviews }}
                   />
                 </span>
+              </span>
+              <span className="admin-analytics__page-rank-views">
+                <strong>{count(page.pageviews, locale)}</strong>
+                <small>{t('admin.analytics.columns.pageviews')}</small>
               </span>
             </button>
           </li>
@@ -463,6 +547,31 @@ function Heatmap({ data, locale, t }) {
   // Techo de 6: mas alto que eso el mapa se vuelve una tira ilegible dentro del
   // panel, y el detalle fino ya lo da la lista de elementos.
   const boxRatio = hasRatio ? Math.min(6, Math.max(0.2, ratio)) : 1
+  const viewHeight = HEATMAP_GRID * boxRatio
+  const stageRef = useRef(null)
+  const [canScroll, setCanScroll] = useState(false)
+
+  useEffect(() => {
+    const stage = stageRef.current
+    const svg = stage?.querySelector('svg')
+    const nextCells = data?.cells ?? []
+    if (!stage || !svg || !nextCells.length) return undefined
+
+    function sync() {
+      setCanScroll(stage.scrollHeight > stage.clientHeight + 1)
+    }
+
+    const firstRow = Math.min(...nextCells.map((cell) => Number(cell.cell_y) || 0))
+    const svgHeight = svg.getBoundingClientRect().height
+    stage.scrollTop = Math.max(0, (firstRow / HEATMAP_GRID) * svgHeight - 28)
+    sync()
+
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(sync)
+    observer.observe(stage)
+    observer.observe(svg)
+    return () => observer.disconnect()
+  }, [boxRatio, data])
 
   if (!cells.length) {
     return <p className="admin-analytics__empty">{t('admin.analytics.heatmapEmpty')}</p>
@@ -470,33 +579,53 @@ function Heatmap({ data, locale, t }) {
 
   return (
     <figure className="admin-analytics__heatmap">
-      <svg
-        viewBox={`0 0 ${HEATMAP_GRID} ${HEATMAP_GRID * boxRatio}`}
-        preserveAspectRatio="xMidYMin meet"
-        role="img"
-        aria-label={t('admin.analytics.heatmapAlt', { path: data.path })}
-      >
-        {cells.map((cell) => {
-          const intensity = max > 0 ? Math.sqrt(cell.weight / max) : 0
-          return (
-            <rect
-              key={`${cell.cell_x}-${cell.cell_y}`}
-              x={cell.cell_x}
-              y={cell.cell_y * boxRatio}
-              width="1"
-              height={boxRatio}
-              fill="currentColor"
-              opacity={Math.max(0.08, intensity)}
-            />
-          )
-        })}
-      </svg>
+      <div className="admin-analytics__heatmap-stage" ref={stageRef}>
+        <svg
+          viewBox={`0 0 ${HEATMAP_GRID} ${viewHeight}`}
+          width={HEATMAP_GRID}
+          height={viewHeight}
+          preserveAspectRatio="xMidYMin meet"
+          role="img"
+          aria-label={t('admin.analytics.heatmapAlt', { path: data.path })}
+        >
+          <defs>
+            <filter
+              id="admin-analytics-heatmap-soft"
+              x="-30%"
+              y="-30%"
+              width="160%"
+              height="160%"
+            >
+              <feGaussianBlur stdDeviation="0.42" />
+            </filter>
+          </defs>
+          <g filter="url(#admin-analytics-heatmap-soft)">
+            {cells.map((cell) => {
+              const intensity = max > 0 ? Math.sqrt(cell.weight / max) : 0
+              return (
+                <rect
+                  key={`${cell.cell_x}-${cell.cell_y}`}
+                  x={cell.cell_x}
+                  y={cell.cell_y * boxRatio}
+                  width="1"
+                  height={boxRatio}
+                  fill="currentColor"
+                  opacity={Math.max(0.38, intensity)}
+                />
+              )
+            })}
+          </g>
+        </svg>
+      </div>
       <figcaption>
-        {t('admin.analytics.heatmapCaption', {
-          clicks: count(data.total, locale),
-          path: data.path,
-        })}
-        {hasRatio ? null : ` · ${t('admin.analytics.heatmapNoRatio')}`}
+        <span>
+          {t('admin.analytics.heatmapCaption', {
+            clicks: count(data.total, locale),
+            path: data.path,
+          })}
+          {hasRatio ? null : ` · ${t('admin.analytics.heatmapNoRatio')}`}
+        </span>
+        {canScroll ? <span>{t('admin.analytics.heatmapScroll')}</span> : null}
       </figcaption>
     </figure>
   )
@@ -596,7 +725,7 @@ function AthleteJourney({ athletes, days, locale, t }) {
           {matches.map((athlete) => (
             <li key={athlete.id}>
               <button type="button" onClick={() => select(athlete)}>
-                <strong>{athlete.fullName}</strong>
+                <strong>{tidyPersonName(athlete.fullName)}</strong>
                 <span>{athlete.documentId}</span>
               </button>
             </li>
@@ -690,13 +819,17 @@ function AthleteJourney({ athletes, days, locale, t }) {
 
 export default function AnalyticsSection({
   athletes = [],
+  events = [],
   canViewIdentity = false,
   canViewPaymentFailures = false,
+  canViewMeetResults = false,
   onNavigate,
+  onOpenEvent,
 }) {
   const { locale, t } = useI18n()
   const [days, setDays] = useState(30)
   const [activeTab, setActiveTab] = useState(TABS.overview)
+  const [eventSlug, setEventSlug] = useState('')
   const [heatmapPath, setHeatmapPath] = useState(null)
   const [heatmapDevice, setHeatmapDevice] = useState('')
   const [heatmap, setHeatmap] = useState(null)
@@ -758,9 +891,19 @@ export default function AnalyticsSection({
   const previousOverview = report?.previousOverview ?? null
   const pages = useMemo(() => report?.pages ?? [], [report])
   const funnel = useMemo(() => withFunnelRates(report?.funnel ?? []), [report])
+  const formFlows = useMemo(
+    () =>
+      readIncompleteForms({
+        membershipFunnel: report?.funnel ?? [],
+        registrationFormFunnel: report?.formFunnels?.registrationForm ?? [],
+        registrationCheckoutFunnel: report?.formFunnels?.registrationCheckout ?? [],
+        ticketsFormFunnel: report?.formFunnels?.ticketsForm ?? [],
+        ticketsCheckoutFunnel: report?.formFunnels?.ticketsCheckout ?? [],
+      }),
+    [report],
+  )
   const access = report?.access ?? null
   const operational = report?.operational ?? null
-  const operationalAlerts = report?.alerts ?? []
   const failureReasons = report?.failureReasons ?? []
   const traffic = report?.timeseries ?? null
   const flows = usage?.flows ?? []
@@ -829,12 +972,13 @@ export default function AnalyticsSection({
 
   const tabs = useMemo(() => {
     const items = [
-      { id: TABS.overview, label: t('admin.analytics.tabs.overview') },
-      { id: TABS.pages, label: t('admin.analytics.tabs.pages') },
-      { id: TABS.usage, label: t('admin.analytics.tabs.usage') },
+      { id: TABS.overview, label: t('admin.analytics.tabs.overview'), group: 'site' },
+      { id: TABS.pages, label: t('admin.analytics.tabs.pages'), group: 'site' },
+      { id: TABS.usage, label: t('admin.analytics.tabs.usage'), group: 'site' },
+      { id: TABS.event, label: t('admin.analytics.tabs.event'), group: 'focus' },
     ]
     if (canViewIdentity) {
-      items.push({ id: TABS.athlete, label: t('admin.analytics.tabs.athlete') })
+      items.push({ id: TABS.athlete, label: t('admin.analytics.tabs.athlete'), group: 'focus' })
     }
     return items
   }, [canViewIdentity, t])
@@ -847,8 +991,9 @@ export default function AnalyticsSection({
         pages,
         series: traffic?.series ?? [],
         pageviews: overview?.pageviews,
+        settledMemberships: report?.settledMemberships ?? null,
       }),
-    [funnel, overview?.pageviews, pages, traffic],
+    [funnel, overview?.pageviews, pages, report?.settledMemberships, traffic],
   )
   // El tramo con la mayor caída se marca dentro del propio embudo.
   const worstFunnelStep = insights.find((item) => item.id === 'leak')?.to ?? null
@@ -868,6 +1013,7 @@ export default function AnalyticsSection({
         title={t('admin.analytics.title')}
         subtitle={t('admin.analytics.subtitle')}
         actions={
+          activeTab === TABS.event ? null : (
           <div className="admin-analytics__controls">
             <div
               className="admin-analytics__ranges"
@@ -903,6 +1049,7 @@ export default function AnalyticsSection({
               {t('admin.analytics.refresh')}
             </button>
           </div>
+          )
         }
       />
 
@@ -917,126 +1064,106 @@ export default function AnalyticsSection({
         evento en curso, "ahora" manda sobre "los ultimos 30 dias". Se refresca
         sola y no depende de `load`, asi que el boton Actualizar no la toca.
       */}
-      <LivePresenceBar />
+      {activeTab === TABS.event ? null : <LivePresenceBar />}
 
-      <section className="admin-analytics__pulse" aria-label={t('admin.analytics.metricsAria')}>
-        <div className="admin-analytics__hero">
-          <div className="admin-analytics__hero-main">
-            <p className="admin-analytics__hero-label">{t('admin.analytics.metrics.visitors')}</p>
-            <p className="admin-analytics__hero-value">
-              <AnimatedNumber
-                className="admin-analytics__hero-number"
-                locale={numberLocale(locale)}
-                value={overview?.visitors ?? 0}
-              />
-              {metricDeltaNode(overview?.visitors, previousOverview?.visitors, locale, t)}
-            </p>
-            <p className="admin-analytics__comparison-note">
-              {t('admin.analytics.metricsComparisonNote', { days })}
-            </p>
+      {activeTab === TABS.event ? null : (
+        <section className="admin-analytics__pulse" aria-label={t('admin.analytics.metricsAria')}>
+          <div className="admin-analytics__hero">
+            <div className="admin-analytics__hero-main">
+              <p className="admin-analytics__hero-label">{t('admin.analytics.metrics.visitors')}</p>
+              <p className="admin-analytics__hero-value">
+                <AnimatedNumber
+                  className="admin-analytics__hero-number"
+                  locale={numberLocale(locale)}
+                  value={overview?.visitors ?? 0}
+                />
+                {metricDeltaNode(overview?.visitors, previousOverview?.visitors, locale, t)}
+              </p>
+              <p className="admin-analytics__comparison-note">
+                {t('admin.analytics.metricsComparisonNote', { days })}
+              </p>
+            </div>
+
+            <dl className="admin-analytics__hero-side">
+              <div>
+                <dt>{t('admin.analytics.metrics.pageviews')}</dt>
+                <dd>
+                  <AnimatedNumber
+                    className="admin-analytics__hero-sidenum"
+                    locale={numberLocale(locale)}
+                    value={overview?.pageviews ?? 0}
+                  />
+                  {metricDeltaNode(overview?.pageviews, previousOverview?.pageviews, locale, t)}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('admin.analytics.metrics.identified')}</dt>
+                <dd>
+                  <AnimatedNumber
+                    className="admin-analytics__hero-sidenum"
+                    locale={numberLocale(locale)}
+                    value={overview?.identifiedVisitors ?? 0}
+                  />
+                  {metricDeltaNode(
+                    overview?.identifiedVisitors,
+                    previousOverview?.identifiedVisitors,
+                    locale,
+                    t,
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt>{t('admin.analytics.metrics.engaged')}</dt>
+                <dd>
+                  <AnimatedNumber
+                    className="admin-analytics__hero-sidenum"
+                    locale={numberLocale(locale)}
+                    value={overview?.engagedSessions ?? 0}
+                  />
+                  {metricDeltaNode(
+                    overview?.engagedSessions,
+                    previousOverview?.engagedSessions,
+                    locale,
+                    t,
+                  )}
+                </dd>
+                <dd className="admin-analytics__hero-hint">
+                  {t('admin.analytics.metricsEngagedHint', {
+                    rate: percent(overview?.engagementRate, locale),
+                  })}
+                </dd>
+              </div>
+            </dl>
           </div>
 
-          <dl className="admin-analytics__hero-side">
-            <div>
-              <dt>{t('admin.analytics.metrics.pageviews')}</dt>
-              <dd>
-                <AnimatedNumber
-                  className="admin-analytics__hero-sidenum"
-                  locale={numberLocale(locale)}
-                  value={overview?.pageviews ?? 0}
-                />
-                {metricDeltaNode(overview?.pageviews, previousOverview?.pageviews, locale, t)}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('admin.analytics.metrics.identified')}</dt>
-              <dd>
-                <AnimatedNumber
-                  className="admin-analytics__hero-sidenum"
-                  locale={numberLocale(locale)}
-                  value={overview?.identifiedVisitors ?? 0}
-                />
-                {metricDeltaNode(
-                  overview?.identifiedVisitors,
-                  previousOverview?.identifiedVisitors,
-                  locale,
-                  t,
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>{t('admin.analytics.metrics.engaged')}</dt>
-              <dd>
-                <AnimatedNumber
-                  className="admin-analytics__hero-sidenum"
-                  locale={numberLocale(locale)}
-                  value={overview?.engagedSessions ?? 0}
-                />
-                {metricDeltaNode(
-                  overview?.engagedSessions,
-                  previousOverview?.engagedSessions,
-                  locale,
-                  t,
-                )}
-              </dd>
-              <dd className="admin-analytics__hero-hint">
-                {t('admin.analytics.metricsEngagedHint', {
-                  rate: percent(overview?.engagementRate, locale),
-                })}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="admin-analytics__stat-grid admin-analytics__stat-grid--secondary">
-          <AnalyticsStatTile
-            compact
-            label={t('admin.analytics.metrics.sessions')}
-            value={overview?.sessions ?? 0}
-          />
-          <AnalyticsStatTile
-            compact
-            label={t('admin.analytics.metrics.duration')}
-            value={duration(overview?.avgDurationSeconds)}
-          />
-          {overview?.avgActiveSeconds ? (
+          <div className="admin-analytics__stat-grid admin-analytics__stat-grid--secondary admin-analytics__pulse-band">
             <AnalyticsStatTile
               compact
-              label={t('admin.analytics.summaryHighlightActiveTime')}
-              value={duration(overview.avgActiveSeconds)}
+              label={t('admin.analytics.metrics.sessions')}
+              value={overview?.sessions ?? 0}
             />
-          ) : null}
-          <AnalyticsStatTile
-            compact
-            label={t('admin.analytics.metrics.interactions')}
-            value={overview?.interactions ?? 0}
-          />
-        </div>
+            <AnalyticsStatTile
+              compact
+              label={t('admin.analytics.metrics.duration')}
+              value={duration(overview?.avgDurationSeconds)}
+            />
+            {overview?.avgActiveSeconds ? (
+              <AnalyticsStatTile
+                compact
+                label={t('admin.analytics.summaryHighlightActiveTime')}
+                value={duration(overview.avgActiveSeconds)}
+              />
+            ) : null}
+            <AnalyticsStatTile
+              compact
+              label={t('admin.analytics.metrics.interactions')}
+              value={overview?.interactions ?? 0}
+            />
+          </div>
 
-        <PulseFootnote overview={overview} t={t} />
-      </section>
-
-      {operationalAlerts.length ? (
-        <aside className="admin-analytics__alerts" aria-label={t('admin.analytics.alertsTitle')}>
-          <ul>
-            {operationalAlerts.map((alert) => (
-              <li key={`${alert.kind}-${alert.entity_id}`}>
-                <span>
-                  <strong>{alert.subject}</strong>
-                  {alert.detail ? ` · ${alert.detail}` : ''}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn--small btn--outline"
-                  onClick={() => onNavigate?.('payments', alert.entity_id)}
-                >
-                  {t('admin.analytics.alertsResolve')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      ) : null}
+          <PulseFootnote overview={overview} t={t} />
+        </section>
+      )}
 
       <div className="admin-analytics__tabs">
         <DetailTabs
@@ -1102,6 +1229,15 @@ export default function AnalyticsSection({
 
           <AnalyticsHighlights insights={insights} locale={locale} t={t} />
 
+          {canViewMeetResults ? (
+            <PublishedMeetCompetition
+              onOpenEvent={(slug) => {
+                setEventSlug(slug)
+                setActiveTab(TABS.event)
+              }}
+            />
+          ) : null}
+
           <section className="admin-analytics__block" aria-labelledby="analytics-funnel">
             <AnalyticsBlockHead
               id="analytics-funnel"
@@ -1155,6 +1291,8 @@ export default function AnalyticsSection({
               </ol>
             )}
           </section>
+
+          <AnalyticsForms flows={formFlows} locale={locale} t={t} />
 
           <section className="admin-analytics__block" aria-labelledby="analytics-calendar">
             <AnalyticsBlockHead
@@ -1385,20 +1523,22 @@ export default function AnalyticsSection({
                   {heatmapError}
                 </p>
               ) : (
-                <Heatmap data={heatmap} locale={locale} t={t} />
+                <div className="admin-analytics__heatmap-layout">
+                  <Heatmap data={heatmap} locale={locale} t={t} />
+                  {heatmap?.elements?.length ? (
+                    <div className="admin-analytics__heatmap-elements">
+                      <h4>{t('admin.analytics.heatmapElementsTitle')}</h4>
+                      <RelativeBarList
+                        items={heatmap.elements.slice(0, 8)}
+                        getKey={(element) => element.element_selector}
+                        getLabel={(element) => element.label || element.element_selector}
+                        getWeight={(element) => element.clicks}
+                        renderValue={(element) => count(element.clicks, locale)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               )}
-              {heatmap?.elements?.length ? (
-                <>
-                  <h4>{t('admin.analytics.heatmapElementsTitle')}</h4>
-                  <RelativeBarList
-                    items={heatmap.elements.slice(0, 8)}
-                    getKey={(element) => element.element_selector}
-                    getLabel={(element) => element.label || element.element_selector}
-                    getWeight={(element) => element.clicks}
-                    renderValue={(element) => count(element.clicks, locale)}
-                  />
-                </>
-              ) : null}
             </section>
           </div>
         </div>
@@ -1415,64 +1555,97 @@ export default function AnalyticsSection({
           ) : (
             <div className="admin-analytics__split">
               <section className="admin-analytics__block" aria-labelledby="analytics-flows">
-                <h3 id="analytics-flows">
-                  <Users size={16} aria-hidden /> {t('admin.analytics.flowsTitle')}
-                </h3>
+                <header className="admin-analytics__block-head">
+                  <h3 id="analytics-flows">
+                    <Users size={16} aria-hidden /> {t('admin.analytics.flowsTitle')}
+                  </h3>
+                  <p className="admin-analytics__block-subtitle">{t('admin.analytics.flowsLead')}</p>
+                </header>
                 {flows.length === 0 ? (
                   <p className="admin-analytics__empty">{t('admin.analytics.flowsEmpty')}</p>
                 ) : (
                   <ul className="admin-analytics__flows">
-                    {flows.map((flow) => (
-                      <li key={`${flow.from_path}->${flow.to_path}`}>
-                        <code title={flow.from_path}>{flow.from_path}</code>
-                        <ArrowRight size={13} aria-hidden />
-                        <code title={flow.to_path}>{flow.to_path}</code>
-                        <strong>{count(flow.transitions, locale)}</strong>
-                      </li>
-                    ))}
+                    {flows.map((flow) => {
+                      const from = formatAnalyticsPath(flow.from_path, t)
+                      const to = formatAnalyticsPath(flow.to_path, t)
+                      return (
+                        <li key={`${flow.from_path}->${flow.to_path}`}>
+                          <p className="admin-analytics__flow-path">
+                            <span title={from.path}>{from.label}</span>
+                            <ArrowRight size={13} aria-hidden />
+                            <span title={to.path}>{to.label}</span>
+                          </p>
+                          <p className="admin-analytics__flow-count">
+                            <strong>{count(flow.transitions, locale)}</strong>
+                            <small>{t('admin.analytics.flowsUnit')}</small>
+                          </p>
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </section>
 
               <section className="admin-analytics__block" aria-labelledby="analytics-elements">
-                <h3 id="analytics-elements">
-                  <Sparkles size={16} aria-hidden /> {t('admin.analytics.elementsTitle')}
-                </h3>
+                <header className="admin-analytics__block-head">
+                  <h3 id="analytics-elements">
+                    <Sparkles size={16} aria-hidden /> {t('admin.analytics.elementsTitle')}
+                  </h3>
+                  <p className="admin-analytics__block-subtitle">{t('admin.analytics.elementsLead')}</p>
+                </header>
                 {elements.length === 0 ? (
                   <p className="admin-analytics__empty">{t('admin.analytics.elementsEmpty')}</p>
                 ) : (
                   <ol className="admin-analytics__ranking">
-                    {elements.map((element) => (
-                      <li key={element.element_selector}>
-                        <span
-                          className="admin-analytics__ranking-label"
-                          title={element.label || element.element_selector}
-                        >
-                          {element.label || element.element_selector}
-                        </span>
-                        <code
-                          className="admin-analytics__ranking-path"
-                          title={Number(element.paths) > 1 ? undefined : element.sample_path}
-                        >
-                          {Number(element.paths) > 1
-                            ? t('admin.analytics.elementsPaths', {
-                                count: count(element.paths, locale),
-                              })
-                            : element.sample_path}
-                        </code>
-                        <strong>{count(element.clicks, locale)}</strong>
-                        <small>
-                          {t('admin.analytics.elementsVisitors', {
-                            visitors: count(element.visitors, locale),
-                          })}
-                        </small>
-                      </li>
-                    ))}
+                    {elements.map((element) => {
+                      const where =
+                        Number(element.paths) > 1
+                          ? t('admin.analytics.elementsPaths', {
+                              count: count(element.paths, locale),
+                            })
+                          : formatAnalyticsPath(element.sample_path, t).label
+                      return (
+                        <li key={element.element_selector}>
+                          <div className="admin-analytics__ranking-copy">
+                            <p
+                              className="admin-analytics__ranking-label"
+                              title={element.label || element.element_selector}
+                            >
+                              {element.label || element.element_selector}
+                            </p>
+                            <p className="admin-analytics__ranking-meta">
+                              {where}
+                              {' · '}
+                              {t('admin.analytics.elementsVisitors', {
+                                visitors: count(element.visitors, locale),
+                              })}
+                            </p>
+                          </div>
+                          <p className="admin-analytics__flow-count">
+                            <strong>{count(element.clicks, locale)}</strong>
+                            <small>{t('admin.analytics.elementsClicks')}</small>
+                          </p>
+                        </li>
+                      )
+                    })}
                   </ol>
                 )}
               </section>
             </div>
           )}
+        </div>
+      ) : null}
+
+      {activeTab === TABS.event ? (
+        <div className="admin-analytics__panel" role="tabpanel">
+          <AnalyticsEventPanel
+            events={events}
+            canViewRevenue={canViewPaymentFailures}
+            canViewMeetResults={canViewMeetResults}
+            slug={eventSlug}
+            onSlugChange={setEventSlug}
+            onOpenEvent={onOpenEvent}
+          />
         </div>
       ) : null}
 

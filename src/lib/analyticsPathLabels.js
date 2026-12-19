@@ -10,6 +10,7 @@ const ANALYTICS_PATH_LABELS = {
   '/reglamento': 'admin.analytics.live.paths.rulebook',
   '/acceder': 'admin.analytics.live.paths.login',
   '/credencial': 'admin.analytics.live.paths.credential',
+  '/checkout': 'admin.analytics.live.paths.checkout',
 }
 
 /** Etiqueta legible para rutas del sitio; fallback al path crudo en mono. */

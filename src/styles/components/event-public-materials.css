@@ -1,11 +1,17 @@
 .event-public-materials {
+  /* --text / --muted / --line los publica una isla oscura. En una ficha clara
+     no existen: el fallback blanco dejaba nombres ilegibles sobre el papel. */
+  --event-materials-text: var(--text, var(--color-text-primary));
+  --event-materials-muted: var(--muted, var(--color-text-secondary));
+  --event-materials-line: var(--line, var(--color-border));
+  --event-materials-accent: var(--accent, var(--event-accent, var(--color-brand-gold)));
   display: grid;
   gap: 28px;
   margin-top: 28px;
 }
 
 .event-public-materials__section {
-  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.13));
+  border-top: 1px solid var(--event-materials-line);
   padding-top: 22px;
 }
 
@@ -18,9 +24,9 @@
 
 .event-public-materials__icon {
   align-items: center;
-  background: color-mix(in srgb, var(--accent, #f7c600) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent, #f7c600) 48%, transparent);
-  color: var(--accent, #f7c600);
+  background: color-mix(in srgb, var(--event-materials-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--event-materials-accent) 48%, transparent);
+  color: var(--event-materials-accent);
   display: inline-flex;
   flex: 0 0 34px;
   height: 34px;
@@ -29,14 +35,14 @@
 }
 
 .event-public-materials__head h3 {
-  color: var(--text, #f8f8f8);
+  color: var(--event-materials-text);
   font-size: 1rem;
   line-height: 1.2;
   margin: 0;
 }
 
 .event-public-materials__head p {
-  color: var(--muted, #9b9ba5);
+  color: var(--event-materials-muted);
   font-size: 0.84rem;
   line-height: 1.45;
   margin: 4px 0 0;
@@ -51,7 +57,7 @@
 
 .event-public-materials__live {
   align-items: center;
-  color: #86dcae;
+  color: var(--plu-success-600, #1f7a4c);
   display: inline-flex;
   font-size: 0.7rem;
   font-weight: 700;
@@ -67,8 +73,12 @@
   width: 6px;
 }
 
+[data-theme='dark'] .event-public-materials__live {
+  color: var(--plu-success-400, #34d399);
+}
+
 .event-public-materials__recent-list {
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.13));
+  border-bottom: 1px solid var(--event-materials-line);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -76,7 +86,7 @@
 
 .event-public-materials__recent-list li {
   align-items: center;
-  border-top: 1px solid var(--line, rgba(255, 255, 255, 0.13));
+  border-top: 1px solid var(--event-materials-line);
   display: flex;
   gap: 16px;
   justify-content: space-between;
@@ -99,14 +109,14 @@
 }
 
 .event-public-materials__recent-list strong {
-  color: var(--text, #f8f8f8);
+  color: var(--event-materials-text);
   font-size: 0.9rem;
 }
 
 .event-public-materials__recent-list span,
 .event-public-materials__recent-list time,
 .event-public-materials__empty {
-  color: var(--muted, #9b9ba5);
+  color: var(--event-materials-muted);
   font-size: 0.8rem;
 }
 
@@ -115,7 +125,7 @@
 }
 
 .event-public-materials__empty {
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.13));
+  border-bottom: 1px solid var(--event-materials-line);
   margin: 0;
   padding: 14px 0;
 }
@@ -135,7 +145,7 @@
 
 .event-public-materials__form-link {
   align-items: center;
-  background: var(--accent, #f7c600);
+  background: var(--event-materials-accent);
   color: #111;
   display: inline-flex;
   font-weight: 700;
@@ -146,7 +156,7 @@
 }
 
 .event-public-materials__form-link:focus-visible {
-  outline: 2px solid var(--text, #f8f8f8);
+  outline: 2px solid var(--event-materials-text);
   outline-offset: 3px;
 }
 

@@ -26,7 +26,11 @@ import { withPendingCount } from '../lib/documentMeta.js'
 // operador que solo usa Atletas y Pagos no tiene por qué bajar el código de
 // Roles, Auditoría, Tienda o PLU USA.
 import DashboardSection from './admin/DashboardSection.jsx'
-import { clearAdminEventRoute, shouldClearAdminEventWorkspace } from '../lib/adminEventRoute.js'
+import {
+  clearAdminEventRoute,
+  pushAdminEventRoute,
+  shouldClearAdminEventWorkspace,
+} from '../lib/adminEventRoute.js'
 import {
   getAccessRoleKey,
   hasAnyPermission,
@@ -51,6 +55,7 @@ const AnalyticsSection = lazyWithRetry(() => import('./admin/AnalyticsSection.js
 const EventsSection = lazyWithRetry(() => import('./admin/EventsSection.jsx'))
 const MembershipsSection = lazyWithRetry(() => import('./admin/MembershipsSection.jsx'))
 const PlaceholderSection = lazyWithRetry(() => import('./admin/PlaceholderSection.jsx'))
+const RecordsAdminSection = lazyWithRetry(() => import('./admin/RecordsAdminSection.jsx'))
 const PluUsaSection = lazyWithRetry(() => import('./admin/PluUsaSection.jsx'))
 const RegistrationsSection = lazyWithRetry(() => import('./admin/RegistrationsSection.jsx'))
 const ScheduleBoardSection = lazyWithRetry(() => import('./admin/ScheduleBoardSection.jsx'))
@@ -488,6 +493,8 @@ export default function AdminPage({
           onSelectAthlete={handleSelectAthlete}
           getAthleteDetail={getAthleteDetail}
           canViewAnalytics={hasPermission(authorization, 'admin.analytics.read')}
+          canSeeFinance={hasPermission(authorization, 'admin.payments.read')}
+          canSeeResults={hasPermission(authorization, 'admin.results.read')}
         />
       )
     }
@@ -887,9 +894,16 @@ export default function AdminPage({
       return (
         <AnalyticsSection
           athletes={athletes}
+          events={adminEvents}
           canViewIdentity={hasPermission(authorization, 'admin.analytics.identity')}
           canViewPaymentFailures={hasPermission(authorization, 'admin.payments.read')}
+          canViewMeetResults={hasPermission(authorization, 'admin.results.read')}
           onNavigate={handleSectionChange}
+          onOpenEvent={
+            allowedSections.includes('events')
+              ? (slug) => pushAdminEventRoute(slug)
+              : undefined
+          }
         />
       )
     }
@@ -931,7 +945,16 @@ export default function AdminPage({
       )
     }
 
-    if (['results', 'exports'].includes(section)) {
+    if (section === 'results') {
+      return (
+        <RecordsAdminSection
+          adminEvents={adminEvents}
+          canWrite={hasPermission(authorization, 'admin.results.write')}
+        />
+      )
+    }
+
+    if (section === 'exports') {
       return <PlaceholderSection section={section} />
     }
 

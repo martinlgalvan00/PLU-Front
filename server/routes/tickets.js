@@ -75,14 +75,17 @@ async function loadTicketBeforeCheckIn(repository, qrToken) {
 }
 
 /**
- * La verificación pública de un QR no lleva el juego de credenciales: puesto y
- * hora de ingreso de la otra credencial de la compra son datos de la puerta
- * (`/checkin/preview`, sólo staff), no de cualquiera que tenga el link.
+ * La verificación pública de un QR no lleva datos de puerta: el juego de
+ * credenciales y el código dictado (`gate_code`) abren el ingreso. Eso lo
+ * resuelve `/checkin/preview` con sesión de staff, no cualquiera que tenga
+ * el link. El nombre queda para cotejar identidad en la puerta.
  */
 export function publicVerifiedTicket(verified) {
   if (!verified || typeof verified !== 'object') return verified
-  const { bundle: _doorOnly, ...rest } = verified
-  return rest
+  const { bundle: _doorOnly, ticket, ...rest } = verified
+  if (!ticket || typeof ticket !== 'object') return { ...rest, ticket }
+  const { gate_code: _gate, gateCode: _gateCamel, ...publicTicket } = ticket
+  return { ...rest, ticket: publicTicket }
 }
 
 async function resolveScopedRegistrationOpensAt(env, supabase, eventSlug) {

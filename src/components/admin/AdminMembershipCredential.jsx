@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, Copy, QrCode, RefreshCcw, ShieldAlert } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { buildCredentialUrl, generateStyledAthleteCredentialQr } from '../../lib/credentialQr.js'
-import { formatShortDate } from '../../lib/format.js'
+import { formatShortDate, tidyPersonName } from '../../lib/format.js'
 import { getMembershipCredential, rotateAthleteCredentialToken } from '../../services/athleteApi.js'
 import StatusBadge from '../ui/StatusBadge.jsx'
 
@@ -139,7 +139,7 @@ export default function AdminMembershipCredential({
       <div className="admin-credential__data">
         {athlete?.fullName && layout === 'panel' ? (
           <div className="admin-credential__identity">
-            <p className="admin-credential__name">{athlete.fullName}</p>
+            <p className="admin-credential__name">{tidyPersonName(athlete.fullName)}</p>
             {athlete.documentId ? (
               <p className="admin-credential__meta data-table__mono">{athlete.documentId}</p>
             ) : null}

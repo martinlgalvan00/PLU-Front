@@ -133,7 +133,7 @@ begin
     'public.apply_ticket_mercado_pago_payment(uuid, text, text, integer, text, text, text, jsonb)',
     'public.apply_subscription_payment(text, text, text, integer, text, text, text, jsonb)',
     'public.staff_force_settle_payment_order(uuid, text, text, text)',
-    'public.staff_set_registration_status(uuid, text, text, text)',
+    'public.staff_set_registration_status(uuid, text, text, text, text)',
     'public.claim_payment_integration_event(uuid, boolean)',
     'public.complete_payment_integration_event(uuid, boolean, jsonb, text)',
     'public.claim_due_payment_integration_events(integer)',
@@ -145,6 +145,22 @@ begin
       raise exception 'Falta la funcion de cobro %', v_offenders using errcode = 'PLU02';
     end if;
   end loop;
+
+  -- La firma de cuatro argumentos no cierra el cobro vinculado. Si vuelve a
+  -- existir, un llamado sin canal puede cancelar la inscripción y dejar la
+  -- transferencia abierta.
+  select count(*) into v_count
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname = 'staff_set_registration_status';
+
+  if v_count <> 1
+    or to_regprocedure('public.staff_set_registration_status(uuid, text, text, text)') is not null then
+    raise exception 'staff_set_registration_status debe tener una sola firma, la de cinco argumentos. Hay %.',
+      v_count
+      using errcode = 'PLU01';
+  end if;
 
   -- Un overload viejo del combo checkout (p_order_amount) deja a plpgsql_check
   -- apuntando a configure_atomic_checkout_pricing de 4 argumentos, que ya no

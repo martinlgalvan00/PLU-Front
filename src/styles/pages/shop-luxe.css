@@ -148,6 +148,56 @@
   gap: clamp(20px, 3vw, 32px);
 }
 
+.shop-calendar {
+  scroll-margin-top: 96px;
+}
+
+.shop-calendar__months {
+  display: grid;
+  gap: clamp(28px, 4vw, 44px);
+}
+
+.shop-calendar__month {
+  display: grid;
+  gap: 4px;
+}
+
+.shop-calendar__label {
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+
+.shop-row__sale {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.shop-row__sale[data-open='true'] {
+  color: var(--color-brand-action);
+}
+
+.shop-calendar-empty {
+  border-top: 1px solid color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 28px 0 4px;
+}
+
+.shop-calendar-empty p {
+  color: var(--color-text-muted);
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 0;
+  max-width: 42ch;
+}
+
 .shop-section__head {
   display: grid;
   gap: 10px;
@@ -194,7 +244,7 @@
   display: grid;
   font: inherit;
   gap: 10px clamp(16px, 3vw, 36px);
-  grid-template-columns: 4.6rem minmax(0, 1fr);
+  grid-template-columns: 6.4rem minmax(0, 1fr);
   padding: clamp(20px, 3vw, 30px) 0;
   text-align: left;
   width: 100%;
@@ -213,10 +263,11 @@
 }
 
 .shop-row__day {
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  font-size: clamp(1.55rem, 2.6vw, 2.15rem);
   font-variant-numeric: tabular-nums;
   font-weight: 300;
   letter-spacing: -0.04em;
+  white-space: nowrap;
 }
 
 .shop-row__month {
@@ -292,6 +343,10 @@
   font-family: var(--font-display);
   font-size: 1.05rem;
   font-weight: 400;
+}
+
+.shop-row__price:empty {
+  display: none;
 }
 
 .shop-row__hint {
@@ -1050,7 +1105,7 @@
   }
 
   .shop-row__hit {
-    grid-template-columns: 5.4rem minmax(0, 1fr) auto;
+    grid-template-columns: 6.8rem minmax(0, 1fr) auto;
   }
 
   .shop-row__foot {

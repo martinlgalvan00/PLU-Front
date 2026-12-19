@@ -25,6 +25,7 @@ export default {
     forbidden: 'Your role cannot view the athlete roster.',
     document: 'ID {{value}}',
     change: 'Change',
+    useTyped: 'Use “{{query}}” anyway',
   },
   payment: {
     title: 'Payment',

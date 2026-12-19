@@ -8,6 +8,7 @@ import {
   ticketValidityStatus,
 } from '../lib/ticketValidity.js'
 import { offlineDocumentLabel } from '../lib/offlineDocument.js'
+import { tidyPersonName } from '../lib/format.js'
 
 function belongsToEvent(record, eventSlug) {
   if (!eventSlug) return true
@@ -163,7 +164,7 @@ export function mapAllowlistToCheckinSources(allowlist, eventSlug) {
   }))
   const athletes = (allowlist?.registrations ?? []).map((entry) => ({
     id: entry.registrationId,
-    fullName: entry.athleteName,
+    fullName: tidyPersonName(entry.athleteName),
     // La lista nueva trae solo los últimos cuatro: se muestran como ···1234.
     documentId: offlineDocumentLabel(entry),
   }))

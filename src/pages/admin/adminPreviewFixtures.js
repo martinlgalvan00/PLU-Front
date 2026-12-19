@@ -338,6 +338,24 @@ export const PREVIEW_ANALYTICS = {
     { step_index: 4, step_name: 'membership_payment_submitted', visitors: 97 },
     { step_index: 5, step_name: 'membership_payment_approved', visitors: 81 },
   ],
+  formFunnels: {
+    registrationForm: [
+      { step_index: 1, step_name: 'registration_view', visitors: 88 },
+      { step_index: 2, step_name: 'registration_checkout_opened', visitors: 41 },
+    ],
+    registrationCheckout: [
+      { step_index: 1, step_name: 'registration_checkout_opened', visitors: 46 },
+      { step_index: 2, step_name: 'registration_payment_submitted', visitors: 29 },
+    ],
+    ticketsForm: [
+      { step_index: 1, step_name: 'tickets_view', visitors: 120 },
+      { step_index: 2, step_name: 'tickets_checkout_opened', visitors: 74 },
+    ],
+    ticketsCheckout: [
+      { step_index: 1, step_name: 'tickets_checkout_opened', visitors: 79 },
+      { step_index: 2, step_name: 'tickets_payment_submitted', visitors: 61 },
+    ],
+  },
   access: {
     succeeded: { events: 736, people: 303, athletes: 290, staff: 13 },
     failed: { events: 77, people: 15, athletes: 7, staff: 15 },

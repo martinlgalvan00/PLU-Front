@@ -215,7 +215,7 @@ export const MEMBERSHIP_REQUIREMENTS = [
   {
     id: 'health',
     title: 'Certificado médico',
-    text: 'Foto o PDF liviano. Sin este archivo no se habilita el pago.',
+    text: 'Opcional. Foto o PDF liviano. No bloquea el pago.',
   },
   {
     id: 'age',

@@ -117,8 +117,9 @@ export default function LandingStudio({
       landing: {
         ...previewEvent.landing,
         publicVisible: !(underConstruction && showConstruction),
-        // El estudio edita la página. «En preparación» y el interruptor apagado
-        // muestran el aviso en el sitio; acá el aviso aparece solo si se pide.
+        // El estudio edita la página. El interruptor apagado muestra el cartel
+        // en el sitio; acá el cartel aparece solo si se pide. «En preparación»
+        // ya es la landing propia, así que se edita publicada.
         phase: underConstruction && showConstruction ? previewEvent.landing?.phase : 'published',
       },
     }),

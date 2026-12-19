@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FileText } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { formatShortStamp } from '../../lib/format.js'
+import { formatShortStamp, tidyPersonName } from '../../lib/format.js'
 import {
   isDocumentPackComplete,
   OPTIONAL_ATHLETE_DOCUMENT_KINDS,
@@ -160,7 +160,7 @@ export function AdminAthleteDocumentsDialog({ athlete, onClose }) {
   const { panelRef, initialFocusRef, onKeyDown } = useModalDialog({ onClose })
   if (!athlete || typeof document === 'undefined') return null
 
-  const name = athlete.fullName || '—'
+  const name = tidyPersonName(athlete.fullName) || '—'
 
   return createPortal(
     <div className="admin-user-delete-dialog athlete-documents-dialog">

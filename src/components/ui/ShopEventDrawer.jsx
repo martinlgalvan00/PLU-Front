@@ -1,14 +1,30 @@
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
 import { ArrowRight, CalendarDays, MapPin, X } from 'lucide-react'
-import StatusPill from './StatusPill.jsx'
+import Pill from './Pill.jsx'
 import TicketAvailabilityBadge from './TicketAvailabilityBadge.jsx'
 import LaunchInterestForm from './LaunchInterestForm.jsx'
 import TicketTypeOptions from './TicketTypeOptions.jsx'
 import { usePublicTicketOffer, useTicketAvailability } from '../../hooks/useTicketAvailability.js'
 import { cheapestTicketTypePrice, ticketPricingFromEvent } from '../../lib/eventPricing.js'
 import { ticketOfferCopyKey } from '../../lib/ticketSalesState.js'
-import { money } from '../../lib/format.js'
+import { compactEventDate, money } from '../../lib/format.js'
+
+function shopDrawerDate(event, locale) {
+  if (event?.displayDate) return event.displayDate
+  if (event?.date) return event.date
+  const startKey = /^\d{4}-\d{2}-\d{2}/.exec(String(event?.dateISO ?? event?.startsAt ?? ''))?.[0]
+  const endKey = /^\d{4}-\d{2}-\d{2}/.exec(String(event?.endsAt ?? ''))?.[0]
+  const sameMonth = startKey && endKey && endKey > startKey && startKey.slice(0, 7) === endKey.slice(0, 7)
+  return compactEventDate(
+    {
+      ...event,
+      date: '',
+      eventDays: sameMonth ? [{ date: startKey }, { date: endKey }] : event.eventDays,
+    },
+    locale,
+  )
+}
 import {
   drawerBackdropTransition,
   drawerTransition,
@@ -50,6 +66,11 @@ export default function ShopEventDrawer({
         : fromPrice == null
           ? t('pages.shop.ticketsAvailable')
           : t('pages.shop.fromPrice', { amount: money(fromPrice, locale) })
+  const closedHint = !checkoutOpen
+    ? t('pages.shop.checkoutSoonNote')
+    : offer.status === 'blocked'
+      ? t(ticketOfferCopyKey(offer))
+      : t('pages.shop.salesClosed')
 
   return createPortal(
     <AnimatePresence>
@@ -82,13 +103,13 @@ export default function ShopEventDrawer({
                     <span className="shop-event-drawer__eyebrow">
                       {t('pages.shop.drawerEyebrow')}
                     </span>
-                    <StatusPill value={event.status} />
+                    <Pill tone={salesOpen ? 'success' : 'neutral'}>{priceLabel}</Pill>
                   </div>
                   <h2 className="shop-event-drawer__title">{event.title}</h2>
                   <p className="shop-event-drawer__meta">
                     <span className="shop-event-drawer__meta-item">
                       <CalendarDays size={13} aria-hidden />
-                      {event.date}
+                      {shopDrawerDate(event, locale)}
                     </span>
                     <span className="shop-event-drawer__meta-sep" aria-hidden>
                       ·
@@ -164,13 +185,9 @@ export default function ShopEventDrawer({
                         <span>{t('pages.shop.featuredViewDetail')}</span>
                         <ArrowRight size={16} aria-hidden />
                       </button>
-                      <p className="shop-event-drawer__cta-hint">
-                        {!checkoutOpen
-                          ? t('pages.shop.checkoutSoonNote')
-                          : offer.status === 'blocked'
-                            ? t(ticketOfferCopyKey(offer))
-                            : t('pages.shop.salesClosed')}
-                      </p>
+                      {closedHint !== priceLabel ? (
+                        <p className="shop-event-drawer__cta-hint">{closedHint}</p>
+                      ) : null}
                       {!checkoutOpen && (
                         <div className="shop-event-drawer__interest">
                           <LaunchInterestForm source="shop_drawer" eventSlug={event.slug} />

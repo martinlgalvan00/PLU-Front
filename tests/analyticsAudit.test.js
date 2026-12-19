@@ -53,6 +53,8 @@ describe('cobertura del embudo', () => {
 
   it('los pasos de vista salen del puente del router, no de cada página', () => {
     expect(trackerBridge).toContain("members: 'membership_view'")
+    expect(trackerBridge).toContain("competition: 'registration_view'")
+    expect(trackerBridge).toContain("tickets: 'tickets_view'")
   })
 
   it('el primer paso no depende de la portada', () => {

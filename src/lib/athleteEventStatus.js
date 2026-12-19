@@ -27,6 +27,9 @@ const DEAD_REGISTRATION_STATUSES = new Set([
 /** Inscripción cargada pero todavía sin acreditar el pago. */
 const PENDING_REGISTRATION_STATUSES = new Set(['pendiente_pago', 'validacion_manual'])
 
+/** Pago o ficha en revisión: no es cupo confirmado ni una inscripción nueva. */
+const OBSERVED_REGISTRATION_STATUSES = new Set(['observada'])
+
 function normalize(status) {
   return String(status ?? '').toLowerCase()
 }
@@ -37,6 +40,10 @@ export function isDeadRegistration(registration) {
 
 export function isPendingRegistration(registration) {
   return PENDING_REGISTRATION_STATUSES.has(normalize(registration?.status))
+}
+
+export function isObservedRegistration(registration) {
+  return OBSERVED_REGISTRATION_STATUSES.has(normalize(registration?.status))
 }
 
 /**
@@ -105,6 +112,7 @@ export function findAthleteEventRegistration(registrations = [], { athleteId, ev
   return (
     mine.find((item) => isRegistrationAdmitted(item.status)) ??
     mine.find((item) => isPendingRegistration(item)) ??
+    mine.find((item) => isObservedRegistration(item)) ??
     null
   )
 }
@@ -116,7 +124,7 @@ export function findAthleteEventRegistration(registrations = [], { athleteId, ev
  *   registrations?: Array<{ eventSlug?: string, event?: string, athleteId?: string, status?: string }>
  *   memberships?: unknown[]
  * }} input
- * @returns {'guest' | 'registered' | 'pending_payment' | 'needs_membership' | 'can_register' | 'closed' | null}
+ * @returns {'guest' | 'registered' | 'pending_payment' | 'observed' | 'needs_membership' | 'can_register' | 'closed' | null}
  */
 export function resolveAthleteEventStatus({
   event,
@@ -140,6 +148,7 @@ export function resolveAthleteEventStatus({
   if (registration) {
     if (isRegistrationAdmitted(registration.status)) return 'registered'
     if (isPendingRegistration(registration)) return 'pending_payment'
+    if (isObservedRegistration(registration)) return 'observed'
   }
 
   // Estado público: una ventana de cierre vencida cuenta como cerrada aunque la

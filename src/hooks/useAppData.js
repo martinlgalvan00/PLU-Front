@@ -47,7 +47,7 @@ import { normalizeAdminFacetValue, registrationMatchesDivision } from '../lib/ad
 import { env } from '../config/env.js'
 import { ADMIN_RESOURCE_PREFIX } from '../lib/adminResources.js'
 import { clearResources } from '../lib/resourceCache.js'
-import { sessionDisplayName } from '../lib/format.js'
+import { sessionDisplayName, tidyPersonName } from '../lib/format.js'
 import { markSignedOut, markSignedIn } from '../lib/sessionNotice.js'
 import {
   applyAthletePhotoUrls,
@@ -1550,11 +1550,14 @@ export function useAppData() {
         setSession({
           role: 'athlete_plu',
           athleteId: athlete.id,
-          name: athlete.fullName,
+          name: tidyPersonName(athlete.fullName),
           email: athlete.email,
         })
         markSignedIn(
-          sessionDisplayName({ role: 'athlete_plu', name: athlete.fullName }, { short: true }),
+          sessionDisplayName(
+            { role: 'athlete_plu', name: tidyPersonName(athlete.fullName) },
+            { short: true },
+          ),
         )
         return { athlete, confirmation, emailVerification }
       } catch (error) {

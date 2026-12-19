@@ -1,5 +1,6 @@
+import { dotsScore } from '../../shared/meetAwards.js'
 import { HttpError } from '../lib/errors.js'
-import { readMeetSheet } from './eventMeetResults.js'
+import { isMeetSheetPubliclyVisible, readMeetSheet, readMeetSheetMeta } from './eventMeetResults.js'
 
 /**
  * "Mis resultados": las filas de las planillas oficiales que son del atleta.
@@ -12,7 +13,7 @@ import { readMeetSheet } from './eventMeetResults.js'
  */
 
 const LIVE_REGISTRATION_STATUSES = ['pagada', 'confirmada', 'observada']
-const MAX_EVENTS = 12
+const MAX_EVENTS = 40
 
 export function foldPersonName(value) {
   return String(value ?? '')
@@ -55,6 +56,11 @@ function readRows(result, message) {
   return result?.data ?? []
 }
 
+function roundDots(value) {
+  if (value == null || !Number.isFinite(value)) return null
+  return Math.round(value * 100) / 100
+}
+
 /**
  * @returns {Promise<Array<object>>} un resultado por torneo, el más reciente primero.
  */
@@ -83,7 +89,15 @@ export async function listAthleteMeetResults(client, athleteId, { now = new Date
 
   // Las planillas se leen en paralelo (como mucho MAX_EVENTS) y el orden del
   // resultado sigue siendo el de los torneos, el más reciente primero.
-  const sheets = await Promise.all(events.map((event) => readMeetSheet(client, event.id)))
+  const sheets = await Promise.all(
+    events.map(async (event) => {
+      const [rows, sheet] = await Promise.all([
+        readMeetSheet(client, event.id),
+        readMeetSheetMeta(client, event.id),
+      ])
+      return isMeetSheetPubliclyVisible(event, sheet, rows.length) ? rows : []
+    }),
+  )
   const results = []
   events.forEach((event, index) => {
     const row = findOwnResultRow(sheets[index], athlete.full_name)
@@ -98,10 +112,14 @@ export async function listAthleteMeetResults(client, athleteId, { now = new Date
       category: row.category,
       equipment: row.equipment,
       bodyweightKg: row.bodyweightKg,
+      sex: row.sex ?? null,
+      age: row.age ?? null,
       bestSquatKg: row.bestSquatKg,
       bestBenchKg: row.bestBenchKg,
       bestDeadliftKg: row.bestDeadliftKg,
       totalKg: row.totalKg,
+      dots: roundDots(dotsScore(row.sex, row.bodyweightKg, row.totalKg)),
+      official: true,
     })
   })
   return results

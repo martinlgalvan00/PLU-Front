@@ -129,7 +129,7 @@ const CATALOG_TICKET_TYPE_EMBED = `
 function catalogEventSelect(ticketTypeColumns, { revealLead = false } = {}) {
   const revealColumn = revealLead ? 'ticket_reveal_lead_minutes, ' : ''
   return `
-  id, slug, title, description, venue, location,
+  id, slug, title, description, venue, venue_address, location,
   starts_at, ends_at,
   registration_opens_at, registration_closes_at,
   ticket_sales_opens_at, ticket_sales_closes_at, ${revealColumn}

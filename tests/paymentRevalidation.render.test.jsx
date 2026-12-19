@@ -163,7 +163,7 @@ describe('revalidación contra Mercado Pago en la caja de Finanzas', () => {
       screen.getByText(/en el panel: Cancelado · en Mercado Pago: Aprobado/),
     ).toBeTruthy()
     // Y la fila queda al día sin recargar las 200 órdenes.
-    expect(screen.getAllByText('Aprobado').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Confirmada').length).toBeGreaterThan(0)
   })
 
   it('dice cuando el proveedor no tiene ningún pago, sin tocar el estado', async () => {
@@ -189,7 +189,7 @@ describe('revalidación contra Mercado Pago en la caja de Finanzas', () => {
       expect(screen.getByText('Mercado Pago no tiene pagos de esta orden')).toBeTruthy(),
     )
     expect(screen.getByText(/en Mercado Pago: sin pagos registrados/)).toBeTruthy()
-    expect(screen.getAllByText('Cancelado').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Baja').length).toBeGreaterThan(0)
   })
 
   it('muestra el error del proveedor sin dejar la fila en un estado inventado', async () => {
@@ -203,6 +203,6 @@ describe('revalidación contra Mercado Pago en la caja de Finanzas', () => {
     fireEvent.click(action)
 
     await waitFor(() => expect(screen.getByText('Mercado Pago no está configurado.')).toBeTruthy())
-    expect(screen.getAllByText('Cancelado').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Baja').length).toBeGreaterThan(0)
   })
 })

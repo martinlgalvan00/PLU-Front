@@ -16,6 +16,7 @@ import { createAthleteRoutes } from './routes/athletes.js'
 import { createAnalyticsRoutes } from './routes/analytics.js'
 import { createAuditRoutes } from './routes/audit.js'
 import { createEventRoutes } from './routes/events.js'
+import { createRecordRoutes } from './routes/records.js'
 import { createPaymentProfileRoutes } from './routes/paymentProfiles.js'
 import { createPricingRoutes } from './routes/pricing.js'
 import { createRegistrationAccessRoutes } from './routes/registrationAccess.js'
@@ -258,6 +259,13 @@ export function createApp(deps = {}) {
   app.use(
     '/api/events',
     createEventRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+    }),
+  )
+  app.use(
+    '/api/records',
+    createRecordRoutes({
       getPrisma: () => deps.prisma ?? getPrisma(),
       getSupabaseAdmin: resolveSupabaseAdmin,
     }),

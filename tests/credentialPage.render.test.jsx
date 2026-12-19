@@ -243,6 +243,14 @@ describe('verificación de credencial en la puerta', () => {
     expect(await screen.findByRole('button', { name: /marcar ingreso/i })).toBeTruthy()
   })
 
+  it('sin permiso de puerta la membresía no ofrece marcar ingreso', async () => {
+    getMembershipByCodeOrToken.mockResolvedValue(credential())
+    renderPage()
+
+    expect(await screen.findByText('Credencial válida')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /marcar ingreso/i })).toBeNull()
+  })
+
   it('reintenta los fallos de transporte antes de rendirse', async () => {
     getMembershipByCodeOrToken
       .mockRejectedValueOnce(new ApiError('sin red', { status: 0 }))
@@ -377,6 +385,21 @@ describe('verificación de una entrada', () => {
    * nombre del tipo las dejaba idénticas, que es exactamente lo que las dos
    * credenciales venían a evitar. Es el mismo arreglo que la puerta ya tenía.
    */
+  it('sin permiso de puerta no ofrece marcar el ingreso', async () => {
+    verifyTicketByQrToken.mockResolvedValue({ ticket: ticket() })
+    renderPage({ type: 'ticket' })
+
+    expect(await screen.findByText('ENTRENADOR')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /marcar ingreso/i })).toBeNull()
+  })
+
+  it('con permiso de puerta sí ofrece marcar el ingreso de una entrada paga', async () => {
+    verifyTicketByQrToken.mockResolvedValue({ ticket: ticket() })
+    renderPage({ type: 'ticket', onCheckIn: vi.fn() })
+
+    expect(await screen.findByRole('button', { name: /marcar ingreso/i })).toBeTruthy()
+  })
+
   it('muestra la credencial emitida y no el nombre del tipo', async () => {
     verifyTicketByQrToken.mockResolvedValue({ ticket: ticket() })
     renderPage({ type: 'ticket' })

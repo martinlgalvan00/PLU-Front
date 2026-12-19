@@ -11,14 +11,38 @@ import {
 } from '../../../lib/eventConstruction.js'
 import '../../../styles/pages/event-construction-scene.css'
 
-// Mitad de la barra en el viewBox; cada disco ocupa PLATE_WIDTH + PLATE_GAP hacia afuera.
-const CENTER = 320
-const COLLAR_X = 150
-const PLATE_WIDTH = 20
-const PLATE_GAP = 4
-const BAR_Y = 110
-// Alto del disco por peso: 20 kg es el más grande.
-const PLATE_HEIGHT = { 20: 176, 15: 148, 10: 116, 5: 84 }
+function canUseWebGL() {
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) return false
+  try {
+    const canvas = document.createElement('canvas')
+    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'))
+  } catch {
+    return false
+  }
+}
+
+function readSceneColors(node) {
+  const style = getComputedStyle(node)
+  const read = (name, fallback) => {
+    const probe = document.createElement('span')
+    probe.style.color = style.getPropertyValue(name).trim() || fallback
+    node.appendChild(probe)
+    const value = getComputedStyle(probe).color
+    probe.remove()
+    return value
+  }
+  return {
+    steel: read('--color-text-secondary', '#d5d8dc'),
+    collar: read('--color-text', '#f4f6f8'),
+    accent: read('--event-accent', '#7ec8ea'),
+    plates: {
+      20: read('--event-accent', '#7ec8ea'),
+      15: read('--event-action', '#4aa3d8'),
+      10: read('--color-text', '#f4f6f8'),
+      5: read('--color-text-secondary', '#b7c0c8'),
+    },
+  }
+}
 
 function prefersReducedMotion() {
   return (
@@ -42,6 +66,10 @@ export default function ConstructionScene({
   const [count, setCount] = useState(() => initialPlates({ animated }))
   const [autoplay, setAutoplay] = useState(animated)
   const figureRef = useRef(null)
+  const stageRef = useRef(null)
+  const sceneRef = useRef(null)
+  const platesRef = useRef({ count, animated })
+  platesRef.current = { count, animated }
   const label = String(statusLabel ?? '').trim()
   const [captionCycle, setCaptionCycle] = useState(0)
   const captionArmed = useRef(false)
@@ -86,89 +114,62 @@ export default function ConstructionScene({
     setAutoplay(animated)
   }
 
-  // La barra se inclina hacia el mouse (hasta 2.5°). Sin re-render: solo una variable CSS.
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage || !canUseWebGL()) return undefined
+    let alive = true
+    import('./barbellScene.js')
+      .then(({ createBarbellScene }) => {
+        if (!alive || !stageRef.current) return null
+        const scene = createBarbellScene(stageRef.current, {
+          colors: readSceneColors(stageRef.current),
+          animate: platesRef.current.animated,
+        })
+        sceneRef.current = scene
+        scene.setPlates(platesFor(platesRef.current.count), {
+          animate: platesRef.current.animated,
+        })
+        return scene
+      })
+      .catch(() => null)
+    return () => {
+      alive = false
+      sceneRef.current?.dispose()
+      sceneRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    sceneRef.current?.setPlates(platesFor(count), { animate: animated })
+  }, [animated, count])
+
+  // La barra se inclina hacia el mouse (hasta ~4°). Sin re-render.
   function tilt(event) {
     if (!interactive || !animated || event.pointerType !== 'mouse') return
     const box = figureRef.current?.getBoundingClientRect()
     if (!box?.width) return
     const ratio = ((event.clientX - box.left) / box.width) * 2 - 1
-    figureRef.current.style.setProperty('--cs-tilt', `${(ratio * 2.5).toFixed(2)}deg`)
+    sceneRef.current?.setTilt(ratio * 0.07)
   }
 
   function resetTilt() {
-    figureRef.current?.style.removeProperty('--cs-tilt')
+    sceneRef.current?.setTilt(0)
   }
 
-  const plates = platesFor(count)
   const kg = loadedKg(count)
   const full = count >= MAX_PLATES
 
-  // Posición de cada disco hacia afuera del collarín; el lado izquierdo es el espejo.
-  let offset = 0
-  const placed = plates.map((weight, index) => {
-    const x = offset
-    offset += PLATE_WIDTH + PLATE_GAP
-    return { weight, index, x }
-  })
-
   return (
-    <div className="construction-scene" data-motion={motion}>
+    <div className="construction-scene" data-motion={motion} data-plates={count}>
       <figure
         ref={figureRef}
         className="construction-scene__figure"
+        role="img"
+        aria-label={label || t('pages.eventUnderConstruction.sceneLabel', { kg })}
         onPointerMove={tilt}
         onPointerLeave={resetTilt}
       >
-        <svg
-          className="construction-scene__svg"
-          viewBox="0 0 640 220"
-          role="img"
-          aria-label={label || t('pages.eventUnderConstruction.sceneLabel', { kg })}
-        >
-          <g className="construction-scene__bar">
-            <rect
-              className="construction-scene__shaft"
-              x="24"
-              y={BAR_Y - 5}
-              width="592"
-              height="10"
-              rx="5"
-            />
-            {[COLLAR_X, 640 - COLLAR_X - 10].map((x) => (
-              <rect
-                key={x}
-                className="construction-scene__collar"
-                x={x}
-                y={BAR_Y - 14}
-                width="10"
-                height="28"
-                rx="3"
-              />
-            ))}
-            {placed.map(({ weight, index, x }) => {
-              const height = PLATE_HEIGHT[weight]
-              return ['left', 'right'].map((side) => {
-                const left = side === 'left'
-                const px = left
-                  ? COLLAR_X - PLATE_GAP - PLATE_WIDTH - x
-                  : 640 - COLLAR_X + PLATE_GAP + x
-                return (
-                  <rect
-                    key={`${side}-${index}`}
-                    className={`construction-scene__plate construction-scene__plate--${weight}`}
-                    data-side={side}
-                    x={px}
-                    y={BAR_Y - height / 2}
-                    width={PLATE_WIDTH}
-                    height={height}
-                    rx="4"
-                  />
-                )
-              })
-            })}
-            <title>{label || t('pages.eventUnderConstruction.sceneLabel', { kg })}</title>
-          </g>
-        </svg>
+        <div ref={stageRef} className="construction-scene__stage" />
         <figcaption
           className={`construction-scene__caption${label ? ' construction-scene__caption--status' : ''}`}
           aria-live={interactive ? 'polite' : undefined}
