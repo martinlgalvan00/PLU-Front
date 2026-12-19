@@ -1051,3 +1051,129 @@ describe('DoorQueueSheet · mail mal tipeado', () => {
     expect(screen.queryByRole('button', { name: /Corregir a/ })).toBeNull()
   })
 })
+
+describe('Aprobar QRs: compras que ya tienen entrada (13/12)', () => {
+  const COVERED = {
+    ...ORDER,
+    id: 'o-dup',
+    kind: 'cash',
+    buyerName: 'Persona Duplicada',
+    proofUploadedAt: null,
+    createdAt: new Date().toISOString(),
+    alreadyCovered: true,
+    coveredBy: '…PAGA99',
+    attendees: [{ name: 'Persona Duplicada', dniTail: '•••999', ticketType: 'GENERAL' }],
+  }
+
+  it('marca «Ya tiene entrada», no muestra el monto a cobrar y no deja aprobar', async () => {
+    const { enableOrder } = renderSheet({ loadQueue: vi.fn(async () => queue([COVERED])) })
+    const row = await screen.findByRole('button', { name: /Persona Duplicada/ })
+    expect(row.textContent).toContain('Ya tiene entrada')
+    expect(row.textContent).not.toMatch(/20\.000/)
+    fireEvent.click(row)
+    const note = screen.getByRole('note')
+    expect(note.textContent).toContain('ya tiene su entrada pagada en la compra …PAGA99')
+    const approve = screen.getByRole('button', { name: /Cobré/ })
+    expect(approve.disabled).toBe(true)
+    expect(approve.getAttribute('aria-describedby')).toBe(note.id)
+    fireEvent.click(approve)
+    expect(enableOrder).not.toHaveBeenCalled()
+  })
+})
+
+describe('Aprobar QRs: mail rebotado → compartir (13/12)', () => {
+  const BOUNCED = {
+    ...ORDER,
+    id: 'o-mail',
+    kind: 'approved',
+    status: 'aprobado',
+    buyerName: 'Rebote Prueba',
+    emailHint: 're•••@example.com',
+    mailIssue: { status: 'bounced', at: new Date().toISOString() },
+    attendees: [{ name: 'Rebote Prueba', dniTail: '•••444', ticketType: 'GENERAL' }],
+  }
+
+  it('«Compartir entrada» queda como acción principal y antes que reenviar', async () => {
+    renderSheet({
+      loadQueue: vi.fn(async (_slug, _query, { view } = {}) =>
+        view === 'all' ? { orders: [BOUNCED], dniStatus: null, summary: null } : queue([]),
+      ),
+      initialView: 'all',
+    })
+    const row = await screen.findByRole('button', { name: /Rebote Prueba/ })
+    expect(row.textContent).toContain('Mail rebotó')
+    fireEvent.click(row)
+    expect(screen.getByRole('note').textContent).toContain('WhatsApp')
+    const share = screen.getByRole('button', { name: 'Compartir entrada' })
+    const resend = screen.getByRole('button', { name: 'Reenviar igual' })
+    expect(share.className).not.toContain('btn--secondary')
+    expect(resend.className).toContain('btn--secondary')
+    expect(share.compareDocumentPosition(resend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('DoorQueueButton · foto nueva suena una vez (13/12)', () => {
+  function renderButton(props) {
+    return render(
+      <ThemeProvider>
+        <I18nProvider>
+          <DoorQueueButton eventSlug="pitbull-classic-2026" variant="top" enabled {...props} />
+        </I18nProvider>
+      </ThemeProvider>,
+    )
+  }
+
+  function returnToTab() {
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  }
+
+  const fresh = { ...ORDER, id: 'o-new', buyerName: 'Nueva Prueba' }
+
+  it('suena y vibra una vez cuando llega una foto, no en cada consulta ni por lo que ya estaba', async () => {
+    const announce = vi.fn()
+    const remind = vi.fn()
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValue(queue([ORDER, fresh]))
+    renderButton({ loadQueue, announce, remind })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar' })
+    expect(announce).not.toHaveBeenCalled()
+    returnToTab()
+    await screen.findByRole('button', { name: /2 esperando/ })
+    await waitFor(() => expect(announce).toHaveBeenCalledTimes(1))
+    returnToTab()
+    await waitFor(() => expect(loadQueue).toHaveBeenCalledTimes(3))
+    expect(announce).toHaveBeenCalledTimes(1)
+    expect(remind).not.toHaveBeenCalled()
+  })
+
+  it('si la compra nueva ya tiene entrada, no suena', async () => {
+    const announce = vi.fn()
+    const covered = { ...fresh, id: 'o-dup', alreadyCovered: true }
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValue(queue([ORDER, covered]))
+    renderButton({ loadQueue, announce })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar' })
+    returnToTab()
+    await screen.findByRole('button', { name: /2 esperando/ })
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  it('mientras el puesto muestra un escaneo no suena', async () => {
+    const announce = vi.fn()
+    const loadQueue = vi
+      .fn()
+      .mockResolvedValueOnce(queue([ORDER]))
+      .mockResolvedValue(queue([ORDER, fresh]))
+    renderButton({ loadQueue, announce, quiet: true })
+    await screen.findByRole('button', { name: 'Aprobar QRs: 1 esperando · 1 con foto para aprobar' })
+    returnToTab()
+    await screen.findByRole('button', { name: /2 esperando/ })
+    expect(announce).not.toHaveBeenCalled()
+  })
+})

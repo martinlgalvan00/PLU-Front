@@ -2463,7 +2463,7 @@ export function createSupabaseTicketRepository(client) {
      */
     async listDoorQueue(eventId, { limit = 200, includeApproved = false } = {}) {
       const select =
-        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,ticket_types(name))'
+        'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, payment_proof_uploaded_at, tickets(ticket_code,attendee_name,attendee_dni,ticket_type_id,status,is_primary_credential,ticket_types(name))'
       const pending = client
         .from('ticket_orders')
         .select(select)
@@ -2554,7 +2554,7 @@ export function createSupabaseTicketRepository(client) {
         await client
           .from('ticket_orders')
           .select(
-            'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, approved_at, payment_proof_uploaded_at, cancelled_at, rejected_at, cancelled_from_status, tickets(ticket_code,attendee_name,attendee_dni,is_primary_credential,gate_code,access_activated_at,status,ticket_types(name))',
+            'id, reference, status, provider, manual_payment_channel, payment_proof_path, buyer_name, buyer_email, buyer_athlete_id, amount, currency, created_at, approved_at, payment_proof_uploaded_at, cancelled_at, rejected_at, cancelled_from_status, tickets(ticket_code,attendee_name,attendee_dni,ticket_type_id,is_primary_credential,gate_code,access_activated_at,status,ticket_types(name))',
           )
           .eq('event_id', eventId)
           .order('created_at', { ascending: false })
@@ -2590,6 +2590,60 @@ export function createSupabaseTicketRepository(client) {
           .in('buyer_athlete_id', athleteIds)
           .limit(10),
         'No se pudieron buscar las compras del comprador.',
+      )
+      return rows ?? []
+    },
+    /**
+     * Compras duplicadas (`orderCoverage`): las entradas `pagada` de compras
+     * aprobadas del evento para esos DNI, con el tipo y la compra. De a tandas
+     * para que el `in` de las variantes no alargue de más la URL.
+     */
+    async findPaidTicketsByDni(eventId, dnis) {
+      const canonical = [...new Set((dnis ?? []).map(canonicalDni).filter(Boolean))]
+      if (!eventId || !canonical.length) return []
+      const found = []
+      for (let start = 0; start < canonical.length; start += 25) {
+        const variants = canonical.slice(start, start + 25).flatMap(dniStorageVariants)
+        const rows = assertSupabaseResult(
+          await client
+            .from('tickets')
+            .select('attendee_dni, ticket_type_id, order_id, ticket_orders!inner(reference, status)')
+            .eq('event_id', eventId)
+            .eq('status', 'pagada')
+            .eq('ticket_orders.status', 'aprobado')
+            .in('attendee_dni', variants),
+          'No se pudieron buscar las entradas pagadas.',
+        )
+        found.push(...(rows ?? []))
+      }
+      return found
+    },
+    /** La compra con sus personas, para el control de duplicados al aprobar. */
+    async findOrderAttendees(orderId) {
+      return assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, provider, buyer_email, buyer_athlete_id, reference, tickets(attendee_dni, ticket_type_id, status)',
+          )
+          .eq('id', orderId)
+          .maybeSingle(),
+        'No se pudo leer la orden.',
+      )
+    },
+    /** Las compras manuales pendientes del evento, para cancelar gemelas. */
+    async listPendingManualOrders(eventId) {
+      const rows = assertSupabaseResult(
+        await client
+          .from('ticket_orders')
+          .select(
+            'id, event_id, status, buyer_email, buyer_athlete_id, reference, tickets(attendee_dni, ticket_type_id, status)',
+          )
+          .eq('event_id', eventId)
+          .eq('provider', 'manual')
+          .eq('status', 'pendiente')
+          .limit(500),
+        'No se pudieron listar las compras pendientes.',
       )
       return rows ?? []
     },

@@ -1049,6 +1049,12 @@
   color: var(--color-success-text);
 }
 
+/* «Ya tiene entrada»: sus personas ya pagaron en otra compra; no se cobra. */
+.door-queue__kind--covered {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
 .door-queue__mail-issue {
   align-items: flex-start;
   display: flex;
@@ -1193,6 +1199,13 @@
 .door-queue__instruction {
   color: var(--admin-ink, var(--color-text-primary));
   font-weight: 600;
+}
+
+.door-queue__instruction.door-queue__covered {
+  background: var(--color-warning-bg);
+  border-radius: var(--border-radius-md);
+  color: var(--color-warning-text);
+  padding: 10px 12px;
 }
 
 .door-queue__notice {

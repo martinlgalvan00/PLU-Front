@@ -504,6 +504,10 @@ export const TodasMailRebotado = {
       await canvas.findByRole('button', { name: 'Copiar el código de puerta 8X3-JW2' }),
     ).toBeTruthy()
     await expect(canvas.getByRole('button', { name: 'Reenviar igual' })).toBeTruthy()
+    // 13/12: compartir por WhatsApp es la acción principal con el mail rebotado.
+    await expect(canvas.getByRole('button', { name: 'Compartir entrada' }).className).not.toContain(
+      'btn--secondary',
+    )
   },
 }
 
@@ -516,5 +520,40 @@ export const TodasGrupoConIngresos = {
     await expect(
       await canvas.findByRole('button', { name: 'Copiar el código de puerta T5V-1WX' }),
     ).toBeTruthy()
+  },
+}
+
+/**
+ * 13/12: efectivo abandonado de alguien que ya pagó por transferencia. Se
+ * marca «Ya tiene entrada», no muestra el monto a cobrar y no deja aprobar.
+ */
+export const YaTieneEntrada = {
+  args: {
+    ...base,
+    loadQueue: async () => ({
+      orders: [
+        {
+          id: 'o-dup',
+          kind: 'cash',
+          reference: 'TORD-EF01AB',
+          buyerName: 'Persona Duplicada',
+          amount: 15000,
+          currency: 'ARS',
+          proofUploadedAt: null,
+          createdAt: minutesAgo(180),
+          alreadyCovered: true,
+          coveredBy: '…PAGA99',
+          attendees: [{ name: 'Persona Duplicada', dniTail: '•••999', ticketType: 'PÚBLICO GENERAL 1 DÍA' }],
+        },
+        ...ORDERS,
+      ],
+      dniStatus: null,
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const screen = page(canvasElement)
+    await userEvent.click(await screen.findByRole('button', { name: /Persona Duplicada/ }))
+    await waitFor(() => expect(screen.getByRole('note')).toBeVisible())
+    await expect(screen.getByRole('button', { name: /^Cobré/ })).toBeDisabled()
   },
 }

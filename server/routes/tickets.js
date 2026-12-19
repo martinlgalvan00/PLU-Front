@@ -222,6 +222,12 @@ import {
   summarizeBuyerPending,
 } from '../modules/ticketing/doorQueue.js'
 import {
+  assertOrderNotCovered,
+  cancelCoveredTwins,
+  coverageByOrder,
+  orderDnis,
+} from '../modules/ticketing/orderCoverage.js'
+import {
   buildDoorAthletes,
   canEnableAtDoor,
   parseDoorAthleteQuery,
@@ -2686,6 +2692,23 @@ export function createTicketRoutes({
     return { orderId, order }
   }
 
+  /**
+   * Las compras pendientes de la fila cuyas personas ya tienen entrada pagada
+   * en otra compra (`orderCoverage`): la hoja las marca «Ya tiene entrada» y
+   * no deja aprobarlas. Si la lectura falla, la fila sale igual sin marca (el
+   * servidor lo vuelve a frenar al aprobar).
+   */
+  async function readDoorCoverage(eventId, rows) {
+    const open = (rows ?? []).filter(isDoorQueueManualPending)
+    if (!open.length || typeof repo().findPaidTicketsByDni !== 'function') return new Map()
+    try {
+      return coverageByOrder(open, await repo().findPaidTicketsByDni(eventId, orderDnis(open)))
+    } catch (error) {
+      logger.warn('tickets.door_queue_coverage_failed', { eventId, err: error })
+      return new Map()
+    }
+  }
+
   // Lo mismo que `buildDoorQueue` toma por DNI: sólo dígitos, puntos, espacios o
   // guiones, y un número entero (no un pedazo).
   const isDoorDniQuery = (query) => /^[\d.\s-]+$/.test(query) && Boolean(canonicalDni(query))
@@ -2743,12 +2766,13 @@ export function createTicketRoutes({
         buyerRead,
       ])
       const full = req.auth.user.role !== 'seguridad_plu_arg'
+      const coverage = await readDoorCoverage(eventId, rows)
       // La misma compra ya aprobada: la fila la marca como posible duplicada.
       // Es una ayuda: si la lectura falla, la fila sale igual, sin la marca.
       const approvedRows = all ? [] : await approvedTwinsFor(eventId, rows)
       const built = all
-        ? buildDoorOrders(rows, query, { buyerAthleteIds, full })
-        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds, approvedRows }) }
+        ? buildDoorOrders(rows, query, { buyerAthleteIds, full, coverage })
+        : { orders: buildDoorQueue(rows, query, { buyerAthleteIds, approvedRows, coverage }) }
       const found = dniRead && built.orders.length === 0 ? await dniRead : null
       res.set('Cache-Control', 'private, no-store')
       res.json({
@@ -2994,6 +3018,8 @@ export function createTicketRoutes({
         if (!isDoorQueueManualPending(order)) {
           throw new HttpError(409, 'Esta compra ya no se puede habilitar desde la puerta.')
         }
+        // Las personas ya tienen su entrada pagada en otra compra: 409.
+        const coverageOrder = await assertOrderNotCovered(repo(), orderId)
         const { cashCollected, proofPath, withoutProof } = req.validatedBody
         const isCash = order.manual_payment_channel === 'cash_pitbull'
         let overrideReason = null
@@ -3028,6 +3054,10 @@ export function createTicketRoutes({
           channel: order.manual_payment_channel,
           proof: registerProofPath ? 'door_photo' : overrideReason ? 'none' : 'existing',
         })
+        await runAfterResponse(
+          () => cancelCoveredTwins(repo(), coverageOrder, actor(req), logger),
+          { logger, label: 'tickets.twin_cancel' },
+        )
         await runAfterResponse(
           () =>
             sendTicketConfirmation(result).catch((error) =>
@@ -3306,9 +3336,16 @@ export function createTicketRoutes({
         if (!parsedOverride.success) {
           throw new HttpError(400, 'El motivo de override tiene que tener al menos 8 caracteres.')
         }
+        const coverageOrder = await assertOrderNotCovered(repo(), approveOrderId)
         const result = await repo().approve(approveOrderId, actor(req), {
           overrideReason: parsedOverride.data.overrideReason ?? null,
         })
+        // Las otras compras pendientes del mismo comprador con las mismas
+        // personas ya no hacen falta: se cancelan sin mail.
+        await runAfterResponse(
+          () => cancelCoveredTwins(repo(), coverageOrder, actor(req), logger),
+          { logger, label: 'tickets.twin_cancel' },
+        )
         // El comprador es anónimo: no tiene cuenta, y la orden vive en el
         // `sessionStorage` de la pestaña en la que compró. Si la cerró —y entre
         // la transferencia y la acreditación pueden pasar 48 horas, así que la

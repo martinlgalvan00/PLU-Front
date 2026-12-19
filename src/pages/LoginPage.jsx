@@ -85,6 +85,9 @@ export default function LoginPage({ onLogin, onNavigate }) {
   const [submitError, setSubmitError] = useState('')
   // Cuenta de puerta usada en el login general: a qué puerta tiene que ir.
   const [doorSlug, setDoorSlug] = useState('')
+  // Clave rechazada (no un 429 ni el servicio caído): «Olvidé mi contraseña»
+  // aparece junto al error.
+  const [wrongPassword, setWrongPassword] = useState(false)
   const [fieldErrors, setFieldErrors] = useState({})
   const [recoverMessage, setRecoverMessage] = useState('')
 
@@ -104,6 +107,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
   function clearErrors() {
     setSubmitError('')
     setDoorSlug('')
+    setWrongPassword(false)
     setFieldErrors({})
     setRecoverMessage('')
   }
@@ -222,6 +226,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
       setSubmitError(
         showsServerMessage ? error.message || t('login.errorUnavailable') : t('login.errorInvalid'),
       )
+      setWrongPassword(!showsServerMessage)
     } finally {
       setIsSubmitting(false)
     }
@@ -501,6 +506,20 @@ export default function LoginPage({ onLogin, onNavigate }) {
                             <>
                               {' '}
                               <a href={buildSecurityGatePath(doorSlug)}>{t('login.goToDoor')}</a>
+                            </>
+                          ) : null}
+                          {/* Clave incorrecta: la salida queda al lado del error,
+                              no sólo arriba junto al campo. */}
+                          {wrongPassword && !doorSlug ? (
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                className="login-field__forgot"
+                                onClick={openRecover}
+                              >
+                                {t('login.forgotAfterError')}
+                              </button>
                             </>
                           ) : null}
                         </span>
