@@ -1382,7 +1382,7 @@ export function createSupabaseAthleteRepository(
         'No se pudo guardar el código de verificación.',
       ),
 
-    // «Entrar con un código por mail» (20280201100000_athlete_login_codes.sql).
+    // «Entrar con un código por mail» (20280202100000_athlete_login_codes.sql).
     issueLoginCode: (athleteId, codeHash, expiresAt) =>
       rpc(
         'issue_athlete_login_code',
