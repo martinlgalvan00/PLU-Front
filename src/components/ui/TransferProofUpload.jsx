@@ -2,11 +2,10 @@ import { useState } from 'react'
 import { Check, Upload } from 'lucide-react'
 import '../../styles/components/transfer-proof.css'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 import { registerAthletePaymentProof } from '../../services/athleteApi.js'
-import {
-  uploadAthletePaymentProof,
-  validateAthletePaymentProofFile,
-} from '../../services/athleteProofService.js'
+import { uploadAthletePaymentProof } from '../../services/athleteProofService.js'
+import { CameraUpload } from './FileUploadField.jsx'
 
 /**
  * TransferProofUpload — PLU ARG
@@ -26,18 +25,8 @@ export default function TransferProofUpload({ orderId, onUploaded, notes }) {
   const inputId = `proof-${orderId}`
   const busy = state === 'uploading'
 
-  async function handleFile(event) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-
-    const validation = validateAthletePaymentProofFile(file)
-    if (validation.error) {
-      setError(validation.error)
-      setState('error')
-      return
-    }
-
+  async function handleFile(file) {
+    if (!file || busy) return
     setState('uploading')
     setError('')
     try {
@@ -75,9 +64,13 @@ export default function TransferProofUpload({ orderId, onUploaded, notes }) {
         id={inputId}
         className="account-transfer-proof__input"
         type="file"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
+        accept={UPLOAD_DOCUMENT_ACCEPT}
         disabled={busy}
-        onChange={handleFile}
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          void handleFile(file)
+        }}
       />
       <label
         className={`account-transfer-proof__drop${busy ? ' is-busy' : ''}`}
@@ -96,6 +89,7 @@ export default function TransferProofUpload({ orderId, onUploaded, notes }) {
           <span className="account-transfer-proof__hint">{t('account.membership.proofHint')}</span>
         </span>
       </label>
+      <CameraUpload label={t('account.documents.receipt')} busy={busy} onFile={handleFile} />
       {error ? (
         <p className="account-transfer-proof__error" role="alert">
           {error}

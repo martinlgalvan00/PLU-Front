@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
+import { resolveUploadFileType, UPLOAD_IMAGE_ACCEPT } from '../lib/uploadFileUtils.js'
 
 /** Primera imagen de un DataTransfer o de un evento de pegado. */
 export function firstImageFile(transfer) {
   const files = [...(transfer?.files ?? [])]
-  return files.find((file) => file.type?.startsWith('image/')) ?? null
+  return files.find((file) => Boolean(resolveUploadFileType(file, { allowPdf: false }))) ?? null
 }
 
 const hasFiles = (dragEvent) => [...(dragEvent.dataTransfer?.types ?? [])].includes('Files')
@@ -50,7 +51,7 @@ export default function useImageDrop({ onFile, disabled = false, accept }) {
 
   const inputProps = {
     type: 'file',
-    accept: accept ?? 'image/jpeg,image/png,image/webp',
+    accept: accept ?? UPLOAD_IMAGE_ACCEPT,
     className: 'visually-hidden',
     tabIndex: -1,
     'aria-hidden': 'true',

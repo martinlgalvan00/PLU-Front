@@ -523,7 +523,6 @@ export default function AthleteProfilePage({
         onUpdateProfile={onUpdateProfile}
         onUpdatePhoto={onUpdatePhoto}
         onUploadDocument={onUploadDocument}
-        showMemberDocuments={Boolean(membership)}
         onRemovePhoto={onRemovePhoto}
       />
     ),

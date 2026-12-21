@@ -7,6 +7,7 @@ import {
   LANDING_BLOCK_LIMITS,
   LANDING_SOCIAL_KEYS,
 } from '../../../../lib/eventLandingLayout.js'
+import { UPLOAD_IMAGE_ACCEPT } from '../../../../lib/uploadFileUtils.js'
 import { FormField } from '../parts.jsx'
 
 const L = LANDING_BLOCK_LIMITS
@@ -147,7 +148,7 @@ function ImageSlots({ t, canEdit, busy, hasSlug, block, onUpload, onRemove }) {
                   <span>{name}</span>
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept={UPLOAD_IMAGE_ACCEPT}
                     aria-label={t('admin.eventEditor.landingBlockImageUploadNamed', { name })}
                     disabled={!canEdit || busy || !hasSlug}
                     onChange={(event) => {
@@ -251,7 +252,7 @@ function ImagePicker({ t, canEdit, busy, hasSlug, url, onUpload, onRemove }) {
         <span>{t('admin.eventEditor.landingBlockImageUpload')}</span>
         <input
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={UPLOAD_IMAGE_ACCEPT}
           disabled={!canEdit || busy || !hasSlug}
           onChange={(event) => {
             const file = event.target.files?.[0]

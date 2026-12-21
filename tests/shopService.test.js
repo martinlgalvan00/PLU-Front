@@ -120,10 +120,12 @@ describe('agrupación por pestaña', () => {
 })
 
 describe('validateShopImageFile', () => {
-  it('acepta imágenes livianas y rechaza otros formatos o más de 5 MB', () => {
+  it('acepta cualquier imagen para comprimir (hasta 200 MB) y rechaza otros formatos o archivos enormes', () => {
     expect(validateShopImageFile({ type: 'image/webp', size: 1000 }).ok).toBe(true)
+    expect(validateShopImageFile({ type: 'image/png', size: 6 * 1024 * 1024 }).ok).toBe(true)
+    expect(validateShopImageFile({ type: 'image/tiff', size: 12 * 1024 * 1024 }).ok).toBe(true)
     expect(validateShopImageFile({ type: 'application/pdf', size: 1000 }).error).toBeTruthy()
-    expect(validateShopImageFile({ type: 'image/png', size: 6 * 1024 * 1024 }).error).toBeTruthy()
+    expect(validateShopImageFile({ type: 'image/png', size: 201 * 1024 * 1024 }).error).toBeTruthy()
     expect(validateShopImageFile(null).error).toBeTruthy()
   })
 })

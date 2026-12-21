@@ -3,6 +3,7 @@ import { Check, Copy } from 'lucide-react'
 import { env } from '../../config/env.js'
 import { apiPost } from '../../lib/api.js'
 import { money } from '../../lib/format.js'
+import { UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 import {
   fetchShopOrder,
   isShopOrderClosed,
@@ -106,7 +107,7 @@ function ProofUpload({ accessToken, onUploaded, order, t }) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
+        accept={UPLOAD_DOCUMENT_ACCEPT}
         hidden
         onChange={handleFile}
       />

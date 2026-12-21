@@ -2,9 +2,17 @@ import { ApiError, apiPost } from '../lib/api.js'
 import { compressPaymentProofFile } from '../lib/compressImageFile.js'
 import { MAX_PROOF_UPLOAD_BYTES, proofSourceLimit } from '../lib/proofFileLimits.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import {
+  ensureFileContentType,
+  isHeicLikeFile,
+  reportUploadCompressionIssue,
+  resolveUploadFileType,
+  STORED_DOCUMENT_MIME_TYPES,
+  UPLOAD_DOCUMENT_ACCEPT,
+} from '../lib/uploadFileUtils.js'
 
 const PROOF_BUCKET = 'ticket-payment-proofs'
-const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+export const TICKET_PROOF_FILE_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
 function sanitizeFileName(name) {
   return String(name ?? 'comprobante')
@@ -15,18 +23,72 @@ function sanitizeFileName(name) {
 
 export function validateTicketPaymentProofFile(file) {
   if (!file) return { error: 'Seleccioná un archivo.' }
-  if (!ALLOWED_MIME_TYPES.has(file.type)) {
+  const contentType = resolveUploadFileType(file, { allowPdf: true })
+  if (!contentType) {
     return { error: 'Formato no admitido. Usá JPG, PNG, WEBP o PDF.' }
   }
-  if (file.size > proofSourceLimit(file)) {
-    return { error: 'El archivo supera el límite de 2 MB.' }
+  const limit = proofSourceLimit({ ...file, type: contentType })
+  if (file.size > limit) {
+    if (contentType === 'application/pdf') {
+      return {
+        error: 'El PDF es demasiado grande para procesarlo (máx. 100 MB). Probá con una captura de pantalla.',
+        code: 'PROOF_PDF_TOO_LARGE',
+      }
+    }
+    return {
+      error: 'La imagen es demasiado pesada para procesarla (máx. 200 MB). Probá con una captura.',
+      code: 'PROOF_INTAKE_TOO_LARGE',
+    }
   }
-  return { ok: true }
+  return { ok: true, contentType }
+}
+
+async function prepareProofFile(file, contentType, profile = 'ticket_proof') {
+  const normalized = ensureFileContentType(file, contentType)
+  const prepared = await compressPaymentProofFile(normalized)
+  const preparedType = resolveUploadFileType(prepared, { allowPdf: true }) || prepared.type
+  if (preparedType && !STORED_DOCUMENT_MIME_TYPES.has(preparedType)) {
+    const isHeic = isHeicLikeFile(file)
+    reportUploadCompressionIssue({
+      profile,
+      code: isHeic ? 'PROOF_HEIC_UNSUPPORTED' : 'PROOF_UNREADABLE',
+      file,
+      prepared,
+      limitBytes: MAX_PROOF_UPLOAD_BYTES,
+    })
+    throw new ApiError(
+      isHeic
+        ? 'Mandalo en JPG o sacá una captura. El formato HEIC de iPhone no pudo convertirse.'
+        : 'No pudimos leer esa imagen. Proba con JPG, PNG o una captura.',
+      { status: 400 },
+    )
+  }
+  if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
+    reportUploadCompressionIssue({
+      profile,
+      code: 'PROOF_STILL_TOO_LARGE',
+      file,
+      prepared,
+      limitBytes: MAX_PROOF_UPLOAD_BYTES,
+    })
+    throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
+      status: 400,
+    })
+  }
+  return prepared
 }
 
 export async function uploadTicketPaymentProof(orderId, accessToken, file) {
   const validation = validateTicketPaymentProofFile(file)
   if (validation.error) {
+    if (validation.code) {
+      reportUploadCompressionIssue({
+        profile: 'ticket_proof',
+        code: validation.code,
+        file,
+        limitBytes: MAX_PROOF_UPLOAD_BYTES,
+      })
+    }
     throw new ApiError(validation.error, { status: 400 })
   }
 
@@ -37,12 +99,7 @@ export async function uploadTicketPaymentProof(orderId, accessToken, file) {
     )
   }
 
-  const prepared = await compressPaymentProofFile(file)
-  if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
-    throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
-      status: 400,
-    })
-  }
+  const prepared = await prepareProofFile(file, validation.contentType, 'ticket_proof')
   const supabase = await getSupabaseClient()
   const upload = await apiPost(`/api/tickets/orders/${orderId}/proof-upload`, {
     accessToken,
@@ -70,16 +127,6 @@ export async function uploadTicketPaymentProof(orderId, accessToken, file) {
  */
 const preparedProofs = new WeakMap()
 
-async function compressDoorSaleProof(file) {
-  const prepared = await compressPaymentProofFile(file)
-  if (prepared.size > MAX_PROOF_UPLOAD_BYTES) {
-    throw new ApiError('El archivo supera el límite de 2 MB. Probá con una captura de pantalla.', {
-      status: 400,
-    })
-  }
-  return prepared
-}
-
 /**
  * Una sola compresión por archivo: la hoja la arranca apenas se elige la foto
  * y, al tocar "Habilitar", la venta reusa el mismo resultado en vez de
@@ -92,7 +139,7 @@ export function prepareDoorSaleProof(file) {
   }
   const cached = preparedProofs.get(file)
   if (cached) return cached
-  const pending = compressDoorSaleProof(file)
+  const pending = prepareProofFile(file, validation.contentType, 'door_proof')
   preparedProofs.set(file, pending)
   pending.catch(() => preparedProofs.delete(file))
   return pending

@@ -1,5 +1,6 @@
 import { BRAND } from '../lib/brand.js'
 import { resolveEventLogo } from '../lib/eventMark.js'
+import { resolveUploadFileType } from '../lib/uploadFileUtils.js'
 
 /**
  * Piezas para historias de Instagram (1080×1920) — PLU ARG
@@ -805,11 +806,12 @@ export function storyDesign(value) {
 // Una imagen elegida por el atleta (cualquiera de su teléfono): se achica y
 // se vuelve JPEG ahí mismo, nunca sale del dispositivo. El tratamiento de la
 // pieza (tonePortrait) la nivela, así que una oscura o quemada queda pareja.
-const STORY_IMAGE = Object.freeze({ maxBytes: 30 * 1024 * 1024, maxSide: 1600, quality: 0.9 })
+const STORY_IMAGE = Object.freeze({ maxBytes: 200 * 1024 * 1024, maxSide: 1600, quality: 0.88 })
 
 /** El archivo elegido como data: URL lista para la pieza (o error si no es una imagen usable). */
 export async function storyImageFromFile(file) {
-  if (!file || !/^image\//.test(file.type ?? '') || file.size > STORY_IMAGE.maxBytes) {
+  const resolvedType = resolveUploadFileType(file, { allowPdf: false })
+  if (!file || !resolvedType || file.size > STORY_IMAGE.maxBytes) {
     throw new Error('story_image_invalid')
   }
   const url = URL.createObjectURL(file)
@@ -820,9 +822,15 @@ export async function storyImageFromFile(file) {
     const canvas = makeCanvas(Math.round(img.width * scale), Math.round(img.height * scale))
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('canvas_unavailable')
+    ctx.imageSmoothingEnabled = true
     ctx.imageSmoothingQuality = 'high'
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', STORY_IMAGE.quality)
+    const dataUrl = canvas.toDataURL('image/jpeg', STORY_IMAGE.quality)
+    canvas.width = 0
+    canvas.height = 0
+    return dataUrl
   } finally {
     URL.revokeObjectURL(url)
   }

@@ -21,7 +21,14 @@ import { UPCOMING_EVENTS } from '../lib/events.js'
 import { isRegistrationOpen } from '../lib/status.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api.js'
-import { compressImageFile } from '../lib/compressImageFile.js'
+import { COMPRESSION_PROFILES, compressImageFile } from '../lib/compressImageFile.js'
+import {
+  ensureFileContentType,
+  isHeicLikeFile,
+  reportUploadCompressionIssue,
+  resolveUploadFileType,
+  STORED_IMAGE_MIME_TYPES,
+} from '../lib/uploadFileUtils.js'
 import { removeImageBackground } from '../lib/removeImageBackground.js'
 import { normalizeTicketCredentials } from '../lib/ticketCredentials.js'
 import { ticketRevealLeadHoursFromMinutes } from '../lib/ticketReveal.js'
@@ -1145,22 +1152,24 @@ export async function deleteAdminEventRequest(slug, { force = false } = {}) {
 // guarda la ruta. No pasa por el upsert del evento (ver server/routes/events.js).
 
 export const EVENT_LOGO_MAX_BYTES = 3 * 1024 * 1024
-const EVENT_LOGO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const EVENT_LOGO_SOURCE_MAX_BYTES = 200 * 1024 * 1024
 /** 512px cubre el hero del panel a 2x; WebP conserva la transparencia de los logos. */
 const EVENT_LOGO_MAX_EDGE = 512
-const EVENT_LOGO_TARGET_BYTES = 160 * 1024
 
 export function validateEventLogoFile(file) {
   if (!file) return { error: 'Elegí una imagen.' }
-  if (!EVENT_LOGO_MIME_TYPES.has(file.type)) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
-  if (file.size > EVENT_LOGO_MAX_BYTES) return { error: 'La imagen supera el límite de 3 MB.' }
-  return { ok: true }
+  const contentType = resolveUploadFileType(file, { allowPdf: false })
+  if (!contentType) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
+  if (file.size > EVENT_LOGO_SOURCE_MAX_BYTES) {
+    return { error: 'La imagen es demasiado pesada para procesarla (máx. 200 MB).' }
+  }
+  return { ok: true, contentType }
 }
 
 /**
  * Deja el logo listo para subir: valida, quita el fondo liso (si se pidió) y lo
- * baja a WebP. Es lo que ve la vista previa del alta y lo que después se sube,
- * así que el archivo previsualizado es exactamente el que queda guardado.
+ * baja a WebP/JPEG comprimido. Es lo que ve la vista previa del alta y lo que
+ * después se sube, así que el archivo previsualizado es exactamente el que queda guardado.
  *
  * `backgroundReason` explica por qué no se quitó el fondo cuando se pidió
  * (ver BACKGROUND_REASON); es `null` si no se pidió.
@@ -1169,26 +1178,54 @@ export async function prepareEventLogoFile(file, { removeBackground = false } = 
   const validation = validateEventLogoFile(file)
   if (validation.error) throw new ApiError(validation.error, { status: 400 })
 
-  let source = file
+  const normalized = ensureFileContentType(file, validation.contentType)
+  let source = normalized
   let backgroundRemoved = false
   let backgroundReason = null
   if (removeBackground) {
-    const outcome = await removeImageBackground(file, { outputEdge: EVENT_LOGO_MAX_EDGE })
+    const outcome = await removeImageBackground(normalized, { outputEdge: EVENT_LOGO_MAX_EDGE })
     source = outcome.file
     backgroundRemoved = outcome.applied
     backgroundReason = outcome.reason
     // Ya salió recortado, al tamaño final y en WebP: recomprimirlo solo lo degradaría.
-    if (backgroundRemoved && source.size <= EVENT_LOGO_MAX_BYTES) {
+    if (
+      backgroundRemoved &&
+      STORED_IMAGE_MIME_TYPES.has(source.type) &&
+      source.size <= EVENT_LOGO_MAX_BYTES
+    ) {
       return { file: source, backgroundRemoved, backgroundReason }
     }
   }
 
-  const prepared = await compressImageFile(source, {
-    maxEdge: EVENT_LOGO_MAX_EDGE,
-    quality: 0.86,
-    targetMaxBytes: EVENT_LOGO_TARGET_BYTES,
-    skipUnderBytes: EVENT_LOGO_TARGET_BYTES,
-  })
+  const prepared = await compressImageFile(source, COMPRESSION_PROFILES.event_logo)
+  if (!STORED_IMAGE_MIME_TYPES.has(prepared.type)) {
+    const isHeic = isHeicLikeFile(file)
+    reportUploadCompressionIssue({
+      profile: 'event_logo',
+      code: isHeic ? 'EVENT_LOGO_HEIC_UNSUPPORTED' : 'EVENT_LOGO_UNREADABLE',
+      file,
+      prepared,
+      limitBytes: EVENT_LOGO_MAX_BYTES,
+    })
+    throw new ApiError(
+      isHeic
+        ? 'Mandala en JPG o PNG. El formato HEIC de iPhone no pudo convertirse.'
+        : 'No pudimos convertir esa imagen. Usá JPG, PNG o WEBP.',
+      { status: 400 },
+    )
+  }
+  if (prepared.size > EVENT_LOGO_MAX_BYTES) {
+    reportUploadCompressionIssue({
+      profile: 'event_logo',
+      code: 'EVENT_LOGO_STILL_TOO_LARGE',
+      file,
+      prepared,
+      limitBytes: EVENT_LOGO_MAX_BYTES,
+    })
+    throw new ApiError('La imagen sigue superando los 3 MB después de comprimirla.', {
+      status: 400,
+    })
+  }
   return { file: prepared, backgroundRemoved, backgroundReason }
 }
 
@@ -1250,32 +1287,36 @@ export async function setEventLogoRequest(
 // `landing.slots.heroImagePath` al guardar el evento (no hay PATCH aparte).
 
 export const EVENT_HERO_MAX_BYTES = 5 * 1024 * 1024
-const EVENT_HERO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const EVENT_HERO_MAX_EDGE = 1920
-const EVENT_HERO_TARGET_BYTES = 480 * 1024
+const EVENT_HERO_SOURCE_MAX_BYTES = 200 * 1024 * 1024
 
 export function validateEventHeroFile(file) {
   if (!file) return { error: 'Elegí una imagen.' }
-  if (!EVENT_HERO_MIME_TYPES.has(file.type)) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
-  if (file.size > EVENT_HERO_MAX_BYTES) return { error: 'La imagen supera el límite de 5 MB.' }
-  return { ok: true }
+  const contentType = resolveUploadFileType(file, { allowPdf: false })
+  if (!contentType) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
+  if (file.size > EVENT_HERO_SOURCE_MAX_BYTES) {
+    return { error: 'La imagen es demasiado pesada para procesarla (máx. 200 MB).' }
+  }
+  return { ok: true, contentType }
 }
 
 const EVENT_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
+const EVENT_DOCUMENT_SOURCE_MAX_BYTES = 100 * 1024 * 1024
 
 export function validateEventDocumentFile(file) {
   if (!file) return { error: 'Elegí un archivo PDF.' }
   if (file.type !== 'application/pdf' || !/.pdf$/i.test(file.name ?? '')) {
     return { error: 'El documento tiene que ser un PDF.' }
   }
-  if (file.size > EVENT_DOCUMENT_MAX_BYTES) return { error: 'El PDF supera el límite de 5 MB.' }
+  if (file.size > EVENT_DOCUMENT_SOURCE_MAX_BYTES) {
+    return { error: 'El PDF es demasiado grande para procesarlo (máx. 100 MB).' }
+  }
   return { ok: true }
 }
 
 /**
  * Sube un PDF de la landing (bloque "Documento", p. ej. el reglamento) y
- * devuelve `{ path, url }`. Como el hero, no persiste: la ruta queda en el
- * bloque al guardar el evento.
+ * devuelve `{ path, url }`. Si supera 5 MB, lo comprime automáticamente en
+ * el navegador conservando el formato PDF.
  */
 export async function uploadEventDocumentRequest(slug, file) {
   if (!slug) throw new Error('Falta el slug del evento.')
@@ -1286,14 +1327,40 @@ export async function uploadEventDocumentRequest(slug, file) {
       status: 503,
     })
   }
+  let prepared = file
+  if (file.size > EVENT_DOCUMENT_MAX_BYTES) {
+    const { compressPdfFile } = await import('../lib/compressPdfFile.js')
+    const outcome = await compressPdfFile(file, {
+      profile: 'event_document',
+      maxBytes: EVENT_DOCUMENT_MAX_BYTES,
+      hardMaxBytes: EVENT_DOCUMENT_MAX_BYTES - 128 * 1024,
+      targetMaxBytes: 1500 * 1024,
+      maxEdge: 1400,
+      preferImageForSinglePage: false,
+    })
+    if (outcome?.file && outcome.file.size <= EVENT_DOCUMENT_MAX_BYTES) {
+      prepared = outcome.file
+    } else {
+      reportUploadCompressionIssue({
+        profile: 'event_document',
+        code: 'EVENT_DOCUMENT_PDF_TOO_LARGE',
+        file,
+        metrics: outcome?.metrics ?? null,
+        limitBytes: EVENT_DOCUMENT_MAX_BYTES,
+      })
+      throw new ApiError('El PDF supera el límite de 5 MB y no pudo comprimirse lo suficiente.', {
+        status: 400,
+      })
+    }
+  }
   const upload = await apiPost(`/api/events/${encodeURIComponent(slug)}/document/upload-url`, {
     contentType: 'application/pdf',
-    size: file.size,
+    size: prepared.size,
   })
   const supabase = await getSupabaseClient()
   const { error } = await supabase.storage
     .from('event-media')
-    .uploadToSignedUrl(upload.path, upload.token, file, {
+    .uploadToSignedUrl(upload.path, upload.token, prepared, {
       contentType: 'application/pdf',
       cacheControl: '31536000',
     })
@@ -1315,12 +1382,36 @@ export async function uploadEventHeroRequest(slug, file) {
     })
   }
 
-  const prepared = await compressImageFile(file, {
-    maxEdge: EVENT_HERO_MAX_EDGE,
-    quality: 0.86,
-    targetMaxBytes: EVENT_HERO_TARGET_BYTES,
-    skipUnderBytes: EVENT_HERO_TARGET_BYTES,
-  })
+  const normalized = ensureFileContentType(file, validation.contentType)
+  const prepared = await compressImageFile(normalized, COMPRESSION_PROFILES.event_hero)
+  if (!STORED_IMAGE_MIME_TYPES.has(prepared.type)) {
+    const isHeic = isHeicLikeFile(file)
+    reportUploadCompressionIssue({
+      profile: 'event_hero',
+      code: isHeic ? 'EVENT_HERO_HEIC_UNSUPPORTED' : 'EVENT_HERO_UNREADABLE',
+      file,
+      prepared,
+      limitBytes: EVENT_HERO_MAX_BYTES,
+    })
+    throw new ApiError(
+      isHeic
+        ? 'Mandala en JPG o PNG. El formato HEIC de iPhone no pudo convertirse.'
+        : 'No pudimos leer esa imagen. Usá JPG, PNG o WEBP.',
+      { status: 400 },
+    )
+  }
+  if (prepared.size > EVENT_HERO_MAX_BYTES) {
+    reportUploadCompressionIssue({
+      profile: 'event_hero',
+      code: 'EVENT_HERO_STILL_TOO_LARGE',
+      file,
+      prepared,
+      limitBytes: EVENT_HERO_MAX_BYTES,
+    })
+    throw new ApiError('La imagen sigue superando los 5 MB después de comprimirla.', {
+      status: 400,
+    })
+  }
 
   const upload = await apiPost(`/api/events/${encodeURIComponent(slug)}/hero/upload-url`, {
     contentType: prepared.type,

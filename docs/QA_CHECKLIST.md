@@ -1,5 +1,14 @@
 # QA Checklist — PLU ARG MVP
 
+## Legajo y foto de perfil
+
+- [ ] Desde Datos personales, con y sin afiliación, cargar DNI frente y dorso por separado.
+- [ ] En celular, alternar cámara, galería y PDF. Cancelar y volver a elegir el mismo archivo.
+- [ ] Probar una foto HEIC, una sin extensión y un PDF pesado de dos páginas. Verificar legibilidad y tamaño final.
+- [ ] Simular un corte al confirmar y reintentar desde la misma vista previa.
+- [ ] Cambiar la foto, guardar la ficha y verificar que los documentos siguen visibles sin recargar.
+- [ ] Comprobar que el certificado sigue siendo opcional y que se pide autorización del tutor si corresponde.
+
 ## Landing pública
 
 - [ ] Home carga con hero, misión e involucrate

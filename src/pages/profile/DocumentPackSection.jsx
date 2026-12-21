@@ -10,6 +10,7 @@ import {
   OPTIONAL_ATHLETE_DOCUMENT_KINDS,
   requiredDocumentKinds,
 } from '../../lib/athleteDocuments.js'
+import { formatBytesShort } from '../../lib/uploadFileUtils.js'
 import {
   ATHLETE_DOCUMENT_FILE_ACCEPT,
   athleteDocumentUrl,
@@ -33,13 +34,36 @@ function filePreviewUrl(file) {
   }
 }
 
-function formatFileSize(size) {
-  const bytes = Number(size)
-  if (!Number.isFinite(bytes) || bytes < 0) return ''
-  if (bytes < 1024) return `${Math.round(bytes)} B`
-  const kb = bytes / 1024
-  const text = kb >= 10 ? String(Math.round(kb)) : kb.toFixed(1).replace('.', ',')
-  return `${text} KB`
+function PendingPdf({ file, href, label, t }) {
+  const [preview, setPreview] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    let url
+    import('../../lib/compressPdfFile.js')
+      .then(({ previewPdf }) => previewPdf(file))
+      .then(({ image, pages }) => {
+        if (cancelled) return
+        url = image && filePreviewUrl(image)
+        setPreview({ url, pages })
+      })
+      .catch(() => {
+        if (!cancelled) setPreview({})
+      })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [file])
+  return (
+    <>
+      {!preview && <span role="status">{t('account.documents.previewLoading')}</span>}
+      {preview?.url && <img src={preview.url} alt={label} />}
+      <a href={href} target="_blank" rel="noreferrer" className="account-documents__preview-link">
+        {t('account.documents.viewPdf')}
+        {preview?.pages > 1 && preview.url ? ` · 1 / ${preview.pages}` : ''}
+      </a>
+    </>
+  )
 }
 
 function DocumentPreview({ label, pdf, src }) {
@@ -53,11 +77,19 @@ function DocumentPreview({ label, pdf, src }) {
   return <img src={src} alt={label} onError={() => setBroken(true)} />
 }
 
-function DocumentConfirmDialog({ busy, kindLabel, onCancel, onConfirm, pending, replacing, t }) {
+function DocumentConfirmDialog({ busy, error, kindLabel, onCancel, onConfirm, pending, replacing, t }) {
   const titleId = useId()
   const { panelRef, initialFocusRef, onKeyDown } = useModalDialog({ onClose: onCancel })
-  const size = formatFileSize(pending.file?.size)
-  const meta = [pending.file?.name, size].filter(Boolean).join(' · ')
+  const size = formatBytesShort(pending.file?.size)
+  const originalBytes = Number(pending.metrics?.originalBytes)
+  const finalBytes = Number(pending.file?.size)
+  const savedLabel =
+    Number.isFinite(originalBytes) &&
+    Number.isFinite(finalBytes) &&
+    originalBytes > finalBytes * 1.15
+      ? `${size} (${t('account.documents.before', { size: formatBytesShort(originalBytes) })})`
+      : size
+  const meta = [pending.file?.name, savedLabel].filter(Boolean).join(' · ')
 
   return createPortal(
     <div className="account-documents-dialog">
@@ -83,9 +115,14 @@ function DocumentConfirmDialog({ busy, kindLabel, onCancel, onConfirm, pending, 
           {replacing ? t('account.documents.confirmReplace') : t('account.documents.confirmLead')}
         </p>
         <div className="account-documents-dialog__frame">
-          <DocumentPreview label={kindLabel} pdf={pending.pdf} src={pending.previewUrl} />
+          {pending.pdf ? (
+            <PendingPdf file={pending.file} href={pending.previewUrl} label={kindLabel} t={t} />
+          ) : (
+            <DocumentPreview label={kindLabel} src={pending.previewUrl} />
+          )}
         </div>
         {meta ? <p className="account-documents-dialog__meta">{meta}</p> : null}
+        {error ? <p role="alert" className="account-documents__error">{error}</p> : null}
         <div className="account-documents-dialog__actions">
           <button
             ref={initialFocusRef}
@@ -146,7 +183,7 @@ function DocumentViewerDialog({ href, label, onClose, pdf, t }) {
   )
 }
 
-export default function DocumentPackSection({ athlete, onUploadDocument, variant = 'account' }) {
+export default function DocumentPackSection({ athlete, onUploadDocument, variant = 'account', lead }) {
   const { t } = useI18n()
   const checkout = variant === 'checkout'
   const member = variant === 'member'
@@ -173,63 +210,49 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
     }
   }, [pending])
 
-  async function handleFile(kind, file) {
-    if (!file || !onUploadDocument) return
-    if (busyRef.current.has(kind)) return
+  async function handleFile(kind, file, confirmed = false) {
+    if (!file || !onUploadDocument || busyRef.current.has(kind)) return
+    // El perfil tiene una única vista previa. Evitar que se pisen dos selecciones.
+    if (member && (busyRef.current.size || (pending && !confirmed))) return
     busyRef.current.add(kind)
     setBusyKinds(new Set(busyRef.current))
     setErrors((current) => ({ ...current, [kind]: '' }))
     try {
-      const prepared = await prepareAthleteDocumentFile(file)
-      if (prepared.error) {
-        setErrors((current) => ({ ...current, [kind]: prepared.error }))
-        return
+      let ready = file
+      if (!confirmed) {
+        const prepared = await prepareAthleteDocumentFile(file)
+        if (prepared.error) {
+          setErrors((current) => ({ ...current, [kind]: prepared.error }))
+          return
+        }
+        ready = prepared.file
+        if (member) {
+          setViewing(null)
+          setPending({
+            kind,
+            file: ready,
+            metrics: prepared.metrics,
+            pdf: prepared.contentType === 'application/pdf',
+            previewUrl: filePreviewUrl(ready),
+          })
+          return
+        }
       }
-      const result = await onUploadDocument(athlete.id, kind, prepared.file)
+      const result = await onUploadDocument(athlete.id, kind, ready)
       if (result?.error) {
         setErrors((current) => ({ ...current, [kind]: result.error }))
+      } else if (confirmed) {
+        setPending(null)
       }
     } catch (error) {
       setErrors((current) => ({
         ...current,
-        [kind]: error?.message || 'No se pudo subir el documento. Intentá de nuevo.',
+        [kind]: error?.message || t('account.documents.uploadFailed'),
       }))
     } finally {
       busyRef.current.delete(kind)
       setBusyKinds(new Set(busyRef.current))
     }
-  }
-
-  async function stageFile(kind, file) {
-    if (!file || !onUploadDocument) return
-    if (busyRef.current.has(kind)) return
-    busyRef.current.add(kind)
-    setBusyKinds(new Set(busyRef.current))
-    setErrors((current) => ({ ...current, [kind]: '' }))
-    try {
-      const prepared = await prepareAthleteDocumentFile(file)
-      if (prepared.error) {
-        setErrors((current) => ({ ...current, [kind]: prepared.error }))
-        return
-      }
-      setViewing(null)
-      setPending({
-        kind,
-        file: prepared.file,
-        pdf: prepared.contentType === 'application/pdf',
-        previewUrl: filePreviewUrl(prepared.file),
-      })
-    } finally {
-      busyRef.current.delete(kind)
-      setBusyKinds(new Set(busyRef.current))
-    }
-  }
-
-  async function confirmPending() {
-    if (!pending || busyKinds.has(pending.kind)) return
-    const { kind, file } = pending
-    setPending(null)
-    await handleFile(kind, file)
   }
 
   function renderKind(kind) {
@@ -239,7 +262,9 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
     const previewUrl = uploaded
       ? athleteDocumentUrl(kind, uploaded.uploadedAt ?? uploaded.uploaded_at)
       : null
-    const isPdf = uploaded?.contentType === 'application/pdf' || /\.pdf$/i.test(uploaded?.originalName || '')
+    const isPdf = uploaded?.contentType
+      ? uploaded.contentType === 'application/pdf'
+      : /\.pdf$/i.test(uploaded?.originalName || '')
     const label = t(`account.documents.kinds.${kind}`)
     return (
       <li key={kind} className={`account-documents__item${uploaded ? ' is-uploaded' : ''}`}>
@@ -287,7 +312,7 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
               />
             )
           ) : null}
-          {errors[kind] ? (
+          {errors[kind] && pending?.kind !== kind ? (
             <p className="account-documents__error" role="alert">
               {errors[kind]}
             </p>
@@ -295,13 +320,15 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
         </div>
         <FileUploadField
           variant="action"
+          label={label}
           id={`account-document-${variant}-${kind}`}
           busy={busy}
+          disabled={member && busyKinds.size > 0}
           chooseLabel={uploaded ? t('account.documents.replace') : t('account.documents.upload')}
           uploadingLabel={t('account.documents.uploading')}
           accept={ATHLETE_DOCUMENT_FILE_ACCEPT}
           onFile={(file) => {
-            void (member ? stageFile(kind, file) : handleFile(kind, file))
+            void handleFile(kind, file)
           }}
         />
       </li>
@@ -354,7 +381,7 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
             {checkout
               ? t(checkoutLeadKey)
               : member
-                ? t('account.documents.memberLead')
+                ? lead ?? t('account.documents.memberLead')
                 : t('account.documents.lead')}
           </p>
         </div>
@@ -381,8 +408,11 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
         <DocumentConfirmDialog
           busy={busyKinds.has(pending.kind)}
           kindLabel={pendingLabel}
-          onCancel={() => setPending(null)}
-          onConfirm={() => void confirmPending()}
+          error={errors[pending.kind]}
+          onCancel={() => {
+            if (!busyRef.current.has(pending.kind)) setPending(null)
+          }}
+          onConfirm={() => void handleFile(pending.kind, pending.file, true)}
           pending={pending}
           replacing={documentsByKind.has(pending.kind)}
           t={t}

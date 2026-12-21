@@ -25,10 +25,11 @@ export const ATHLETE_DOCUMENT_KIND_LABELS = {
 export const ATHLETE_DOCUMENT_BUCKET = 'athlete-documents'
 /** Tope del binario que se guarda. Storage y Postgres usan el mismo número. */
 export const ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES = 400 * 1024
-/** Un PDF no se puede achicar en el navegador: el corte es el mismo tope de Storage. */
+/** Tope final del PDF guardado en Storage/Postgres (si pesa más, el cliente lo comprime). */
 export const ATHLETE_DOCUMENT_PDF_MAX_BYTES = ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES
-/** Tope de la foto original, antes de comprimir, para no trabar el celular. */
-export const ATHLETE_DOCUMENT_INTAKE_MAX_BYTES = 20 * 1024 * 1024
+/** Tope de entrada del archivo original antes de comprimir (cubre cámaras 48–200 MP y PDFs pesados). */
+export const ATHLETE_DOCUMENT_INTAKE_MAX_BYTES = 200 * 1024 * 1024
+export const ATHLETE_DOCUMENT_PDF_INTAKE_MAX_BYTES = 100 * 1024 * 1024
 export const ATHLETE_DOCUMENT_PDF_TOO_LARGE_MESSAGE =
   'El PDF es demasiado pesado. Sacá una foto del documento.'
 export const ATHLETE_DOCUMENT_HEIC_UNSUPPORTED_MESSAGE =

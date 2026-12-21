@@ -93,6 +93,7 @@ import {
   loginAthleteSession,
   verifyAthleteLoginCode,
   registerAthlete as registerAthleteRequest,
+  mergeAthleteUpdate,
   registerAthletePhoto as registerAthletePhotoRequest,
   rejectAthletePaymentOrder as rejectAthletePaymentOrderRequest,
   setEventRegistrationStatus as setRegistrationStatusRequest,
@@ -4103,7 +4104,9 @@ export function useAppData() {
 
     try {
       const { athlete } = await updateAthleteProfileRequest(athleteId, updates)
-      setAthletes((current) => current.map((item) => (item.id === athleteId ? athlete : item)))
+      setAthletes((current) =>
+        current.map((item) => (item.id === athleteId ? mergeAthleteUpdate(item, athlete) : item)),
+      )
       return { athlete }
     } catch (error) {
       if (error instanceof ApiError) return { error: error.message }
@@ -4129,7 +4132,9 @@ export function useAppData() {
     try {
       const { storagePath } = await uploadAthletePhoto(athleteId, file)
       const { athlete } = await registerAthletePhotoRequest(athleteId, storagePath)
-      setAthletes((current) => current.map((item) => (item.id === athleteId ? athlete : item)))
+      setAthletes((current) =>
+        current.map((item) => (item.id === athleteId ? mergeAthleteUpdate(item, athlete) : item)),
+      )
       return { athlete }
     } catch (error) {
       if (error instanceof ApiError) return { error: error.message }
@@ -4171,7 +4176,9 @@ export function useAppData() {
   const removeAthletePhotoAction = useCallback(async (athleteId) => {
     try {
       const { athlete } = await registerAthletePhotoRequest(athleteId, null)
-      setAthletes((current) => current.map((item) => (item.id === athleteId ? athlete : item)))
+      setAthletes((current) =>
+        current.map((item) => (item.id === athleteId ? mergeAthleteUpdate(item, athlete) : item)),
+      )
       return { athlete }
     } catch (error) {
       if (error instanceof ApiError) return { error: error.message }

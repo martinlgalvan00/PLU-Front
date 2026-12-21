@@ -19,7 +19,6 @@ import { useStepBand } from '../motion/useStepBand.ts'
 import {
   submitStaffApplication,
   uploadStaffApplicationFile,
-  validateStaffApplicationFile,
 } from '../services/staffApplicationService.js'
 
 const DRAFT_KEY = 'plu-staff-application-draft'
@@ -152,11 +151,6 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
 
   async function handleFile(purpose, file) {
     const setter = purpose === 'photo' ? setPhoto : setCertificate
-    const validation = validateStaffApplicationFile(file)
-    if (validation.error) {
-      setter({ status: 'error', path: null, error: validation.error })
-      return
-    }
     setter({ status: 'uploading', path: null, error: '' })
     try {
       const { storagePath } = await uploadStaffApplicationFile(purpose, file)
@@ -418,7 +412,8 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
                     busy={photo.status === 'uploading'}
                     done={photo.status === 'done'}
                     error={errors.photo || photo.error}
-                    hint="JPG, PNG, WEBP o PDF, hasta 5 MB."
+                    hint="Foto de hasta 200 MB o PDF de hasta 100 MB."
+                    facing="user"
                     label="Foto de perfil"
                     onFile={(file) => handleFile('photo', file)}
                   />
@@ -426,7 +421,7 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
                     busy={certificate.status === 'uploading'}
                     done={certificate.status === 'done'}
                     error={errors.certificate || certificate.error}
-                    hint="JPG, PNG, WEBP o PDF, hasta 5 MB."
+                    hint="Foto de hasta 200 MB o PDF de hasta 100 MB."
                     label="Certificado de antecedentes penales"
                     onFile={(file) => handleFile('certificate', file)}
                   />

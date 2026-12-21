@@ -1,8 +1,11 @@
+import { mergeAthleteUpdate, toCamelAthlete } from '../src/services/athleteApi.js'
+import { normalizeMobileUpload, uploadStorageName } from '../src/lib/uploadFileUtils.js'
 import { describe, expect, it } from 'vitest'
 import {
   athleteAgeYears,
   ATHLETE_DOCUMENT_INTAKE_MAX_BYTES,
   ATHLETE_DOCUMENT_INTAKE_TOO_LARGE_MESSAGE,
+  ATHLETE_DOCUMENT_PDF_INTAKE_MAX_BYTES,
   ATHLETE_DOCUMENT_PDF_MAX_BYTES,
   ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES,
   documentPackFocus,
@@ -17,6 +20,7 @@ import {
 } from '../shared/athleteDocuments.js'
 import {
   athleteDocumentUrl,
+  prepareAthleteDocumentFile,
   validateAthleteDocumentFile,
 } from '../src/services/athleteDocumentService.js'
 
@@ -128,7 +132,7 @@ describe('legajo de documentos de afiliación', () => {
     expect(validateAthleteDocumentFile(photo).error).toBe(ATHLETE_DOCUMENT_INTAKE_TOO_LARGE_MESSAGE)
   })
 
-  it('nombra el archivo que falta y no llama certificado a un PDF de DNI', () => {
+  it('acepta PDFs pesados para comprimirlos y avisa claro si no logra achicarlos', async () => {
     expect(documentPackFocus(['dni_front'])).toBe('dni')
     expect(documentPackFocus(['minor_authorization'])).toBe('guardian')
     expect(documentPackFocus(['dni_back', 'minor_authorization'])).toBe('dni_and_guardian')
@@ -138,13 +142,20 @@ describe('legajo de documentos de afiliación', () => {
       ok: true,
       contentType: 'application/pdf',
     })
-    const pdf = new File([new Uint8Array(32)], 'dni.pdf', {
-      type: 'application/pdf',
+    const heavyPdf = new File([new Uint8Array(32)], 'dni.pdf', { type: 'application/pdf' })
+    Object.defineProperty(heavyPdf, 'size', { value: 4 * 1024 * 1024 })
+    expect(validateAthleteDocumentFile(heavyPdf)).toMatchObject({
+      ok: true,
+      contentType: 'application/pdf',
     })
-    Object.defineProperty(pdf, 'size', { value: ATHLETE_DOCUMENT_PDF_MAX_BYTES + 1 })
-    const error = validateAthleteDocumentFile(pdf).error
-    expect(error).toMatch(/foto del documento/i)
-    expect(error).not.toMatch(/certificado/i)
+    // Sin canvas (jsdom) no puede rasterizar el PDF: devuelve el aviso claro sin llamarlo "certificado".
+    const prep = await prepareAthleteDocumentFile(heavyPdf)
+    expect(prep.error).toMatch(/foto del documento/i)
+    expect(prep.error).not.toMatch(/certificado/i)
+
+    const hugePdf = new File([new Uint8Array(32)], 'dni.pdf', { type: 'application/pdf' })
+    Object.defineProperty(hugePdf, 'size', { value: ATHLETE_DOCUMENT_PDF_INTAKE_MAX_BYTES + 1 })
+    expect(validateAthleteDocumentFile(hugePdf).error).toMatch(/foto del documento/i)
   })
 
   it('la vista previa no se vuelve a bajar hasta que el archivo se reemplaza', () => {
@@ -152,5 +163,32 @@ describe('legajo de documentos de afiliación', () => {
     expect(athleteDocumentUrl('dni_front', '2026-11-16T18:00:00.000Z')).toBe(
       '/api/athletes/me/documents/dni_front?v=2026-11-16T18%3A00%3A00.000Z',
     )
+  })
+})
+
+describe('carga de archivos desde el celular', () => {
+  it('conserva el legajo al cambiar la foto o guardar los datos', () => {
+    const current = { documents: [{ kind: 'dni_back' }], documentsGrandfathered: true }
+    const row = toCamelAthlete({ id: 'a', photo_url: '/nueva' })
+    expect(mergeAthleteUpdate(current, row)).toMatchObject({ ...current, photoUrl: '/nueva' })
+  })
+
+  it.each([
+    [[255, 216, 255, 219], 'image/jpeg', 'jpg'],
+    [[37, 80, 68, 70, 45], 'application/pdf', 'pdf'],
+    [[0, 0, 0, 24, 102, 116, 121, 112, 104, 101, 105, 99], 'image/heic', null],
+  ])('reconoce la cabecera %j sin nombre ni tipo', async (bytes, type, ext) => {
+    const file = new File([new Uint8Array(bytes)], '1000048291')
+    file.slice = () => ({ arrayBuffer: async () => new Uint8Array(bytes).buffer })
+    const normalized = await normalizeMobileUpload(file)
+    expect(normalized.type).toBe(type)
+    if (ext) expect(uploadStorageName(normalized)).toBe('archivo.' + ext)
+  })
+
+  it('rechaza archivos vacíos y archivos ajenos renombrados a PDF', async () => {
+    expect((await prepareAthleteDocumentFile(new File([], 'dni.jpg'))).error).toMatch(/vacío/)
+    const file = new File(['invalido'], 'dni.pdf')
+    file.slice = () => ({ arrayBuffer: async () => new Uint8Array(16).buffer })
+    expect((await prepareAthleteDocumentFile(file)).error).toMatch(/PDF/)
   })
 })

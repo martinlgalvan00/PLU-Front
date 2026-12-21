@@ -36,6 +36,8 @@ import {
 } from '../../lib/athleteCoach.js'
 import DocumentPackSection from './DocumentPackSection.jsx'
 import PhotoOrInitials from '../../components/ui/PhotoOrInitials.jsx'
+import { CameraUpload } from '../../components/ui/FileUploadField.jsx'
+import { UPLOAD_IMAGE_ACCEPT } from '../../lib/uploadFileUtils.js'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const RING_RADIUS = 48
@@ -144,7 +146,6 @@ export default function PersonalDataSection({
   onUpdatePhoto,
   onRemovePhoto,
   onUploadDocument = null,
-  showMemberDocuments = false,
 }) {
   const { t } = useI18n()
   const [form, setForm] = useState(() => formFromAthlete(athlete))
@@ -161,7 +162,6 @@ export default function PersonalDataSection({
   const [saving, setSaving] = useState(false)
   const [photoStatus, setPhotoStatus] = useState('idle') // 'idle' | 'uploading' | 'error'
   const [photoError, setPhotoError] = useState('')
-  const [photoPreview, setPhotoPreview] = useState(null)
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false)
   const [openGroups, setOpenGroups] = useState(() =>
     exclusiveGroups(firstIncompleteGroup(isProfileComplete(athlete).missing)),
@@ -188,19 +188,6 @@ export default function PersonalDataSection({
       mounted = false
     }
   }, [])
-
-  // Libera el object URL del preview anterior cada vez que cambia o al desmontar.
-  useEffect(() => {
-    return () => {
-      if (photoPreview) URL.revokeObjectURL(photoPreview)
-    }
-  }, [photoPreview])
-
-  // Una vez que la foto real llega por props (subida confirmada o eliminada),
-  // el preview local ya cumplió su función.
-  useEffect(() => {
-    setPhotoPreview(null)
-  }, [athlete.photoUrl])
 
   // Evaluar completitud del perfil mezclando lo que hay en BD + cambios locales del form
   const athleteWithForm = { ...athlete, ...form }
@@ -255,10 +242,7 @@ export default function PersonalDataSection({
   const isStaffDocument = documentDisplay === 'Staff'
 
   async function processPhotoFile(file) {
-    if (!file || !onUpdatePhoto) return
-    if (!file.type.startsWith('image/')) return
-
-    setPhotoPreview(URL.createObjectURL(file))
+    if (!file || !onUpdatePhoto || photoStatus === 'uploading') return
     setPhotoStatus('uploading')
     setPhotoError('')
     let result
@@ -272,7 +256,6 @@ export default function PersonalDataSection({
     if (result?.error) {
       setPhotoStatus('error')
       setPhotoError(result.error)
-      setPhotoPreview(null)
       return
     }
     setPhotoStatus('idle')
@@ -305,7 +288,12 @@ export default function PersonalDataSection({
     if (!onRemovePhoto) return
     setPhotoStatus('uploading')
     setPhotoError('')
-    const result = await onRemovePhoto(athlete.id)
+    let result
+    try {
+      result = await onRemovePhoto(athlete.id)
+    } catch {
+      result = { error: t('account.personalData.photoRemoveFailed') }
+    }
     if (result?.error) {
       setPhotoStatus('error')
       setPhotoError(result.error)
@@ -488,11 +476,12 @@ export default function PersonalDataSection({
         </div>
       </header>
 
-      {showMemberDocuments ? (
+      {onUploadDocument ? (
         <DocumentPackSection
           athlete={athlete}
           onUploadDocument={onUploadDocument}
           variant="member"
+          lead={t('account.documents.profileLead')}
         />
       ) : null}
 
@@ -552,7 +541,7 @@ export default function PersonalDataSection({
             >
               <span className="account-photo__avatar-frame">
                 <PhotoOrInitials
-                  src={photoPreview || athlete.photoUrl}
+                  src={athlete.photoUrl}
                   fallback={<span aria-hidden>{initials(tidyPersonName(athlete.fullName))}</span>}
                 />
                 <span className="account-photo__scrim" aria-hidden>
@@ -573,9 +562,16 @@ export default function PersonalDataSection({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={UPLOAD_IMAGE_ACCEPT}
+              disabled={photoStatus === 'uploading'}
               className="account-photo__input"
               onChange={handlePhotoChange}
+            />
+            <CameraUpload
+              facing="user"
+              label={t('account.personalData.photoUpload')}
+              busy={photoStatus === 'uploading'}
+              onFile={processPhotoFile}
             />
             <span className="visually-hidden" role="status">
               {photoStatus === 'uploading' ? t('account.personalData.photoUploading') : ''}

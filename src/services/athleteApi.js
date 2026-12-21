@@ -28,6 +28,17 @@ function numericKg(value) {
   return Number.isFinite(total) ? total : null
 }
 
+// Las respuestas de perfil y foto sólo traen la fila de athletes. El legajo
+// vive en otra tabla y puede haber cambiado mientras se guardaba la ficha.
+export function mergeAthleteUpdate(current, updated) {
+  return {
+    ...current,
+    ...updated,
+    documents: current.documents,
+    documentsGrandfathered: current.documentsGrandfathered,
+  }
+}
+
 export function toCamelAthlete(row) {
   if (!row) return row
   return {

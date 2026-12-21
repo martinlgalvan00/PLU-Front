@@ -62,6 +62,7 @@ import { formatWisePrice } from '../../services/checkoutPricing.js'
 import { resolveTicketOrderWisePricing } from '../../../shared/ticketWisePricing.js'
 import { maxInstallmentsFor } from '../../../shared/eventModules.js'
 import { proofSourceLimit } from '../../lib/proofFileLimits.js'
+import { resolveUploadFileType, UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 
 function transferField(accountDetails, envValue, key) {
   const raw = accountDetails ? accountDetails[key] : envValue
@@ -99,7 +100,6 @@ function isTicketSaleBlockedError(message) {
 }
 const CHANNEL_KEYS = ['mercado_pago', 'bank_transfer', 'cash_pitbull', 'wise_transfer']
 const CLOSED_TICKET_ORDER_STATUSES = ['rechazado', 'cancelado']
-const PROOF_FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
 
 function formatProofFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return ''
@@ -1154,14 +1154,15 @@ export default function TicketPurchaseSection({
 
   function selectProofFile(file) {
     if (!file) return
-    if (!PROOF_FILE_TYPES.has(file.type)) {
+    const resolvedType = resolveUploadFileType(file, { allowPdf: true })
+    if (!resolvedType) {
       clearProofFile()
       setProofUploadError(t('pages.tickets.proofInvalidType'))
       return
     }
     // Las fotos se comprimen antes de subir: el tope de 2 MB se controla
     // sobre el archivo comprimido (ticketProofService).
-    if (file.size > proofSourceLimit(file)) {
+    if (file.size > proofSourceLimit({ ...file, type: resolvedType })) {
       clearProofFile()
       setProofUploadError(t('pages.tickets.proofTooLarge'))
       return
@@ -1501,7 +1502,7 @@ export default function TicketPurchaseSection({
                   <input
                     ref={proofInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                    accept={UPLOAD_DOCUMENT_ACCEPT}
                     onChange={(event) => selectProofFile(event.target.files?.[0] ?? null)}
                   />
                   <span className="ticket-purchase__proof-dropzone-icon" aria-hidden>

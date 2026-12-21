@@ -3,8 +3,7 @@ import { FileText, LoaderCircle, Upload } from 'lucide-react'
 import Button from './Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { proofSourceLimit } from '../../lib/proofFileLimits.js'
-
-const PROOF_FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+import { resolveUploadFileType, UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 
 /**
  * La foto del comprobante desde el link del mail (`?ref=&k=`). Quien cerró la
@@ -22,9 +21,10 @@ export default function TicketLinkProofUpload({ onUpload, onUploaded }) {
   function pick(next) {
     setError('')
     if (!next) return
-    const problem = !PROOF_FILE_TYPES.has(next.type)
+    const resolvedType = resolveUploadFileType(next, { allowPdf: true })
+    const problem = !resolvedType
       ? 'pages.tickets.proofInvalidType'
-      : next.size > proofSourceLimit(next)
+      : next.size > proofSourceLimit({ ...next, type: resolvedType })
         ? 'pages.tickets.proofTooLarge'
         : null
     if (problem) {
@@ -68,7 +68,7 @@ export default function TicketLinkProofUpload({ onUpload, onUploaded }) {
         <input
           ref={inputRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf"
+          accept={UPLOAD_DOCUMENT_ACCEPT}
           className="ticket-link-proof__input"
           onChange={(event) => pick(event.target.files?.[0] ?? null)}
           disabled={sending}
