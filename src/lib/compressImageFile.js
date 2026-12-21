@@ -11,11 +11,11 @@ export { ATHLETE_DOCUMENT_PDF_MAX_BYTES, ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES }
 
 /** Lado largo máximo del retrato. 512 cubre avatares 2x (~84–128 CSS px) sin sobrar. */
 export const ATHLETE_PHOTO_MAX_EDGE = 512
-export const ATHLETE_PHOTO_WEBP_QUALITY = 0.72
+export const ATHLETE_PHOTO_WEBP_QUALITY = 0.68
 /** Si ya es WebP chico, no re-procesamos. */
-const SKIP_IF_ALREADY_UNDER_BYTES = 80 * 1024
+const SKIP_IF_ALREADY_UNDER_BYTES = 60 * 1024
 /** Objetivo liviano para Storage/egress. */
-export const ATHLETE_PHOTO_TARGET_MAX_BYTES = 100 * 1024
+export const ATHLETE_PHOTO_TARGET_MAX_BYTES = 60 * 1024
 export const ATHLETE_PHOTO_HARD_MAX_BYTES = 950 * 1024
 
 /** Comprobantes: legibles en panel, sin mandar 5 MB por transferencia. */
@@ -33,16 +33,16 @@ export const SHOP_PRODUCT_HARD_MAX_BYTES = 4500 * 1024
 /**
  * Legajo (DNI / certificado / autorización): el texto fino tiene que leerse bien
  * y entrar con margen bajo el tope duro de 400 KB (Storage y Postgres).
- * Arranca en 1280 px y calidad adaptativa buscando ~140 KB; si no entra, achica
+ * Arranca en 1280 px y calidad adaptativa buscando ~120 KB; si no entra, achica
  * progresivamente y aplica rescate en escala de grises antes de perder nitidez.
  */
 export const ATHLETE_DOCUMENT_MAX_EDGE = 1280
 export const ATHLETE_DOCUMENT_WEBP_QUALITY = 0.72
-export const ATHLETE_DOCUMENT_TARGET_MAX_BYTES = 140 * 1024
+export const ATHLETE_DOCUMENT_TARGET_MAX_BYTES = 120 * 1024
 export const ATHLETE_DOCUMENT_HARD_MAX_BYTES = 380 * 1024
 
 /** Umbral a partir del cual decodificamos con downscale nativo para cuidar RAM en móviles. */
-const LARGE_IMAGE_DECODE_THRESHOLD_BYTES = 6 * 1024 * 1024
+const LARGE_IMAGE_DECODE_THRESHOLD_BYTES = 2 * 1024 * 1024
 
 const STORED_DOCUMENT_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -346,38 +346,41 @@ async function tryCreateBitmapWithDownscale(file, { targetDecodeEdge = 2048 } = 
   if (typeof createImageBitmap !== 'function') return null
   const isLarge = (Number(file?.size) || 0) > LARGE_IMAGE_DECODE_THRESHOLD_BYTES
 
-  // Para fotos gigantes (> 6 MB, cámaras 48–200 MP), pedimos downscale nativo
-  // en C++ para evitar alojar bitmaps RGBA de 300+ MB en celulares.
+  // Evitar retener un bitmap RGBA de 48 MP para una foto de perfil.
+  const edge = Math.min(targetDecodeEdge, 2560)
+  const resized = { resizeWidth: edge, resizeQuality: 'high', imageOrientation: 'from-image' }
   const attempts = isLarge
-    ? [
-        { resizeWidth: targetDecodeEdge, resizeQuality: 'high', imageOrientation: 'from-image' },
-        { resizeWidth: Math.min(targetDecodeEdge, 1600), resizeQuality: 'medium' },
-        { imageOrientation: 'from-image' },
-        null,
-      ]
-    : [
-        { imageOrientation: 'from-image' },
-        null,
-        { resizeWidth: Math.min(targetDecodeEdge, 1600), resizeQuality: 'high' },
-      ]
+    ? [resized, { resizeHeight: edge, resizeQuality: 'medium' }, null]
+    : [{ imageOrientation: 'from-image' }, null, resized]
 
   for (const options of attempts) {
     try {
-      const bitmap = options
-        ? await createImageBitmap(file, options)
-        : await createImageBitmap(file)
-      if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
+      let bitmap = options ? await createImageBitmap(file, options) : await createImageBitmap(file)
+      let scaled = Boolean(options?.resizeWidth || options?.resizeHeight)
+      // Una captura muy vertical puede crecer al pedir sólo resizeWidth.
+      // También cubre fotos de muchos megapíxeles que pesaban menos de 2 MB.
+      if (bitmap.width * bitmap.height > 12 * 1024 * 1024) {
+        const size = fitImageWithin(bitmap.width, bitmap.height, edge)
+        bitmap.close?.()
+        bitmap = await createImageBitmap(file, {
+          ...resized,
+          resizeWidth: size.width,
+          resizeHeight: size.height,
+        })
+        scaled = true
+      }
+      if (bitmap.width > 0 && bitmap.height > 0) {
         return {
           source: bitmap,
           width: bitmap.width,
           height: bitmap.height,
-          decoder: options?.resizeWidth ? 'bitmap-scaled' : 'bitmap',
+          decoder: scaled ? 'bitmap-scaled' : 'bitmap',
           close: () => bitmap.close?.(),
         }
       }
-      bitmap?.close?.()
+      bitmap.close?.()
     } catch {
-      // Siguiente intento de decodificación.
+      // Algunos navegadores no admiten resize en createImageBitmap.
     }
   }
   return null
@@ -446,7 +449,7 @@ async function decodeViaImageElement(file, { timeoutMs = 8000 } = {}) {
 
 /**
  * Decodifica una imagen intentando:
- * 1) `createImageBitmap` (con downscale nativo si pesa > 6 MB o si falla por memoria)
+ * 1) `createImageBitmap` (con downscale nativo si pesa > 2 MB o si falla por memoria)
  * 2) `HTMLImageElement` + `URL.createObjectURL`
  * 3) Decodificador HEIC lazy (`heic-to/csp`) si el archivo es HEIC/HEIF y el
  *    navegador no lo soporta nativamente (Chrome/Edge/Firefox en Windows/Android).
@@ -741,10 +744,18 @@ export async function compressImageWithMetrics(
   if (!canRasterizeInEnvironment()) return passthrough('none', false)
 
   const decoded = await decodeImageSource(file, {
-    targetDecodeEdge: Math.max(maxEdge * 2, 2048),
+    targetDecodeEdge: Math.max(maxEdge * 2, 1024),
     heicConverter,
   })
-  if (!decoded) return passthrough('none', false)
+  if (!decoded) {
+    if (['athlete_photo', 'athlete_document', 'staff_application'].includes(profile)) {
+      if (isHeicLike(file)) {
+        throwDocumentError(ATHLETE_DOCUMENT_HEIC_UNSUPPORTED_MESSAGE, 'DOCUMENT_HEIC_UNSUPPORTED')
+      }
+      throwDocumentError(ATHLETE_DOCUMENT_UNREADABLE_MESSAGE, 'DOCUMENT_UNREADABLE')
+    }
+    return passthrough('none', false)
+  }
 
   const mustConvert = !allowedOutputTypes.has(originalType)
   const counter = { passes: 0 }
@@ -803,6 +814,8 @@ export async function compressImageWithMetrics(
         best = encoded
       }
       if (best && best.blob.size <= stopLimit) break
+      // No sacrificar texto del DNI para perseguir el objetivo si ya entra.
+      if (profile === 'athlete_document' && pass.maxEdge <= 1024 && best?.blob.size <= hardMaxBytes) break
       if (hardMaxBytes == null && best) break
     }
 
@@ -945,7 +958,7 @@ function throwDocumentError(message, code, metrics = null) {
 /**
  * DNI / certificado / autorización:
  * - Imágenes: achica cualquier tamaño/formato (incluyendo HEIC en Chrome/Windows)
- *   buscando ~140 KB (tope duro 400 KB) con rescate en escala de grises.
+ *   buscando ~120 KB (tope duro 400 KB) con rescate en escala de grises.
  * - PDFs: si ya entra en 400 KB lo deja intacto; si supera 400 KB lo comprime
  *   automáticamente (1 pág. → WebP/JPEG nítido; multi-página → PDF liviano).
  */

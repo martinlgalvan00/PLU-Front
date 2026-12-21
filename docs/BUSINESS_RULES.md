@@ -62,15 +62,17 @@ padrón de inscripciones, triage de pagos y KPIs operativos. Las cuentas
 ### Documentos de afiliación
 
 Para **pagar afiliación** (alta o renovación) y para el **combo** afiliación+inscripción
-el atleta tiene que tener cargados en Storage: DNI frente y DNI dorso (foto o PDF
-liviano). Si el teléfono no informa el formato, alcanza con que el archivo se
-llame `.jpg`, `.png`, `.webp` o `.pdf`. Una carga que se corta muestra el error
-y deja reintentar ese mismo archivo; no deja el botón trabado. Si es menor de 18, también la autorización del tutor. El certificado
+el atleta tiene que tener cargados en Storage el frente y el dorso del DNI por
+separado. Cualquier cuenta de atleta, con o sin afiliación, puede cargar su
+propio legajo desde Datos personales. Puede elegir cámara, galería o PDF.
+El navegador comprueba la cabecera si el teléfono omite el tipo o la extensión.
+Si falla la subida en el perfil, se puede reintentar desde la misma vista previa.
+Quien tenga menos de 18 años también debe cargar la autorización del tutor. El certificado
 médico se puede subir y no bloquea el pago. No hay cola de aprobación: alcanza
 con subirlos. Los archivos no van a Postgres; solo se guarda el path. El frontend
 nunca confirma pagos: el cobro sigue en Mercado Pago o validación manual.
 
-Antes de los documentos y del pago, la ficha tiene que tener nombre, documento,
+En el flujo de afiliación, antes de los documentos y del pago, la ficha tiene que tener nombre, documento,
 fecha de nacimiento, sexo, teléfono, país, provincia y ciudad. La afiliación es
 a partir de los 14 años. Categoría, peso, gimnasio y contacto de emergencia no
 bloquean este cobro. Si falta algo, la API responde 422
@@ -84,7 +86,7 @@ pagar y baja hasta el cobro.
 El aviso de la cuenta muestra un solo próximo paso: el correo si falta
 confirmarlo, si no la ficha, y si la ficha ya está el archivo que falte. La marca del menú
 abre Afiliación, igual que el aviso del DNI y el del torneo, aunque la persona
-ya esté afiliada. Datos personales no repite el cargador. El aviso de un torneo
+ya esté afiliada. Datos personales permite gestionar esos mismos archivos. El aviso de un torneo
 que pide afiliación espera a que ese paso no esté tapando el cobro.
 
 En una inscripción el cargador sigue en el checkout, porque la persona ya está
@@ -107,8 +109,11 @@ no corta la afiliación que ya cubre hoy. El aviso distingue a quien todavía
 no está afiliado (“Falta el DNI para afiliarte”) de quien ya tiene cobertura
 (“Falta el DNI en tu legajo”: la afiliación sigue vigente). Si el frente y el
 dorso ya están y la persona es menor, el aviso dice que falta la autorización
-del tutor, no el DNI. Un PDF de más de 200 KB se rechaza en la pantalla y en
-la API, sea DNI o certificado.
+del tutor, no el DNI. El legajo admite imágenes de hasta 200 MB y
+PDF de hasta 100 MB de origen. El navegador comprime las imágenes y procesa los
+PDF mayores a 400 KB de hasta 12 páginas. Una página puede quedar como imagen
+y varias se guardan en un PDF aplanado. El límite final de cada archivo del
+legajo es de 400 KB. La foto de perfil admite imágenes y tiene un límite final de 1 MB.
 
 Al subir el último archivo obligatorio con el checkout abierto, Afiliación
 avisa “Ya podés pagar la afiliación.” y baja hasta el cobro. Si el checkout

@@ -3,7 +3,8 @@ import { compressPaymentProofFile } from '../lib/compressImageFile.js'
 import { MAX_STAFF_UPLOAD_BYTES, staffSourceLimit } from '../lib/proofFileLimits.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import {
-  ensureFileContentType,
+  normalizeMobileUpload,
+  uploadStorageName,
   isHeicLikeFile,
   reportUploadCompressionIssue,
   resolveUploadFileType,
@@ -17,22 +18,15 @@ import {
  * Postulación al Cuerpo de Staff: dos archivos (foto de perfil, certificado
  * de antecedentes) suben directo a Storage con una URL firmada que emite el
  * backend, mismo circuito que `athleteProofService.js`. Las imágenes se
- * comprimen client-side antes de subir (aceptan hasta 25 MB de origen y se
- * controlan contra 5 MB ya comprimidas); el certificado en PDF mantiene 5 MB.
+ * comprimen antes de subir. El tope final es de 5 MB para fotos y PDF.
  */
 
 const MAX_FILE_BYTES = MAX_STAFF_UPLOAD_BYTES
 export const STAFF_APPLICATION_FILE_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
-function sanitizeFileName(name) {
-  return String(name ?? 'archivo')
-    .trim()
-    .replace(/[^\w.\-()+ ]/g, '_')
-    .slice(0, 120)
-}
-
 export function validateStaffApplicationFile(file) {
   if (!file) return { error: 'Seleccioná un archivo.' }
+  if (file.size === 0) return { error: 'El archivo está vacío. Elegí otro o sacá una foto.' }
   const contentType = resolveUploadFileType(file, { allowPdf: true })
   if (!contentType) {
     return { error: 'Formato no admitido. Usá JPG, PNG, WEBP o PDF.' }
@@ -54,6 +48,11 @@ export function validateStaffApplicationFile(file) {
 }
 
 export async function uploadStaffApplicationFile(purpose, file) {
+  try {
+    file = await normalizeMobileUpload(file)
+  } catch (error) {
+    throw new ApiError(error.message, { status: 400 })
+  }
   const validation = validateStaffApplicationFile(file)
   if (validation.error) {
     if (validation.code) {
@@ -73,8 +72,7 @@ export async function uploadStaffApplicationFile(purpose, file) {
   }
 
   // `compressPaymentProofFile` optimiza tanto fotos grandes como PDFs pesados (> 5 MB).
-  const normalized = ensureFileContentType(file, validation.contentType)
-  const prepared = await compressPaymentProofFile(normalized, {
+  const prepared = await compressPaymentProofFile(file, {
     profile: 'staff_application',
     maxBytes: MAX_FILE_BYTES,
     hardMaxBytes: 4500 * 1024,
@@ -114,7 +112,7 @@ export async function uploadStaffApplicationFile(purpose, file) {
   const supabase = await getSupabaseClient()
   const upload = await apiPost('/api/athletes/me/staff-applications/upload-url', {
     purpose,
-    fileName: sanitizeFileName(prepared.name),
+    fileName: uploadStorageName(prepared),
     contentType: prepared.type,
     size: prepared.size,
   })

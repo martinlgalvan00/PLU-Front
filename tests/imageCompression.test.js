@@ -139,7 +139,7 @@ describe('motor de compresión adaptativa y métricas', () => {
         originalBytes: 6 * MB,
         outputType: 'image/jpeg',
         webpSupported: false,
-        decoder: 'bitmap',
+        decoder: 'bitmap-scaled',
         withinHardLimit: true,
       })
       expect(metrics.savedPercent).toBeGreaterThan(90)
@@ -154,7 +154,7 @@ describe('motor de compresión adaptativa y métricas', () => {
       bitmapWidth: 2000,
       bitmapHeight: 1500,
       toBlobImpl: ({ mimeType, quality }) => {
-        // A q=0.72 pesa 210 KB (>140 KB); a q=0.24 pesa 70 KB; punto dulce ~0.48 (138 KB).
+        // A q=0.72 pesa 210 KB (>120 KB); a q=0.24 pesa 70 KB; punto dulce ~0.41.
         const bytes = Math.round(quality * 290 * KB)
         return new Blob([new Uint8Array(bytes)], { type: mimeType })
       },
@@ -169,8 +169,8 @@ describe('motor de compresión adaptativa y métricas', () => {
 
       expect(file.type).toBe('image/webp')
       expect(file.size).toBeLessThanOrEqual(COMPRESSION_PROFILES.athlete_document.targetMaxBytes)
-      // Con búsqueda binaria queda cerca del máximo posible (~0.42–0.48), no tirado en 0.24.
-      expect(metrics.quality).toBeGreaterThanOrEqual(0.4)
+      // Con búsqueda binaria queda cerca del máximo posible (~0.41), no tirado en 0.24.
+      expect(metrics.quality).toBeGreaterThanOrEqual(0.36)
       expect(metrics.outputWidth).toBe(1280)
       expect(metrics.withinTarget).toBe(true)
       expect(metrics.withinHardLimit).toBe(true)

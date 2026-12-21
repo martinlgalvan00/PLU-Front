@@ -2873,7 +2873,8 @@ export default {
       eyebrow: 'Mi cuenta',
       title: 'Datos personales',
       lead: 'Tocá un bloque para editar. Los campos con * hacen falta para inscribirte.',
-      photoHint: 'Cualquier foto · se optimiza sola',
+      photoHint: 'Tocá tu foto para elegir una imagen.',
+      photoRemoveFailed: 'No pudimos quitar la foto. Volvé a intentarlo.',
       photoUploadFailed: 'No pudimos subir la foto. Revisá la conexión y probá de nuevo.',
       photoUpload: 'Subir foto',
       photoChange: 'Cambiar foto',
@@ -3021,7 +3022,7 @@ export default {
       hints: {
         dni_front: 'Foto o PDF del frente. Se optimiza automáticamente.',
         dni_back: 'Foto o PDF del dorso. Se optimiza automáticamente.',
-        medical_certificate: 'Opcional. Foto o PDF de cualquier tamaño (se optimiza solo).',
+        medical_certificate: 'Foto o PDF del certificado.',
         minor_authorization: 'Obligatoria si tenés menos de 18 años. Foto o PDF.',
       },
       checkoutTitle: 'Subí el DNI para pagar',
@@ -3034,8 +3035,13 @@ export default {
         'El pago se habilita con el DNI frente y dorso y la autorización del tutor.',
       checkoutAction: 'Ir a documentos',
       memberTitle: 'Tu legajo',
-      memberLead:
-        'Podés completar o reemplazar el DNI. El certificado médico es opcional. La afiliación que ya tenés no se interrumpe. La próxima renovación pide el DNI frente y dorso, y la autorización del tutor si sos menor.',
+      memberLead: 'Podés completar o reemplazar el DNI. Tu afiliación vigente no se interrumpe.',
+      previewLoading: 'Preparando vista previa…',
+      profileLead:
+        'Subí el frente y el dorso del DNI por separado. Revisá que se lea bien cada archivo antes de confirmar.',
+      camera: 'Cámara',
+      before: 'antes {{size}}',
+      uploadFailed: 'No se pudo subir el documento. Intentá de nuevo.',
     },
     membershipFile: {
       eyebrow: 'Ficha',

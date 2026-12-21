@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import DocumentsPendingBanner from '../src/components/ui/DocumentsPendingBanner.jsx'
@@ -141,6 +141,23 @@ describe('legajo en el perfil', () => {
     expect(await screen.findByText('Legajo completo')).toBeTruthy()
     expect(onUploadDocument).toHaveBeenCalledWith('athlete-1', 'dni_front', file)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('permite reintentar la misma captura sin perder la vista previa', async () => {
+    const upload = vi.fn().mockResolvedValueOnce({ error: 'Sin red' }).mockResolvedValueOnce({ ok: true })
+    render(
+      <I18nProvider>
+        <DocumentPackSection athlete={adult} onUploadDocument={upload} variant="member" />
+      </I18nProvider>,
+    )
+    const camera = screen.getByLabelText('Cámara · DNI — dorso')
+    const file = new File(['captura'], 'dorso.jpg', { type: 'image/jpeg' })
+    fireEvent.change(camera, { target: { files: [file] } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Sí, subir' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Sin red')
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, subir' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(upload.mock.calls).toEqual([['athlete-1', 'dni_back', file], ['athlete-1', 'dni_back', file]])
   })
 
   it('si la carga se corta, muestra el error y vuelve a habilitar ese archivo', async () => {

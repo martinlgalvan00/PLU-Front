@@ -1,3 +1,5 @@
+import { mergeAthleteUpdate, toCamelAthlete } from '../src/services/athleteApi.js'
+import { normalizeMobileUpload, uploadStorageName } from '../src/lib/uploadFileUtils.js'
 import { describe, expect, it } from 'vitest'
 import {
   athleteAgeYears,
@@ -161,5 +163,32 @@ describe('legajo de documentos de afiliación', () => {
     expect(athleteDocumentUrl('dni_front', '2026-11-16T18:00:00.000Z')).toBe(
       '/api/athletes/me/documents/dni_front?v=2026-11-16T18%3A00%3A00.000Z',
     )
+  })
+})
+
+describe('carga de archivos desde el celular', () => {
+  it('conserva el legajo al cambiar la foto o guardar los datos', () => {
+    const current = { documents: [{ kind: 'dni_back' }], documentsGrandfathered: true }
+    const row = toCamelAthlete({ id: 'a', photo_url: '/nueva' })
+    expect(mergeAthleteUpdate(current, row)).toMatchObject({ ...current, photoUrl: '/nueva' })
+  })
+
+  it.each([
+    [[255, 216, 255, 219], 'image/jpeg', 'jpg'],
+    [[37, 80, 68, 70, 45], 'application/pdf', 'pdf'],
+    [[0, 0, 0, 24, 102, 116, 121, 112, 104, 101, 105, 99], 'image/heic', null],
+  ])('reconoce la cabecera %j sin nombre ni tipo', async (bytes, type, ext) => {
+    const file = new File([new Uint8Array(bytes)], '1000048291')
+    file.slice = () => ({ arrayBuffer: async () => new Uint8Array(bytes).buffer })
+    const normalized = await normalizeMobileUpload(file)
+    expect(normalized.type).toBe(type)
+    if (ext) expect(uploadStorageName(normalized)).toBe('archivo.' + ext)
+  })
+
+  it('rechaza archivos vacíos y archivos ajenos renombrados a PDF', async () => {
+    expect((await prepareAthleteDocumentFile(new File([], 'dni.jpg'))).error).toMatch(/vacío/)
+    const file = new File(['invalido'], 'dni.pdf')
+    file.slice = () => ({ arrayBuffer: async () => new Uint8Array(16).buffer })
+    expect((await prepareAthleteDocumentFile(file)).error).toMatch(/PDF/)
   })
 })

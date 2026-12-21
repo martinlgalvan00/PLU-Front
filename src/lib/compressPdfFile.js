@@ -11,7 +11,7 @@ import {
  * - Si el PDF ya entra en `maxBytes`: no carga nada y lo devuelve intacto (0 ms).
  * - Si el PDF supera `maxBytes`: carga `pdfjs-dist` (y su worker local) bajo demanda:
  *   - 1 página y `preferImageForSinglePage`: rasteriza a alta legibilidad y comprime
- *     a WebP/JPEG usando el mismo motor adaptativo (~140 KB para DNI/certificados).
+ *     a WebP/JPEG usando el mismo motor adaptativo (~120 KB para DNI/certificados).
  *   - Múltiples páginas (hasta 12) o `preferImageForSinglePage: false`: comprime cada
  *     página en JPEG repartiendo el presupuesto de bytes y reensambla un PDF liviano
  *     con `jsPDF` (ya incluido en el proyecto) que entra debajo de `maxBytes`.
@@ -43,6 +43,9 @@ async function loadPdfJs() {
         pdfjs.GlobalWorkerOptions.workerSrc = worker.default
       }
       return pdfjs
+    }).catch((error) => {
+      pdfJsPromise = null
+      throw error
     })
   }
   return pdfJsPromise
@@ -71,7 +74,7 @@ async function renderPdfPageToFile(pdfDoc, pageNumber, { maxEdge = 1500, baseNam
   const page = await pdfDoc.getPage(pageNumber)
   const baseViewport = page.getViewport({ scale: 1 })
   const longest = Math.max(baseViewport.width || 1, baseViewport.height || 1)
-  const scale = Math.max(0.5, Math.min(2.5, maxEdge / longest))
+  const scale = Math.min(2.5, maxEdge / longest) // Nunca exceder el lienzo en escaneos de gran formato.
   const viewport = page.getViewport({ scale })
 
   const canvas = document.createElement('canvas')
@@ -106,9 +109,22 @@ async function renderPdfPageToFile(pdfDoc, pageNumber, { maxEdge = 1500, baseNam
   }
 }
 
-async function assembleCompressedPdf(renderedPages, originalName, { targetBytes, hardMaxBytes }) {
+// Los navegadores móviles pueden dejar en blanco un PDF dentro de un iframe.
+// Renderizar sólo la primera página y ofrecer el archivo completo aparte.
+export async function previewPdf(file) {
+  const pdfjs = await loadPdfJs()
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), useWasm: false })
+  try {
+    const pdf = await task.promise
+    const first = await renderPdfPageToFile(pdf, 1, { maxEdge: 900 })
+    return { image: first?.file, pages: pdf.numPages }
+  } finally {
+    await task.destroy()
+  }
+}
+
+async function assembleCompressedPdf(renderPage, count, originalName, { targetBytes, hardMaxBytes }) {
   const { jsPDF } = await import('jspdf')
-  const count = renderedPages.length
   const overhead = 14 * 1024 + count * 3 * 1024
 
   let safetyFactor = 1
@@ -125,7 +141,9 @@ async function assembleCompressedPdf(renderedPages, originalName, { targetBytes,
 
     let doc = null
     for (let i = 0; i < count; i += 1) {
-      const rendered = renderedPages[i]
+      // Procesar de a una para no retener hasta doce PNG en el celular.
+      const rendered = await renderPage(i + 1)
+      if (!rendered) return null
       const { file: jpegPage } = await compressImageWithMetrics(rendered.file, {
         profile: 'pdf_page',
         maxEdge: perPageEdge,
@@ -213,44 +231,35 @@ export async function compressPdfFile(
     return { file: null, metrics: baseMetrics({ decoder: 'none' }) }
   }
 
-  let pdfDoc = null
+  let loadingTask = null
   try {
-    let renderedPages = []
+    let count
+    let renderPage
     if (typeof pageRenderer === 'function') {
-      renderedPages = await pageRenderer(file)
+      const pages = await pageRenderer(file)
+      count = pages.length
+      renderPage = (number) => pages[number - 1]
     } else {
       const pdfjs = await (pdfLoader ? pdfLoader() : loadPdfJs())
       const buffer = await file.arrayBuffer()
-      const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer) })
-      pdfDoc = await loadingTask.promise
-      const totalPages = Math.min(pdfDoc.numPages || 0, MAX_RECOMPRESS_PAGES)
-      if (totalPages === 0 || pdfDoc.numPages > MAX_RECOMPRESS_PAGES) {
-        return {
-          file: null,
-          metrics: baseMetrics({ pages: pdfDoc.numPages || 0 }),
-        }
-      }
+      loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer), useWasm: false })
+      const pdfDoc = await loadingTask.promise
+      count = pdfDoc.numPages || 0
       const baseName = replaceExtension(file.name, '').replace(/\.$/, '') || 'documento'
-      const renderEdge = totalPages === 1 ? Math.max(maxEdge, 1400) : Math.min(maxEdge, 1200)
-      for (let pageNumber = 1; pageNumber <= totalPages; pageNumber += 1) {
-        const rendered = await renderPdfPageToFile(pdfDoc, pageNumber, {
-          maxEdge: renderEdge,
-          baseName,
-        })
-        if (!rendered) {
-          return { file: null, metrics: baseMetrics({ pages: totalPages }) }
-        }
-        renderedPages.push(rendered)
-      }
+      const renderEdge = count === 1 ? Math.max(maxEdge, 1400) : Math.min(maxEdge, 1200)
+      renderPage = (number) =>
+        renderPdfPageToFile(pdfDoc, number, { maxEdge: renderEdge, baseName })
     }
 
-    if (!renderedPages.length) {
-      return { file: null, metrics: baseMetrics({ pages: 0 }) }
+    if (!count || count > MAX_RECOMPRESS_PAGES) {
+      return { file: null, metrics: baseMetrics({ pages: count }) }
     }
 
     let outputFile = null
-    if (renderedPages.length === 1 && preferImageForSinglePage) {
-      const { file: compressedImage } = await compressImageWithMetrics(renderedPages[0].file, {
+    if (count === 1 && preferImageForSinglePage) {
+      const first = await renderPage(1)
+      if (!first) return { file: null, metrics: baseMetrics({ pages: count }) }
+      const { file: compressedImage } = await compressImageWithMetrics(first.file, {
         profile,
         maxEdge,
         quality: 0.74,
@@ -262,13 +271,13 @@ export async function compressPdfFile(
         edgeFallbacks: [1024, 840, 680, 540, 420, 320],
         allowGrayscaleRescue: true,
       })
-      const ext = compressedImage.type === 'image/jpeg' ? 'jpg' : 'webp'
+      const ext = compressedImage.type === 'image/jpeg' ? 'jpg' : compressedImage.type.split('/')[1]
       outputFile = new File([compressedImage], replaceExtension(file.name, ext), {
         type: compressedImage.type,
         lastModified: Date.now(),
       })
     } else {
-      outputFile = await assembleCompressedPdf(renderedPages, file.name, {
+      outputFile = await assembleCompressedPdf(renderPage, count, file.name, {
         targetBytes: targetMaxBytes,
         hardMaxBytes: Math.min(hardMaxBytes, maxBytes),
       })
@@ -284,7 +293,7 @@ export async function compressPdfFile(
       compressionRatio:
         originalBytes > 0 ? Math.round((outBytes / originalBytes) * 1000) / 1000 : 1,
       outputType: outputFile?.type ?? 'application/pdf',
-      pages: renderedPages.length,
+      pages: count,
       withinTarget: outBytes <= targetMaxBytes,
       withinHardLimit,
     })
@@ -298,6 +307,6 @@ export async function compressPdfFile(
   } catch {
     return { file: null, metrics: baseMetrics() }
   } finally {
-    await pdfDoc?.destroy?.().catch?.(() => {})
+    await loadingTask?.destroy?.().catch?.(() => {})
   }
 }
