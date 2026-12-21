@@ -2,7 +2,8 @@ import { ApiError, apiPost } from '../lib/api.js'
 import { compressImageFile } from '../lib/compressImageFile.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import {
-  ensureFileContentType,
+  normalizeMobileUpload,
+  uploadStorageName,
   isHeicLikeFile,
   reportUploadCompressionIssue,
   resolveUploadFileType,
@@ -14,22 +15,16 @@ const PHOTO_BUCKET = 'athlete-photos'
 /**
  * Tope del archivo que se SUBE (el server y el bucket aceptan hasta 1 MB). Se
  * controla después de comprimir: una foto de celular pesa 3–8 MB y, pasada por
- * compressImageFile, queda en ~60–100 KB.
+ * compressImageFile, apunta a 60 KB.
  */
 const MAX_PHOTO_BYTES = 1 * 1024 * 1024
-/** Tope del archivo ELEGIDO, antes de comprimir: cubre fotos de 48–200 MP y ProRAW. */
+/** Tope del archivo ELEGIDO, antes de comprimir: se verifica antes de decodificar. */
 export const MAX_PHOTO_SOURCE_BYTES = 200 * 1024 * 1024
 export const ATHLETE_PHOTO_FILE_ACCEPT = UPLOAD_IMAGE_ACCEPT
 
-function sanitizeFileName(name) {
-  return String(name ?? 'foto')
-    .trim()
-    .replace(/[^\w.\-()+ ]/g, '_')
-    .slice(0, 120)
-}
-
 export function validateAthletePhotoFile(file) {
   if (!file) return { error: 'Seleccioná una imagen.' }
+  if (file.size === 0) return { error: 'El archivo está vacío. Elegí otro o sacá una foto.' }
   const contentType = resolveUploadFileType(file, { allowPdf: false })
   if (!contentType) {
     return { error: 'Formato no admitido. Usá JPG, PNG o WEBP.' }
@@ -49,7 +44,7 @@ export function validatePreparedAthletePhoto(prepared, originalFile = null) {
     }
   }
   const type = resolveUploadFileType(prepared, { allowPdf: false }) || prepared.type
-  if (type && !STORED_IMAGE_MIME_TYPES.has(type)) {
+  if (!STORED_IMAGE_MIME_TYPES.has(type)) {
     if (isHeicLikeFile(originalFile ?? prepared)) {
       return {
         error: 'Mandala en JPG o sacá una captura. El formato HEIC de iPhone no pudo convertirse.',
@@ -71,6 +66,11 @@ export function validatePreparedAthletePhoto(prepared, originalFile = null) {
 }
 
 export async function uploadAthletePhoto(_athleteId, file) {
+  try {
+    file = await normalizeMobileUpload(file)
+  } catch (error) {
+    throw new ApiError(error.message, { status: 400 })
+  }
   const validation = validateAthletePhotoFile(file)
   if (validation.error) {
     throw new ApiError(validation.error, { status: 400 })
@@ -82,8 +82,12 @@ export async function uploadAthletePhoto(_athleteId, file) {
     })
   }
 
-  const normalized = ensureFileContentType(file, validation.contentType)
-  const prepared = await compressImageFile(normalized)
+  let prepared
+  try {
+    prepared = await compressImageFile(file)
+  } catch (error) {
+    throw new ApiError(error?.message || 'No pudimos leer la foto. Probá con otra.', { status: 400 })
+  }
   const preparedValidation = validatePreparedAthletePhoto(prepared, file)
   if (preparedValidation.error) {
     reportUploadCompressionIssue({
@@ -97,10 +101,13 @@ export async function uploadAthletePhoto(_athleteId, file) {
   }
   const supabase = await getSupabaseClient()
   const upload = await apiPost('/api/athletes/me/photo-upload', {
-    fileName: sanitizeFileName(prepared.name),
+    fileName: uploadStorageName(prepared),
     contentType: prepared.type,
     size: prepared.size,
   })
+  if (!upload?.path || !upload?.token) {
+    throw new ApiError('No se pudo preparar la carga de la foto.', { status: 502 })
+  }
   const { error: uploadError } = await supabase.storage
     .from(PHOTO_BUCKET)
     .uploadToSignedUrl(upload.path, upload.token, prepared, {

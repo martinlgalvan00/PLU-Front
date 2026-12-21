@@ -2,7 +2,8 @@ import { ApiError, apiGet, apiPost } from '../lib/api.js'
 import { compressAthleteDocumentFile, getCompressionMetrics } from '../lib/compressImageFile.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import {
-  ensureFileContentType,
+  normalizeMobileUpload,
+  uploadStorageName,
   reportUploadCompressionIssue,
   resolveUploadFileType,
   STORED_DOCUMENT_MIME_TYPES,
@@ -43,6 +44,7 @@ export function athleteDocumentContentType(file) {
 
 export function validateAthleteDocumentFile(file) {
   if (!file) return { error: 'Seleccioná un archivo.' }
+  if (file.size === 0) return { error: 'El archivo está vacío. Elegí otro o sacá una foto.' }
   const contentType = athleteDocumentContentType(file)
   if (!contentType) {
     return { error: 'Formato no admitido. Usá JPG, PNG, WEBP o PDF.' }
@@ -66,6 +68,14 @@ export function validateAthleteDocumentFile(file) {
 }
 
 export async function prepareAthleteDocumentFile(file) {
+  if (preparedDocuments.has(file)) {
+    return { ok: true, file, contentType: file.type, metrics: getCompressionMetrics(file) }
+  }
+  try {
+    file = await normalizeMobileUpload(file)
+  } catch (error) {
+    return { error: error.message }
+  }
   const validation = validateAthleteDocumentFile(file)
   if (validation.error) {
     if (validation.code) {
@@ -82,22 +92,8 @@ export async function prepareAthleteDocumentFile(file) {
     return { error: validation.error }
   }
 
-  if (
-    preparedDocuments.has(file) &&
-    STORED_DOCUMENT_MIME_TYPES.has(validation.contentType) &&
-    file.size <= ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES
-  ) {
-    return {
-      ok: true,
-      file,
-      contentType: validation.contentType,
-      metrics: getCompressionMetrics(file),
-    }
-  }
-
   try {
-    const normalized = ensureFileContentType(file, validation.contentType)
-    const prepared = await compressAthleteDocumentFile(normalized)
+    const prepared = await compressAthleteDocumentFile(file)
     const metrics = getCompressionMetrics(prepared)
     if (!STORED_DOCUMENT_MIME_TYPES.has(prepared.type)) {
       reportUploadCompressionIssue({
@@ -157,7 +153,7 @@ export async function uploadAthleteDocument(kind, file) {
   const supabase = await getSupabaseClient()
   const upload = await apiPost('/api/athletes/me/documents/upload-url', {
     kind,
-    fileName: sanitizeFileName(prepared.name),
+    fileName: uploadStorageName(prepared),
     contentType: prepared.type,
     size: prepared.size,
   })
@@ -181,7 +177,7 @@ export async function uploadAthleteDocument(kind, file) {
     storagePath: upload.path,
     contentType: prepared.type,
     sizeBytes: prepared.size,
-    originalName: sanitizeFileName(file.name),
+    originalName: sanitizeFileName(prepared.name),
   })
 
   return { document, storagePath: upload.path, metrics: preparation.metrics ?? null }

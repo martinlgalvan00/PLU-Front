@@ -3,7 +3,8 @@ import { compressPaymentProofFile } from '../lib/compressImageFile.js'
 import { MAX_PROOF_UPLOAD_BYTES, proofSourceLimit } from '../lib/proofFileLimits.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
 import {
-  ensureFileContentType,
+  normalizeMobileUpload,
+  uploadStorageName,
   isHeicLikeFile,
   reportUploadCompressionIssue,
   resolveUploadFileType,
@@ -17,21 +18,15 @@ import {
  * Comprobante de transferencia de una orden de afiliación o inscripción.
  * Las imágenes se comprimen antes de subir (mismo criterio que entradas y
  * retratos): el tope de 2 MB se controla sobre el archivo ya comprimido, no
- * sobre la foto original de la cámara (3–8 MB). El PDF no se comprime.
+ * sobre la foto original de la cámara (3–8 MB). El PDF se comprime si supera ese tope.
  */
 
 const PROOF_BUCKET = 'athlete-payment-proofs'
 export const ATHLETE_PROOF_FILE_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
-function sanitizeFileName(name) {
-  return String(name ?? 'comprobante')
-    .trim()
-    .replace(/[^\w.\-()+ ]/g, '_')
-    .slice(0, 120)
-}
-
 export function validateAthletePaymentProofFile(file) {
   if (!file) return { error: 'Seleccioná un archivo.' }
+  if (file.size === 0) return { error: 'El archivo está vacío. Elegí otro o sacá una foto.' }
   const contentType = resolveUploadFileType(file, { allowPdf: true })
   if (!contentType) {
     return { error: 'Formato no admitido. Usá JPG, PNG, WEBP o PDF.' }
@@ -53,6 +48,7 @@ export function validateAthletePaymentProofFile(file) {
 }
 
 export async function uploadAthletePaymentProof(orderId, file) {
+  file = await normalizeMobileUpload(file)
   const validation = validateAthletePaymentProofFile(file)
   if (validation.error) {
     if (validation.code) {
@@ -76,8 +72,7 @@ export async function uploadAthletePaymentProof(orderId, file) {
     )
   }
 
-  const normalized = ensureFileContentType(file, validation.contentType)
-  const prepared = await compressPaymentProofFile(normalized)
+  const prepared = await compressPaymentProofFile(file)
 
   if (!STORED_DOCUMENT_MIME_TYPES.has(prepared.type)) {
     const isHeic = isHeicLikeFile(file)
@@ -111,7 +106,7 @@ export async function uploadAthletePaymentProof(orderId, file) {
 
   const supabase = await getSupabaseClient()
   const upload = await apiPost(`/api/athletes/me/payment-orders/${orderId}/proof-upload`, {
-    fileName: sanitizeFileName(prepared.name),
+    fileName: uploadStorageName(prepared),
     contentType: prepared.type,
     size: prepared.size,
   })

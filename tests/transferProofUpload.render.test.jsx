@@ -26,6 +26,7 @@ describe('TransferProofUpload', () => {
         <TransferProofUpload orderId="order-1" onUploaded={onUploaded} />
       </I18nProvider>,
     )
+    expect(screen.getByLabelText('Cámara · Comprobante').getAttribute('capture')).toBe('environment')
     const file = new File(['recibo'], 'comprobante.pdf', { type: 'application/pdf' })
     fireEvent.change(screen.getByLabelText(/adjuntar comprobante/i), { target: { files: [file] } })
 

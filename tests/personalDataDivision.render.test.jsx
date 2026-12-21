@@ -66,13 +66,13 @@ describe('PersonalDataSection — división', () => {
     expect(screen.getByLabelText(/categoría de competencia/i)).toBeTruthy()
   })
 
-  it('los documentos de afiliación se cargan en Afiliación, no en esta ficha', () => {
+  it('oculta el cargador cuando no se proporciona la acción de carga', () => {
     renderSection()
     expect(screen.queryByRole('heading', { name: 'Documentos de afiliación' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Tu legajo' })).toBeNull()
   })
 
-  it('quien ya está afiliado carga el DNI en el perfil', () => {
+  it('cualquier cuenta con acceso al perfil puede cargar el DNI sin tener afiliación', () => {
     render(
       <I18nProvider>
         <PersonalDataSection
@@ -81,12 +81,15 @@ describe('PersonalDataSection — división', () => {
           onUpdatePhoto={vi.fn()}
           onRemovePhoto={vi.fn()}
           onUploadDocument={vi.fn()}
-          showMemberDocuments
         />
       </I18nProvider>,
     )
     expect(screen.getByRole('heading', { name: 'Tu legajo' })).toBeTruthy()
-    expect(screen.getAllByLabelText('Subir').length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('Subir')).toHaveLength(3)
+    expect(screen.getByLabelText('Cámara · Subir foto').getAttribute('capture')).toBe('user')
+    expect(screen.getByLabelText('Cámara · DNI — frente').getAttribute('capture')).toBe('environment')
+    expect(document.querySelector('#account-document-member-dni_front').accept).toContain('application/pdf')
+    expect(screen.queryByText(/tu afiliación vigente/i)).toBeNull()
   })
 
   it('explica que la división sale de la edad y que Open se elige al inscribirse', () => {

@@ -2807,7 +2807,7 @@ export default {
       proofUploading: 'Uploading receipt...',
       proofUploaded:
         'We got your receipt. Administration reviews it within up to 48 hours and we email you back.',
-      proofHint: 'Photo or PDF (optimized automatically). Without a receipt the review can take longer.',
+      proofHint: 'Photo or PDF. We optimize it before uploading (up to 2 MB after compression). Review may take longer without a receipt.',
       proofError: 'Could not upload the receipt.',
       cardEyebrow: 'Share your membership',
       cardTitle: 'Your 2026 member card',
@@ -2840,7 +2840,8 @@ export default {
       eyebrow: 'My account',
       title: 'Personal data',
       lead: 'Tap a block to edit. Fields marked with * are required to register for meets.',
-      photoHint: 'Any photo · optimized automatically',
+      photoHint: 'Tap your photo to choose an image.',
+      photoRemoveFailed: 'Could not remove the photo. Please try again.',
       photoUploadFailed: 'We couldn’t upload the photo. Check your connection and try again.',
       photoUpload: 'Upload photo',
       photoChange: 'Change photo',
@@ -2985,7 +2986,7 @@ export default {
       hints: {
         dni_front: 'Photo or PDF of the front. Optimized automatically.',
         dni_back: 'Photo or PDF of the back. Optimized automatically.',
-        medical_certificate: 'Optional. Any size photo or PDF (optimized automatically).',
+        medical_certificate: 'Photo or PDF of the certificate.',
         minor_authorization: 'Required if you are under 18. Photo or PDF.',
       },
       checkoutTitle: 'Upload your ID to pay',
@@ -2998,8 +2999,14 @@ export default {
         'Payment opens with the ID front and back and the guardian authorization.',
       checkoutAction: 'Go to documents',
       memberTitle: 'Your file',
-      memberLead:
-        'You can add or replace your ID. The medical certificate is optional. The membership you already have stays in place. The next renewal asks for the ID front and back, and a guardian authorization if you are under 18.',
+      memberLead: 'You can add or replace your ID. Your current membership stays active.',
+      receipt: 'Receipt',
+      previewLoading: 'Preparing preview…',
+      profileLead:
+        'Upload the front and back of your ID separately. Check that each file is readable before confirming.',
+      camera: 'Camera',
+      before: 'was {{size}}',
+      uploadFailed: 'Could not upload the document. Please try again.',
     },
     membershipFile: {
       eyebrow: 'File',

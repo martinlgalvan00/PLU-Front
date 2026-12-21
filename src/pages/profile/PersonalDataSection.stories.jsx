@@ -97,7 +97,6 @@ export const MobileProgressiveDisclosure = {
 
 export const LegajoAfiliado = {
   args: {
-    showMemberDocuments: true,
     onUploadDocument: fn(async () => ({})),
     athlete: {
       ...athlete,
