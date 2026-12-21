@@ -2807,7 +2807,7 @@ export default {
       proofUploading: 'Uploading receipt...',
       proofUploaded:
         'We got your receipt. Administration reviews it within up to 48 hours and we email you back.',
-      proofHint: 'Photo or PDF (optimized automatically). Without a receipt the review can take longer.',
+      proofHint: 'Photo or PDF. We optimize it before uploading (up to 2 MB after compression). Review may take longer without a receipt.',
       proofError: 'Could not upload the receipt.',
       cardEyebrow: 'Share your membership',
       cardTitle: 'Your 2026 member card',
@@ -3000,6 +3000,7 @@ export default {
       checkoutAction: 'Go to documents',
       memberTitle: 'Your file',
       memberLead: 'You can add or replace your ID. Your current membership stays active.',
+      receipt: 'Receipt',
       previewLoading: 'Preparing preview…',
       profileLead:
         'Upload the front and back of your ID separately. Check that each file is readable before confirming.',

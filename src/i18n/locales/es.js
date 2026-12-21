@@ -2840,7 +2840,7 @@ export default {
       proofUploading: 'Subiendo comprobante...',
       proofUploaded:
         'Recibimos tu comprobante. Administración lo valida en hasta 48 horas y te avisamos por email.',
-      proofHint: 'Foto o PDF (se optimizan automáticamente). Sin comprobante la validación puede demorar.',
+      proofHint: 'Foto o PDF. Lo optimizamos antes de subirlo (hasta 2 MB finales). Sin comprobante la validación puede demorar.',
       proofError: 'No se pudo subir el comprobante.',
       cardEyebrow: 'Compartí tu afiliación',
       cardTitle: 'Tu card de socio 2026',
@@ -3036,6 +3036,7 @@ export default {
       checkoutAction: 'Ir a documentos',
       memberTitle: 'Tu legajo',
       memberLead: 'Podés completar o reemplazar el DNI. Tu afiliación vigente no se interrumpe.',
+      receipt: 'Comprobante',
       previewLoading: 'Preparando vista previa…',
       profileLead:
         'Subí el frente y el dorso del DNI por separado. Revisá que se lea bien cada archivo antes de confirmar.',
