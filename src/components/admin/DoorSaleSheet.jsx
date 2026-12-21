@@ -18,6 +18,7 @@ import {
   ticketAudience,
   typesForAudience,
 } from '../../services/doorAthleteService.js'
+import { UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 import DoorAthleteLookup from './DoorAthleteLookup.jsx'
 import '../../styles/components/door-sale.css'
 
@@ -25,7 +26,7 @@ const TRANSFER = 'bank_transfer'
 const CASH = 'cash_pitbull'
 // Alta sin cargo (cortesía): entrenador o espectador con su propio QR.
 const COURTESY = 'courtesy'
-const PROOF_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+const PROOF_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
 const EMPTY_PERSON = { fullName: '', dni: '', email: '' }
 

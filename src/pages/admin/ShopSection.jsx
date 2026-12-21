@@ -19,6 +19,7 @@ import Button from '../../components/ui/Button.jsx'
 import ShopCheckoutSettingsPanel from './ShopCheckoutSettingsPanel.jsx'
 import ShopOrdersPanel from './ShopOrdersPanel.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { UPLOAD_IMAGE_ACCEPT } from '../../lib/uploadFileUtils.js'
 import {
   categorySupportsSizes,
   deleteAdminShopProduct,
@@ -516,7 +517,7 @@ function ShopProductModal({
           <input
             ref={images.inputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={UPLOAD_IMAGE_ACCEPT}
             multiple
             hidden
             onChange={images.onInputChange}

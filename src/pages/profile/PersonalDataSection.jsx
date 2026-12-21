@@ -36,6 +36,7 @@ import {
 } from '../../lib/athleteCoach.js'
 import DocumentPackSection from './DocumentPackSection.jsx'
 import PhotoOrInitials from '../../components/ui/PhotoOrInitials.jsx'
+import { resolveUploadFileType, UPLOAD_IMAGE_ACCEPT } from '../../lib/uploadFileUtils.js'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const RING_RADIUS = 48
@@ -256,9 +257,14 @@ export default function PersonalDataSection({
 
   async function processPhotoFile(file) {
     if (!file || !onUpdatePhoto) return
-    if (!file.type.startsWith('image/')) return
+    const resolvedType = resolveUploadFileType(file, { allowPdf: false })
+    if (!resolvedType) {
+      setPhotoStatus('error')
+      setPhotoError('Formato no admitido. Usá JPG, PNG o WEBP.')
+      return
+    }
 
-    setPhotoPreview(URL.createObjectURL(file))
+    setPhotoPreview(resolvedType === 'image/heic' || resolvedType === 'image/heif' ? null : URL.createObjectURL(file))
     setPhotoStatus('uploading')
     setPhotoError('')
     let result
@@ -573,7 +579,7 @@ export default function PersonalDataSection({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept={UPLOAD_IMAGE_ACCEPT}
               className="account-photo__input"
               onChange={handlePhotoChange}
             />

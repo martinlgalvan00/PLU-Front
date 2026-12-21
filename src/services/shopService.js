@@ -1,6 +1,13 @@
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from '../lib/api.js'
 import { compressShopProductImage } from '../lib/compressImageFile.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import {
+  ensureFileContentType,
+  isHeicLikeFile,
+  reportUploadCompressionIssue,
+  resolveUploadFileType,
+  STORED_IMAGE_MIME_TYPES,
+} from '../lib/uploadFileUtils.js'
 
 /**
  * Catálogo de la tienda. La fuente de verdad es el backend (`/api/shop`): lo
@@ -30,7 +37,7 @@ export const SHOP_COURSE_MODALITIES = [
 ]
 
 export const SHOP_IMAGE_MAX_BYTES = 5 * 1024 * 1024
-const IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const SHOP_IMAGE_SOURCE_MAX_BYTES = 200 * 1024 * 1024
 export const SHOP_MAX_IMAGES = 8
 
 export const SHOP_PRODUCT_DEFAULT = {
@@ -178,9 +185,12 @@ export async function deleteAdminShopProduct(productId) {
 
 export function validateShopImageFile(file) {
   if (!file) return { error: 'Seleccioná una imagen.' }
-  if (!IMAGE_MIME_TYPES.has(file.type)) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
-  if (file.size > SHOP_IMAGE_MAX_BYTES) return { error: 'La imagen supera el límite de 5 MB.' }
-  return { ok: true }
+  const contentType = resolveUploadFileType(file, { allowPdf: false })
+  if (!contentType) return { error: 'Usá una imagen JPG, PNG o WEBP.' }
+  if (file.size > SHOP_IMAGE_SOURCE_MAX_BYTES) {
+    return { error: 'La imagen es demasiado pesada para procesarla (máx. 200 MB).' }
+  }
+  return { ok: true, contentType }
 }
 
 /**
@@ -197,8 +207,32 @@ export async function uploadShopProductImage(file) {
     })
   }
 
-  const prepared = await compressShopProductImage(file)
+  const normalized = ensureFileContentType(file, validation.contentType)
+  const prepared = await compressShopProductImage(normalized)
+  if (!STORED_IMAGE_MIME_TYPES.has(prepared.type)) {
+    const isHeic = isHeicLikeFile(file)
+    reportUploadCompressionIssue({
+      profile: 'shop_product',
+      code: isHeic ? 'SHOP_IMAGE_HEIC_UNSUPPORTED' : 'SHOP_IMAGE_UNREADABLE',
+      file,
+      prepared,
+      limitBytes: SHOP_IMAGE_MAX_BYTES,
+    })
+    throw new ApiError(
+      isHeic
+        ? 'Mandala en JPG o PNG. El formato HEIC de iPhone no pudo convertirse.'
+        : 'No pudimos leer esa imagen. Usá JPG, PNG o WEBP.',
+      { status: 400 },
+    )
+  }
   if (prepared.size > SHOP_IMAGE_MAX_BYTES) {
+    reportUploadCompressionIssue({
+      profile: 'shop_product',
+      code: 'SHOP_IMAGE_STILL_TOO_LARGE',
+      file,
+      prepared,
+      limitBytes: SHOP_IMAGE_MAX_BYTES,
+    })
     throw new ApiError('La imagen sigue siendo demasiado pesada después de comprimirla.', {
       status: 400,
     })

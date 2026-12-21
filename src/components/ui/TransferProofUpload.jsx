@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Upload } from 'lucide-react'
 import '../../styles/components/transfer-proof.css'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
+import { UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 import { registerAthletePaymentProof } from '../../services/athleteApi.js'
 import {
   uploadAthletePaymentProof,
@@ -75,7 +76,7 @@ export default function TransferProofUpload({ orderId, onUploaded, notes }) {
         id={inputId}
         className="account-transfer-proof__input"
         type="file"
-        accept="image/jpeg,image/png,image/webp,application/pdf"
+        accept={UPLOAD_DOCUMENT_ACCEPT}
         disabled={busy}
         onChange={handleFile}
       />

@@ -1,11 +1,12 @@
 import { Check, Upload } from 'lucide-react'
+import { UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 
 /**
  * Input de archivo compartido: staff (drop) y legajo de afiliación (acción).
  * La compresión y el signed upload viven en el caller.
  */
 export default function FileUploadField({
-  accept = 'image/jpeg,image/png,image/webp,application/pdf',
+  accept = UPLOAD_DOCUMENT_ACCEPT,
   busy = false,
   chooseLabel = 'Elegir archivo',
   done = false,

@@ -45,12 +45,13 @@ import {
   resendDoorQueueOrder,
 } from '../../services/ticketApi.js'
 import { uploadDoorQueueProof } from '../../services/ticketProofService.js'
+import { UPLOAD_DOCUMENT_ACCEPT } from '../../lib/uploadFileUtils.js'
 import AdminSheet from './AdminSheet.jsx'
 import '../../styles/components/door-sale.css'
 
 const SEARCH_DEBOUNCE_MS = 250
 const REFRESH_MS = 15_000
-const PROOF_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+const PROOF_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
 /**
  * Lo que la puerta hace con un DNI que no aparece (`dniStatus` del servidor):

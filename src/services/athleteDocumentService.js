@@ -1,69 +1,29 @@
 import { ApiError, apiGet, apiPost } from '../lib/api.js'
-import { compressAthleteDocumentFile } from '../lib/compressImageFile.js'
+import { compressAthleteDocumentFile, getCompressionMetrics } from '../lib/compressImageFile.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import {
+  ensureFileContentType,
+  reportUploadCompressionIssue,
+  resolveUploadFileType,
+  STORED_DOCUMENT_MIME_TYPES,
+  UPLOAD_DOCUMENT_ACCEPT,
+} from '../lib/uploadFileUtils.js'
 import {
   ATHLETE_DOCUMENT_BUCKET,
   ATHLETE_DOCUMENT_HEIC_UNSUPPORTED_MESSAGE,
   ATHLETE_DOCUMENT_INTAKE_MAX_BYTES,
   ATHLETE_DOCUMENT_INTAKE_TOO_LARGE_MESSAGE,
-  ATHLETE_DOCUMENT_PDF_MAX_BYTES,
+  ATHLETE_DOCUMENT_PDF_INTAKE_MAX_BYTES,
   ATHLETE_DOCUMENT_PDF_TOO_LARGE_MESSAGE,
   ATHLETE_DOCUMENT_STILL_TOO_LARGE_MESSAGE,
   ATHLETE_DOCUMENT_UNREADABLE_MESSAGE,
   ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES,
 } from '../lib/athleteDocuments.js'
 
-const STORED_CONTENT_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'application/pdf',
-])
+export const ATHLETE_DOCUMENT_FILE_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
-const EXTENSION_CONTENT_TYPES = {
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  webp: 'image/webp',
-  gif: 'image/gif',
-  bmp: 'image/bmp',
-  avif: 'image/avif',
-  heic: 'image/heic',
-  heif: 'image/heif',
-  pdf: 'application/pdf',
-}
-
-const INPUT_CONTENT_TYPES = new Set(Object.values(EXTENSION_CONTENT_TYPES))
-
-const ALIASED_CONTENT_TYPES = {
-  'image/jpg': 'image/jpeg',
-  'image/pjpeg': 'image/jpeg',
-  'image/x-png': 'image/png',
-  'image/x-ms-bmp': 'image/bmp',
-  'image/x-bmp': 'image/bmp',
-}
-
-export const ATHLETE_DOCUMENT_FILE_ACCEPT = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/bmp',
-  'image/avif',
-  'image/heic',
-  'image/heif',
-  '.jpg',
-  '.jpeg',
-  '.png',
-  '.webp',
-  '.gif',
-  '.bmp',
-  '.avif',
-  '.heic',
-  '.heif',
-  'application/pdf',
-  '.pdf',
-].join(',')
+/** Evita recomprimir dos veces cuando la UI prepara antes de confirmar y luego sube. */
+const preparedDocuments = new WeakSet()
 
 function sanitizeFileName(name) {
   return String(name ?? 'documento')
@@ -78,22 +38,7 @@ function sanitizeFileName(name) {
  * HEIC se acepta acá y se convierte al comprimir, si el navegador puede abrirlo.
  */
 export function athleteDocumentContentType(file) {
-  const type = String(file?.type ?? '').toLowerCase()
-  if (ALIASED_CONTENT_TYPES[type]) return ALIASED_CONTENT_TYPES[type]
-  if (INPUT_CONTENT_TYPES.has(type)) return type
-  const extension = String(file?.name ?? '')
-    .split('.')
-    .pop()
-    ?.toLowerCase()
-  return EXTENSION_CONTENT_TYPES[extension] ?? ''
-}
-
-function fileWithContentType(file, contentType) {
-  if (!contentType || file.type === contentType) return file
-  return new File([file], file.name || 'documento', {
-    type: contentType,
-    lastModified: file.lastModified,
-  })
+  return resolveUploadFileType(file, { allowPdf: true })
 }
 
 export function validateAthleteDocumentFile(file) {
@@ -103,33 +48,91 @@ export function validateAthleteDocumentFile(file) {
     return { error: 'Formato no admitido. Usá JPG, PNG, WEBP o PDF.' }
   }
   if (contentType === 'application/pdf') {
-    if (file.size > ATHLETE_DOCUMENT_PDF_MAX_BYTES) {
-      return { error: ATHLETE_DOCUMENT_PDF_TOO_LARGE_MESSAGE }
+    if (file.size > ATHLETE_DOCUMENT_PDF_INTAKE_MAX_BYTES) {
+      return {
+        error: ATHLETE_DOCUMENT_PDF_TOO_LARGE_MESSAGE,
+        code: 'DOCUMENT_PDF_TOO_LARGE',
+      }
     }
     return { ok: true, contentType }
   }
   if (file.size > ATHLETE_DOCUMENT_INTAKE_MAX_BYTES) {
-    return { error: ATHLETE_DOCUMENT_INTAKE_TOO_LARGE_MESSAGE }
+    return {
+      error: ATHLETE_DOCUMENT_INTAKE_TOO_LARGE_MESSAGE,
+      code: 'DOCUMENT_INTAKE_TOO_LARGE',
+    }
   }
   return { ok: true, contentType }
 }
 
 export async function prepareAthleteDocumentFile(file) {
   const validation = validateAthleteDocumentFile(file)
-  if (validation.error) return { error: validation.error }
+  if (validation.error) {
+    if (validation.code) {
+      reportUploadCompressionIssue({
+        profile: 'athlete_document',
+        code: validation.code,
+        file,
+        limitBytes:
+          validation.code === 'DOCUMENT_PDF_TOO_LARGE'
+            ? ATHLETE_DOCUMENT_PDF_INTAKE_MAX_BYTES
+            : ATHLETE_DOCUMENT_INTAKE_MAX_BYTES,
+      })
+    }
+    return { error: validation.error }
+  }
+
+  if (
+    preparedDocuments.has(file) &&
+    STORED_DOCUMENT_MIME_TYPES.has(validation.contentType) &&
+    file.size <= ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES
+  ) {
+    return {
+      ok: true,
+      file,
+      contentType: validation.contentType,
+      metrics: getCompressionMetrics(file),
+    }
+  }
+
   try {
-    const prepared = await compressAthleteDocumentFile(
-      fileWithContentType(file, validation.contentType),
-    )
-    if (!STORED_CONTENT_TYPES.has(prepared.type)) {
+    const normalized = ensureFileContentType(file, validation.contentType)
+    const prepared = await compressAthleteDocumentFile(normalized)
+    const metrics = getCompressionMetrics(prepared)
+    if (!STORED_DOCUMENT_MIME_TYPES.has(prepared.type)) {
+      reportUploadCompressionIssue({
+        profile: 'athlete_document',
+        code: 'DOCUMENT_UNREADABLE',
+        file,
+        prepared,
+        metrics,
+        limitBytes: ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES,
+      })
       return { error: ATHLETE_DOCUMENT_UNREADABLE_MESSAGE }
     }
     if (prepared.size > ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES) {
+      reportUploadCompressionIssue({
+        profile: 'athlete_document',
+        code: 'DOCUMENT_STILL_TOO_LARGE',
+        file,
+        prepared,
+        metrics,
+        limitBytes: ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES,
+      })
       return { error: ATHLETE_DOCUMENT_STILL_TOO_LARGE_MESSAGE }
     }
-    return { ok: true, file: prepared, contentType: prepared.type }
+    if (prepared && typeof prepared === 'object') preparedDocuments.add(prepared)
+    return { ok: true, file: prepared, contentType: prepared.type, metrics }
   } catch (error) {
-    if (error?.code === 'DOCUMENT_HEIC_UNSUPPORTED') {
+    const code = error?.code || 'DOCUMENT_STILL_TOO_LARGE'
+    reportUploadCompressionIssue({
+      profile: 'athlete_document',
+      code,
+      file,
+      metrics: error?.metrics ?? null,
+      limitBytes: ATHLETE_DOCUMENT_UPLOAD_MAX_BYTES,
+    })
+    if (code === 'DOCUMENT_HEIC_UNSUPPORTED') {
       return { error: ATHLETE_DOCUMENT_HEIC_UNSUPPORTED_MESSAGE }
     }
     return {
@@ -181,7 +184,7 @@ export async function uploadAthleteDocument(kind, file) {
     originalName: sanitizeFileName(file.name),
   })
 
-  return { document, storagePath: upload.path }
+  return { document, storagePath: upload.path, metrics: preparation.metrics ?? null }
 }
 
 function withDocumentVersion(path, version) {

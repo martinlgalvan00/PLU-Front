@@ -10,6 +10,7 @@ import {
   OPTIONAL_ATHLETE_DOCUMENT_KINDS,
   requiredDocumentKinds,
 } from '../../lib/athleteDocuments.js'
+import { formatBytesShort } from '../../lib/uploadFileUtils.js'
 import {
   ATHLETE_DOCUMENT_FILE_ACCEPT,
   athleteDocumentUrl,
@@ -56,8 +57,16 @@ function DocumentPreview({ label, pdf, src }) {
 function DocumentConfirmDialog({ busy, kindLabel, onCancel, onConfirm, pending, replacing, t }) {
   const titleId = useId()
   const { panelRef, initialFocusRef, onKeyDown } = useModalDialog({ onClose: onCancel })
-  const size = formatFileSize(pending.file?.size)
-  const meta = [pending.file?.name, size].filter(Boolean).join(' · ')
+  const size = formatBytesShort(pending.file?.size) || formatFileSize(pending.file?.size)
+  const originalBytes = Number(pending.metrics?.originalBytes)
+  const finalBytes = Number(pending.file?.size)
+  const savedLabel =
+    Number.isFinite(originalBytes) &&
+    Number.isFinite(finalBytes) &&
+    originalBytes > finalBytes * 1.15
+      ? `${size} (antes ${formatBytesShort(originalBytes)})`
+      : size
+  const meta = [pending.file?.name, savedLabel].filter(Boolean).join(' · ')
 
   return createPortal(
     <div className="account-documents-dialog">
@@ -216,6 +225,7 @@ export default function DocumentPackSection({ athlete, onUploadDocument, variant
       setPending({
         kind,
         file: prepared.file,
+        metrics: prepared.metrics ?? null,
         pdf: prepared.contentType === 'application/pdf',
         previewUrl: filePreviewUrl(prepared.file),
       })

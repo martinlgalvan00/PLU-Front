@@ -1,6 +1,15 @@
 import { ApiError, apiGet, apiPost, apiRequest } from '../lib/api.js'
 import { compressPaymentProofFile } from '../lib/compressImageFile.js'
+import { MAX_PROOF_UPLOAD_BYTES, proofSourceLimit } from '../lib/proofFileLimits.js'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.js'
+import {
+  ensureFileContentType,
+  isHeicLikeFile,
+  reportUploadCompressionIssue,
+  resolveUploadFileType,
+  STORED_DOCUMENT_MIME_TYPES,
+  UPLOAD_DOCUMENT_ACCEPT,
+} from '../lib/uploadFileUtils.js'
 
 /**
  * Pedidos de la tienda. Este módulo solo habla con `/api/shop`: el precio, el
@@ -9,8 +18,8 @@ import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabaseClient.j
  */
 
 export const SHOP_PROOF_BUCKET = 'shop-payment-proofs'
-export const SHOP_PROOF_MAX_BYTES = 2 * 1024 * 1024
-const PROOF_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+export const SHOP_PROOF_MAX_BYTES = MAX_PROOF_UPLOAD_BYTES
+export const SHOP_PROOF_FILE_ACCEPT = UPLOAD_DOCUMENT_ACCEPT
 
 export const SHOP_PAYMENT_METHODS = ['mercado_pago', 'bank_transfer', 'cash_on_site']
 
@@ -90,22 +99,72 @@ export async function reconcileShopOrder(orderId, accessToken, paymentId = null)
 
 export function validateShopProofFile(file) {
   if (!file) return { error: 'Elegí un archivo.' }
-  if (!PROOF_MIME_TYPES.has(file.type)) return { error: 'Subí una imagen JPG, PNG, WEBP o un PDF.' }
-  return { ok: true }
+  const contentType = resolveUploadFileType(file, { allowPdf: true })
+  if (!contentType) return { error: 'Subí una imagen JPG, PNG, WEBP o un PDF.' }
+  const limit = proofSourceLimit({ ...file, type: contentType })
+  if (file.size > limit) {
+    if (contentType === 'application/pdf') {
+      return {
+        error: 'El PDF es demasiado grande para procesarlo (máx. 100 MB). Probá con una captura.',
+        code: 'SHOP_PROOF_PDF_TOO_LARGE',
+      }
+    }
+    return {
+      error: 'La imagen es demasiado pesada para procesarla (máx. 200 MB).',
+      code: 'SHOP_PROOF_INTAKE_TOO_LARGE',
+    }
+  }
+  return { ok: true, contentType }
 }
 
 export async function uploadShopOrderProof(orderId, accessToken, file) {
   const validation = validateShopProofFile(file)
-  if (validation.error) throw new ApiError(validation.error, { status: 400 })
+  if (validation.error) {
+    if (validation.code) {
+      reportUploadCompressionIssue({
+        profile: 'shop_proof',
+        code: validation.code,
+        file,
+        limitBytes: SHOP_PROOF_MAX_BYTES,
+      })
+    }
+    throw new ApiError(validation.error, { status: 400 })
+  }
   if (!isSupabaseConfigured) {
     throw new ApiError('Supabase no está configurado. No se puede subir el comprobante.', {
       status: 503,
     })
   }
 
-  const prepared = file.type === 'application/pdf' ? file : await compressPaymentProofFile(file)
+  const normalized = ensureFileContentType(file, validation.contentType)
+  const prepared = await compressPaymentProofFile(normalized)
+  if (!STORED_DOCUMENT_MIME_TYPES.has(prepared.type)) {
+    const isHeic = isHeicLikeFile(file)
+    reportUploadCompressionIssue({
+      profile: 'shop_proof',
+      code: isHeic ? 'SHOP_PROOF_HEIC_UNSUPPORTED' : 'SHOP_PROOF_UNREADABLE',
+      file,
+      prepared,
+      limitBytes: SHOP_PROOF_MAX_BYTES,
+    })
+    throw new ApiError(
+      isHeic
+        ? 'Mandalo en JPG o sacá una captura. El formato HEIC de iPhone no pudo convertirse.'
+        : 'No pudimos leer esa imagen. Probá con JPG, PNG o una captura.',
+      { status: 400 },
+    )
+  }
   if (prepared.size > SHOP_PROOF_MAX_BYTES) {
-    throw new ApiError('El comprobante pesa más de 2 MB.', { status: 400 })
+    reportUploadCompressionIssue({
+      profile: 'shop_proof',
+      code: 'SHOP_PROOF_STILL_TOO_LARGE',
+      file,
+      prepared,
+      limitBytes: SHOP_PROOF_MAX_BYTES,
+    })
+    throw new ApiError('El comprobante pesa más de 2 MB. Probá con una captura de pantalla.', {
+      status: 400,
+    })
   }
   const supabase = await getSupabaseClient()
   const upload = await apiPost(`/api/shop/orders/${orderId}/proof-upload`, {

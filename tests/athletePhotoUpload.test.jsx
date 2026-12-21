@@ -36,12 +36,30 @@ describe('foto de perfil: el tope de 1 MB es del archivo comprimido', () => {
   })
 
   it('acepta una foto de celular de 7 MB (antes se rechazaba antes de comprimir)', () => {
-    expect(validateAthletePhotoFile(fakeFile(7 * MB))).toEqual({ ok: true })
+    expect(validateAthletePhotoFile(fakeFile(7 * MB))).toMatchObject({ ok: true })
   })
 
-  it('rechaza el formato no admitido y lo absurdo de pesado', () => {
-    expect(validateAthletePhotoFile(fakeFile(1000, 'image/heic')).error).toMatch(/Formato/)
-    expect(validateAthletePhotoFile(fakeFile(MAX_PHOTO_SOURCE_BYTES + 1)).error).toMatch(/30 MB/)
+  it('acepta HEIC o tipo vacío con extensión .jpg para convertir al comprimir y rechaza no-imágenes', () => {
+    expect(validateAthletePhotoFile(fakeFile(1000, 'image/heic', 'foto.heic'))).toMatchObject({
+      ok: true,
+      contentType: 'image/heic',
+    })
+    expect(validateAthletePhotoFile(fakeFile(1000, '', 'IMG_0001.JPG'))).toMatchObject({
+      ok: true,
+      contentType: 'image/jpeg',
+    })
+    expect(validateAthletePhotoFile(fakeFile(1000, 'application/pdf', 'doc.pdf')).error).toMatch(
+      /Formato/,
+    )
+    expect(validateAthletePhotoFile(fakeFile(MAX_PHOTO_SOURCE_BYTES + 1)).error).toMatch(/200 MB/)
+  })
+
+  it('si un HEIC no se pudo convertir, avisa antes de pedir subida', async () => {
+    compressImageFile.mockImplementation(async (file) => file)
+    await expect(
+      uploadAthletePhoto('a1', fakeFile(200 * 1024, 'image/heic', 'foto.heic')),
+    ).rejects.toThrow(/HEIC/i)
+    expect(apiPost).not.toHaveBeenCalled()
   })
 
   it('sube la versión comprimida de una foto grande', async () => {

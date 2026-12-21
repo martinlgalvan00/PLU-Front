@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TICKET_BUYER_EMAIL_RE, validateTicketBuyer } from '../src/lib/validation.js'
 import {
-  MAX_PROOF_UPLOAD_BYTES,
+  MAX_PROOF_SOURCE_PDF_BYTES,
   proofSourceLimit,
 } from '../src/lib/proofFileLimits.js'
 
@@ -44,20 +44,24 @@ describe('comprobante: el tope de 2 MB es sobre lo que se sube', () => {
     vi.resetModules()
   })
 
-  it('una foto de cámara de 5 MB se acepta para comprimir; un PDF de 3 MB no', () => {
+  it('una foto de cámara de 5 MB y un PDF de 3 MB se aceptan para comprimir antes de subir', () => {
     const photo = { type: 'image/jpeg', size: 5 * 1024 * 1024 }
     const pdf = { type: 'application/pdf', size: 3 * 1024 * 1024 }
     expect(photo.size).toBeLessThanOrEqual(proofSourceLimit(photo))
-    expect(pdf.size).toBeGreaterThan(proofSourceLimit(pdf))
-    expect(proofSourceLimit(pdf)).toBe(MAX_PROOF_UPLOAD_BYTES)
+    expect(pdf.size).toBeLessThanOrEqual(proofSourceLimit(pdf))
+    expect(proofSourceLimit(pdf)).toBe(MAX_PROOF_SOURCE_PDF_BYTES)
   })
 
-  it('validateTicketPaymentProofFile deja pasar la foto grande', async () => {
+  it('validateTicketPaymentProofFile deja pasar fotos y PDFs grandes para comprimir y corta > 100 MB', async () => {
     const { validateTicketPaymentProofFile } = await import('../src/services/ticketProofService.js')
     expect(validateTicketPaymentProofFile({ type: 'image/jpeg', size: 5 * 1024 * 1024 }).ok).toBe(true)
+    expect(validateTicketPaymentProofFile({ type: 'application/pdf', size: 3 * 1024 * 1024 }).ok).toBe(true)
     expect(
-      validateTicketPaymentProofFile({ type: 'application/pdf', size: 3 * 1024 * 1024 }).error,
-    ).toMatch(/2 MB/)
+      validateTicketPaymentProofFile({
+        type: 'application/pdf',
+        size: MAX_PROOF_SOURCE_PDF_BYTES + 1,
+      }).error,
+    ).toMatch(/100 MB/)
   })
 
   it('si la compresión no la achica a 2 MB, corta antes de pedir la subida', async () => {

@@ -34,18 +34,18 @@ describe('logo del evento — API', () => {
 })
 
 describe('logo del evento — validación en el cliente', () => {
-  it('acepta JPG, PNG y WebP chicos', () => {
-    for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+  it('acepta cualquier imagen para comprimir (incluyendo fotos grandes hasta 50 MB)', () => {
+    for (const type of ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic']) {
       expect(validateEventLogoFile({ type, size: 1024 }).ok).toBe(true)
     }
+    expect(validateEventLogoFile({ type: 'image/png', size: 8 * 1024 * 1024 }).ok).toBe(true)
   })
 
-  it('rechaza otros formatos y archivos de más de 3 MB', () => {
+  it('rechaza lo que no es imagen y archivos enormes (> 200 MB)', () => {
     expect(validateEventLogoFile(null).error).toBeTruthy()
-    expect(validateEventLogoFile({ type: 'image/gif', size: 1024 }).error).toMatch(/JPG, PNG o WEBP/)
     expect(validateEventLogoFile({ type: 'application/pdf', size: 1024 }).error).toBeTruthy()
-    expect(validateEventLogoFile({ type: 'image/png', size: 3 * 1024 * 1024 + 1 }).error).toMatch(
-      /3 MB/,
+    expect(validateEventLogoFile({ type: 'image/png', size: 201 * 1024 * 1024 }).error).toMatch(
+      /200 MB/,
     )
   })
 })
@@ -53,7 +53,7 @@ describe('logo del evento — validación en el cliente', () => {
 describe('logo del evento — preparación antes de subir', () => {
   const png = () => new File([new Uint8Array(2048)], 'logo.png', { type: 'image/png' })
 
-  it('rechaza lo que no es una imagen admitida antes de procesar nada', async () => {
+  it('si un formato no almacenable no se puede convertir en este entorno, avisa antes de subir', async () => {
     await expect(
       prepareEventLogoFile(new File([new Uint8Array(8)], 'logo.gif', { type: 'image/gif' })),
     ).rejects.toThrow(/JPG, PNG o WEBP/)

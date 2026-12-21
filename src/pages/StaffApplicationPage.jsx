@@ -418,7 +418,7 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
                     busy={photo.status === 'uploading'}
                     done={photo.status === 'done'}
                     error={errors.photo || photo.error}
-                    hint="JPG, PNG, WEBP o PDF, hasta 5 MB."
+                    hint="Foto o PDF de cualquier tamaño (se optimiza solo)."
                     label="Foto de perfil"
                     onFile={(file) => handleFile('photo', file)}
                   />
@@ -426,7 +426,7 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
                     busy={certificate.status === 'uploading'}
                     done={certificate.status === 'done'}
                     error={errors.certificate || certificate.error}
-                    hint="JPG, PNG, WEBP o PDF, hasta 5 MB."
+                    hint="Foto o PDF de cualquier tamaño (se optimiza solo)."
                     label="Certificado de antecedentes penales"
                     onFile={(file) => handleFile('certificate', file)}
                   />
