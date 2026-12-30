@@ -83,6 +83,8 @@ function getVisibleTrigger(...elements) {
 }
 
 const PROFILE_MENU_MAX_WIDTH = 272
+// Mismo ancho que .plu-notice-menu en institutional-shell.css.
+const NOTICE_MENU_MAX_WIDTH = 360
 const PROFILE_MENU_GUTTER = 12
 /** Mismo corte que el chrome mobile de `.plu-global-nav` (cluster + avatar). */
 const PROFILE_MENU_CENTER_MAX_WIDTH = 799
@@ -113,8 +115,8 @@ function noticeFieldLabels(notice, t) {
     .join(', ')
 }
 
-function computeProfileMenuPosition(rect, viewportWidth) {
-  const menuWidth = Math.min(PROFILE_MENU_MAX_WIDTH, viewportWidth - PROFILE_MENU_GUTTER * 2)
+function computeProfileMenuPosition(rect, viewportWidth, maxWidth = PROFILE_MENU_MAX_WIDTH) {
+  const menuWidth = Math.min(maxWidth, viewportWidth - PROFILE_MENU_GUTTER * 2)
   const top = Math.round(rect.bottom + 10)
   const shouldCenter = viewportWidth <= PROFILE_MENU_CENTER_MAX_WIDTH
   const left = shouldCenter
@@ -600,6 +602,9 @@ export default function NavbarPublic({
   // "¿Quién es tu entrenador/a?" sin responder: suma un punto a la campana
   // hasta que la responda (no se marca como leída: se resuelve respondiendo).
   coachQuestionPending = false,
+  // Temporadas sin talle de remera elegido: igual que la anterior, se resuelve
+  // eligiendo y no por haberla leído.
+  shirtSeasons = [],
 }) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [introMode] = useState(resolveHeaderIntro)
@@ -855,7 +860,11 @@ export default function NavbarPublic({
           : getVisibleTrigger(mobileProfileTriggerRef.current, profileTriggerRef.current)
       if (!trigger) return
       setProfileMenuPos(
-        computeProfileMenuPosition(trigger.getBoundingClientRect(), window.innerWidth),
+        computeProfileMenuPosition(
+          trigger.getBoundingClientRect(),
+          window.innerWidth,
+          dropdown === 'notices' ? NOTICE_MENU_MAX_WIDTH : PROFILE_MENU_MAX_WIDTH,
+        ),
       )
     }
 
@@ -905,7 +914,7 @@ export default function NavbarPublic({
     }
     void onReadProfileNotice(profileNotice.id)
   }, [dropdown, drawerOpen, profileNotice, onReadProfileNotice])
-  const noticeDot = profileNoticeUnread || coachQuestionPending
+  const noticeDot = profileNoticeUnread || coachQuestionPending || shirtSeasons.length > 0
 
   const overHero = ['home', 'pitbull', 'tickets'].includes(activeView)
 
@@ -1360,6 +1369,7 @@ export default function NavbarPublic({
                 onNavigate={go}
                 profileNotice={profileNotice}
                 profileNoticeUnread={profileNoticeUnread}
+                shirtSeasons={shirtSeasons}
                 t={t}
                 titleId="plu-notice-menu-title"
               />
@@ -1479,7 +1489,7 @@ export default function NavbarPublic({
                 </m.header>
 
                 <div className="plu-drawer__scroll">
-                  {hasAccount && (coachQuestionPending || profileNotice) ? (
+                  {hasAccount && (coachQuestionPending || profileNotice || shirtSeasons.length > 0) ? (
                     <section className="plu-drawer__notices" aria-labelledby="plu-drawer-notices-title">
                       <NoticeCenter
                         coachQuestionPending={coachQuestionPending}
@@ -1487,6 +1497,7 @@ export default function NavbarPublic({
                         onNavigate={go}
                         profileNotice={profileNotice}
                         profileNoticeUnread={profileNoticeUnread}
+                        shirtSeasons={shirtSeasons}
                         t={t}
                         titleId="plu-drawer-notices-title"
                         variant="drawer"

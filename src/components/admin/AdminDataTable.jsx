@@ -384,11 +384,12 @@ export default function AdminDataTable({
 
   useEffect(() => {
     if (pageResetKey === undefined) return
-    const tablePages = Math.max(1, Math.ceil(rows.length / tablePageSize) || 1)
+    // Con `fit`, las filas por página son las que entran en pantalla.
+    const tablePages = Math.max(1, Math.ceil(rows.length / effectivePageSize) || 1)
     const cardPages = Math.max(1, Math.ceil(rows.length / cardPageSize) || 1)
     setTablePage((current) => (current > tablePages ? tablePages : current))
     setCardPage((current) => (current > cardPages ? cardPages : current))
-  }, [cardPageSize, pageResetKey, rows.length, tablePageSize])
+  }, [cardPageSize, effectivePageSize, pageResetKey, rows.length])
 
   // Si el alto disponible cambia y la página actual deja de existir, vuelve a la última.
   useEffect(() => {

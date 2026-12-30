@@ -823,6 +823,20 @@ const BODIES = {
     }
   },
 
+  membership_shirt_size: (p) => ({
+    title: 'Elegí el talle de tu remera',
+    preheader: `Tu afiliación ${p.season} incluye una remera sin cargo.`,
+    body: [
+      paragraph(
+        `${greeting(p.name)} tu afiliación ${p.season} incluye una remera sin cargo. Elegí tu talle desde tu cuenta.`,
+      ),
+      button(p.shirtUrl, 'Elegir mi talle'),
+      paragraph('Podés cambiarlo hasta que te la entreguen.', { muted: true }),
+      fallbackLink(p.shirtUrl),
+    ].join(''),
+    footerNote: 'Recibís este aviso porque tenés una afiliación activa.',
+  }),
+
   payment_approved: (p) => ({
     title: 'Pago acreditado',
     preheader: `Acreditamos tu pago de ${formatArs(p.amount)}.`,

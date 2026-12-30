@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/account.css'
+import { membershipShirtAccessKey } from '../services/membershipShirtService.js'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { getFeaturedEvent, getPitbullClassicEvent } from '../lib/eventNavigation.js'
 import { findGatePendingRegistrations } from '../lib/gateAccess.js'
@@ -12,6 +13,8 @@ import {
   ACCOUNT_TAB_IDS,
   DEFAULT_ACCOUNT_TAB,
   revealAccountStep,
+  ACCOUNT_SHIRT_SECTION,
+  ACCOUNT_SHIRT_STEP,
 } from '../lib/navigation.js'
 import { isRegistrationAdmitted } from '../lib/status.js'
 import { isPaymentActionable } from '../lib/paymentProgress.js'
@@ -86,6 +89,7 @@ export default function AthleteProfilePage({
   onRemovePhoto,
   onReadProfileNotice,
   onDismissProfileNotice,
+  shirtSeasons = [],
   onSaveCoach,
   payments = [],
   registrations,
@@ -173,7 +177,9 @@ export default function AthleteProfilePage({
   const navAttentionIds = [
     paymentsNeedAttention ? 'account-payments' : null,
     profileNeedsAttention || isCoachQuestionPending(athlete) ? 'account-personal-data' : null,
-    affiliationStep === 'file' || affiliationStep === 'documents' ? ACCOUNT_MEMBERSHIP_TAB : null,
+    affiliationStep === 'file' || affiliationStep === 'documents' || shirtSeasons.length > 0
+      ? ACCOUNT_MEMBERSHIP_TAB
+      : null,
   ].filter(Boolean)
   const availableEvents = (events.length ? events : UPCOMING_EVENTS).filter(
     (event) => event.status !== 'finalizado',
@@ -351,6 +357,14 @@ export default function AthleteProfilePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTab, tabNonce])
 
+  // El mail de la remera abre Afiliación en ese bloque, no arriba de la ficha.
+  useEffect(() => {
+    const section = new URLSearchParams(window.location.search).get('section')
+    if (section === ACCOUNT_SHIRT_SECTION) {
+      revealAccountStep(ACCOUNT_SHIRT_STEP, { timeoutMs: 6000 })
+    }
+  }, [])
+
   useEffect(() => {
     const onPaymentUpdated = () => reloadBundleOffers()
     window.addEventListener('plu:payment-updated', onPaymentUpdated)
@@ -416,6 +430,11 @@ export default function AthleteProfilePage({
         events={events}
         attentionIds={navAttentionIds}
         onNavigateSection={openTab}
+        shirtPending={shirtSeasons.length > 0}
+        onChooseShirt={() => {
+          openTab(ACCOUNT_MEMBERSHIP_TAB)
+          revealAccountStep(ACCOUNT_SHIRT_STEP, { timeoutMs: 4000 })
+        }}
         loadMyResults={!demoMode}
       />
     ),
@@ -484,6 +503,7 @@ export default function AthleteProfilePage({
       <MembershipPurchaseSection
         athlete={athlete}
         membership={storedMembership}
+        shirtAccessKey={membershipShirtAccessKey(athleteMemberships)}
         onActivateMembership={onActivateMembership}
         onCancelMembership={onCancelMembership}
         onStartMembershipPayment={onStartMembershipPayment}

@@ -60,6 +60,10 @@ export default {
 
 export const ConCredencial = {}
 
+export const ConRemeraPorElegir = {
+  args: { shirtPending: true, onChooseShirt: fn(), attentionIds: ['account-membership'] },
+}
+
 export const ConResultadoYPendiente = {
   args: {
     previewResult: RESULT,

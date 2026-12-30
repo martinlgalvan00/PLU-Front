@@ -128,6 +128,38 @@ Cada emisión queda en `domain_audit_logs` con la acción
 `membership_certificate.issued`. La consulta pública de ese QR no muestra el
 documento.
 
+### Remera sin cargo
+
+Toda afiliación `activa` sin vencer (vigente o programada, sin importar cómo se
+activó) da derecho a **una remera sin cargo por atleta y temporada**.
+Las cuentas bloqueadas quedan afuera. Talles: XS, S, M, L,
+XL, XXL, 3XL y 4XL (`shared/membershipShirt.js`).
+
+- La temporada es el año en que empieza cada período cubierto. La renovación
+  automática y la reactivación manual extienden la misma fila de `memberships`,
+  así que cada ciclo pago nuevo en otro año habilita otra remera.
+- El afiliado elige y cambia el talle en Mi cuenta > Afiliación hasta que se
+  entrega. Es opcional y no frena el pago ni la inscripción.
+- Quien tiene derecho y no eligió talle ve un aviso en la campana, el menú del
+  celular y el inicio de la cuenta. Se calcula solo y se va al elegir. El mail es
+  aparte y opt-in (`MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`): uno por atleta y
+  temporada, en tandas por hora (`MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE`, 10).
+- En Personas > Afiliaciones > Remeras, `admin.memberships.read` ve el padrón y
+  los totales por talle (DNI y gimnasio solo con `admin.athletes.read`);
+  `admin.memberships.write` corrige talles y marca o
+  deshace entregas; exportar exige además `admin.exports.admin`.
+- Una remera pedida a tiempo se puede entregar aunque la afiliación venza
+  después. Si la afiliación se cancela o se reembolsa, sale del padrón salvo que
+  ya se haya entregado. Un período ya cumplido se conserva cuando lo que se
+  reembolsa o cancela es una renovación posterior de la misma fila, y también
+  cuando se reactiva a mano una fila sin ciclos pagos.
+- El panel abre en la temporada del año en curso si tiene afiliados vigentes.
+  La opción "Todas" junta las temporadas para buscar, sumar totales y exportar,
+  con una fila por atleta y temporada.
+- Los datos viven en `membership_shirts` y solo se acceden por RPC desde la API.
+  Cada cambio, entrega y exportación queda en `domain_audit_logs`. El talle no
+  aparece en la consulta pública del QR.
+
 ### Inscripción
 
 `borrador` → `pendiente_pago` → `pagada` → `confirmada` | `observada` | `cancelada`

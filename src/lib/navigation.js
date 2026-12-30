@@ -144,6 +144,9 @@ export const ACCOUNT_CREDENTIAL_TAB = 'account-qr'
 export const DEFAULT_ACCOUNT_TAB = ACCOUNT_HOME_TAB
 export const ACCOUNT_BENEFITS_TAB = 'account-benefits'
 export const ACCOUNT_MEMBERSHIP_TAB = 'account-membership'
+/** La remera sin cargo vive dentro de Afiliación: `?section=` del mail y su bloque. */
+export const ACCOUNT_SHIRT_SECTION = 'remera'
+export const ACCOUNT_SHIRT_STEP = '[data-account-shirt]'
 export const ACCOUNT_EVENTS_TAB = 'account-events'
 /**
  * Ficha condicional: existe sólo para quien canjeó un código secreto de oferta
@@ -201,6 +204,7 @@ const ACCOUNT_TAB_BY_SECTION = Object.freeze({
   // sin ninguna pista.
   benefits: ACCOUNT_MEMBERSHIP_TAB,
   beneficios: ACCOUNT_MEMBERSHIP_TAB,
+  [ACCOUNT_SHIRT_SECTION]: ACCOUNT_MEMBERSHIP_TAB,
   // La ficha del código-paquete volvió (20260926100000). Si el atleta no tiene
   // ninguno canjeado, `AthleteProfilePage` resuelve el destino a otra ficha en
   // vez de abrir una pestaña vacía.

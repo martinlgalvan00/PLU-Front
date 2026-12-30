@@ -50,6 +50,14 @@ export const AthleteWithStaffAccess = {
   },
 }
 
+// Afiliado con derecho a remera que todavía no eligió el talle.
+export const ShirtSizePending = {
+  args: {
+    session: { name: 'Juan Pérez', role: 'athlete_plu' },
+    shirtSeasons: ['2027'],
+  },
+}
+
 export const ProfileNoticeUnread = {
   args: {
     session: { name: 'Juan Pérez', role: 'athlete_plu' },

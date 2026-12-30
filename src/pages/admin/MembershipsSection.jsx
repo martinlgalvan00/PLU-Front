@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, BadgeCheck, PencilLine, Plus, QrCode, Trash2 } from 'lucide-react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import lazyWithRetry from '../../lib/lazyWithRetry.js'
+import { AlertTriangle, BadgeCheck, PencilLine, Plus, QrCode, Shirt, Trash2 } from 'lucide-react'
+import { env } from '../../config/env.js'
+import { useMembershipShirtCopy } from '../../hooks/useMembershipShirtCopy.js'
 import Button from '../../components/ui/Button.jsx'
 import AdminListSection from '../../components/admin/AdminListSection.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
@@ -55,6 +58,10 @@ import {
 } from '../../lib/adminPeopleFilters.js'
 import { isDocumentPackComplete } from '../../lib/athleteDocuments.js'
 
+const MembershipShirtsPanel = lazyWithRetry(
+  () => import('../../components/admin/MembershipShirtsPanel.jsx'),
+)
+
 // Una inscripción cancelada o todavía en borrador no cuenta como "inscripto
 // a un torneo" — el socio no tiene ahí una participación real en curso.
 const NON_TOURNAMENT_REGISTRATION_STATUSES = new Set(['cancelada', 'borrador'])
@@ -87,6 +94,7 @@ export default function MembershipsSection({
   onDelete,
   canForceSettle = false,
   canManage = false,
+  canExport = false,
   canDelete = false,
   unreconciledPayments = [],
 }) {
@@ -115,6 +123,17 @@ export default function MembershipsSection({
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [documentsTarget, setDocumentsTarget] = useState(null)
+  const { t: shirtT } = useMembershipShirtCopy()
+  const [shirtsOpen, setShirtsOpen] = useState(false)
+  const shirtsTriggerRef = useRef(null)
+  const returnFocusToShirts = useRef(false)
+  const canOpenShirts = !env.demoMode
+
+  useEffect(() => {
+    if (shirtsOpen || !returnFocusToShirts.current) return
+    returnFocusToShirts.current = false
+    shirtsTriggerRef.current?.focus()
+  }, [shirtsOpen])
   // Default abierto: si el GET falla no bloqueamos la pantalla. Un `false`
   // explícito del interruptor es lo único que congela Activar / Dar de baja.
   const [validationEnabled, setValidationEnabled] = useState(true)
@@ -383,6 +402,21 @@ export default function MembershipsSection({
     />
   ) : null
 
+  if (shirtsOpen) {
+    return (
+      <Suspense fallback={<p role="status">{shirtT('admin.loading')}</p>}>
+        <MembershipShirtsPanel
+          canManage={canManage}
+          canExport={canExport}
+          onBack={() => {
+            returnFocusToShirts.current = true
+            setShirtsOpen(false)
+          }}
+        />
+      </Suspense>
+    )
+  }
+
   return (
     <>
       <AdminPaymentReconciliationAlert
@@ -413,16 +447,32 @@ export default function MembershipsSection({
         readOnlyHint={!canManage ? t('admin.sections.memberships.readOnlyHint') : null}
         totalCount={memberships.length}
         actions={
-          canManage ? (
-            <Button
-              type="button"
-              variant="gold"
-              className="btn--small"
-              onClick={() => setManualEntryOpen(true)}
-            >
-              <Plus size={15} aria-hidden />
-              {t('admin.manualEntry.open.membership')}
-            </Button>
+          canManage || canOpenShirts ? (
+            <>
+              {canOpenShirts ? (
+                <Button
+                  ref={shirtsTriggerRef}
+                  type="button"
+                  variant="ghost"
+                  className="btn--small"
+                  onClick={() => setShirtsOpen(true)}
+                >
+                  <Shirt size={15} aria-hidden />
+                  {shirtT('admin.open')}
+                </Button>
+              ) : null}
+              {canManage ? (
+                <Button
+                  type="button"
+                  variant="gold"
+                  className="btn--small"
+                  onClick={() => setManualEntryOpen(true)}
+                >
+                  <Plus size={15} aria-hidden />
+                  {t('admin.manualEntry.open.membership')}
+                </Button>
+              ) : null}
+            </>
           ) : null
         }
         filters={[

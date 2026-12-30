@@ -1,7 +1,7 @@
 // `account.css` está acotado a la ruta del perfil (lo importa
 // AthleteProfilePage, no el entry global), igual que las stories hermanas.
 import '../../styles/pages/account.css'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import MembershipPurchaseSection from './MembershipPurchaseSection.jsx'
 
 /**
@@ -31,7 +31,7 @@ const DNI_UPLOADED = [
 ]
 
 /** Sin backend: planes y requisitos del checkout responden fijos. */
-function mockMembershipApis() {
+function mockMembershipApis(shirts = []) {
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (input, options = {}) => {
     const url = String(input)
@@ -61,6 +61,12 @@ function mockMembershipApis() {
         membershipEnabled: true,
         registrationEnabled: true,
       })
+    }
+    if (url.includes('/api/athletes/me/membership-shirts')) {
+      if (options.method === 'PUT') {
+        return json({ shirt: { ...JSON.parse(options.body), scheduled: false, deliveredAt: null } })
+      }
+      return json({ available: true, shirts })
     }
     if (url.includes('/api/')) return json({})
     return originalFetch(input, options)
@@ -128,3 +134,51 @@ export const ListoParaPagar = {
     )
   },
 }
+
+const SEASON = String(new Date().getFullYear())
+const ACTIVE_MEMBERSHIP = {
+  id: 'mem-story',
+  athleteId: ATHLETE.id,
+  memberCode: `PLU-ARG-${SEASON}-00000014`,
+  year: SEASON,
+  status: 'activa',
+  startDate: `${SEASON}-01-01`,
+  expirationDate: `${Number(SEASON) + 1}-12-31`,
+}
+
+function memberStory(shirts, play) {
+  return {
+    beforeEach: () => mockMembershipApis(shirts),
+    args: { athlete: { ...ATHLETE, documents: DNI_UPLOADED }, membership: ACTIVE_MEMBERSHIP },
+    decorators: [
+      (Story) => (
+        <div className="account-sections">
+          <div className="account-tab-panel">
+            <Story />
+          </div>
+        </div>
+      ),
+    ],
+    play,
+  }
+}
+
+const SHIRT = { season: SEASON, scheduled: false, size: null, deliveredAt: null }
+
+/** Afiliado vigente: elige y guarda el talle de la remera sin cargo. */
+export const RemeraSinTalle = memberStory([SHIRT])
+
+export const RemeraElegirTalle = memberStory([SHIRT], async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const save = await canvas.findByRole('button', { name: 'Guardar talle' })
+  await expect(save).toBeDisabled()
+  await userEvent.click(canvas.getByText('XL'))
+  await userEvent.click(save)
+  await expect(await canvas.findByText('Talle XL guardado')).toBeVisible()
+  await expect(canvas.getByRole('button', { name: 'Cambiar talle' })).toHaveFocus()
+})
+
+export const RemeraEntregada = memberStory([
+  { ...SHIRT, size: 'L', deliveredAt: `${SEASON}-01-10T15:00:00Z` },
+  { ...SHIRT, season: String(Number(SEASON) + 1), scheduled: true, size: 'L' },
+])

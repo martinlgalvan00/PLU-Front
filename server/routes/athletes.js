@@ -126,6 +126,7 @@ import {
   MEMBERSHIP_CERTIFICATE_NOT_CURRENT,
   membershipCertificateNow,
 } from '../modules/athletes/membershipCertificate.js'
+import { registerMembershipShirtRoutes } from './membershipShirts.js'
 import { assertAthleteOrderInScope } from '../modules/events/orderEventScope.js'
 import {
   PROFILE_NOTICE_BULK_MAX,
@@ -4869,6 +4870,14 @@ export function createAthleteRoutes({
       }
     },
   )
+
+  registerMembershipShirtRoutes(router, {
+    client,
+    athlete,
+    prisma,
+    writeGuard: membershipWriteGuard,
+    actorLabel,
+  })
 
   /**
    * Credencial de un socio desde el panel: hasta ahora no había forma de ver

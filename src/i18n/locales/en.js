@@ -1880,6 +1880,7 @@ export default {
       passNoneTitle: "You don't have a credential yet",
       passNoneHint: 'It is issued once your registration to a meet is confirmed.',
       passNoneAction: 'See meets',
+      todoShirt: 'Choose the size of your free t-shirt',
       todoPayments_one: 'You have 1 payment to complete',
       todoPayments_other: 'You have {{count}} payments to complete',
       resultLabel: 'Your latest result',
@@ -2606,6 +2607,11 @@ export default {
       otpInvalid: 'That code is not valid. Check it and try again.',
       otpExpired: 'The code expired. Request a new one with Resend email.',
       otpLocked: 'Too many attempts. Request a new code with Resend email.',
+    },
+    shirtNotice: {
+      title: 'Choose your t-shirt size',
+      lead: 'Your {{season}} membership includes a free t-shirt.',
+      action: 'Choose size',
     },
     coachQuestion: {
       title: 'Who is your coach?',

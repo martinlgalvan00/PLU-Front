@@ -7,6 +7,7 @@ import {
   QrCode,
   Receipt,
   ShieldCheck,
+  Shirt,
   Ticket,
   Trophy,
   UserRound,
@@ -183,6 +184,8 @@ export default function AccountHomeSection({
   events = [],
   attentionIds = [],
   onNavigateSection,
+  shirtPending = false,
+  onChooseShirt,
   loadMyResults = false,
   // Sólo para Storybook: un resultado fijo, sin pedirlo a la API.
   previewResult = null,
@@ -305,6 +308,18 @@ export default function AccountHomeSection({
               count: actionablePayments,
             })}
           </span>
+          <ChevronRight size={16} strokeWidth={1.75} aria-hidden />
+        </button>
+      ) : null}
+
+      {shirtPending ? (
+        <button
+          type="button"
+          className="account-home__todo account-home__todo--benefit"
+          onClick={onChooseShirt}
+        >
+          <Shirt size={18} strokeWidth={1.75} aria-hidden />
+          <span>{t('account.home.todoShirt')}</span>
           <ChevronRight size={16} strokeWidth={1.75} aria-hidden />
         </button>
       ) : null}
