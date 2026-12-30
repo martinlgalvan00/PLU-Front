@@ -522,33 +522,41 @@ function layout({ title, preheader, body, footerNote = '', logoUrl = '', eyebrow
 
 /** Versión texto plano. Mejora entregabilidad y cubre clientes sin HTML. */
 function toPlainText(html) {
-  return html
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<head[\s\S]*?<\/head>/gi, '')
-    // Comentarios condicionales de Outlook: el VML repite el rótulo del botón.
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/&#847;|&zwnj;/g, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    // Rótulo y valor de una ficha quedan en la misma línea ("Importe $ 45.000").
-    .replace(/<\/td>\s*/gi, ' ')
-    .replace(/<\/(p|tr|h1|h2|div)>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/\n{3,}/g, '\n\n')
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-    .filter(Boolean)
-    .join('\n')
+  return (
+    html
+      .replace(/<style[\s\S]*?<\/style>/gi, '')
+      .replace(/<head[\s\S]*?<\/head>/gi, '')
+      // Comentarios condicionales de Outlook: el VML repite el rótulo del botón.
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/&#847;|&zwnj;/g, '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      // Rótulo y valor de una ficha quedan en la misma línea ("Importe $ 45.000").
+      .replace(/<\/td>\s*/gi, ' ')
+      .replace(/<\/(p|tr|h1|h2|div)>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/\n{3,}/g, '\n\n')
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+      .filter(Boolean)
+      .join('\n')
+  )
 }
 
 const greeting = (name) => (name ? `Hola ${escapeHtml(name)},` : 'Hola,')
 
 // ------------------------------------------------------------- cuerpos
+
+/** Recordatorios de la remera: el primer aviso usa el título general. */
+const SHIRT_REMINDER_TITLES = {
+  2: 'Todavía no elegiste tu talle',
+  3: 'Último aviso para elegir tu talle',
+}
 
 const BODIES = {
   welcome: (p) => ({
@@ -676,7 +684,10 @@ const BODIES = {
         button(p.gateUrl, 'Ingresar al sector de seguridad'),
         fallbackLink(p.gateUrl),
         p.loginUrl && p.loginUrl !== p.gateUrl
-          ? paragraph(`<a href="${escapeHtml(safeUrl(p.loginUrl))}">Ingresar con la contraseña o el código</a>`, { muted: true })
+          ? paragraph(
+              `<a href="${escapeHtml(safeUrl(p.loginUrl))}">Ingresar con la contraseña o el código</a>`,
+              { muted: true },
+            )
           : '',
         p.accountPassword
           ? noticePanel(
@@ -824,11 +835,15 @@ const BODIES = {
   },
 
   membership_shirt_size: (p) => ({
-    title: 'Elegí el talle de tu remera',
+    title: SHIRT_REMINDER_TITLES[p.stage] ?? 'Elegí el talle de tu remera',
     preheader: `Tu afiliación ${p.season} incluye una remera sin cargo.`,
     body: [
       paragraph(
-        `${greeting(p.name)} tu afiliación ${p.season} incluye una remera sin cargo. Elegí tu talle desde tu cuenta.`,
+        `${greeting(p.name)} ${
+          p.stage > 1
+            ? `todavía no elegiste el talle de la remera sin cargo que incluye tu afiliación ${p.season}. Completalo desde tu cuenta para poder recibirla.`
+            : `tu afiliación ${p.season} incluye una remera sin cargo. Elegí tu talle desde tu cuenta.`
+        }`,
       ),
       button(p.shirtUrl, 'Elegir mi talle'),
       paragraph('Podés cambiarlo hasta que te la entreguen.', { muted: true }),
@@ -890,7 +905,9 @@ const BODIES = {
                 button(p.accountUrl, 'Ver mi credencial'),
               ]
             : [
-                paragraph('El pago quedó acreditado y estamos terminando de activar tu afiliación.'),
+                paragraph(
+                  'El pago quedó acreditado y estamos terminando de activar tu afiliación.',
+                ),
                 p.accountUrl ? button(p.accountUrl, 'Ver estado') : '',
               ]),
         ].join('')
@@ -926,10 +943,9 @@ const BODIES = {
           ]),
           p.ticketUrl ? button(p.ticketUrl, 'Ver mis entradas') : '',
           p.ticketUrl ? fallbackLink(p.ticketUrl) : '',
-          paragraph(
-            'El enlace abre tu QR. Si te lo pide, ingresá el mail con el que compraste.',
-            { muted: true },
-          ),
+          paragraph('El enlace abre tu QR. Si te lo pide, ingresá el mail con el que compraste.', {
+            muted: true,
+          }),
         ].join('')
       : ''
 
@@ -991,7 +1007,9 @@ const BODIES = {
         ['Importe', formatArs(p.amount)],
         ['Referencia', p.reference],
       ]),
-      paragraph('Algunos medios de pago tardan hasta 48 h hábiles en acreditarse.', { muted: true }),
+      paragraph('Algunos medios de pago tardan hasta 48 h hábiles en acreditarse.', {
+        muted: true,
+      }),
       button(p.accountUrl, 'Ver estado del pago'),
     ].join(''),
   }),
@@ -1155,7 +1173,9 @@ const BODIES = {
     preheader: `Pedido ${p.reference} · ${formatArs(p.amount)}.`,
     eyebrow: 'Tienda',
     body: [
-      paragraph(`${greeting(p.name)} registramos tu pedido en la tienda de PLU. Este es el detalle:`),
+      paragraph(
+        `${greeting(p.name)} registramos tu pedido en la tienda de PLU. Este es el detalle:`,
+      ),
       dataPanel([
         ['Pedido', p.reference],
         ['Detalle', p.items],
@@ -1257,17 +1277,17 @@ const BODIES = {
           : '',
         button(p.ticketUrl, 'Ver mi QR'),
         fallbackLink(p.ticketUrl),
-        paragraph(
-          'El enlace abre tu QR. Si te lo pide, ingresá el mail con el que compraste.',
-          { muted: true },
-        ),
+        paragraph('El enlace abre tu QR. Si te lo pide, ingresá el mail con el que compraste.', {
+          muted: true,
+        }),
       ].join(''),
     }
   },
 
   ticket_claim: (p) => {
     const count = Number(p.orderCount) || 1
-    const purchases = count === 1 ? 'la compra de entradas hecha' : `las ${count} compras de entradas hechas`
+    const purchases =
+      count === 1 ? 'la compra de entradas hecha' : `las ${count} compras de entradas hechas`
     return {
       title: 'Pasá tus entradas a tu cuenta',
       preheader: 'Confirmá para ver tus entradas en Mi cuenta. El enlace vence en 24 horas.',
@@ -1373,7 +1393,9 @@ const BODIES = {
     preheader: p.summary ? String(p.summary) : 'Nueva fecha confirmada en el calendario oficial.',
     eyebrow: 'Nueva fecha',
     body: [
-      paragraph(`${greeting(p.name)} hay una nueva fecha en el calendario oficial de PLU Argentina.`),
+      paragraph(
+        `${greeting(p.name)} hay una nueva fecha en el calendario oficial de PLU Argentina.`,
+      ),
       p.summary ? paragraph(escapeHtml(p.summary)) : '',
       dataPanel([
         ['Evento', p.eventTitle],

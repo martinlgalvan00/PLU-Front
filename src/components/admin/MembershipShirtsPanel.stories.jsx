@@ -41,7 +41,48 @@ function buildMixedRows() {
   ]
 }
 
-function mockApi({ available = true, rows = buildRows(), fail = false, mixed = false } = {}) {
+const NO_SIZE = [
+  ['Inés Vera', 0, false],
+  ['Julián Castro', 1, false],
+  ['Karen Ortiz', 0, true],
+]
+
+function buildReminderRows() {
+  const extra = NO_SIZE.map(([fullName], index) => ({
+    ...buildRows()[2],
+    athleteId: `sin-talle-${index}`,
+    fullName,
+    memberCode: `PLU-ARG-2026-000000${30 + index}`,
+  }))
+  return [...buildRows(), ...extra]
+}
+
+const REMINDERS = {
+  available: true,
+  automatic: false,
+  rows: [
+    { athleteId: 'ath-2', season: '2026', sent: 2, lastSentAt: '2026-12-20T15:00:00Z' },
+    ...NO_SIZE.map(([, sent, undeliverable], index) => ({
+      athleteId: `sin-talle-${index}`,
+      season: '2026',
+      sent,
+      lastSentAt: sent ? '2026-12-29T15:00:00Z' : null,
+      undeliverable,
+    })),
+  ].map((row) => ({
+    undeliverable: false,
+    canSend: ['ath-2', 'sin-talle-0'].includes(row.athleteId),
+    ...row,
+  })),
+}
+
+function mockApi({
+  available = true,
+  rows = buildRows(),
+  fail = false,
+  mixed = false,
+  reminders,
+} = {}) {
   return () => {
     const original = globalThis.fetch
     const json = (body, status = 200) =>
@@ -53,6 +94,7 @@ function mockApi({ available = true, rows = buildRows(), fail = false, mixed = f
       const url = String(input)
       if (!url.includes('/membership-shirts')) return original(input, init)
       if (fail) return json({ error: 'Error' }, 400)
+      if (init.method === 'POST') return json({ sent: 2, failed: 0, remaining: 0 })
       if (init.method === 'PUT') {
         const body = JSON.parse(init.body)
         const target = rows.find((row) => row.shirtId && url.includes(`/${row.shirtId}/`))
@@ -73,6 +115,7 @@ function mockApi({ available = true, rows = buildRows(), fail = false, mixed = f
         seasons: available ? ['2027', '2026'] : [],
         rows: available ? rows : [],
         truncated: false,
+        reminders,
       })
     }
     return () => {
@@ -120,6 +163,19 @@ export const Entregar = {
     })
     await userEvent.click(deliver)
     await expectNotice(canvas, 'Remera S entregada a Ana Torres.')
+  },
+}
+
+export const Avisos = { beforeEach: mockApi({ rows: buildReminderRows(), reminders: REMINDERS }) }
+
+export const AvisarATodos = {
+  beforeEach: mockApi({ rows: buildReminderRows(), reminders: REMINDERS }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Avisar por mail' }))
+    await expect(canvas.getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+    await userEvent.click(canvas.getByRole('button', { name: 'Enviar mails' }))
+    await expectNotice(canvas, 'Avisos enviados: 2.')
   },
 }
 

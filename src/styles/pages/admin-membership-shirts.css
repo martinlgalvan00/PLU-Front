@@ -148,6 +148,54 @@
   white-space: nowrap;
 }
 
+.admin-shirts__reminders {
+  align-items: center;
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px var(--space-lg);
+  justify-content: space-between;
+  padding-top: 12px;
+}
+
+.admin-shirts__reminders-text {
+  align-items: baseline;
+  color: var(--admin-text-secondary);
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  gap: 4px 16px;
+}
+
+.admin-shirts__reminders-text strong {
+  color: var(--admin-ink);
+  font-weight: 600;
+}
+
+.admin-shirts__reminders-text ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shirts .admin-shirts__reminders-text p {
+  color: var(--admin-muted);
+  flex-basis: 100%;
+  font-size: inherit;
+  margin: 0;
+}
+
+.admin-shirts__reminders-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .admin-shirts .admin-shirts__notice {
   color: var(--admin-text-secondary);
   font-size: 0.8125rem;

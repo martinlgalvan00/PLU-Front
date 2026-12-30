@@ -1,17 +1,12 @@
-import { resolveDeploymentAppUrl } from '../lib/deploymentEnvironment.js'
-import { logger } from '../lib/logger.js'
-import { createMembershipShirtRepository } from '../modules/athletes/membershipShirtRepository.js'
-import { createBrevoAdapter } from '../modules/notifications/brevoAdapter.js'
-import { createEmailDispatcher } from '../modules/notifications/emailDispatcher.js'
-import { createSupabaseNotificationRepository } from '../modules/notifications/supabaseNotificationRepository.js'
+import { createMembershipShirtMailer } from '../modules/athletes/membershipShirtMailer.js'
 
 /**
  * membershipShirtNoticeJob.js — PLU ARG
  *
- * Mail a cada afiliado con derecho a remera que todavía no eligió su talle.
- * Uno por atleta y temporada: la clave de idempotencia del outbox
- * (`email:membership-shirt:<atleta>:<temporada>`) hace que correrlo seguido no
- * repita, y la RPC ya deja afuera a quien fue avisado o eligió.
+ * Mails automáticos a cada afiliado con derecho a remera que no eligió su
+ * talle: el aviso, un recordatorio a los 7 días y el último a los 21. La base
+ * decide a quién le toca (`list_membership_shirt_reminders`) y deja afuera a
+ * quien ya eligió, se dio de baja o tiene el mail rebotado.
  *
  * Es opt-in (`MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`): la primera corrida le
  * escribe a todo el padrón. Va de a tandas chicas para no comerse la cuota
@@ -27,53 +22,14 @@ function resolveBatchSize(value) {
     : DEFAULT_SHIRT_NOTICE_BATCH
 }
 
-export async function runMembershipShirtNoticeJob({
-  client,
-  env = process.env,
-  send = null,
-  appUrl = resolveDeploymentAppUrl(env) || env.VITE_APP_URL || '',
-} = {}) {
+export async function runMembershipShirtNoticeJob({ client, env = process.env, ...options } = {}) {
   if (typeof client?.rpc !== 'function') return { processed: 0, sent: 0, skipped: 'no_client' }
 
-  const deliver =
-    send ??
-    (() => {
-      const dispatcher = createEmailDispatcher({
-        repository: createSupabaseNotificationRepository(client),
-        brevo: createBrevoAdapter({ env }),
-        env,
-      })
-      return dispatcher.configured ? dispatcher.send : null
-    })()
-  if (!deliver) return { processed: 0, sent: 0, skipped: 'mail_not_configured' }
+  const mailer = createMembershipShirtMailer({ client, env, ...options })
+  if (!mailer.configured) return { processed: 0, sent: 0, skipped: 'mail_not_configured' }
 
-  const pending = await createMembershipShirtRepository(client).listReminders({
+  const result = await mailer.sendBatch({
     limit: resolveBatchSize(env.MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE),
   })
-  if (pending === null) return { processed: 0, sent: 0, skipped: 'migration_missing' }
-
-  let sent = 0
-  let failed = 0
-  for (const row of pending) {
-    try {
-      const result = await deliver('membership_shirt_size', {
-        to: row.email,
-        entityType: 'athlete',
-        entityId: row.athleteId,
-        idempotencyKey: `email:membership-shirt:${row.athleteId}:${row.season}`,
-        params: {
-          name: row.fullName,
-          season: row.season,
-          shirtUrl: `${appUrl.replace(/\/$/, '')}/mi-cuenta?section=remera`,
-        },
-      })
-      if (result?.status === 'sent') sent += 1
-    } catch (err) {
-      // Un mail que falla no frena a los demás. Queda en el outbox, que
-      // reintenta los fallos transitorios.
-      failed += 1
-      logger.warn('membership_shirt.notice_failed', { athleteId: row.athleteId, err })
-    }
-  }
-  return { processed: pending.length, sent, failed }
+  return result ?? { processed: 0, sent: 0, skipped: 'migration_missing' }
 }

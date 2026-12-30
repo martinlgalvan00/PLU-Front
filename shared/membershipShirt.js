@@ -18,6 +18,9 @@ export const MEMBERSHIP_SHIRT_SEASON_MAX = 20
 /** Vista conjunta de todas las temporadas en el panel. */
 export const MEMBERSHIP_SHIRTS_ALL_SEASONS = 'all'
 
+/** Mails por atleta y temporada. Coincide con `membership_shirt_reminders.sent_count`. */
+export const MEMBERSHIP_SHIRT_REMINDER_MAX = 3
+
 export const MEMBERSHIP_SHIRT_STATUS = Object.freeze({
   MISSING: 'missing',
   PENDING: 'pending',
@@ -30,6 +33,7 @@ export const MEMBERSHIP_SHIRT_ERRORS = Object.freeze({
   NOT_ELIGIBLE: 'MEMBERSHIP_SHIRT_NOT_ELIGIBLE',
   DELIVERED: 'MEMBERSHIP_SHIRT_DELIVERED',
   SIZE_CHANGED: 'MEMBERSHIP_SHIRT_SIZE_CHANGED',
+  MAIL_UNAVAILABLE: 'MEMBERSHIP_SHIRT_MAIL_UNAVAILABLE',
 })
 
 export function membershipShirtStatus(row) {

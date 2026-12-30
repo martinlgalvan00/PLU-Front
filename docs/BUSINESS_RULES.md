@@ -142,8 +142,16 @@ XL, XXL, 3XL y 4XL (`shared/membershipShirt.js`).
   entrega. Es opcional y no frena el pago ni la inscripción.
 - Quien tiene derecho y no eligió talle ve un aviso en la campana, el menú del
   celular y el inicio de la cuenta. Se calcula solo y se va al elegir. El mail es
-  aparte y opt-in (`MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`): uno por atleta y
-  temporada, en tandas por hora (`MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE`, 10).
+  aparte y opt-in (`MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`), en tandas por hora
+  (`MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE`, 10).
+- Son **hasta tres mails por atleta y temporada**: el aviso, un recordatorio a
+  los 7 días y el último a los 21. Se cortan al elegir el talle o si el mail
+  rebota. Con dos temporadas sin talle se avisa una por vez, con 30 días entre
+  medio. La cuenta vive en `membership_shirt_reminders`, porque el registro de
+  mails se purga.
+- Desde el panel, `admin.memberships.write` puede avisar a todos o a una persona
+  sin esperar la fecha. Adelanta el próximo mail de la serie: suma al tope de
+  tres y pide 48 horas desde el anterior.
 - En Personas > Afiliaciones > Remeras, `admin.memberships.read` ve el padrón y
   los totales por talle (DNI y gimnasio solo con `admin.athletes.read`);
   `admin.memberships.write` corrige talles y marca o
@@ -191,7 +199,7 @@ abre una segunda fila.
   sobre el total con recargos; un cupón de **precio fijo** cobra su precio fijo
   (no suma recargos).
   Ejemplo con base $100.000: Junior + Full Power = $100.000; + Open = $150.000;
-  + Open + Banco = $200.000; Full Power + Banco + Sentadilla = $200.000.
+  - Open + Banco = $200.000; Full Power + Banco + Sentadilla = $200.000.
 - **Modalidad** (`modalities`): `full_power` (marcada por defecto en el
   checkout), `push_pull`, `squat`, `bench`, `deadlift` (especialistas), en
   cualquier combinación. **La primera va incluida y cada una más suma el 50%**
@@ -430,7 +438,7 @@ API y panel.
 | 1         | Super Admin   | Acceso total y protegido; supervisa toda la jerarquía                          |
 | 2         | Administrador | Acceso total y protegido; administra PLU y Seguridad                           |
 | 3         | PLU           | Representación de la federación; lectura operativa y exportación institucional |
-| 4         | Seguridad     | Escáner en vivo del evento y puesto asignados                                      |
+| 4         | Seguridad     | Escáner en vivo del evento y puesto asignados                                  |
 
 Reglas:
 
@@ -574,6 +582,7 @@ fuentes** (`20271204100000_competitor_coach_warmup`):
    (`athletes.is_coach`, opt-in, arranca apagado para todos). Muestra nombre,
    equipo y ciudad; nunca DNI ni mail. Apagarlo no borra a quien ya lo eligió,
    y el nombre escrito a mano sigue sirviendo para quien no lo activó.
+
 2. **Lo que valida el staff en el pesaje.** En Inscripciones → Pesaje, junto
    al peso, la pregunta "¿Quién es tu entrenador actual?" es obligatoria:
    hasta 3 personas o "Sin entrenador". Se busca en **toda la base** (no sólo
