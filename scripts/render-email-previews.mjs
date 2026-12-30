@@ -99,6 +99,11 @@ const FIXTURES = {
     notificationKey: 'expires_in_0',
     renewalUrl: `${appUrl}/mi-cuenta?section=membership`,
   },
+  membership_shirt_size: {
+    name: 'Ana Gómez',
+    season: '2027',
+    shirtUrl: `${appUrl}/mi-cuenta?section=remera`,
+  },
   registration_confirmed: {
     name: 'Ana Gómez',
     eventTitle: 'Pitbull Classic 2026',

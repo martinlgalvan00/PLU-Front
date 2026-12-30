@@ -415,6 +415,7 @@ que para Mercado Pago.
   mano desde el panel.
 - `DOMAIN_MAINTENANCE_JOB_ENABLED=true`: vence reservas de tickets y ordenes de inscripcion abandonadas.
 - `MEMBERSHIP_RENEWAL_JOB_ENABLED=true`: envia avisos de renovacion. La migracion cron existente vence afiliaciones por fecha como segunda barrera.
+- `MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`: escribe a los afiliados que no eligieron el talle de su remera, uno por temporada. La primera activacion recorre todo el padron en tandas por hora de `MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE` (10 por defecto, 200 como maximo); subirla solo si la cuota diaria de Brevo lo permite.
 - `PAYMENT_ORDER_EXPIRY_JOB_ENABLED` (default on, `=false` lo apaga): reclama
   y envia el recordatorio (~2 dias antes) y el aviso final de vencimiento de
   ordenes de pago manual (transferencia/efectivo, plazo de 5 dias desde

@@ -193,6 +193,11 @@ jobs:
         # del código XXX-XXX del atleta (20280112100000). Corre en una
         # transacción con rollback: no deja datos para los tests de después.
         run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/athlete_gate_code_flow.sql
+      - name: Membership shirts SQL flow
+        if: matrix.shard == 1
+        # Remera sin cargo: elegibilidad, renovaciones sobre la misma fila,
+        # entrega y permisos (20280205100000). Transacción con rollback.
+        run: docker exec -i supabase_db_PLU-Front psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/tests/membership_shirts_flow.sql
       - name: Door SQL flows
         if: matrix.shard == 1
         # Reglas de la puerta que viven en las RPC: día del pase de 1 día,

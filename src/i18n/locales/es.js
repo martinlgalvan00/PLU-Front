@@ -1901,6 +1901,7 @@ export default {
       passNoneTitle: 'Todavía no tenés credencial',
       passNoneHint: 'Se emite cuando se confirma tu inscripción a un torneo.',
       passNoneAction: 'Ver torneos',
+      todoShirt: 'Elegí el talle de tu remera sin cargo',
       todoPayments_one: 'Tenés 1 pago por completar',
       todoPayments_other: 'Tenés {{count}} pagos por completar',
       resultLabel: 'Tu último resultado',
@@ -2634,6 +2635,11 @@ export default {
       otpInvalid: 'El código no es válido. Revisalo e intentá de nuevo.',
       otpExpired: 'El código venció. Pedí uno nuevo con Reenviar correo.',
       otpLocked: 'Demasiados intentos. Pedí un código nuevo con Reenviar correo.',
+    },
+    shirtNotice: {
+      title: 'Elegí el talle de tu remera',
+      lead: 'Tu afiliación {{season}} incluye una remera sin cargo.',
+      action: 'Elegir talle',
     },
     coachQuestion: {
       title: '¿Quién es tu entrenador/a?',

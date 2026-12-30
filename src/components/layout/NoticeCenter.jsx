@@ -1,4 +1,9 @@
-import { ArrowRight, CheckCheck, MessageCircleQuestion, UserRoundPen } from 'lucide-react'
+import { ArrowRight, CheckCheck, MessageCircleQuestion, Shirt, UserRoundPen } from 'lucide-react'
+import {
+  ACCOUNT_MEMBERSHIP_TAB,
+  ACCOUNT_SHIRT_STEP,
+  revealAccountStep,
+} from '../../lib/navigation.js'
 import '../../styles/components/notice-center.css'
 
 /**
@@ -13,6 +18,7 @@ export default function NoticeCenter({
   profileNotice = null,
   profileNoticeUnread = false,
   fieldLabels = '',
+  shirtSeasons = [],
   onNavigate,
   t,
   titleId,
@@ -40,6 +46,20 @@ export default function NoticeCenter({
       unread: profileNoticeUnread,
     })
   }
+  if (shirtSeasons.length) {
+    items.push({
+      key: 'shirt',
+      icon: Shirt,
+      title: t('account.shirtNotice.title'),
+      lead: t('account.shirtNotice.lead', { season: shirtSeasons.join(' / ') }),
+      action: t('account.shirtNotice.action'),
+      unread: true,
+      open: () => {
+        onNavigate?.('profile', { tab: ACCOUNT_MEMBERSHIP_TAB })
+        revealAccountStep(ACCOUNT_SHIRT_STEP, { timeoutMs: 6000 })
+      },
+    })
+  }
 
   return (
     <div className={`notice-center notice-center--${variant}`}>
@@ -54,7 +74,7 @@ export default function NoticeCenter({
 
       {items.length ? (
         <ul className="notice-center__list">
-          {items.map(({ key, icon: Icon, title, lead, message, action, unread }, index) => (
+          {items.map(({ key, icon: Icon, title, lead, message, action, unread, open }, index) => (
             <li key={key} className={`notice-center__item${unread ? ' is-unread' : ''}`}>
               <span className="notice-center__icon" aria-hidden>
                 <Icon size={18} strokeWidth={1.8} />
@@ -68,7 +88,7 @@ export default function NoticeCenter({
                 <button
                   type="button"
                   className="notice-center__action"
-                  onClick={() => onNavigate?.('profile')}
+                  onClick={open ?? (() => onNavigate?.('profile'))}
                 >
                   {action}
                   <ArrowRight size={14} aria-hidden />

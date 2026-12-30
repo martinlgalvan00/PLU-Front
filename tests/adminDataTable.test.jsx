@@ -265,6 +265,31 @@ describe('AdminDataTable — página de la puerta', () => {
     expect(screen.queryByText('Primera 0')).toBeNull()
   })
 
+  it('con filas ajustadas a la pantalla, sacar una fila no cambia de página', async () => {
+    setViewportWidth(1280)
+    const many = Array.from({ length: 60 }, (_, index) => ({
+      id: `fit-${index}`,
+      name: `Fila ${index}`,
+    }))
+    const fitted = (list) => (
+      <AdminDataTable
+        fit
+        columns={columns}
+        layout="table"
+        pageResetKey="pendientes"
+        pageSize={100}
+        rows={list}
+      />
+    )
+    const { rerender } = renderTable(fitted(many))
+    fireEvent.click(screen.getByRole('listitem', { name: 'Next Page' }))
+    await waitFor(() => expect(screen.queryByText('Fila 0')).toBeNull())
+
+    rerender(<I18nProvider>{fitted(many.slice(0, -1))}</I18nProvider>)
+
+    expect(screen.queryByText('Fila 0')).toBeNull()
+  })
+
   it('cambiar el filtro sí vuelve a la primera página', async () => {
     setViewportWidth(1280)
     const { rerender } = renderTable(table(roster, 'dia-1'))

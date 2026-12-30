@@ -220,10 +220,20 @@ function assignedEvent(path) {
   return path.replace(/:(eventSlug|slug)\b/g, EVENT.eventSlug).replace(/:eventId\b/g, EVENT.eventId)
 }
 
+// Cada pedido sale de una IP distinta. El recorrido manda cientos de requests y
+// con una sola IP agotaba el cupo de escritura: el 429 no es ni 401 ni 403, así
+// que una ruta podía figurar como alcanzada sin serlo, y las siguientes se
+// salteaban sin revisar.
+let probeCount = 0
+function nextClientIp() {
+  probeCount += 1
+  return `10.${(probeCount >> 16) & 255}.${(probeCount >> 8) & 255}.${probeCount & 255}`
+}
+
 async function probe(baseUrl, route, cookie) {
   const response = await fetch(`${baseUrl}${concretePath(assignedEvent(route.path))}`, {
     method: route.method,
-    headers: authHeaders(cookie),
+    headers: { ...authHeaders(cookie), 'x-vercel-forwarded-for': nextClientIp() },
     body: ['POST', 'PUT', 'PATCH', 'DELETE'].includes(route.method) ? '{}' : undefined,
     redirect: 'manual',
   })
@@ -252,8 +262,10 @@ async function reachableRoutes(user) {
     let protectedCount = 0
     for (const route of routes) {
       const anonymous = await probe(target.url, route, null)
+      expect(anonymous.status, `${route.method} ${route.path} sin cupo`).not.toBe(429)
       if (anonymous.status !== 401) continue
       const result = await probe(target.url, route, cookie)
+      expect(result.status, `${route.method} ${route.path} sin cupo`).not.toBe(429)
       if (result.status === 401) continue
       protectedCount += 1
       if (result.status !== 403) reached.push(`${route.method} ${route.path}`)

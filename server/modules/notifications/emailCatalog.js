@@ -166,6 +166,15 @@ export const EMAIL_CATALOG = Object.freeze({
     optOutAllowed: true,
     critical: false,
   },
+  membership_shirt_size: {
+    category: EMAIL_CATEGORIES.membership,
+    templateEnv: 'BREVO_TEMPLATE_MEMBERSHIP_SHIRT_SIZE',
+    subject: 'Elegí el talle de tu remera sin cargo · PLU ARG',
+    entityType: 'athlete',
+    requiredParams: ['name', 'season', 'shirtUrl'],
+    optOutAllowed: true,
+    critical: false,
+  },
 
   // ------------------------------------------------------------------ pagos
   payment_approved: {

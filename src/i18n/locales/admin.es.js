@@ -1125,6 +1125,7 @@ export default {
       'payment-proof-retention': 'Retención de comprobantes',
       'mercado-pago-oauth-refresh': 'Renovar cuentas de Mercado Pago',
       'membership-renewal': 'Renovación de afiliaciones',
+      'membership-shirt-notice': 'Aviso para elegir remera',
     },
   },
   staffApplications: {
@@ -8390,6 +8391,10 @@ export default {
       'membership.revoked': 'Afiliación revocada',
       'membership.expired': 'Afiliación vencida',
       'membership.qr_rotated': 'Credencial reemitida',
+      'membership_shirt.size_set': 'Talle de remera guardado',
+      'membership_shirt.delivered': 'Remera entregada',
+      'membership_shirt.delivery_undone': 'Entrega de remera deshecha',
+      'membership_shirts.exported': 'Remeras exportadas',
       'registration.created': 'Inscripción creada',
       'registration.confirmed': 'Inscripción confirmada',
       'registration.cancelled': 'Inscripción cancelada',

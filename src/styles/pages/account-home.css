@@ -118,6 +118,17 @@
   border-color: var(--color-warning-text);
 }
 
+/* Un beneficio por elegir, no una deuda: sin el color de advertencia. */
+.account-home__todo--benefit {
+  background: transparent;
+  border-color: var(--color-border-subtle);
+  color: var(--color-text-primary);
+}
+
+.account-home__todo--benefit:hover {
+  border-color: var(--color-accent-ink);
+}
+
 /* ---- Bloques ---- */
 
 .account-home__block {
