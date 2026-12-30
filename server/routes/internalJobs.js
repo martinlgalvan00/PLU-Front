@@ -6,6 +6,7 @@ import { runTicketProofReminderJob } from '../jobs/ticketProofReminderJob.js'
 import { runEmailDispatchJob } from '../jobs/emailDispatchJob.js'
 import { runTicketRevealMailJob } from '../jobs/ticketRevealMailJob.js'
 import { runMembershipRenewalJob } from '../jobs/membershipRenewalJob.js'
+import { runMembershipShirtNoticeJob } from '../jobs/membershipShirtNoticeJob.js'
 import { runOpsWatchdogJob } from '../jobs/opsWatchdogJob.js'
 import { opsAlerts, readOpsHealth } from '../modules/ops/opsHealth.js'
 import { runMercadoPagoOAuthRefreshJob } from '../jobs/mercadoPagoOAuthRefreshJob.js'
@@ -161,6 +162,14 @@ function buildJobDefinitions(run) {
       enabled: (env) => env.MEMBERSHIP_RENEWAL_JOB_ENABLED === 'true',
       run: (ctx) => run.membershipRenewal({ client: ctx.client, env: ctx.env }),
     },
+    // Mail a los afiliados que no eligieron el talle de su remera. Opt-in: la
+    // primera corrida le escribe a todo el padrón, de a tandas.
+    {
+      key: 'membership-shirt-notice',
+      everyMs: HOUR,
+      enabled: (env) => env.MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED === 'true',
+      run: (ctx) => run.membershipShirtNotice({ client: ctx.client, env: ctx.env }),
+    },
     // No está en los crons de vercel.json: sigue siendo sólo una ruta.
     {
       key: 'domain-maintenance',
@@ -179,6 +188,7 @@ function resolveRunners(runners = {}) {
     ticketOrderReminder: runners.ticketOrderReminder ?? runTicketOrderReminderJob,
     ticketProofReminder: runners.ticketProofReminder ?? runTicketProofReminderJob,
     membershipRenewal: runners.membershipRenewal ?? runMembershipRenewalJob,
+    membershipShirtNotice: runners.membershipShirtNotice ?? runMembershipShirtNoticeJob,
     opsWatchdog: runners.opsWatchdog ?? runOpsWatchdogJob,
     mercadoPagoOAuthRefresh: runners.mercadoPagoOAuthRefresh ?? runMercadoPagoOAuthRefreshJob,
     paymentOrderExpiry: runners.paymentOrderExpiry ?? runPaymentOrderExpiryJob,

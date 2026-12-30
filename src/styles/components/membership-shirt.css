@@ -1,0 +1,190 @@
+/* Remera sin cargo en Mi cuenta > Afiliación. Misma fila con regla fina que
+   "Tu card de socio" y la constancia (ver account.css). */
+
+.membership-shirts {
+  container-type: inline-size;
+  margin-top: 26px;
+  /* Destino del aviso: el título no queda bajo el header fijo. */
+  scroll-margin-top: 96px;
+}
+
+.membership-shirts:focus {
+  outline: none;
+}
+
+.account-tab-panel .membership-shirts + .account-card-share {
+  margin-top: 0;
+}
+
+.membership-shirt {
+  align-items: center;
+  border-top: 1px solid var(--color-border-subtle);
+  column-gap: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 22px 0;
+}
+
+.membership-shirt__copy {
+  display: grid;
+  gap: 6px;
+}
+
+.membership-shirt .membership-shirt__title {
+  color: var(--color-text-primary);
+  font-family: var(--font-family);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  margin: 0;
+  text-transform: none;
+}
+
+.membership-shirt .membership-shirt__lead {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 42em;
+}
+
+.membership-shirt .membership-shirt__state {
+  align-items: center;
+  color: var(--color-text-primary);
+  display: flex;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: var(--space-sm);
+  margin: 4px 0 0;
+}
+
+.membership-shirt__state svg {
+  color: var(--color-success-text);
+  flex: none;
+}
+
+/* Sigue en el árbol de accesibilidad para anunciar el guardado. */
+.membership-shirt .membership-shirt__state:empty {
+  margin: 0;
+  position: absolute;
+}
+
+.membership-shirt .btn {
+  border-radius: var(--border-radius-md);
+}
+
+.membership-shirt .membership-shirt__change {
+  justify-self: end;
+}
+
+.membership-shirt__form {
+  display: grid;
+  gap: var(--space-md);
+  grid-column: 1 / -1;
+  margin-top: var(--space-md);
+}
+
+.membership-shirt .membership-shirt__fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.membership-shirt__sizes {
+  display: grid;
+  gap: var(--space-sm);
+  grid-template-columns: repeat(8, minmax(44px, 60px));
+}
+
+.membership-shirt .membership-shirt__size {
+  cursor: pointer;
+  display: block;
+  margin: 0;
+  position: relative;
+}
+
+.membership-shirt__size span {
+  align-items: center;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text-primary);
+  display: flex;
+  font-size: 0.875rem;
+  font-weight: 600;
+  justify-content: center;
+  min-height: 44px;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+
+.membership-shirt__size:hover span {
+  background: var(--color-accent-soft);
+  border-color: var(--color-accent);
+}
+
+.membership-shirt__size input:checked + span {
+  background: var(--color-brand-action);
+  border-color: var(--color-brand-action);
+  color: var(--color-brand-action-text);
+}
+
+.membership-shirt__size input:focus-visible + span {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.membership-shirt__fieldset:disabled .membership-shirt__size {
+  cursor: progress;
+}
+
+.membership-shirt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.membership-shirt .membership-shirt__error {
+  color: var(--color-danger-text);
+  font-size: 0.8125rem;
+  grid-column: 1 / -1;
+  line-height: 1.45;
+  margin: var(--space-sm) 0 0;
+}
+
+.membership-shirt__state:focus {
+  outline: none;
+}
+
+/* Ocho talles de 44px más sus separaciones necesitan 408px. */
+@container (max-width: 420px) {
+  .membership-shirt__sizes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 360px;
+  }
+}
+
+@media (max-width: 640px) {
+  .membership-shirt {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .membership-shirt .membership-shirt__change {
+    justify-self: start;
+    margin-top: 14px;
+  }
+
+  .membership-shirt__sizes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .membership-shirt__size span {
+    transition: none;
+  }
+}

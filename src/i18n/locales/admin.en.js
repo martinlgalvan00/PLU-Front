@@ -1119,6 +1119,7 @@ export default {
       'payment-proof-retention': 'Proof retention',
       'mercado-pago-oauth-refresh': 'Renew Mercado Pago accounts',
       'membership-renewal': 'Membership renewal',
+      'membership-shirt-notice': 'T-shirt size notice',
     },
   },
   staffApplications: {
@@ -8271,6 +8272,10 @@ export default {
       'membership.revoked': 'Membership revoked',
       'membership.expired': 'Membership expired',
       'membership.qr_rotated': 'Credential reissued',
+      'membership_shirt.size_set': 'T-shirt size saved',
+      'membership_shirt.delivered': 'T-shirt delivered',
+      'membership_shirt.delivery_undone': 'T-shirt delivery undone',
+      'membership_shirts.exported': 'T-shirts exported',
       'registration.created': 'Registration created',
       'registration.confirmed': 'Registration confirmed',
       'registration.cancelled': 'Registration cancelled',

@@ -126,6 +126,7 @@ import {
   isEventScopedSession,
 } from './lib/permissions.js'
 import { hasUnreadProfileNotice, visibleProfileNotice } from './lib/athleteProfile.js'
+import { useMembershipShirtNotice } from './hooks/useMembershipShirtNotice.js'
 import { peekTicketClaim } from './lib/ticketClaimParam.js'
 import { shouldReloadOnNavigation } from './lib/appUpdateNavigation.js'
 
@@ -362,6 +363,11 @@ export default function App() {
   )
   const paymentReturnInFlightRef = useRef(null)
   const app = useAppData()
+  const shirtSeasons = useMembershipShirtNotice({
+    session: app.session,
+    memberships: app.memberships,
+    enabled: !app.demoMode,
+  })
   const getSession = app.getSession
   // Navegar sin esperar la descarga: un gesto de intención sobre un link baja
   // su sección, y en momentos libres se bajan las del menú (routePreload).
@@ -1613,6 +1619,7 @@ export default function App() {
     return (
       <PrivateLayout
         app={app}
+        shirtSeasons={shirtSeasons}
         view="profile"
         navigate={navigate}
         transitionDirection={transitionDirection}
@@ -1639,6 +1646,7 @@ export default function App() {
             onReadProfileNotice={app.markAthleteProfileNoticeReadAction}
             onDismissProfileNotice={app.dismissAthleteProfileNoticeAction}
             onSaveCoach={app.saveMyCoachAction}
+            shirtSeasons={shirtSeasons}
             payments={app.payments}
             registrations={app.registrations}
             session={app.session}
@@ -1664,6 +1672,7 @@ export default function App() {
     return (
       <PrivateLayout
         app={app}
+        shirtSeasons={shirtSeasons}
         view={view}
         navigate={navigate}
         transitionDirection={transitionDirection}
@@ -1746,6 +1755,7 @@ export default function App() {
         profileNotice={athleteVisibleNotice(app)}
         profileNoticeUnread={athleteProfileNoticeUnread(app)}
         coachQuestionPending={isCoachQuestionPending(currentAthleteRecord(app))}
+        shirtSeasons={shirtSeasons}
         onReadProfileNotice={app.markAthleteProfileNoticeReadAction}
       />
       <PageTransition
@@ -1774,7 +1784,7 @@ export default function App() {
         view={view}
         session={app.session}
         sessionPending={app.sessionPending}
-        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        profileNoticeUnread={athleteProfileNoticeUnread(app) || shirtSeasons.length > 0}
         onNavigate={navigate}
       />
       {/* Fuera de PageTransition: el botón de ayuda no se desmonta al cambiar
@@ -1794,6 +1804,7 @@ export default function App() {
 
 function PrivateLayout({
   app,
+  shirtSeasons,
   children,
   navigate,
   view,
@@ -1828,6 +1839,7 @@ function PrivateLayout({
         profileNotice={athleteVisibleNotice(app)}
         profileNoticeUnread={athleteProfileNoticeUnread(app)}
         coachQuestionPending={isCoachQuestionPending(currentAthleteRecord(app))}
+        shirtSeasons={shirtSeasons}
         onReadProfileNotice={app.markAthleteProfileNoticeReadAction}
       />
       <PageTransition
@@ -1851,7 +1863,7 @@ function PrivateLayout({
         view={view}
         session={app.session}
         sessionPending={app.sessionPending}
-        profileNoticeUnread={athleteProfileNoticeUnread(app)}
+        profileNoticeUnread={athleteProfileNoticeUnread(app) || shirtSeasons.length > 0}
         onNavigate={navigate}
       />
       <HelpLayer

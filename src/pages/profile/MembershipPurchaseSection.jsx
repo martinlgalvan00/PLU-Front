@@ -69,6 +69,8 @@ import { documentPackFocus, isDocumentPackComplete } from '../../lib/athleteDocu
 import DocumentPackSection from './DocumentPackSection.jsx'
 import MembershipCertificateRequest from './MembershipCertificateRequest.jsx'
 import MembershipFileSection from './MembershipFileSection.jsx'
+import MembershipShirtSection from './MembershipShirtSection.jsx'
+import { membershipShirtAccessKey } from '../../services/membershipShirtService.js'
 import { membershipFileStatus } from '../../../shared/membershipFile.js'
 import { channelOpen } from '../../lib/paymentChannels.js'
 import '../../styles/components/code-band.css'
@@ -138,6 +140,7 @@ export default function MembershipPurchaseSection({
   onCancelMembership,
   onStartMembershipPayment,
   demoMode = false,
+  shirtAccessKey,
   gateEvent = null,
   events = [],
   onSelectEvent,
@@ -228,6 +231,7 @@ export default function MembershipPurchaseSection({
   const membershipScheduled = membershipLifecycle === MEMBERSHIP_LIFECYCLE.SCHEDULED
   const membershipCancelled = membershipLifecycle === MEMBERSHIP_LIFECYCLE.CANCELLED
   const membershipRefunded = membershipLifecycle === MEMBERSHIP_LIFECYCLE.REFUNDED
+  const shirtKey = demoMode ? '' : (shirtAccessKey ?? membershipShirtAccessKey([membership]))
   // Una transferencia con comprobante ya enviado no se puede reemplazar por
   // otro medio: Finanzas tiene que revisar ese comprobante primero. Evita que
   // el atleta cancele sin querer la orden que está en validación.
@@ -1144,6 +1148,13 @@ export default function MembershipPurchaseSection({
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {shirtKey ? (
+        <MembershipShirtSection
+          key={athlete?.id ?? ''}
+          cacheKey={`${athlete?.id ?? ''}:${shirtKey}`}
+        />
       ) : null}
 
       {membershipActive && (

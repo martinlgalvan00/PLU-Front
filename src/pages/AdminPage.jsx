@@ -576,6 +576,7 @@ export default function AdminPage({
               onRefreshAthleteData={onRefreshAthleteData}
               canForceSettle={hasPermission(authorization, 'admin.payments.approve')}
               canManage={hasPermission(authorization, 'admin.memberships.write')}
+              canExport={hasPermission(authorization, 'admin.exports.admin')}
               canDelete={canDeleteMemberships && Boolean(onDeleteMembership)}
               onDelete={onDeleteMembership}
             />

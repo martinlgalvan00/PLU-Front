@@ -73,6 +73,7 @@ Alta de un email nuevo: se declara **solo** en `emailCatalog.js` y se le agrega 
 | `affiliation_approved` | Activación administrativa directa, fuera de un pago | no |
 | `affiliation_cancelled` | Cancelación administrativa o de un pago sin reintegro | no |
 | `membership_renewal` | Job de renovación (30/7/0 días) | sí |
+| `membership_shirt_size` | Job opt-in: afiliado sin talle de remera elegido | sí |
 | `payment_approved` | Legacy; reemplazado por `payment_confirmation` | no |
 | `payment_receipt` | Legacy; reemplazado por `payment_confirmation` | no (crítico) |
 | `payment_confirmation` | Pago aprobado por Mercado Pago o aprobación manual, con todos sus derechos | no (crítico) |
