@@ -1,4 +1,4 @@
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import MembershipShirtsPanel from './MembershipShirtsPanel.jsx'
 import { AdminPreviewShell } from '../../pages/admin/adminPreviewShell.jsx'
 import PeopleSection from '../../pages/admin/PeopleSection.jsx'
@@ -81,6 +81,12 @@ function mockApi({ available = true, rows = buildRows(), fail = false, mixed = f
   }
 }
 
+// El aviso entra animado desde opacidad 0: recién aparecido todavía no es visible.
+async function expectNotice(canvas, text) {
+  const notice = await canvas.findByText(text)
+  await waitFor(() => expect(notice).toBeVisible())
+}
+
 export default {
   title: 'Admin/MembershipShirtsPanel',
   component: MembershipShirtsPanel,
@@ -113,7 +119,7 @@ export const Entregar = {
       name: 'Entregar la remera a Ana Torres',
     })
     await userEvent.click(deliver)
-    await expect(await canvas.findByText('Remera S entregada a Ana Torres.')).toBeVisible()
+    await expectNotice(canvas, 'Remera S entregada a Ana Torres.')
   },
 }
 
@@ -127,7 +133,7 @@ export const EntregarEnTodas = {
       name: 'Entregar la remera a Ana Torres (2026)',
     })
     await userEvent.click(deliver)
-    await expect(await canvas.findByText('Remera M entregada a Ana Torres (2026).')).toBeVisible()
+    await expectNotice(canvas, 'Remera M entregada a Ana Torres (2026).')
     await expect(
       canvas.getAllByRole('button', { name: 'Entregar la remera a Ana Torres (2027)' })[0],
     ).toBeVisible()
