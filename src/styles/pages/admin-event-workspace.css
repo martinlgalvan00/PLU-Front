@@ -580,16 +580,13 @@
     width: 100%;
   }
 
+  /* Las acciones bajan de línea: en una fila deslizable "Ocultar del sitio" y
+     "Cambiar fecha" quedaban fuera de vista, sin nada que avisara que existían. */
   .admin-event-workspace__sidebar-actions .admin-event-bar {
-    flex: 1 1 auto;
-    flex-wrap: nowrap;
+    flex: 1 1 0;
+    flex-wrap: wrap;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .admin-event-workspace__sidebar-actions .admin-event-bar::-webkit-scrollbar {
-    display: none;
+    overflow-x: visible;
   }
 
   .admin-event-workspace__sidebar-actions .admin-event-workspace__head-actions {

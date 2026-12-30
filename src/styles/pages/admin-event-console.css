@@ -999,6 +999,12 @@
   z-index: 3;
 }
 
+/* Los avisos suben por encima de la barra: si aparecen sobre "Guardar cambios"
+   quedan bajo el mouse, se pausan y tapan el botón hasta que se lo mueve. */
+body:has(.admin-event-workspace__save:not(:empty)) .admin-toasts {
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+
 .admin-event-workspace__save .admin-event-form__actions {
   align-items: center;
   background: transparent;
