@@ -350,121 +350,133 @@ export default function EventSalesSection({
           </header>
         )}
 
-        <div
-          className="admin-event-form__occupancy"
-          role="status"
-          aria-label={t('admin.eventEditor.occupancyAria', {
-            registered: registeredCount,
-            total: slotsTotal,
-            percent: fillPercent,
-          })}
-        >
-          <div className="admin-event-form__occupancy-copy">
-            <span className="admin-event-form__occupancy-value">
-              {t('admin.eventEditor.occupancyPulse', {
+        <div className="admin-event-form__cupo-layout">
+          <div className="admin-event-form__sales-card admin-event-form__cupo-card">
+            <div
+              className="admin-event-form__occupancy"
+              role="status"
+              aria-label={t('admin.eventEditor.occupancyAria', {
                 registered: registeredCount,
                 total: slotsTotal,
+                percent: fillPercent,
               })}
-            </span>
-            <span className="admin-event-form__occupancy-sep" aria-hidden="true">
-              ·
-            </span>
-            <span className="admin-event-form__occupancy-pct">
-              {t('admin.eventEditor.occupancyPercent', { percent: fillPercent })}
-            </span>
-            <span className="admin-event-form__occupancy-hint">
-              {t('admin.eventEditor.slotsRemaining', { count: slotsRemaining })}
-            </span>
+            >
+              <div className="admin-event-form__occupancy-copy">
+                <span className="admin-event-form__occupancy-value">
+                  {t('admin.eventEditor.occupancyPulse', {
+                    registered: registeredCount,
+                    total: slotsTotal,
+                  })}
+                </span>
+                <span className="admin-event-form__occupancy-sep" aria-hidden="true">
+                  ·
+                </span>
+                <span className="admin-event-form__occupancy-pct">
+                  {t('admin.eventEditor.occupancyPercent', { percent: fillPercent })}
+                </span>
+                <span className="admin-event-form__occupancy-hint">
+                  {t('admin.eventEditor.slotsRemaining', { count: slotsRemaining })}
+                </span>
+              </div>
+              <div className="admin-event-form__occupancy-meter" aria-hidden="true">
+                <span
+                  className="admin-event-form__occupancy-fill"
+                  style={{ width: `${Math.min(100, Math.max(0, Number(fillPercent) || 0))}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="admin-event-form__cupo">
+              <FormField
+                htmlFor="event-slots"
+                label={t('admin.eventEditor.totalSlots')}
+                error={err('slots')}
+              >
+                <input
+                  id="event-slots"
+                  name="slots"
+                  data-field="slots"
+                  min={1}
+                  required
+                  type="number"
+                  value={draft.slots}
+                  aria-invalid={Boolean(err('slots'))}
+                  onChange={(event) => patchDraft({ ...draft, slots: event.target.value })}
+                  disabled={!canEdit}
+                />
+              </FormField>
+
+              <CapacityPublicBreakdown
+                canEdit={canEdit}
+                preview={publicCapacityPreview}
+                progressChecked={draft.capacityProgressPublic !== false}
+                progressId="event-capacity-progress-public"
+                t={t}
+                totalChecked={draft.capacityTotalPublic !== false}
+                totalId="event-capacity-total-public"
+                onProgressChange={(value) =>
+                  patchDraft({
+                    ...draft,
+                    capacityProgressPublic: value,
+                  })
+                }
+                onTotalChange={(value) =>
+                  patchDraft({
+                    ...draft,
+                    capacityTotalPublic: value,
+                  })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="admin-event-form__sales-card admin-event-form__window-card">
+            <div className="admin-event-form__grid">
+              <FormField
+                htmlFor="event-reg-opens"
+                label={t('admin.eventEditor.supabase.registrationOpensAt')}
+                error={err('registrationOpensAt')}
+              >
+                <DateTimeLocalInput
+                  id="event-reg-opens"
+                  name="registrationOpensAt"
+                  data-field="registrationOpensAt"
+                  required
+                  value={draft.registrationOpensAt ?? ''}
+                  aria-invalid={Boolean(err('registrationOpensAt'))}
+                  onChange={(event) =>
+                    patchDraft({ ...draft, registrationOpensAt: event.target.value })
+                  }
+                  disabled={!canEdit}
+                />
+              </FormField>
+
+              <FormField
+                htmlFor="event-reg-closes"
+                label={t('admin.eventEditor.supabase.registrationClosesAt')}
+                error={err('registrationClosesAt')}
+              >
+                <DateTimeLocalInput
+                  id="event-reg-closes"
+                  name="registrationClosesAt"
+                  data-field="registrationClosesAt"
+                  required
+                  value={draft.registrationClosesAt ?? ''}
+                  aria-invalid={Boolean(err('registrationClosesAt'))}
+                  onChange={(event) =>
+                    patchDraft({ ...draft, registrationClosesAt: event.target.value })
+                  }
+                  disabled={!canEdit}
+                />
+              </FormField>
+            </div>
+            {/* Dos maneras de mover la venta, dichas una vez: la ventana se guarda
+                con el evento; el control de venta aplica al instante. */}
+            <p className="admin-event-form__field-hint">
+              {t('admin.eventEditor.registrationWindowHint')}
+            </p>
           </div>
         </div>
-
-        <div className="admin-event-form__cupo">
-          <FormField
-            htmlFor="event-slots"
-            label={t('admin.eventEditor.totalSlots')}
-            error={err('slots')}
-          >
-            <input
-              id="event-slots"
-              name="slots"
-              data-field="slots"
-              min={1}
-              required
-              type="number"
-              value={draft.slots}
-              aria-invalid={Boolean(err('slots'))}
-              onChange={(event) => patchDraft({ ...draft, slots: event.target.value })}
-              disabled={!canEdit}
-            />
-          </FormField>
-
-          <CapacityPublicBreakdown
-            canEdit={canEdit}
-            preview={publicCapacityPreview}
-            progressChecked={draft.capacityProgressPublic !== false}
-            progressId="event-capacity-progress-public"
-            t={t}
-            totalChecked={draft.capacityTotalPublic !== false}
-            totalId="event-capacity-total-public"
-            onProgressChange={(value) =>
-              patchDraft({
-                ...draft,
-                capacityProgressPublic: value,
-              })
-            }
-            onTotalChange={(value) =>
-              patchDraft({
-                ...draft,
-                capacityTotalPublic: value,
-              })
-            }
-          />
-        </div>
-
-        <div className="admin-event-form__grid">
-          <FormField
-            htmlFor="event-reg-opens"
-            label={t('admin.eventEditor.supabase.registrationOpensAt')}
-            error={err('registrationOpensAt')}
-          >
-            <DateTimeLocalInput
-              id="event-reg-opens"
-              name="registrationOpensAt"
-              data-field="registrationOpensAt"
-              required
-              value={draft.registrationOpensAt ?? ''}
-              aria-invalid={Boolean(err('registrationOpensAt'))}
-              onChange={(event) =>
-                patchDraft({ ...draft, registrationOpensAt: event.target.value })
-              }
-              disabled={!canEdit}
-            />
-          </FormField>
-
-          <FormField
-            htmlFor="event-reg-closes"
-            label={t('admin.eventEditor.supabase.registrationClosesAt')}
-            error={err('registrationClosesAt')}
-          >
-            <DateTimeLocalInput
-              id="event-reg-closes"
-              name="registrationClosesAt"
-              data-field="registrationClosesAt"
-              required
-              value={draft.registrationClosesAt ?? ''}
-              aria-invalid={Boolean(err('registrationClosesAt'))}
-              onChange={(event) =>
-                patchDraft({ ...draft, registrationClosesAt: event.target.value })
-              }
-              disabled={!canEdit}
-            />
-          </FormField>
-        </div>
-        {/* Dos maneras de mover la venta, dichas una vez: la ventana se guarda
-            con el evento; el control de venta aplica al instante. */}
-        <p className="admin-event-form__field-hint">
-          {t('admin.eventEditor.registrationWindowHint')}
-        </p>
       </div>
 
       <div
@@ -484,109 +496,116 @@ export default function EventSalesSection({
           </header>
         )}
 
-        <div className="admin-event-form__rate-cards">
-          <label
-            className={`admin-event-form__rate-card admin-event-form__rate-card--featured${err('pricing.registration') ? ' is-invalid' : ''}`}
-          >
-            <span className="admin-event-form__rate-card-label">
-              {t('admin.eventEditor.priceRegistration')}
-            </span>
-            <span className="admin-event-form__rate-card-input">
-              <span aria-hidden>{t('admin.eventEditor.priceCurrency')}</span>
-              <input
-                name="pricing.registration"
-                data-field="pricing.registration"
-                min={1}
-                required
-                type="number"
-                value={draft.pricing?.registration ?? DEFAULT_EVENT_PRICING.registration}
-                aria-invalid={Boolean(err('pricing.registration'))}
-                onChange={(event) =>
-                  patchDraft(updatePricingField(draft, 'registration', event.target.value))
+        <div className="admin-event-form__prices-layout">
+          <div className="admin-event-form__sales-card">
+            <div className="admin-event-form__rate-cards">
+              <label
+                className={`admin-event-form__rate-card admin-event-form__rate-card--featured${err('pricing.registration') ? ' is-invalid' : ''}`}
+              >
+                <span className="admin-event-form__rate-card-label">
+                  {t('admin.eventEditor.priceRegistration')}
+                </span>
+                <span className="admin-event-form__rate-card-input">
+                  <span aria-hidden>{t('admin.eventEditor.priceCurrency')}</span>
+                  <input
+                    name="pricing.registration"
+                    data-field="pricing.registration"
+                    min={1}
+                    required
+                    type="number"
+                    value={draft.pricing?.registration ?? DEFAULT_EVENT_PRICING.registration}
+                    aria-invalid={Boolean(err('pricing.registration'))}
+                    onChange={(event) =>
+                      patchDraft(updatePricingField(draft, 'registration', event.target.value))
+                    }
+                    disabled={!canEdit}
+                  />
+                </span>
+                {err('pricing.registration') ? (
+                  <span className="admin-event-form__error" role="alert">
+                    {err('pricing.registration')}
+                  </span>
+                ) : null}
+              </label>
+              <label
+                className={`admin-event-form__rate-card${err('pricing.registrationManual') ? ' is-invalid' : ''}`}
+              >
+                <span className="admin-event-form__rate-card-label">
+                  {t('admin.eventEditor.priceRegistrationManual')}
+                </span>
+                <span className="admin-event-form__rate-card-input">
+                  <span aria-hidden>{t('admin.eventEditor.priceCurrency')}</span>
+                  <input
+                    name="pricing.registrationManual"
+                    data-field="pricing.registrationManual"
+                    min={1}
+                    type="number"
+                    placeholder={t('admin.eventEditor.priceRegistrationManualPlaceholder')}
+                    value={draft.pricing?.registrationManual ?? ''}
+                    aria-invalid={Boolean(err('pricing.registrationManual'))}
+                    onChange={(event) =>
+                      patchDraft(updatePricingField(draft, 'registrationManual', event.target.value))
+                    }
+                    disabled={!canEdit}
+                  />
+                </span>
+                {err('pricing.registrationManual') ? (
+                  <span className="admin-event-form__error" role="alert">
+                    {err('pricing.registrationManual')}
+                  </span>
+                ) : null}
+              </label>
+              <p className="admin-event-form__price-summary" aria-live="polite">
+                {(() => {
+                  const online = Number(draft.pricing?.registration) || 0
+                  const manual = Number(draft.pricing?.registrationManual) || 0
+                  if (!manual || manual === online) {
+                    return t('admin.eventEditor.priceSummarySame', {
+                      price: money(online, locale),
+                    })
+                  }
+                  const diff = Math.round(((manual - online) / online) * 100)
+                  return t('admin.eventEditor.priceSummaryDiff', {
+                    online: money(online, locale),
+                    manual: money(manual, locale),
+                    diff: `${diff > 0 ? '+' : ''}${diff}%`,
+                  })
+                })()}
+              </p>
+              <p className="admin-event-form__pricing-note">
+                {t('admin.eventEditor.pricingCatalogHint')}
+              </p>
+            </div>
+          </div>
+
+          {draft.id &&
+          draft.slug &&
+          (onSetEventRegistrationPrice || sourceEvent?.priceEffectiveAt) ? (
+            <div className="admin-event-form__sales-card admin-event-form__schedule-card">
+              <AdminEventPriceSchedule
+                canEdit={canEdit}
+                currentManualPrice={draft.pricing?.registrationManual ?? null}
+                currentPrice={draft.pricing?.registration ?? DEFAULT_EVENT_PRICING.registration}
+                onClearSchedule={
+                  onClearEventPriceSchedule ? () => onClearEventPriceSchedule(draft.slug) : null
                 }
-                disabled={!canEdit}
-              />
-            </span>
-            {err('pricing.registration') ? (
-              <span className="admin-event-form__error" role="alert">
-                {err('pricing.registration')}
-              </span>
-            ) : null}
-          </label>
-          <label
-            className={`admin-event-form__rate-card${err('pricing.registrationManual') ? ' is-invalid' : ''}`}
-          >
-            <span className="admin-event-form__rate-card-label">
-              {t('admin.eventEditor.priceRegistrationManual')}
-            </span>
-            <span className="admin-event-form__rate-card-input">
-              <span aria-hidden>{t('admin.eventEditor.priceCurrency')}</span>
-              <input
-                name="pricing.registrationManual"
-                data-field="pricing.registrationManual"
-                min={1}
-                type="number"
-                placeholder={t('admin.eventEditor.priceRegistrationManualPlaceholder')}
-                value={draft.pricing?.registrationManual ?? ''}
-                aria-invalid={Boolean(err('pricing.registrationManual'))}
-                onChange={(event) =>
-                  patchDraft(updatePricingField(draft, 'registrationManual', event.target.value))
+                onSetSchedule={
+                  onSetEventRegistrationPrice
+                    ? (payload) => onSetEventRegistrationPrice(draft.slug, payload)
+                    : null
                 }
-                disabled={!canEdit}
+                priceDirty={
+                  Number(draft.pricing?.registration) !== Number(sourceEvent?.price) ||
+                  Number(draft.pricing?.registrationManual ?? 0) !==
+                    Number(sourceEvent?.manualPrice ?? 0)
+                }
+                priceEffectiveAt={sourceEvent?.priceEffectiveAt ?? null}
+                scheduledManualPrice={sourceEvent?.scheduledManualPrice ?? null}
+                scheduledPrice={sourceEvent?.scheduledPrice ?? null}
               />
-            </span>
-            {err('pricing.registrationManual') ? (
-              <span className="admin-event-form__error" role="alert">
-                {err('pricing.registrationManual')}
-              </span>
-            ) : null}
-          </label>
-          <p className="admin-event-form__price-summary" aria-live="polite">
-            {(() => {
-              const online = Number(draft.pricing?.registration) || 0
-              const manual = Number(draft.pricing?.registrationManual) || 0
-              if (!manual || manual === online) {
-                return t('admin.eventEditor.priceSummarySame', {
-                  price: money(online, locale),
-                })
-              }
-              const diff = Math.round(((manual - online) / online) * 100)
-              return t('admin.eventEditor.priceSummaryDiff', {
-                online: money(online, locale),
-                manual: money(manual, locale),
-                diff: `${diff > 0 ? '+' : ''}${diff}%`,
-              })
-            })()}
-          </p>
-          <p className="admin-event-form__pricing-note">
-            {t('admin.eventEditor.pricingCatalogHint')}
-          </p>
+            </div>
+          ) : null}
         </div>
-        {draft.id &&
-        draft.slug &&
-        (onSetEventRegistrationPrice || sourceEvent?.priceEffectiveAt) ? (
-          <AdminEventPriceSchedule
-            canEdit={canEdit}
-            currentManualPrice={draft.pricing?.registrationManual ?? null}
-            currentPrice={draft.pricing?.registration ?? DEFAULT_EVENT_PRICING.registration}
-            onClearSchedule={
-              onClearEventPriceSchedule ? () => onClearEventPriceSchedule(draft.slug) : null
-            }
-            onSetSchedule={
-              onSetEventRegistrationPrice
-                ? (payload) => onSetEventRegistrationPrice(draft.slug, payload)
-                : null
-            }
-            priceDirty={
-              Number(draft.pricing?.registration) !== Number(sourceEvent?.price) ||
-              Number(draft.pricing?.registrationManual ?? 0) !==
-                Number(sourceEvent?.manualPrice ?? 0)
-            }
-            priceEffectiveAt={sourceEvent?.priceEffectiveAt ?? null}
-            scheduledManualPrice={sourceEvent?.scheduledManualPrice ?? null}
-            scheduledPrice={sourceEvent?.scheduledPrice ?? null}
-          />
-        ) : null}
       </div>
 
       <div
@@ -596,7 +615,8 @@ export default function EventSalesSection({
         aria-labelledby="event-sales-chapter-payment"
         hidden={salesChapter !== 'payment'}
       >
-        <div className="admin-event-form__payment-profile">
+        <div className="admin-event-form__payment-profile admin-event-form__payment-layout">
+          <div className="admin-event-form__sales-card admin-event-form__payment-matrix-card">
           {essentials ? null : (
             <header className="admin-event-form__lane-head">
               <h5 className="admin-event-form__lane-title">
@@ -668,6 +688,9 @@ export default function EventSalesSection({
               {t('admin.eventEditor.cashPaymentClosedHint')}
             </p>
           )}
+          </div>
+
+          <div className="admin-event-form__payment-configs">
 
           {channelOpenHere('mercado_pago') ? (
             <div className="admin-event-form__bank-transfer" id="event-payment-config-mercado_pago">
@@ -1262,6 +1285,7 @@ export default function EventSalesSection({
               )}
             </div>
           ) : null}
+          </div>
         </div>
       </div>
 
@@ -1310,9 +1334,25 @@ export default function EventSalesSection({
           </label>
 
           {/* El switch de arriba es uno de seis controles. Esta tira
-                        dice cuál está cortando de verdad y dónde se toca: sin
-                        ella, prenderlo y que no pase nada era lo habitual. */}
-          <AdminTicketSalesStatus draft={draft} />
+                        dice cuál está cortando de verdad y ofrece atajos directos
+                        para destrabar jornadas, tipos o activación. */}
+          <AdminTicketSalesStatus
+            draft={draft}
+            canEdit={canEdit}
+            onGoToChapter={(chapter) => goToModuleTarget({ chapter })}
+            onOpenStructure={
+              accordion && onRequestSection
+                ? () => onRequestSection('structure')
+                : onRequestWorkspaceSection
+                  ? () => onRequestWorkspaceSection('structure')
+                  : null
+            }
+            onEnableTickets={
+              canEdit
+                ? () => patchDraft(updatePricingField(draft, 'ticketsEnabled', true))
+                : null
+            }
+          />
 
           {/* Los dos bloqueos de "prendiste la venta pero falta algo"
                         llegan como claves de raíz, sin un input al que colgarse:

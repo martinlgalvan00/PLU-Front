@@ -1,14 +1,12 @@
 /* =============================================
    PAGOS DEL MEET
-   Pestaña "Pagos" de la ficha del evento. Un encabezado editorial, las pestañas
-   de filtro (que ya traen los conteos) y los cobros como libro de filas con
-   hairline, sin tarjeta por fila. Monocromo: el estado lo dice el punto + texto
-   de `StatusPill`; no hay bordes ni chips de color.
+   Pestaña "Pagos" de la ficha del evento. Tarjetas KPI con filete, filtros con
+   conteo y lista enmarcada coherente con Cobros global y Pedidos.
    ============================================= */
 
 .admin-event-payments {
   display: grid;
-  gap: var(--space-lg);
+  gap: 16px;
   min-width: 0;
 }
 
@@ -22,14 +20,14 @@
 
 .admin-event-payments__head-copy {
   display: grid;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
 .admin-event-payments__eyebrow {
   color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 0.1em;
   margin: 0;
   text-transform: uppercase;
@@ -38,35 +36,35 @@
 .admin-event-payments__title {
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
-  font-size: clamp(24px, 3vw, 30px);
+  font-size: clamp(22px, 2.6vw, 26px);
   font-weight: 700;
   letter-spacing: -0.025em;
-  line-height: 1.1;
+  line-height: 1.15;
   margin: 0;
 }
 
 .admin-event-payments__lead {
   color: var(--admin-muted);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.45;
   margin: 0;
-  max-width: 44ch;
+  max-width: 52ch;
 }
 
 .admin-event-payments__finance {
   align-items: center;
-  background: transparent;
+  background: var(--admin-surface);
   border: 1px solid var(--admin-hairline-strong);
   border-radius: 999px;
   color: var(--admin-ink);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
   gap: 8px;
-  min-height: 40px;
-  padding: 0 16px;
+  min-height: 38px;
+  padding: 0 15px;
   transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
@@ -79,27 +77,103 @@
   outline-offset: 2px;
 }
 
-/* ---- Vacío ---- */
+/* ---- 4 KPIs de cobros del evento ---- */
+
+.admin-event-payments__kpis {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .admin-event-payments__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.admin-event-payments__kpi {
+  align-items: start;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 6px;
+  padding: 13px 16px;
+  text-align: left;
+  transition: border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-event-payments__kpi:hover:not(.admin-event-payments__kpi--static) {
+  border-color: var(--admin-hairline-strong);
+}
+
+.admin-event-payments__kpi--static {
+  cursor: default;
+}
+
+.admin-event-payments__kpi.is-selected {
+  border-color: color-mix(in srgb, var(--admin-ink) 38%, transparent);
+}
+
+.admin-event-payments__kpi.has-attention strong {
+  color: var(--admin-status-warning, #d97706);
+}
+
+.admin-event-payments__kpi span {
+  color: var(--admin-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.admin-event-payments__kpi strong {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(19px, 2vw, 23px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+/* ---- Vacío enmarcado ---- */
 
 .admin-event-payments__empty {
   align-items: center;
-  border-block: 1px solid var(--admin-hairline);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
   color: var(--admin-muted);
   display: flex;
   gap: 10px;
-  min-height: 96px;
-  padding: 24px 4px;
+  justify-content: center;
+  min-height: 112px;
+  padding: 24px 20px;
 }
 
 .admin-event-payments__empty p {
-  font-size: 14px;
+  font-size: 13.5px;
   margin: 0;
 }
 
-/* ---- Cobros ---- */
+/* ---- Tabla enmarcada de cobros ---- */
+
+.admin-event-payments__surface {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.admin-event-payments__surface-head {
+  display: none;
+}
 
 .admin-event-payments__list {
-  border-top: 1px solid var(--admin-hairline-strong);
   display: grid;
   list-style: none;
   margin: 0;
@@ -108,50 +182,61 @@
 
 .admin-event-payments__row {
   align-items: center;
-  border-bottom: 1px solid var(--admin-hairline);
+  border-top: 1px solid var(--admin-hairline);
   display: grid;
   gap: 10px 20px;
-  padding: 16px 4px;
+  padding: 14px 18px;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-event-payments__row:first-child {
+  border-top: 0;
+}
+
+.admin-event-payments__row:hover {
+  background: var(--admin-row-hover);
 }
 
 .admin-event-payments__row-main {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 8px 20px;
   justify-content: space-between;
+  min-width: 0;
 }
 
 .admin-event-payments__row-copy {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .admin-event-payments__row-copy strong {
   color: var(--admin-ink);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .admin-event-payments__row-copy span {
   color: var(--admin-muted);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .admin-event-payments__row-meta {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
+  gap: 8px 18px;
 }
 
 .admin-event-payments__row-meta em {
   color: var(--admin-ink);
-  font-size: 15px;
+  font-family: var(--font-display, var(--font-family));
+  font-size: 14.5px;
   font-style: normal;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .admin-event-payments__row-actions {
@@ -164,11 +249,30 @@
 
 .admin-event-payments__hint {
   color: var(--admin-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
-@media (min-width: 720px) {
+@media (min-width: 780px) {
+  .admin-event-payments__surface-head {
+    background: var(--admin-surface-muted);
+    border-bottom: 1px solid var(--admin-hairline);
+    color: var(--admin-muted);
+    display: grid;
+    font-size: 10.5px;
+    font-weight: 700;
+    gap: 0 20px;
+    grid-template-columns: minmax(0, 1.8fr) minmax(8rem, 0.8fr) minmax(6.5rem, 0.6fr) minmax(8rem, auto);
+    letter-spacing: 0.09em;
+    padding: 10px 18px;
+    text-transform: uppercase;
+  }
+
+  .admin-event-payments__surface-head .is-num,
+  .admin-event-payments__surface-head .is-end {
+    text-align: end;
+  }
+
   .admin-event-payments__row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, auto);
   }
 }

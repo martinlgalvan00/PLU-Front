@@ -15,6 +15,7 @@ import AdminSavedViews from '../../components/admin/AdminSavedViews.jsx'
 import MembershipCredentialModal from '../../components/admin/MembershipCredentialModal.jsx'
 import MembershipManualStatusDialog from '../../components/admin/MembershipManualStatusDialog.jsx'
 import ManualMembershipDialog from '../../components/admin/ManualMembershipDialog.jsx'
+import MembershipsPdfExportControl from '../../components/admin/MembershipsPdfExportControl.jsx'
 import { AdminAthleteDocumentsDialog } from '../../components/admin/AdminAthleteDocuments.jsx'
 import PaymentRecoveryAction from '../../components/admin/PaymentRecoveryAction.jsx'
 import {
@@ -57,6 +58,10 @@ import {
   normalizeAdminFacetValue,
 } from '../../lib/adminPeopleFilters.js'
 import { isDocumentPackComplete } from '../../lib/athleteDocuments.js'
+import {
+  downloadAffiliatesExcel,
+  downloadAffiliatesPdf,
+} from '../../services/membershipExportService.js'
 
 const MembershipShirtsPanel = lazyWithRetry(
   () => import('../../components/admin/MembershipShirtsPanel.jsx'),
@@ -123,6 +128,8 @@ export default function MembershipsSection({
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [documentsTarget, setDocumentsTarget] = useState(null)
+  const [pdfExporting, setPdfExporting] = useState(false)
+  const [pdfNotice, setPdfNotice] = useState('')
   const { t: shirtT } = useMembershipShirtCopy()
   const [shirtsOpen, setShirtsOpen] = useState(false)
   const shirtsTriggerRef = useRef(null)
@@ -383,6 +390,48 @@ export default function MembershipsSection({
     [projectedMemberships, payments, query, status, expiring, registeredToTournament, gym, division],
   )
 
+  async function handleExportAffiliates(mode = 'all', format = 'pdf') {
+    if (!canExport || pdfExporting) return
+    setPdfExporting(true)
+    setActionError('')
+    setPdfNotice('')
+    try {
+      const activeFilters =
+        mode === 'filtered' && hasFiltersToSave
+          ? {
+              query,
+              status,
+              expiring,
+              registeredToTournament,
+              gym,
+              gymLabel: gymOptions.find(([value]) => value === gym)?.[1] ?? gym,
+              division,
+              divisionLabel: divisionOptions.find(([value]) => value === division)?.[1] ?? division,
+            }
+          : null
+
+      const exporter = format === 'xlsx' ? downloadAffiliatesExcel : downloadAffiliatesPdf
+      const result = await exporter({
+        locale,
+        filters: activeFilters,
+        fallbackRows: projectedMemberships,
+      })
+      if (result.empty) {
+        setActionError(t('admin.sections.memberships.exportPdf.empty'))
+        return
+      }
+      setPdfNotice(
+        result.truncated
+          ? t('admin.sections.memberships.exportPdf.successTruncated', { count: result.count })
+          : t('admin.sections.memberships.exportPdf.success', { count: result.count }),
+      )
+    } catch (error) {
+      setActionError(error?.message ?? t('admin.sections.memberships.exportPdf.error'))
+    } finally {
+      setPdfExporting(false)
+    }
+  }
+
   const isGloballyEmpty = memberships.length === 0
   const isFilteredEmpty = !isGloballyEmpty && rows.length === 0
   const emptyMessage = isGloballyEmpty ? (
@@ -447,7 +496,7 @@ export default function MembershipsSection({
         readOnlyHint={!canManage ? t('admin.sections.memberships.readOnlyHint') : null}
         totalCount={memberships.length}
         actions={
-          canManage || canOpenShirts ? (
+          canExport || canManage || canOpenShirts ? (
             <>
               {canOpenShirts ? (
                 <Button
@@ -460,6 +509,17 @@ export default function MembershipsSection({
                   <Shirt size={15} aria-hidden />
                   {shirtT('admin.open')}
                 </Button>
+              ) : null}
+              {canExport ? (
+                <MembershipsPdfExportControl
+                  busy={pdfExporting}
+                  disabled={isGloballyEmpty}
+                  filteredCount={rows.length}
+                  hasActiveFilters={hasFiltersToSave}
+                  onExportAll={() => void handleExportAffiliates('all', 'pdf')}
+                  onExportFiltered={() => void handleExportAffiliates('filtered', 'pdf')}
+                  onExportExcel={() => void handleExportAffiliates('filtered', 'xlsx')}
+                />
               ) : null}
               {canManage ? (
                 <Button
@@ -768,6 +828,12 @@ export default function MembershipsSection({
           onRowClick={(row) => row.athleteId && onSelectAthlete?.(row.athleteId)}
           rowClassName="data-table__row--clickable data-table__row--membership"
         />
+
+        {pdfNotice ? (
+          <p className="admin-memberships-export-status" role="status">
+            {pdfNotice}
+          </p>
+        ) : null}
 
         {actionError ? (
           <p className="form-submit-error" role="alert">

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "npm run dev:services",
     "dev:web": "vite",
+    "affiliates:pdf": "node scripts/export-affiliates-pdf.mjs",
     "guests:passes": "node scripts/guest-passes/issue.mjs",
     "dev:api": "node server/index.js",
     "dev:api:watch": "node --watch server/index.js",
@@ -37,6 +38,8 @@
     "e2e:mercado-pago": "node scripts/e2e-mercado-pago.mjs",
     "test:e2e": "playwright test",
     "test:e2e:flows": "playwright test --config playwright.flows.config.js",
+    "e2e:before-after": "playwright test --config playwright.before-after.config.js",
+    "e2e:before-after:report": "node e2e/before-after/report.mjs",
     "test:e2e:competencia": "playwright test e2e/competition-day-stations.spec.js e2e/competition-day-offline-burst.spec.js",
     "ensayo:competencia": "node scripts/load/competition-day-rehearsal.mjs",
     "e2e:checkout-coupon": "playwright test",

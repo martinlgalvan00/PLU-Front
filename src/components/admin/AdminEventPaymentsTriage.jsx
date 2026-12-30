@@ -72,6 +72,21 @@ export default function AdminEventPaymentsTriage({
     return triage.rows.filter((row) => row.bucket === bucketFilter)
   }, [bucketFilter, triage.rows])
 
+  const collectedSummary = useMemo(() => {
+    const totals = new Map()
+    for (const row of triage.rows) {
+      if (row.bucket !== 'ok') continue
+      const currency = String(row.currency || 'ARS').toUpperCase()
+      totals.set(currency, (totals.get(currency) ?? 0) + (Number(row.amount) || 0))
+    }
+    if (totals.size === 0) return money(0, locale, 'ARS')
+    return [...totals.entries()]
+      .map(([currency, amount]) => money(amount, locale, currency))
+      .join(' · ')
+  }, [locale, triage.rows])
+
+  const needsCount = triage.counts.pending + triage.counts.problem
+
   async function runTicketAction(action, successKey) {
     setTicketBusy(true)
     setTicketError('')
@@ -129,6 +144,39 @@ export default function AdminEventPaymentsTriage({
         ) : null}
       </header>
 
+      <div className="admin-event-payments__kpis" role="group" aria-label={t('admin.eventPayments.kpisAria')}>
+        <button
+          type="button"
+          className={`admin-event-payments__kpi${bucketFilter === 'needs' ? ' is-selected' : ''}${
+            needsCount > 0 ? ' has-attention' : ''
+          }`}
+          onClick={() => setBucketFilter('needs')}
+        >
+          <span>{t('admin.eventPayments.kpiNeeds')}</span>
+          <strong>{needsCount}</strong>
+        </button>
+        <button
+          type="button"
+          className={`admin-event-payments__kpi${bucketFilter === 'pending' ? ' is-selected' : ''}`}
+          onClick={() => setBucketFilter('pending')}
+        >
+          <span>{t('admin.eventPayments.bucketPending')}</span>
+          <strong>{triage.counts.pending}</strong>
+        </button>
+        <button
+          type="button"
+          className={`admin-event-payments__kpi${bucketFilter === 'ok' ? ' is-selected' : ''}`}
+          onClick={() => setBucketFilter('ok')}
+        >
+          <span>{t('admin.eventPayments.bucketOk')}</span>
+          <strong>{triage.counts.ok}</strong>
+        </button>
+        <div className="admin-event-payments__kpi admin-event-payments__kpi--static">
+          <span>{t('admin.eventPayments.kpiCollected')}</span>
+          <strong>{collectedSummary}</strong>
+        </div>
+      </div>
+
       <AdminFilterChipGroup
         compact
         inline
@@ -149,7 +197,14 @@ export default function AdminEventPaymentsTriage({
           </p>
         </div>
       ) : (
-        <ul className="admin-event-payments__list">
+        <div className="admin-event-payments__surface">
+          <div className="admin-event-payments__surface-head" aria-hidden="true">
+            <span>{t('admin.eventPayments.colSubject')}</span>
+            <span>{t('admin.eventPayments.colStatus')}</span>
+            <span className="is-num">{t('admin.eventPayments.colAmount')}</span>
+            <span className="is-end">{t('admin.eventPayments.colActions')}</span>
+          </div>
+          <ul className="admin-event-payments__list">
           {visibleRows.map((row) => {
             const amountLabel = money(row.amount, locale, row.currency)
             const kindLabel =
@@ -245,7 +300,8 @@ export default function AdminEventPaymentsTriage({
               </li>
             )
           })}
-        </ul>
+          </ul>
+        </div>
       )}
 
       {ticketReview ? (

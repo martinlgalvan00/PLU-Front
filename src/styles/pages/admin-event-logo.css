@@ -61,21 +61,29 @@
   opacity: 0.55;
 }
 
-/* ---- Bloque en Datos ---- */
+/* ---- Bloque compacto en Datos ---- */
 
 .admin-event-logo--field {
   align-items: center;
-  border: 1px dashed var(--admin-hairline-strong);
-  border-radius: 20px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
   display: flex;
-  gap: 24px;
-  padding: 20px 24px;
+  gap: 14px;
+  padding: 12px 16px;
   transition: border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-event-logo--field .admin-event-mark--lg {
+  border-radius: 12px;
+  flex: none;
+  height: 52px;
+  width: 52px;
 }
 
 .admin-event-logo--field.is-dragging {
   border-color: var(--admin-ink);
-  border-style: solid;
+  border-style: dashed;
 }
 
 .admin-event-logo--field:focus-visible {
@@ -88,32 +96,40 @@
 }
 
 .admin-event-logo__copy {
+  align-items: center;
   display: grid;
-  gap: 6px;
+  flex: 1 1 auto;
+  gap: 2px 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
 }
 
 .admin-event-logo__title {
   color: var(--admin-ink);
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
+  grid-column: 1;
   margin: 0;
 }
 
 .admin-event-logo__hint {
   color: var(--admin-muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  grid-column: 1;
+  line-height: 1.4;
   margin: 0;
-  max-width: 52ch;
+  max-width: 44ch;
 }
 
 .admin-event-logo__actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 6px;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  justify-content: flex-end;
+  margin-top: 0;
 }
 
 .admin-event-logo__action {
@@ -125,11 +141,11 @@
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 16px;
+  font-size: 12.5px;
+  font-weight: 550;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
   transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
@@ -246,12 +262,23 @@
   }
 }
 
-@media (max-width: 599px) {
+@media (max-width: 680px) {
   .admin-event-logo--field {
     align-items: flex-start;
-    flex-direction: column;
-    gap: 16px;
-    padding: 16px;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  .admin-event-logo__copy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .admin-event-logo__actions {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+    margin-top: 6px;
   }
 }
 

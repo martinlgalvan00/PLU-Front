@@ -1,4 +1,5 @@
 import { HttpError } from '../../lib/errors.js'
+import { isRecipientMailboxFullError } from '../../../shared/emailDeliveryErrors.js'
 
 /**
  * brevoAdapter.js — PLU ARG
@@ -195,19 +196,26 @@ export function createBrevoAdapter({
 
       const providerMessage = body?.message ?? `Brevo respondió ${response.status}.`
       const senderRejected = isSenderValidationFailure(providerMessage)
+      const mailboxFull = !senderRejected && isRecipientMailboxFullError(providerMessage, providerCode)
       lastError = new BrevoError(
         senderRejected
           ? 'Brevo rechazó el remitente. Validá la casilla remitente o autenticá su dominio en Brevo antes de volver a enviar.'
-          : providerMessage,
+          : mailboxFull
+            ? 'La casilla del destinatario está llena (sin espacio). El sistema volverá a intentarlo más tarde.'
+            : providerMessage,
         {
-        status: response.status === 401 || response.status === 403 ? 503 : 502,
-        retryable: senderRejected ? false : retryable,
-        providerCode: senderRejected ? 'BREVO_SENDER_NOT_VERIFIED' : providerCode,
-        providerStatus: response.status,
+          status: response.status === 401 || response.status === 403 ? 503 : 502,
+          retryable: senderRejected ? false : mailboxFull ? true : retryable,
+          providerCode: senderRejected
+            ? 'BREVO_SENDER_NOT_VERIFIED'
+            : mailboxFull
+              ? 'RECIPIENT_MAILBOX_FULL'
+              : providerCode,
+          providerStatus: response.status,
         },
       )
 
-      if (!retryable || attempt === maxAttempts) throw lastError
+      if (!lastError.retryable || mailboxFull || attempt === maxAttempts) throw lastError
       await sleepImpl(backoffDelay(attempt, parseRetryAfter(response)))
     }
 

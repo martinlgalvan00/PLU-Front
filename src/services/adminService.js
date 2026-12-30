@@ -2,7 +2,11 @@ import { EVENT_STATUS } from '../lib/events.js'
 import { money, tidyPersonName } from '../lib/format.js'
 import { findGatePendingRegistrations } from '../lib/gateAccess.js'
 import { getEventConsistencyWarnings } from './eventAdminService.js'
-import { isExpiringSoon } from './membershipService.js'
+import {
+  getMembershipOperationalStatus,
+  isExpiringSoon,
+  isMembershipCurrent,
+} from './membershipService.js'
 import { summarizePendingTicketOrders } from './ticketOrdersSummary.js'
 
 const PENDING_PAYMENT_STATUSES = ['pendiente_pago', 'pendiente', 'validacion_manual', 'creado']
@@ -86,12 +90,16 @@ export function buildPendingActions({
   const actions = []
 
   pendingTicketOrders.forEach((order) => {
-    const attendeeLabel = tidyPersonName(order.attendees?.[0]?.name) || 'Comprador'
+    const attendeeLabel =
+      tidyPersonName(order.attendees?.[0]?.name || '') ||
+      tidyPersonName(order.buyerName || '') ||
+      'Comprador'
     const paymentProofPath = order.paymentProofPath?.trim() || null
     const hasProof = Boolean(paymentProofPath)
     // El efectivo se cobró en caja: no hay comprobante que esperar, así que la
     // orden ya está lista para acreditar y no es una que "falta que suban algo".
     const cashAtPitbull = order.manualPaymentChannel === 'cash_pitbull'
+    const ticketAmount = Number(order.amount ?? order.total ?? 0)
     actions.push({
       id: `action-tord-${order.orderId}`,
       type: 'ticket_order',
@@ -103,7 +111,7 @@ export function buildPendingActions({
           ? 'Validar transferencia de entrada'
           : 'Entrada pendiente de pago',
       detail: order.eventTitle ?? order.reference,
-      meta: money(order.amount),
+      meta: Number.isFinite(ticketAmount) && ticketAmount > 0 ? money(ticketAmount) : '—',
       section: 'payments',
       orderId: order.orderId,
       provider: order.provider,
@@ -372,7 +380,7 @@ export function buildDashboardReminders({
   }
 
   const expiring = memberships.filter(
-    (membership) => membership.status === 'activa' && isExpiringSoon(membership.expirationDate),
+    (membership) => isMembershipCurrent(membership, now) && isExpiringSoon(membership.expirationDate, 30, now),
   )
   if (expiring.length > 0) {
     items.push({
@@ -481,11 +489,16 @@ export function buildDashboardOverview({
     memberships,
     events,
   })
-  const activeMemberships = memberships.filter((membership) => membership.status === 'activa')
+  const activeMemberships = memberships.filter((membership) => isMembershipCurrent(membership, now))
   const expiringMemberships = activeMemberships.filter((membership) =>
-    isExpiringSoon(membership.expirationDate),
+    isExpiringSoon(membership.expirationDate, 30, now),
   )
-  const expiredMemberships = memberships.filter((membership) => membership.status === 'vencida')
+  const scheduledMemberships = memberships.filter(
+    (membership) => getMembershipOperationalStatus(membership, now) === 'programada',
+  )
+  const expiredMemberships = memberships.filter(
+    (membership) => getMembershipOperationalStatus(membership, now) === 'vencida',
+  )
   const cancelledMemberships = memberships.filter((membership) => membership.status === 'cancelada')
   const confirmedRegistrations = registrations.filter((registration) =>
     ['confirmada', 'acreditada'].includes(registration.status),
@@ -620,6 +633,11 @@ export function buildDashboardOverview({
       tone: 'success',
     },
     { status: 'expiringSoon', value: totalExpiringMemberships, tone: 'gold' },
+    {
+      status: 'programada',
+      value: pick(summaryMemberships?.scheduled, scheduledMemberships.length),
+      tone: 'celeste',
+    },
     {
       status: 'vencida',
       value: pick(summaryMemberships?.expired, expiredMemberships.length),

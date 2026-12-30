@@ -85,13 +85,13 @@ describe('venta de inscripciones en la página del evento', { timeout: 30000 }, 
     )
   })
 
-  it('en Datos ya no se elige el estado a mano', () => {
+  it('en Datos muestra los controles segmentados de estado y acceso', () => {
     render(<Panel onSaveEvent={vi.fn()} onSetEventState={vi.fn()} />)
     openEvent()
     const options = [...document.querySelectorAll('.admin-event-state__option')].map(
       (option) => option.textContent,
     )
-    expect(options).not.toContain('Inscripción abierta')
+    expect(options).toContain('Inscripción abierta')
     expect(options).toContain('Sin afiliación')
   })
 

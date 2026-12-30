@@ -27,6 +27,7 @@ const LAUNCH_MS = 1600
 export default function AdminSiteTeaserControl({
   busy = false,
   canEdit = false,
+  compact = false,
   enabled = null,
   loadFailed = false,
   onRetry,
@@ -54,7 +55,7 @@ export default function AdminSiteTeaserControl({
 
   return (
     <div
-      className={`admin-site-teaser is-${state}${launching ? ' is-launching' : ''}`}
+      className={`admin-site-teaser is-${state}${compact ? ' admin-site-teaser--compact' : ''}${launching ? ' is-launching' : ''}`}
       data-state={state}
     >
       <div className="admin-site-teaser__copy">

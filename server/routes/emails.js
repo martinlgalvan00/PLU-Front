@@ -17,6 +17,10 @@ import {
   EVENT_NOTIFICATION_AUDIENCES,
 } from '../modules/notifications/eventNotificationService.js'
 import { createSupabaseNotificationRepository } from '../modules/notifications/supabaseNotificationRepository.js'
+import {
+  classifyEmailDeliveryError,
+  isRecipientMailboxFullError,
+} from '../../shared/emailDeliveryErrors.js'
 
 /**
  * routes/emails.js — PLU ARG
@@ -202,7 +206,16 @@ export function createEmailRoutes(deps = {}) {
     try {
       const repository = buildRepository()
       for (const item of events) {
-        const event = normalizeBrevoEvent(item?.event)
+        let event = normalizeBrevoEvent(item?.event)
+        // Gmail 452-4.2.2 (OverQuotaTemp / buzón lleno) puede llegar desde Brevo
+        // como `soft_bounce`, `deferred` o `error`. Nunca debe suprimir la
+        // casilla ni marcarse como rechazo definitivo del remitente.
+        if (
+          (event === 'error' || event === 'deferred') &&
+          isRecipientMailboxFullError(item?.reason)
+        ) {
+          event = 'soft_bounce'
+        }
         if (!TRACKED_EVENTS.has(event)) continue
 
         await repository.recordDeliveryEvent({
@@ -257,7 +270,11 @@ export function createEmailRoutes(deps = {}) {
     try {
       const filters = logsQuerySchema.parse(req.query)
       const result = await buildRepository().listEmailLogs(filters)
-      res.json(result)
+      const rows = (result.rows ?? []).map((row) => ({
+        ...row,
+        diagnosis: classifyEmailDeliveryError(row.error, row.error_code),
+      }))
+      res.json({ ...result, rows })
     } catch (error) {
       next(error)
     }
