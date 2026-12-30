@@ -40,6 +40,12 @@ const STATUS_ORDER = [PENDING, MISSING, DELIVERED]
 const SETTLE_MS = 700
 
 const nameOf = (row) => tidyPersonName(row.fullName ?? '') || row.memberCode || '—'
+const formatDayMonth = (iso, locale) =>
+  new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    day: 'numeric',
+    month: 'numeric',
+  }).format(new Date(iso))
 const without = (map, key) => {
   if (!(key in map)) return map
   const rest = { ...map }
@@ -212,7 +218,7 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
     return t('admin.reminders.rowSent', {
       sent: reminder.sent,
       max: MEMBERSHIP_SHIRT_REMINDER_MAX,
-      date: formatShortStamp(reminder.lastSentAt, locale),
+      date: formatDayMonth(reminder.lastSentAt, locale),
     })
   }
 

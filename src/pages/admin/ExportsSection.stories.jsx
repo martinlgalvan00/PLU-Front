@@ -34,9 +34,24 @@ const HISTORY = [
   },
 ]
 
+function mockPeopleCount() {
+  const original = globalThis.fetch
+  globalThis.fetch = async (input, init) =>
+    String(input).includes('/api/exports/people')
+      ? new Response(JSON.stringify({ total: 273 }), {
+          headers: { 'Content-Type': 'application/json' },
+        })
+      : original(input, init)
+  window.localStorage.removeItem('plu-admin-people-export')
+  return () => {
+    globalThis.fetch = original
+  }
+}
+
 export default {
   title: 'Admin/Centro de Exportaciones',
   component: ExportsSection,
+  beforeEach: mockPeopleCount,
   parameters: { layout: 'fullscreen' },
 }
 

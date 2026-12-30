@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import { HttpError } from '../lib/errors.js'
 import { PRIMARY_ORGANIZATION_ID } from '../lib/organizations.js'
 import {
@@ -6,14 +7,23 @@ import {
   isMissingRelation,
   requireSupabaseClient,
 } from '../lib/supabaseRpc.js'
+import { validateBody } from '../lib/validate.js'
 import { requirePermission } from '../middleware/auth.js'
 import { eventExportLimiter, staffLimiter } from '../middleware/rateLimit.js'
 import {
   loadMembershipsExportData,
   MEMBERSHIPS_EXPORT_ROW_CAP,
 } from '../modules/athletes/membershipsExportData.js'
+import { loadPeopleExport, peopleExportFields } from '../modules/athletes/peopleExportData.js'
+import { MEMBERSHIP_SHIRTS_EXPORT_ACTION } from '../modules/athletes/membershipShirtRepository.js'
 import { loadEventDashboardData } from '../modules/events/eventDashboardData.js'
 import { buildEventDashboardRows } from '../../shared/eventDashboard.js'
+import {
+  isPeopleGroup,
+  PEOPLE_EXPORT_FORMATS,
+  PEOPLE_FIELDS,
+  PEOPLE_GROUPABLE_FIELDS,
+} from '../../shared/peopleExport.js'
 
 /**
  * Exportación de participantes de un evento (ver `docs/EXPORTS.md`).
@@ -45,7 +55,21 @@ const EXPORT_HISTORY_ACTIONS = Object.freeze([
   'event.dashboard_exported',
   'event.door_roster_exported',
   'dashboard.executive_report_exported',
+  'people.exported',
+  MEMBERSHIP_SHIRTS_EXPORT_ACTION,
 ])
+const peopleSelection = z.object({
+  groups: z
+    .array(z.string().refine(isPeopleGroup, 'Grupo de personas inválido.'))
+    .min(1, 'Elegí a quiénes exportar.')
+    .max(20, 'Elegiste demasiados grupos.'),
+  match: z.enum(['any', 'all']).default('any'),
+})
+const peopleExport = peopleSelection.extend({
+  fields: z.array(z.enum(PEOPLE_FIELDS)).max(PEOPLE_FIELDS.length).default([]),
+  groupBy: z.enum(PEOPLE_GROUPABLE_FIELDS).nullish(),
+  format: z.enum(PEOPLE_EXPORT_FORMATS),
+})
 const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/
 export const EXPORT_ROW_CAP = 20000
 
@@ -157,6 +181,65 @@ export function createExportRoutes(deps = {}) {
       next(error)
     }
   })
+
+  // Cuántas personas entran en la selección. No devuelve datos personales, así
+  // que no se audita: la pantalla lo pide en cada cambio.
+  router.post(
+    '/people/count',
+    ...guard,
+    staffLimiter,
+    validateBody(peopleSelection),
+    async (req, res, next) => {
+      try {
+        const client = requireSupabaseClient(deps.getSupabaseAdmin?.())
+        const { total, summary } = await loadPeopleExport(client, req.validatedBody)
+        res.set('Cache-Control', 'no-store')
+        res.json({ total, summary })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  // Exportador a medida: solo salen los campos pedidos. El archivo se arma en
+  // el navegador; sin rastro de auditoría no se entregan datos.
+  router.post(
+    '/people',
+    ...guard,
+    staffLimiter,
+    eventExportLimiter,
+    validateBody(peopleExport),
+    async (req, res, next) => {
+      try {
+        const { groups, match, format, groupBy } = req.validatedBody
+        const emailsOnly = format === 'emails'
+        const fields = emailsOnly
+          ? ['email']
+          : peopleExportFields(req.validatedBody.fields, groupBy)
+        const client = requireSupabaseClient(deps.getSupabaseAdmin?.())
+        const dataset = await loadPeopleExport(client, {
+          groups,
+          match,
+          fields,
+          deliverableOnly: emailsOnly,
+        })
+        const audit = await client.from('domain_audit_logs').insert({
+          action: 'people.exported',
+          entity_type: 'organization',
+          entity_id: PRIMARY_ORGANIZATION_ID,
+          actor_type: 'staff',
+          actor_id: `${req.auth.user.id}:${req.auth.user.email}`,
+          metadata: { format, rows: dataset.total, groups, match, fields },
+        })
+        assertSupabaseResult(audit, 'No se pudo registrar la exportación.')
+
+        res.set('Cache-Control', 'no-store')
+        res.json(dataset)
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   // Antes que la ruta genérica: «dashboard» no es un juego de datos del snapshot.
   router.get(

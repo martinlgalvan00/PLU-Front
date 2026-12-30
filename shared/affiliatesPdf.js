@@ -15,7 +15,7 @@ import { withPdfSafeText } from './pdfSafeText.js'
 const ARG_TIME_ZONE = 'America/Argentina/Buenos_Aires'
 const DAY_MS = 24 * 60 * 60 * 1000
 const EXPIRING_WITHIN_DAYS = 30
-const BRAND = 'POWERLIFTING UNITED ARGENTINA'
+export const BRAND = 'POWERLIFTING UNITED ARGENTINA'
 
 // A4 apaisado: 297 × 210 mm, margen 12 mm → ancho útil 273 mm.
 const PAGE = Object.freeze({ width: 297, height: 210, margin: 12 })
@@ -25,7 +25,7 @@ const LINE_HEIGHT = 3.7
 const MAX_CELL_LINES = 18
 
 // Paleta sobria alineada a PLU ARG (palette.css) en hex para jsPDF.
-const COLOR = Object.freeze({
+export const COLOR = Object.freeze({
   midnight: '#101e30',
   national: '#194f91',
   celeste: '#75bfea',
@@ -224,7 +224,7 @@ function formatCalendarDate(value) {
   return `${day}/${month}/${year}`
 }
 
-function formatTimestamp(value, locale = 'es') {
+export function formatTimestamp(value, locale = 'es') {
   const date = value ? new Date(value) : new Date()
   if (Number.isNaN(date.getTime())) return '—'
   return new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-AR', {

@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react'
 import AdminPageHeader from '../../components/admin/AdminPageHeader.jsx'
+import PeopleExportBuilder from '../../components/admin/PeopleExportBuilder.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
@@ -131,6 +132,13 @@ export default function ExportsSection({
       />
 
       <div className="admin-exports-center__grid">
+        {canExportAdmin ? (
+          <PeopleExportBuilder
+            events={sortedEvents}
+            onExported={initialHistory ? undefined : () => void loadHistory()}
+          />
+        ) : null}
+
         {/* ── 1. Padrón de Afiliados ─────────────────────────────────── */}
         {canExportAdmin ? (
           <section className="admin-exports-center__card" aria-labelledby="exp-affiliates-title">

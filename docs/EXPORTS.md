@@ -139,6 +139,30 @@ un `.xlsx` real (OOXML, `shared/eventDashboardWorkbook.js`, con `fflate`):
   Mismo limitador que Participantes y auditoría `event.dashboard_exported`; sin
   auditoría no se entregan datos.
 
+## Listado a medida
+
+Bloque **Armá tu listado** del centro de exportaciones. Permiso
+`admin.exports.admin`.
+
+- **Personas:** afiliados vigentes, con alguna afiliación, sin afiliación
+  vigente, afiliados sin talle, todas las cuentas y cada evento. Los grupos se
+  suman o se cruzan. No cuentan las inscripciones en borrador ni canceladas.
+- **Datos:** catálogo de `shared/peopleExport.js`. El nombre va siempre; el
+  resto se elige, se ordena y puede agrupar el listado.
+- **Formatos:** PDF, Excel, CSV y mails para copiar (sin repetir ni rebotados).
+  El PDF (`shared/peoplePdf.js`) usa tabla vertical, tabla horizontal o una
+  ficha por persona según el ancho que piden los datos elegidos.
+
+```
+POST /api/exports/people/count   { groups, match }
+POST /api/exports/people         { groups, match, fields, groupBy, format }
+```
+
+La API entrega solo los campos pedidos y registra `people.exported` con grupos,
+campos, formato y cantidad; sin auditoría no hay datos. `count` devuelve
+cantidades, sin datos personales, y no se audita. La última combinación queda en
+el navegador (opciones, nunca personas).
+
 ## Participantes de un evento (§16 acreditación)
 
 Panel **Exportar participantes** en la pestaña Inscripciones del evento. Permiso

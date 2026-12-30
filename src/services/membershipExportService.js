@@ -18,7 +18,7 @@ import officialLogoUrl from '../assets/PLU Official Letterhead Logo.png'
 let cachedLogoPromise = null
 
 /** Carga el logo oficial de PLU como data URL PNG una sola vez por sesión. */
-async function loadOfficialLogoDataUrl() {
+export async function loadOfficialLogoDataUrl() {
   if (typeof window === 'undefined' || typeof FileReader === 'undefined') return null
   if (!cachedLogoPromise) {
     cachedLogoPromise = fetch(officialLogoUrl)
