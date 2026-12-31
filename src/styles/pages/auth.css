@@ -1799,6 +1799,19 @@ body:not(:has(.app-shell)) .auth-layout {
   caret-color: var(--color-text-primary);
   -webkit-text-fill-color: var(--color-text-primary);
   transition: background-color 100000s ease 0s;
+  animation-name: login-autofill;
+  animation-duration: 0.001s;
+}
+
+/* Chrome no avisa el autocompletado con onChange. Esta animación sí dispara
+   animationstart, y la pantalla toma el valor que ya se ve en el campo. */
+@keyframes login-autofill {
+  from {
+    opacity: 0.99;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* Targets táctiles de 44px sin mover la maqueta. */
