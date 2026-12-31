@@ -1,3 +1,5 @@
+import { classifyEmailDeliveryError } from '../../shared/emailDeliveryErrors.js'
+
 const STORY_FIELDS = ['error', 'reason', 'statusDetail']
 const FACT_FIELDS = [
   'attempt',
@@ -75,6 +77,12 @@ const AUDIT_OPERATOR_PATTERNS = [
   {
     match: /Unable to find MX|MX record|domain pluarg|domain .* not found/i,
     message: 'Brevo no pudo enviar: falta configurar el DNS del dominio remitente.',
+  },
+  {
+    match:
+      /452[- ]4\.2\.2|\b4\.2\.2\b|OverQuotaTemp|inbox is out of storage|out of storage space|mailbox (?:is )?full|over quota|quota exceeded/i,
+    message:
+      'La casilla del destinatario está llena (Gmail sin espacio). No es falla de PLU: avisale para que libere espacio o use otro correo.',
   },
   {
     match: /\b550\b|mailbox unavailable|user unknown|recipient rejected/i,
@@ -383,6 +391,22 @@ export function synthesizeAuditDiagnosis(metadata) {
       severity: null,
       ...detailInsight,
       fix: [...detailInsight.fix],
+    }
+  }
+
+  const emailDiagnosis = classifyEmailDeliveryError(
+    metadata.error ?? metadata.reason ?? null,
+    metadata.errorCode ?? null,
+  )
+  if (emailDiagnosis) {
+    return {
+      code: emailDiagnosis.code,
+      scope: emailDiagnosis.category,
+      severity: emailDiagnosis.severity,
+      retryable: emailDiagnosis.retryable,
+      title: emailDiagnosis.title,
+      cause: emailDiagnosis.cause,
+      fix: [...emailDiagnosis.fix],
     }
   }
 

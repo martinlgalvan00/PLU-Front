@@ -895,22 +895,29 @@
 
 .admin-orders-block__proof {
   align-items: center;
-  background: transparent;
-  border: 0;
-  color: var(--admin-text-secondary);
+  background: color-mix(in srgb, var(--color-brand-celeste) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-celeste) 28%, transparent);
+  border-radius: 999px;
+  color: var(--admin-ink);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 12px;
-  gap: 6px;
-  padding: 0;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 3px;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 5px;
+  justify-self: start;
+  padding: 2px 9px;
+  text-decoration: none;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
   white-space: nowrap;
+  width: fit-content;
 }
 
 .admin-orders-block__proof:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-brand-celeste) 20%, transparent);
+  border-color: var(--color-brand-celeste);
   color: var(--admin-ink);
 }
 

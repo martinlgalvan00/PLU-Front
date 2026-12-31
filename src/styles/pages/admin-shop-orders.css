@@ -1,6 +1,5 @@
-/* Panel de la tienda — pedidos y cobro. Monocromo: tinta y filetes; el dorado
-   queda solo en el botón de acción principal (componente Button). El estado es
-   punto + texto, sin chips de colores. */
+/* Panel de la tienda — pedidos y cobro. Minimalismo editorial con filetes,
+   cápsulas semánticas traslúcidas y una sola acción primaria por fila. */
 
 .admin-shop-tabs {
   border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
@@ -29,7 +28,7 @@
 }
 
 .admin-shop-tabs button:focus-visible {
-  outline: 2px solid var(--admin-ink, var(--color-text-primary));
+  outline: 2px solid var(--admin-focus, var(--admin-ink));
   outline-offset: 2px;
 }
 
@@ -39,12 +38,287 @@
   gap: 16px;
 }
 
+.admin-shop-orders__loading {
+  align-items: center;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 14px;
+  color: var(--admin-muted, var(--color-text-muted));
+  display: flex;
+  gap: 12px;
+  padding: 28px 24px;
+}
+
+.admin-shop-orders__loading p {
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.admin-shop-orders__intro {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  justify-content: space-between;
+}
+
+.admin-shop-orders__subtitle {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 13.5px;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.admin-shop-orders__intro-meta {
+  align-items: center;
+  display: inline-flex;
+  gap: 10px;
+}
+
+.admin-shop-orders__intro-meta .admin-shop__pulse {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 999px;
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  margin: 0;
+  padding: 5px 12px;
+}
+
+/* Resumen KPI — 4 métricas con filete fino */
+.admin-shop-orders__kpis {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.admin-shop-orders__kpi {
+  align-items: start;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 12px;
+  color: var(--admin-ink, var(--color-text-primary));
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 6px;
+  padding: 13px 16px;
+  text-align: left;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-shop-orders__kpi:hover:not(.admin-shop-orders__kpi--static) {
+  border-color: var(--admin-hairline-strong, var(--color-border-strong));
+}
+
+.admin-shop-orders__kpi:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--admin-ink));
+  outline-offset: 2px;
+}
+
+.admin-shop-orders__kpi--static {
+  cursor: default;
+}
+
+.admin-shop-orders__kpi.is-selected {
+  border-color: color-mix(in srgb, var(--admin-ink) 38%, transparent);
+}
+
+.admin-shop-orders__kpi.has-attention .admin-shop-orders__kpi-value {
+  color: var(--admin-status-warning, #d97706);
+}
+
+.admin-shop-orders__kpi-label {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.admin-shop-orders__kpi-value {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-family: var(--font-display, var(--font-family));
+  font-size: clamp(20px, 2vw, 24px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+/* Barra de filtros segmentados + búsqueda */
 .admin-shop-orders__bar {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 20px;
+  gap: 10px 16px;
   justify-content: space-between;
+}
+
+.admin-shop-orders__tabs {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 999px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+}
+
+.admin-shop-orders__tab {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--admin-muted, var(--color-text-muted));
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-shop-orders__tab:hover {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+.admin-shop-orders__tab.is-active {
+  background: var(--admin-ink, var(--color-text-primary));
+  color: var(--admin-on-brand, #fff);
+  font-weight: 600;
+}
+
+.admin-shop-orders__tab:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--admin-ink));
+  outline-offset: 2px;
+}
+
+.admin-shop-orders__tab-count {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.admin-shop-orders__search {
+  align-items: center;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 10px;
+  color: var(--admin-muted, var(--color-text-muted));
+  display: flex;
+  flex: 1 1 240px;
+  gap: 8px;
+  max-width: 340px;
+  min-height: 40px;
+  padding: 0 12px;
+  transition: border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-shop-orders__search:focus-within {
+  border-color: var(--admin-hairline-strong, var(--color-border-strong));
+}
+
+.admin-shop-orders__search input {
+  background: transparent;
+  border: 0;
+  color: var(--admin-ink, var(--color-text-primary));
+  flex: 1 1 0;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  outline: none;
+}
+
+.admin-shop-orders__search input::placeholder {
+  color: var(--admin-muted, var(--color-text-muted));
+}
+
+.admin-shop-orders__search-clear {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--admin-muted, var(--color-text-muted));
+  cursor: pointer;
+  display: inline-flex;
+  height: 26px;
+  justify-content: center;
+  padding: 0;
+  width: 26px;
+}
+
+.admin-shop-orders__search-clear:hover {
+  color: var(--admin-ink, var(--color-text-primary));
+}
+
+/* Estado vacío enmarcado */
+.admin-shop-orders__empty {
+  align-items: center;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  padding: clamp(36px, 6vw, 56px) 24px;
+  text-align: center;
+}
+
+.admin-shop-orders__empty-icon {
+  align-items: center;
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 12px;
+  color: var(--admin-muted, var(--color-text-muted));
+  display: inline-flex;
+  height: 44px;
+  justify-content: center;
+  margin-bottom: 4px;
+  width: 44px;
+}
+
+.admin-shop-orders__empty-title {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-family: var(--font-display, var(--font-family));
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.admin-shop-orders__empty-lead {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin: 0;
+  max-width: 34rem;
+}
+
+.admin-shop-orders__empty .btn {
+  margin-top: 8px;
+}
+
+/* Tabla / superficie de pedidos */
+.admin-shop-orders__surface {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.admin-shop-orders__head {
+  display: none;
 }
 
 .admin-shop-orders__list {
@@ -54,35 +328,20 @@
   padding: 0;
 }
 
-.admin-shop-orders__empty {
-  border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  max-width: 36rem;
-  padding: 16px 0 4px;
-}
-
-.admin-shop-orders__empty-title {
-  color: var(--admin-ink, var(--color-text-primary));
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-  margin: 0;
-}
-
-.admin-shop-orders__empty-lead {
-  color: var(--admin-muted, var(--color-text-muted));
-  font-size: 13px;
-  line-height: 1.5;
-  margin: 0;
-}
-
 .admin-shop-order {
   border-top: 1px solid var(--admin-hairline, var(--color-border-subtle));
   display: grid;
-  gap: 8px 20px;
-  padding: 16px 0;
+  gap: 10px 20px;
+  padding: 16px 18px;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-shop-order:first-child {
+  border-top: 0;
+}
+
+.admin-shop-order:hover {
+  background: var(--admin-row-hover);
 }
 
 .admin-shop-order__identity,
@@ -99,56 +358,75 @@
 }
 
 .admin-shop-order__head {
-  align-items: baseline;
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 6px 10px;
 }
 
 .admin-shop-order__ref {
-  font-size: 15px;
+  color: var(--admin-ink, var(--color-text-primary));
+  font-family: var(--font-display, var(--font-family));
+  font-size: 14.5px;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
+/* Cápsulas semánticas traslúcidas (paridad con StatusBadge y Eventos) */
 .admin-shop-order__status {
+  --order-pill: var(--admin-muted, #64748b);
   align-items: center;
-  color: var(--admin-ink, var(--color-text-primary));
+  background: color-mix(in srgb, var(--order-pill) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--order-pill) 28%, transparent);
+  border-radius: 999px;
+  color: var(--order-pill);
   display: inline-flex;
-  font-size: 12.5px;
-  font-weight: 600;
-  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 650;
+  gap: 6px;
+  padding: 2px 9px;
+  width: fit-content;
+}
+
+.admin-shop-order__status[data-status='pendiente'] {
+  --order-pill: var(--admin-status-warning, #d97706);
+}
+
+.admin-shop-order__status[data-status='aprobado'],
+.admin-shop-order__status[data-status='entregado'] {
+  --order-pill: var(--admin-status-success, #16a34a);
+}
+
+.admin-shop-order__status[data-status='cancelado'],
+.admin-shop-order__status[data-status='vencido'] {
+  --order-pill: var(--admin-muted, #64748b);
 }
 
 .admin-shop-order__dot {
-  background: var(--admin-muted, var(--color-text-muted));
+  background: currentColor;
   border-radius: 50%;
   display: inline-block;
-  height: 7px;
-  width: 7px;
-}
-
-.admin-shop-order[data-status='aprobado'] .admin-shop-order__dot,
-.admin-shop-order[data-status='entregado'] .admin-shop-order__dot {
-  background: var(--admin-ink, var(--color-text-primary));
-}
-
-.admin-shop-order[data-status='pendiente'] .admin-shop-order__dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--admin-ink, var(--color-text-primary));
+  flex: none;
+  height: 6px;
+  width: 6px;
 }
 
 .admin-shop-order__total {
+  color: var(--admin-ink, var(--color-text-primary));
+  font-family: var(--font-display, var(--font-family));
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
   margin: 0;
+  white-space: nowrap;
 }
 
 .admin-shop-order__meta,
 .admin-shop-order__note {
   color: var(--admin-ink, var(--color-text-primary));
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.45;
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -159,17 +437,35 @@
   font-size: 12px;
 }
 
+.admin-shop-order__note {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-size: 12.5px;
+}
+
 .admin-shop-order__items {
   color: var(--admin-ink, var(--color-text-primary));
   display: grid;
   font-size: 13px;
-  gap: 2px;
+  gap: 3px;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
+.admin-shop-order__qty {
+  color: var(--admin-muted, var(--color-text-muted));
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.admin-shop-order__size {
+  color: var(--admin-muted, var(--color-text-muted));
+}
+
 .admin-shop-order__alert {
+  background: color-mix(in srgb, var(--admin-status-danger, #d64545) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--admin-status-danger, #d64545) 24%, transparent);
+  border-radius: 10px;
   color: var(--admin-status-danger, var(--color-brand-red));
   display: flex;
   flex-wrap: wrap;
@@ -177,28 +473,69 @@
   font-weight: 600;
   gap: 6px 14px;
   grid-column: 1 / -1;
-  margin: 0;
+  margin: 4px 0 0;
+  padding: 8px 12px;
 }
 
 .admin-shop-order__actions {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 18px;
+  gap: 8px 12px;
+}
+
+/* Comprobante: cápsula celeste institucional igual a Cobros */
+.admin-shop-order__proof-pill {
+  align-items: center;
+  background: color-mix(in srgb, var(--color-brand-celeste, #74acdf) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-celeste, #74acdf) 34%, transparent);
+  border-radius: 999px;
+  color: var(--color-brand-celeste-deep, #1f5f9e);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+[data-theme='dark'] .admin-shop-order__proof-pill {
+  color: var(--plu-celeste-300, #9bc4ea);
+}
+
+.admin-shop-order__proof-pill:hover {
+  background: color-mix(in srgb, var(--color-brand-celeste, #74acdf) 20%, transparent);
+}
+
+.admin-shop-order__proof-pill:focus-visible {
+  outline: 2px solid var(--admin-focus, var(--admin-ink));
+  outline-offset: 2px;
 }
 
 .admin-shop-order__link {
   background: none;
   border: 0;
-  color: var(--admin-ink, var(--color-text-primary));
+  color: var(--admin-muted, var(--color-text-muted));
   cursor: pointer;
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
-  min-height: 36px;
-  padding: 0;
+  min-height: 34px;
+  padding: 0 4px;
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
   text-underline-offset: 3px;
+  transition: color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-shop-order__link:hover {
+  color: var(--admin-ink, var(--color-text-primary));
 }
 
 .admin-shop-order__link:disabled {
@@ -206,34 +543,39 @@
 }
 
 .admin-shop-order__link:focus-visible {
-  outline: 2px solid var(--admin-ink, var(--color-text-primary));
+  outline: 2px solid var(--admin-focus, var(--admin-ink));
   outline-offset: 2px;
 }
 
 .admin-shop-order__confirm {
   align-items: center;
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 10px;
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
+  padding: 12px 14px;
   width: 100%;
 }
 
 .admin-shop-order__confirm p {
   flex: 1 1 100%;
   font-size: 13px;
+  font-weight: 500;
   margin: 0;
 }
 
 .admin-shop-order__confirm input {
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline, var(--color-border-subtle));
+  border-radius: 8px;
   color: var(--admin-ink, var(--color-text-primary));
   font: inherit;
   font-size: 13px;
-  min-height: 40px;
+  min-height: 38px;
   min-width: 14rem;
-  padding: 4px 0;
+  padding: 4px 10px;
 }
 
 /* Cobro: columna centrada en el panel ancho. Tinta y filetes; el dorado
@@ -466,21 +808,70 @@
   font-weight: 600;
 }
 
+@media (max-width: 760px) {
+  .admin-shop-orders__kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-shop-orders__search {
+    max-width: none;
+    width: 100%;
+  }
+}
+
 @media (max-width: 640px) {
   .admin-shop-settings__effective li {
     white-space: normal;
   }
+
+  .admin-shop-orders__tabs {
+    border-radius: 14px;
+    width: 100%;
+  }
+
+  .admin-shop-orders__tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0 10px;
+  }
+
+  .admin-shop-order {
+    padding: 14px;
+  }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 960px) {
+  .admin-shop-orders__surface {
+    --shop-orders-cols:
+      minmax(12.5rem, 1.05fr)
+      minmax(13rem, 1.25fr)
+      minmax(10rem, 1fr)
+      6.5rem
+      minmax(19rem, 1.35fr);
+  }
+
+  .admin-shop-orders__head {
+    background: var(--admin-surface-muted);
+    border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
+    color: var(--admin-muted, var(--color-text-muted));
+    display: grid;
+    font-size: 10.5px;
+    font-weight: 700;
+    gap: 0 20px;
+    grid-template-columns: var(--shop-orders-cols);
+    letter-spacing: 0.09em;
+    padding: 11px 18px;
+    text-transform: uppercase;
+  }
+
+  .admin-shop-orders__head .is-num,
+  .admin-shop-orders__head .is-end {
+    text-align: end;
+  }
+
   .admin-shop-order {
-    align-items: start;
-    grid-template-columns:
-      minmax(9.5rem, 0.9fr)
-      minmax(12rem, 1.25fr)
-      minmax(10rem, 1.15fr)
-      auto
-      auto;
+    align-items: center;
+    grid-template-columns: var(--shop-orders-cols);
   }
 
   .admin-shop-order__total {
@@ -494,5 +885,14 @@
   .admin-shop-order__actions:has(.admin-shop-order__confirm) {
     grid-column: 1 / -1;
     justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shop-orders__kpi,
+  .admin-shop-orders__tab,
+  .admin-shop-order,
+  .admin-shop-order__proof-pill {
+    transition: none;
   }
 }

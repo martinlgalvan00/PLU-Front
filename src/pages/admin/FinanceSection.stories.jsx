@@ -1,4 +1,5 @@
 import FinanceSection from './FinanceSection.jsx'
+import { AppConfigProvider } from '../../providers/AppConfigProvider.jsx'
 import '../../styles/pages/admin.css'
 import '../../styles/pages/admin-minimal.css'
 
@@ -214,9 +215,11 @@ function withReport(rows) {
     // Sin el shell, las reglas del panel (`.admin-shell ...`) no aplican y el
     // buscador y el selector de categoría se veían nativos en la captura.
     return (
-      <div className="admin-shell" style={{ background: 'var(--admin-canvas)', padding: '24px' }}>
-        <Story />
-      </div>
+      <AppConfigProvider>
+        <div className="admin-shell" style={{ background: 'var(--admin-canvas)', padding: '24px' }}>
+          <Story />
+        </div>
+      </AppConfigProvider>
     )
   }
 }

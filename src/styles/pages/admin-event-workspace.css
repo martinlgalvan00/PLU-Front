@@ -1,47 +1,47 @@
 /* =============================================
-   FICHA DEL EVENTO — CROMO LATERAL
-   Identidad (logo, nombre, estado) y navegación de la página del evento.
-   Reemplaza las tres capas de reglas que se habían apilado sobre
-   `.admin-event-workspace__sidebar-head` y `__nav`. El contenedor del
-   `__sidebar` (sticky, ancho, dock de guardado) sigue en admin-event-console.css.
-   Monocromo: la pestaña activa es un relleno suave en tinta, sin barras de color.
+   FICHA DEL EVENTO — CABECERA HORIZONTAL ÚNICA
+   Sin doble sidebar: identidad, estados y acciones viven en una cabecera
+   compacta arriba, y la navegación horizontal unificada debajo.
    ============================================= */
 
 .admin-event-workspace__sidebar-inner {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 18px;
+  gap: 0;
   min-height: 0;
   min-width: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: visible;
 }
 
 /* ---- Volver ---- */
 
 .admin-event-workspace__back {
   align-items: center;
-  align-self: flex-start;
   background: transparent;
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
   color: var(--admin-muted);
   cursor: pointer;
   display: inline-flex;
+  flex: none;
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
-  gap: 2px;
-  letter-spacing: 0.02em;
-  margin-left: -6px;
-  min-height: 32px;
-  padding: 0 8px 0 4px;
+  font-weight: 550;
+  gap: 3px;
+  letter-spacing: 0.01em;
+  min-height: 30px;
+  padding: 0 10px 0 6px;
   text-transform: none;
-  transition: color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
 .admin-event-workspace__back:hover {
+  background: var(--admin-row-hover);
+  border-color: var(--admin-hairline-strong);
   color: var(--admin-ink);
 }
 
@@ -53,58 +53,132 @@
 @media (pointer: coarse) {
   .admin-event-workspace__back {
     min-height: 44px;
+    padding: 0 14px 0 10px;
   }
 }
 
-/* ---- Identidad ---- */
+.admin-event-workspace__lead-sep {
+  background: var(--admin-hairline);
+  flex: none;
+  height: 22px;
+  width: 1px;
+}
+
+/* ---- Fila 1: Identidad + estados + acciones rápidas ---- */
 
 .admin-event-workspace__sidebar-head {
-  align-items: flex-start;
-  border-bottom: 1px solid var(--admin-hairline);
+  align-items: center;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-bottom: 18px;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  justify-content: space-between;
+  padding: 10px 20px 8px;
+}
+
+.admin-event-workspace__sidebar-lead {
+  align-items: center;
+  display: flex;
+  flex: 1 1 22rem;
+  gap: 12px;
+  min-width: 0;
+}
+
+.admin-event-workspace__sidebar-actions {
+  align-items: center;
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.admin-event-workspace__sidebar-actions .admin-event-bar {
+  margin-right: 0;
+  padding-bottom: 0;
+}
+
+.admin-event-workspace__sidebar-actions .admin-event-workspace__head-actions {
+  margin-left: 0;
+  padding-bottom: 0;
+}
+
+.admin-event-workspace__identity {
+  align-items: center;
+  display: grid;
+  flex: 1 1 auto;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+}
+
+.admin-event-workspace__identity .admin-event-mark--md {
+  border-radius: 10px;
+  height: 38px;
+  width: 38px;
+}
+
+.admin-event-workspace__identity-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-event-workspace__title-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
 }
 
 .admin-event-workspace__mark {
-  margin-bottom: 6px;
+  margin-bottom: 0;
 }
 
 .admin-event-workspace__title {
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
-  font-size: 22px;
+  font-size: 16.5px;
   font-weight: 700;
   hyphens: none;
   letter-spacing: -0.025em;
-  line-height: 1.12;
+  line-height: 1.2;
   margin: 0;
   overflow-wrap: break-word;
 }
 
+.admin-event-workspace__status-pills {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .admin-event-workspace__sidebar-head .status-pill {
-  align-self: flex-start;
+  align-self: center;
 }
 
 .admin-event-workspace__sale {
   --sale-accent: var(--admin-muted);
   align-items: center;
-  align-self: flex-start;
-  background: none;
-  border: 0;
-  color: var(--admin-ink);
+  background: color-mix(in srgb, var(--sale-accent) 11%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sale-accent) 28%, transparent);
+  border-radius: 999px;
+  color: var(--sale-accent);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  gap: 7px;
-  line-height: 1.3;
-  margin-block: -12px;
-  min-height: 44px;
-  padding: 0;
+  font-size: 11px;
+  font-weight: 650;
+  gap: 5px;
+  line-height: 1.2;
+  min-height: 24px;
+  padding: 2px 9px;
   text-align: left;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
 .admin-event-workspace__sale.is-on_sale {
@@ -124,16 +198,15 @@
 }
 
 .admin-event-workspace__sale-dot {
-  background: var(--sale-accent);
+  background: currentColor;
   border-radius: 50%;
   flex: none;
-  height: 7px;
-  width: 7px;
+  height: 6px;
+  width: 6px;
 }
 
 .admin-event-workspace__sale:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--sale-accent) 18%, transparent);
 }
 
 .admin-event-workspace__sale:focus-visible {
@@ -143,29 +216,27 @@
 
 .admin-event-workspace__site {
   align-items: center;
-  align-self: flex-start;
-  background: none;
-  border: 0;
-  border-radius: 4px;
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
   color: var(--admin-ink);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  gap: 6px;
-  line-height: 1.3;
-  margin: 0;
-  /* Área táctil de 44px sin agrandar la línea: el padding se compensa. */
-  margin-block: -12px;
-  min-height: 44px;
-  padding: 0;
+  gap: 5px;
+  line-height: 1.2;
+  min-height: 24px;
+  padding: 2px 9px;
   text-align: left;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
 .admin-event-workspace__site:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  border-color: var(--admin-hairline-strong);
 }
 
 .admin-event-workspace__site:focus-visible {
@@ -178,102 +249,129 @@
 }
 
 .admin-event-workspace__site.is-construction {
+  background: color-mix(in srgb, var(--color-brand-gold) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-brand-gold) 30%, transparent);
   color: var(--color-brand-gold);
 }
 
 .admin-event-workspace__featured {
   align-items: center;
+  background: color-mix(in srgb, var(--color-brand-gold) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 26%, transparent);
+  border-radius: 999px;
   color: var(--admin-ink);
   display: inline-flex;
-  font-size: 11px;
-  font-weight: 600;
-  gap: 5px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  font-weight: 650;
+  gap: 4px;
+  letter-spacing: 0.06em;
+  min-height: 24px;
+  padding: 2px 8px;
   text-transform: uppercase;
 }
 
+.admin-event-workspace__featured--nav {
+  background: transparent;
+  border-color: var(--admin-hairline);
+  color: var(--admin-muted);
+}
+
 .admin-event-workspace__featured svg {
+  color: var(--color-brand-gold);
   fill: currentColor;
 }
 
 .admin-event-workspace__meta {
   color: var(--admin-muted);
   display: block;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 1.3;
   margin: 0;
   max-width: 100%;
 }
 
 .admin-event-workspace__meta-item {
   display: block;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* ---- Navegación ---- */
+/* ---- Fila 2: Navegación horizontal única ---- */
 
 .admin-event-workspace__nav {
+  -webkit-overflow-scrolling: touch;
+  align-items: center;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 0 20px;
+  position: relative;
+  scrollbar-width: none;
+}
+
+.admin-event-workspace__nav::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-event-workspace__nav-label {
-  border-top: 1px solid var(--admin-hairline);
-  color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  margin: 14px 0 4px;
-  padding: 14px 12px 0;
-  text-transform: uppercase;
+  align-self: center;
+  border-left: 1px solid var(--admin-hairline-strong);
+  border-top: 0;
+  flex: none;
+  font-size: 0;
+  height: 16px;
+  margin: 0 8px;
+  padding: 0;
 }
 
 .admin-event-workspace__nav-group {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+  display: contents;
 }
 
 .admin-event-workspace__nav-item {
   align-items: center;
   background: transparent;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   color: var(--admin-muted);
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
+  flex: 0 0 auto;
   font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  gap: 12px;
-  min-height: 40px;
-  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 550;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 11px;
+  position: relative;
   text-align: left;
+  white-space: nowrap;
+  z-index: 1;
   transition:
-    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
     color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
 .admin-event-workspace__nav-icon {
   flex: none;
-  opacity: 0.8;
+  opacity: 0.72;
 }
 
 .admin-event-workspace__nav-item-label {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
 .admin-event-workspace__nav-item:hover {
-  background: var(--admin-row-hover);
   color: var(--admin-ink);
 }
 
 .admin-event-workspace__nav-item.is-active {
-  background: var(--admin-brand-soft);
+  box-shadow: inset 0 -2px 0 var(--admin-ink);
   color: var(--admin-ink);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .admin-event-workspace__nav-item.is-active .admin-event-workspace__nav-icon {
@@ -298,17 +396,22 @@
 }
 
 .admin-event-workspace__nav-count {
-  background: transparent;
+  background: var(--admin-surface-muted);
   border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--admin-hairline-strong);
+  box-shadow: inset 0 0 0 1px var(--admin-hairline);
   color: var(--admin-text-secondary);
-  font-size: 11px;
+  font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1;
-  min-width: 20px;
-  padding: 4px 7px;
+  min-width: 18px;
+  padding: 3px 6px;
   text-align: center;
+}
+
+.admin-event-workspace__nav-item.is-active .admin-event-workspace__nav-count {
+  background: color-mix(in srgb, var(--admin-ink) 10%, transparent);
+  color: var(--admin-ink);
 }
 
 .admin-event-workspace__nav-item.has-error .admin-event-workspace__nav-count {
@@ -316,32 +419,22 @@
   color: var(--admin-status-danger);
 }
 
-/* ---- Indicador deslizante (useActiveIndicator) ----
-   Un solo fondo que viaja hasta la pestaña activa en vez de aparecer de golpe.
-   Sin medición (`data-indicator` ausente) no se dibuja y la pestaña conserva
-   su fondo propio: nunca queda la navegación sin marca. */
-
-.admin-event-workspace__nav {
-  position: relative;
-}
-
-.admin-event-workspace__nav > .admin-event-workspace__nav-item,
-.admin-event-workspace__nav-group > .admin-event-workspace__nav-item {
-  position: relative;
-  z-index: 1;
-}
+/* ---- Indicador deslizante horizontal (useActiveIndicator) ---- */
 
 .admin-event-workspace__nav-indicator {
-  background: var(--admin-brand-soft);
-  border-radius: 10px;
-  height: var(--indicator-h, 40px);
+  background: var(--admin-ink);
+  border-radius: 2px 2px 0 0;
+  bottom: 0;
+  height: 2px;
   left: 0;
   opacity: 0;
   pointer-events: none;
   position: absolute;
-  right: 0;
-  top: 0;
-  transform: translate3d(0, var(--indicator-y, 0), 0);
+  right: auto;
+  top: auto;
+  transform: translate3d(var(--indicator-x, 0), 0, 0) scaleX(var(--indicator-w, 0));
+  transform-origin: left center;
+  width: 1px;
 }
 
 .admin-event-workspace__nav[data-indicator] .admin-event-workspace__nav-indicator {
@@ -349,13 +442,11 @@
 }
 
 .admin-event-workspace__nav[data-indicator='ready'] .admin-event-workspace__nav-indicator {
-  transition:
-    transform var(--motion-base) var(--ease-cinematic),
-    height var(--motion-base) var(--ease-cinematic);
+  transition: transform var(--motion-base) var(--ease-cinematic);
 }
 
 .admin-event-workspace__nav[data-indicator] .admin-event-workspace__nav-item.is-active {
-  background: transparent;
+  box-shadow: none;
 }
 
 /* Los capítulos de Ventas viven en la tira del panel: el submenú queda en el
@@ -374,151 +465,166 @@
   color: var(--admin-ink);
 }
 
+/* ---- Especificaciones del evento (Datos): 2 columnas editoriales ---- */
+
+.admin-shell .admin-event-workspace__main-col.admin-event-workspace__main-col--basics,
+.admin-event-workspace__main-col.admin-event-workspace__main-col--basics {
+  align-items: start;
+  display: grid;
+  gap: 18px 22px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-event-workspace__basics-primary {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.admin-shell .admin-event-workspace__basics-primary > .admin-event-editor--embedded,
+.admin-event-workspace__basics-primary > .admin-event-editor--embedded {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  max-height: none;
+  min-height: auto;
+  min-width: 0;
+  overflow: visible;
+  width: 100%;
+}
+
+.admin-shell .admin-event-workspace__basics-primary .admin-event-form--editor,
+.admin-event-workspace__basics-primary .admin-event-form--editor {
+  border-right: 0;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: auto;
+  width: 100%;
+}
+
+.admin-event-workspace__basics-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+@media (min-width: 1020px) {
+  .admin-shell .admin-event-workspace__main-col.admin-event-workspace__main-col--basics:has(> .admin-event-workspace__basics-aside),
+  .admin-event-workspace__main-col.admin-event-workspace__main-col--basics:has(> .admin-event-workspace__basics-aside) {
+    grid-template-columns: minmax(0, 1.42fr) minmax(320px, 0.98fr);
+  }
+
+  .admin-event-workspace__basics-aside {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/* Tarjeta limpia para el editor de Datos (Identidad + Cuándo y dónde). */
+.admin-shell .admin-event-workspace__panel .admin-event-workspace__basics-primary .admin-event-editor--accordion .admin-event-form__body,
+.admin-shell .admin-event-workspace__basics-primary .admin-event-form__body,
+.admin-event-workspace__basics-primary .admin-event-form__body {
+  padding: 0;
+}
+
+.admin-shell .admin-event-workspace__basics-primary .admin-event-form__grid--basics,
+.admin-event-workspace__basics-primary .admin-event-form__grid--basics {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.admin-shell .admin-event-workspace__basics-primary .admin-event-form__cluster,
+.admin-event-workspace__basics-primary .admin-event-form__cluster {
+  border-top: 1px solid color-mix(in srgb, var(--admin-hairline) 80%, transparent);
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 14px;
+}
+
+.admin-shell .admin-event-workspace__basics-primary .admin-event-form__cluster-label,
+.admin-event-workspace__basics-primary .admin-event-form__cluster-label {
+  color: var(--admin-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 /* ---- Teléfono: cabecera compacta y pestañas con subrayado ---- */
 
 @media (max-width: 719px) {
-  .admin-event-workspace__sidebar-inner {
-    gap: 6px;
-    overflow: visible;
-  }
-
   .admin-event-workspace__sidebar-head {
-    align-items: center;
-    border-bottom: 0;
-    display: grid;
-    gap: 2px 12px;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    padding-bottom: 10px;
+    gap: 8px;
+    padding: 8px 14px 6px;
   }
 
-  .admin-event-workspace__mark {
-    grid-row: 1 / span 2;
-    margin: 0;
+  .admin-event-workspace__sidebar-lead {
+    flex-basis: 100%;
+    gap: 8px;
   }
 
-  .admin-event-workspace__title {
-    font-size: 18px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .admin-event-workspace__sidebar-head .status-pill {
-    grid-column: 2;
-  }
-
-  /* Debajo del estado, en la misma columna: en la tercera le quitaba ancho al
-     título. */
-  .admin-event-workspace__site,
-  .admin-event-workspace__sale {
-    grid-column: 2;
-  }
-
-  /* La estrella de la barra de acciones ya marca al evento principal. */
-  .admin-event-workspace__featured {
+  .admin-event-workspace__lead-sep {
     display: none;
   }
 
+  .admin-event-workspace__sidebar-actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  /* Las acciones bajan de línea: en una fila deslizable "Ocultar del sitio" y
+     "Cambiar fecha" quedaban fuera de vista, sin nada que avisara que existían. */
+  .admin-event-workspace__sidebar-actions .admin-event-bar {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    min-width: 0;
+    overflow-x: visible;
+  }
+
+  .admin-event-workspace__sidebar-actions .admin-event-workspace__head-actions {
+    flex: none;
+  }
+
+  .admin-event-workspace__title {
+    font-size: 15.5px;
+  }
+
+  .admin-event-workspace__featured,
   .admin-event-workspace__meta {
     display: none;
   }
 
-  .admin-event-workspace__sidebar-head .admin-event-bar {
-    grid-column: 1 / -1;
-    margin: 0;
-  }
-
   .admin-event-workspace__nav {
-    flex-direction: row;
-    gap: 0;
-    margin: 0 -14px;
-    overflow-x: auto;
     padding: 0 14px;
-    scrollbar-width: none;
-  }
-
-  .admin-event-workspace__nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .admin-event-workspace__nav-group {
-    display: contents;
-  }
-
-  /* En la tira horizontal el grupo se marca con una regla vertical. */
-  .admin-event-workspace__nav-label {
-    align-self: center;
-    border-left: 1px solid var(--admin-hairline-strong);
-    border-top: 0;
-    flex: none;
-    font-size: 0;
-    height: 18px;
-    margin: 0 6px;
-    padding: 0;
   }
 
   .admin-event-workspace__nav-item {
-    border-radius: 0;
-    flex: 0 0 auto;
     font-size: 13px;
     gap: 6px;
     min-height: 44px;
-    padding: 0 12px;
-    white-space: nowrap;
+    padding: 0 11px;
   }
 
   .admin-event-workspace__nav-icon {
     display: none;
   }
-
-  .admin-event-workspace__nav-item:hover {
-    background: transparent;
-  }
-
-  .admin-event-workspace__nav-item.is-active {
-    background: transparent;
-    box-shadow: inset 0 -2px 0 var(--admin-ink);
-  }
-
-  /* En la tira horizontal el indicador es el subrayado: 1px escalado al ancho
-     de la pestaña, así se mueve y se estira solo con `transform`. */
-  .admin-event-workspace__nav-indicator {
-    background: var(--admin-ink);
-    border-radius: 0;
-    bottom: 0;
-    height: 2px;
-    right: auto;
-    top: auto;
-    transform: translate3d(var(--indicator-x, 0), 0, 0) scaleX(var(--indicator-w, 0));
-    transform-origin: left center;
-    width: 1px;
-  }
-
-  .admin-event-workspace__nav[data-indicator] .admin-event-workspace__nav-item.is-active {
-    box-shadow: none;
-  }
 }
 
-/* Tira de capítulos (Venta, Evento): el mismo subrayado deslizante. */
+/* Tira de capítulos (Venta, Evento): pills segmentados limpios (sin subrayado duplicado). */
 .admin-event-workspace__chapters {
   position: relative;
 }
 
 .admin-event-workspace__chapters-indicator {
-  background: var(--admin-brand, var(--color-brand-celeste));
-  bottom: 0;
-  height: 2px;
-  left: 0;
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-  transform: translate3d(var(--indicator-x, 0), 0, 0) scaleX(var(--indicator-w, 0));
-  transform-origin: left center;
-  width: 1px;
-}
-
-.admin-event-workspace__chapters[data-indicator] .admin-event-workspace__chapters-indicator {
-  opacity: 1;
+  display: none;
 }
 
 /* No son destinos de la tira con snap (ver admin-event-console.css). */
@@ -527,21 +633,10 @@
   scroll-snap-align: none;
 }
 
-.admin-event-workspace__chapters[data-indicator='ready']
-  .admin-event-workspace__chapters-indicator {
-  transition: transform var(--motion-base) var(--ease-cinematic);
-}
-
-.admin-event-workspace__chapters[data-indicator] .admin-event-workspace__chapter.is-active {
-  box-shadow: inset 0 -2px 0 transparent;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .admin-event-workspace__back,
   .admin-event-workspace__nav-item,
-  .admin-event-workspace__nav[data-indicator='ready'] .admin-event-workspace__nav-indicator,
-  .admin-event-workspace__chapters[data-indicator='ready']
-    .admin-event-workspace__chapters-indicator {
+  .admin-event-workspace__nav[data-indicator='ready'] .admin-event-workspace__nav-indicator {
     transition: none;
   }
 }
@@ -861,50 +956,18 @@
   }
 }
 
-/* La tira de capítulos mide lo que mide la columna, no la ventana. Con el menú
-   global y el riel del evento abiertos, 1000px de ventana dejan ~500px de
-   columna: Cobro y Emitir quedaban fuera de vista, sin barra ni indicio (el
-   degradé de "hay más" sólo existía bajo 720px de ventana). Si los capítulos no
-   entran en una fila pasan a una segunda y se ven todos. */
+/* En contenedores angostos los pills de capítulos envuelven limpiamente sin
+   recortar opciones ni convertirlos en una grilla pesada. */
 .admin-event-workspace__toolbar--chapters {
   container: workspace-chapters / inline-size;
 }
 
-@container workspace-chapters (max-width: 880px) {
+@container workspace-chapters (max-width: 760px) {
   .admin-event-workspace__toolbar .admin-event-workspace__chapters {
     -webkit-mask-image: none;
     animation: none;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+    flex-wrap: wrap;
     mask-image: none;
     overflow: visible;
-  }
-
-  .admin-event-workspace__toolbar .admin-event-workspace__chapters-indicator {
-    display: none;
-  }
-
-  .admin-event-workspace__toolbar .admin-event-workspace__chapters > .admin-event-workspace__chapter {
-    border-bottom: 1px solid var(--admin-hairline, var(--color-border-subtle));
-    border-left: 0;
-    min-width: 0;
-    padding: 10px 8px;
-    width: auto;
-  }
-
-  .admin-event-workspace__toolbar
-    .admin-event-workspace__chapters[data-indicator]
-    > .admin-event-workspace__chapter.is-active,
-  .admin-event-workspace__toolbar
-    .admin-event-workspace__chapters
-    > .admin-event-workspace__chapter.is-active {
-    box-shadow: inset 0 -2px 0 var(--admin-brand, var(--color-brand-celeste));
-  }
-}
-
-/* Si ni así entran en una fila, 4 + 3 en vez de 6 + una sola colgada. */
-@container workspace-chapters (max-width: 640px) {
-  .admin-event-workspace__toolbar .admin-event-workspace__chapters {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

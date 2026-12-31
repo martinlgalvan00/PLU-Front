@@ -29,6 +29,7 @@ import { createLaunchInterestRoutes } from './routes/launchInterest.js'
 import { createUiFlagsRoutes } from './routes/uiFlags.js'
 import { createDocumentRoutes } from './routes/documents.js'
 import { createExportRoutes } from './routes/exports.js'
+import { createDashboardRoutes } from './routes/dashboard.js'
 import { createTicketCredentialRoutes } from './routes/ticketCredentials.js'
 import { createContactRoutes } from './routes/contact.js'
 import { createShopRoutes } from './routes/shop.js'
@@ -343,6 +344,13 @@ export function createApp(deps = {}) {
   app.use(
     '/api/exports',
     createExportRoutes({
+      getPrisma: () => deps.prisma ?? getPrisma(),
+      getSupabaseAdmin: resolveSupabaseAdmin,
+    }),
+  )
+  app.use(
+    '/api/admin',
+    createDashboardRoutes({
       getPrisma: () => deps.prisma ?? getPrisma(),
       getSupabaseAdmin: resolveSupabaseAdmin,
     }),

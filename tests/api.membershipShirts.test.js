@@ -57,18 +57,19 @@ function supabaseDouble({ rpc, auditError = null } = {}) {
 }
 
 let server
-function start(supabase) {
+function start(supabase, { env = {}, brevo } = {}) {
   server = listen(
     createApp({
       prisma: { securityZone: { findUnique: vi.fn().mockResolvedValue(null) } },
       supabaseAdmin: supabase,
-      env: { ...process.env, NODE_ENV: 'test' },
+      env: { ...process.env, NODE_ENV: 'test', ...env },
+      ...(brevo ? { brevo } : {}),
     }),
   )
 }
-const call = (path, { headers = staffHeaders, body } = {}) =>
+const call = (path, { headers = staffHeaders, body, method = body ? 'PUT' : 'GET' } = {}) =>
   fetch(`${server.url}/api/athletes${path}`, {
-    method: body ? 'PUT' : 'GET',
+    method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -218,6 +219,90 @@ describe('API de remeras de afiliados', () => {
       expect.objectContaining({ p_season: null, p_all_seasons: true, p_include_contact: true }),
     )
     expect(supabase.audits[0].metadata).toMatchObject({ season: null, allSeasons: true })
+  })
+
+  describe('avisos por mail', () => {
+    const REMINDERS = '/admin/membership-shirts/reminders'
+    const post = (body = {}) => call(REMINDERS, { method: 'POST', body })
+    const pending = [
+      { athleteId: ATHLETE_ID, season: '2027', fullName: 'Ana', email: 'ana@plu.test', stage: 2 },
+    ]
+
+    it('el padrón informa los avisos y sigue andando sin la migración nueva', async () => {
+      const row = { athleteId: ATHLETE_ID, season: '2027', sent: 1 }
+      const rpc = (reminders) => async (name) =>
+        name === 'staff_list_membership_shirt_reminders'
+          ? reminders
+          : { data: { season: '2027', rows: [] }, error: null }
+      const brevo = { configured: true }
+      staff('admin.memberships.read')
+      start(supabaseDouble({ rpc: rpc({ data: [row], error: null }) }), {
+        brevo,
+        env: { MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED: 'true' },
+      })
+      const body = await (await call('/admin/membership-shirts')).json()
+      expect(body.reminders).toEqual({ available: true, automatic: true, rows: [row] })
+      await server.close()
+
+      const missing = { data: null, error: { code: 'PGRST202', message: 'x' } }
+      start(supabaseDouble({ rpc: rpc(missing) }), { brevo })
+      const old = await call('/admin/membership-shirts')
+      expect(old.status).toBe(200)
+      expect((await old.json()).reminders.available).toBe(false)
+    })
+
+    it('exige permiso de escritura y datos válidos', async () => {
+      const supabase = supabaseDouble()
+      start(supabase, { brevo: { configured: true } })
+      staff('admin.memberships.read')
+      expect((await post()).status).toBe(403)
+      staff('admin.memberships.write')
+      expect((await post({ athleteId: 'x' })).status).toBe(400)
+      expect(supabase.rpc).not.toHaveBeenCalled()
+    })
+
+    it('sin Brevo responde que no está configurado', async () => {
+      start(supabaseDouble(), { brevo: { configured: false } })
+      staff('admin.memberships.write')
+      const response = await post()
+      expect(response.status).toBe(503)
+      expect((await response.json()).code).toBe('MEMBERSHIP_SHIRT_MAIL_UNAVAILABLE')
+    })
+
+    it('pide el envío manual solo de esa persona y dice cuántos quedan', async () => {
+      const supabase = supabaseDouble({ rpc: async () => ({ data: [], error: null }) })
+      start(supabase, { brevo: { configured: true } })
+      staff('admin.memberships.write')
+      const response = await post({ season: '2027', athleteId: ATHLETE_ID })
+      expect(await response.json()).toEqual({ sent: 0, failed: 0, remaining: 0 })
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        'list_membership_shirt_reminders',
+        expect.objectContaining({
+          p_manual: true,
+          p_season: '2027',
+          p_athlete_id: ATHLETE_ID,
+        }),
+      )
+      expect(supabase.audits).toEqual([])
+    })
+
+    it('un envío fallido queda registrado, auditado y pendiente', async () => {
+      // El doble no tiene outbox: el envío falla antes de llegar a Brevo.
+      const supabase = supabaseDouble({ rpc: async () => ({ data: pending, error: null }) })
+      start(supabase, { brevo: { configured: true } })
+      staff('admin.memberships.write')
+      const response = await post()
+      expect(await response.json()).toEqual({ sent: 0, failed: 1, remaining: 1 })
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        'record_membership_shirt_reminder',
+        expect.objectContaining({ p_athlete_id: ATHLETE_ID, p_stage: 2, p_sent: false }),
+      )
+      expect(supabase.audits[0]).toMatchObject({
+        action: 'membership_shirts.reminded',
+        actor_id: 'u1:u1@plu.test',
+        metadata: { sent: 0, failed: 1 },
+      })
+    })
   })
 
   it('audita la exportación y no entrega datos si la auditoría falla', async () => {

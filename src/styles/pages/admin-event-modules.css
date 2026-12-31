@@ -10,76 +10,105 @@
 
 .admin-event-modules {
   display: grid;
-  gap: 28px;
-  max-width: 760px;
+  gap: 20px;
+  max-width: none;
+  width: 100%;
 }
 
 .admin-event-modules__head {
-  display: grid;
-  gap: 6px;
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  justify-content: space-between;
 }
 
 .admin-event-modules__title {
   color: var(--admin-ink);
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   margin: 0;
 }
 
 .admin-event-modules__lead {
   color: var(--admin-text-secondary);
-  font-size: 13.5px;
-  line-height: 1.5;
+  flex-basis: 100%;
+  font-size: 13px;
+  line-height: 1.45;
   margin: 0;
-  max-width: 62ch;
+  max-width: 72ch;
 }
 
 .admin-event-modules__summary {
-  color: var(--admin-muted);
-  display: flex;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-text-secondary);
+  display: inline-flex;
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
+  font-weight: 550;
   gap: 6px;
-  margin: 2px 0 0;
+  margin: 0;
+  padding: 4px 12px;
 }
 
 .admin-event-modules__group {
   display: grid;
+  gap: 10px;
 }
 
 .admin-event-modules__group-title {
-  border-bottom: 1px solid var(--admin-hairline-strong);
+  border-bottom: 0;
   color: var(--admin-muted);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  font-weight: 700;
+  letter-spacing: 0.09em;
   margin: 0;
-  padding: 0 0 10px;
+  padding: 0;
   text-transform: uppercase;
 }
 
 .admin-event-modules__list {
+  align-items: start;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-/* ---- Fila ---- */
+@media (min-width: 860px) {
+  .admin-event-modules__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- Tarjeta de módulo ---- */
 
 .admin-event-module {
-  border-bottom: 1px solid var(--admin-hairline);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  padding: 14px 16px;
+  transition: border-color var(--motion-fast) var(--ease-standard);
+}
+
+.admin-event-module.is-on {
+  border-color: color-mix(in srgb, var(--admin-brand) 28%, var(--admin-hairline));
 }
 
 .admin-event-module__row {
   align-items: center;
   display: grid;
-  gap: 14px;
+  gap: 12px;
   grid-template-columns: 32px minmax(0, 1fr) auto;
-  min-height: 68px;
-  padding: 14px 0;
+  min-height: 44px;
+  padding: 0;
 }
 
 .admin-event-module__icon {
@@ -210,12 +239,14 @@
   overflow: hidden;
 }
 
-/* Alineado con el título: ícono (32) + separación (14). */
+/* Detalle del módulo a ancho completo de la tarjeta, con divisor fino. */
 .admin-event-module__detail-body {
+  border-top: 1px solid color-mix(in srgb, var(--admin-hairline) 75%, transparent);
   display: grid;
-  gap: 12px;
+  gap: 10px;
   justify-items: start;
-  padding: 0 0 18px 46px;
+  margin-top: 12px;
+  padding: 12px 0 0;
 }
 
 .admin-event-module__detail-body:empty {

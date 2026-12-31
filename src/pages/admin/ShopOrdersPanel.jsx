@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ExternalLink, RefreshCw, Search, ShoppingBag, X } from 'lucide-react'
+import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
@@ -10,6 +12,7 @@ import {
   fulfillShopOrder,
   resolveShopOrderRefund,
 } from '../../services/shopService.js'
+import { filterShopOrders, summarizeShopOrders } from '../../../shared/shopOrdersSummary.js'
 import '../../styles/pages/admin-shop-orders.css'
 
 const FILTERS = ['all', 'pendiente', 'aprobado', 'cancelado', 'vencido']
@@ -83,7 +86,7 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
       <div className="admin-shop-order__identity">
         <div className="admin-shop-order__head">
           <strong className="admin-shop-order__ref">{order.reference}</strong>
-          <span className="admin-shop-order__status">
+          <span className="admin-shop-order__status" data-status={status}>
             <span className="admin-shop-order__dot" aria-hidden />
             {t(`${k}.status.${status}`)}
           </span>
@@ -110,8 +113,8 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
       <ul className="admin-shop-order__items">
         {order.items.map((item) => (
           <li key={`${item.productId ?? item.title}-${item.sizeLabel ?? ''}`}>
-            {item.quantity} × {item.title}
-            {item.sizeLabel ? ` · ${item.sizeLabel}` : ''}
+            <span className="admin-shop-order__qty">{item.quantity}×</span> {item.title}
+            {item.sizeLabel ? <span className="admin-shop-order__size"> · {item.sizeLabel}</span> : ''}
           </li>
         ))}
       </ul>
@@ -121,8 +124,9 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
       <div className="admin-shop-order__actions">
         {order.paymentMethod === 'bank_transfer' && pending ? (
           order.hasProof ? (
-            <button type="button" className="admin-shop-order__link" onClick={openProof}>
+            <button type="button" className="admin-shop-order__proof-pill" onClick={openProof}>
               {t(`${k}.proof`)}
+              <ExternalLink size={12} aria-hidden />
             </button>
           ) : (
             <span className="admin-shop-order__muted">{t(`${k}.proofMissing`)}</span>
@@ -137,7 +141,7 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
                 name: order.buyerName,
               })}
             </p>
-            <Button disabled={busy} onClick={() => run(() => approveShopOrder(order.id))}>
+            <Button disabled={busy} className="btn--small" onClick={() => run(() => approveShopOrder(order.id))}>
               {t(`${k}.approve`)}
             </Button>
             <button
@@ -163,6 +167,7 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
             </label>
             <Button
               variant="outline"
+              className="btn--small"
               disabled={busy}
               onClick={() => run(() => cancelShopOrder(order.id, reason))}
             >
@@ -181,12 +186,16 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
         {!confirming ? (
           <>
             {canApprove && pending ? (
-              <Button disabled={busy} onClick={() => setConfirming('approve')}>
+              <Button disabled={busy} className="btn--small" onClick={() => setConfirming('approve')}>
                 {t(`${k}.approve`)}
               </Button>
             ) : null}
             {canEdit && order.status === 'aprobado' && !order.fulfilledAt ? (
-              <Button disabled={busy} onClick={() => run(() => fulfillShopOrder(order.id))}>
+              <Button
+                disabled={busy}
+                className="btn--small"
+                onClick={() => run(() => fulfillShopOrder(order.id))}
+              >
                 {t(`${k}.fulfill`)}
               </Button>
             ) : null}
@@ -241,11 +250,19 @@ function OrderRow({ canEdit, locale, onChanged, order, t }) {
   )
 }
 
-function OrdersEmpty({ lead, title }) {
+function OrdersEmpty({ actionLabel, lead, onAction, title }) {
   return (
     <div className="admin-shop-orders__empty">
+      <span className="admin-shop-orders__empty-icon" aria-hidden="true">
+        <ShoppingBag size={20} strokeWidth={1.6} />
+      </span>
       <p className="admin-shop-orders__empty-title">{title}</p>
       <p className="admin-shop-orders__empty-lead">{lead}</p>
+      {actionLabel && onAction ? (
+        <Button type="button" variant="ghost" className="btn--small" onClick={onAction}>
+          {actionLabel}
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -256,14 +273,19 @@ export default function ShopOrdersPanel({ canEdit }) {
   const k = 'admin.shop.orders'
   const [orders, setOrders] = useState([])
   const [state, setState] = useState('loading') // loading | ready | error
+  const [refreshing, setRefreshing] = useState(false)
   const [filter, setFilter] = useState('pendiente')
+  const [query, setQuery] = useState('')
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (silent) setRefreshing(true)
     try {
       setOrders(await fetchAdminShopOrders())
       setState('ready')
     } catch {
       setState((current) => (current === 'ready' ? current : 'error'))
+    } finally {
+      setRefreshing(false)
     }
   }, [])
 
@@ -272,15 +294,10 @@ export default function ShopOrdersPanel({ canEdit }) {
     void load()
   }, [load])
 
-  const counts = useMemo(
-    () => ({
-      pendiente: orders.filter((order) => order.status === 'pendiente').length,
-    }),
-    [orders],
-  )
+  const summary = useMemo(() => summarizeShopOrders(orders), [orders])
   const visible = useMemo(
-    () => (filter === 'all' ? orders : orders.filter((order) => order.status === filter)),
-    [filter, orders],
+    () => filterShopOrders(orders, { status: filter, query }),
+    [filter, orders, query],
   )
 
   const replaceOrder = useCallback((next) => {
@@ -290,60 +307,167 @@ export default function ShopOrdersPanel({ canEdit }) {
 
   if (state === 'loading') {
     return (
-      <p className="admin-shop__state" role="status">
-        {t(`${k}.loading`)}
-      </p>
+      <div className="admin-shop-orders__loading" role="status">
+        <span className="plu-spinner" aria-hidden="true" />
+        <p>{t(`${k}.loading`)}</p>
+      </div>
     )
   }
   if (state === 'error') {
     return (
       <div className="admin-shop__state admin-shop__state--error" role="alert">
         <p>{t(`${k}.loadError`)}</p>
-        <Button variant="outline" onClick={() => void load()}>
+        <Button variant="outline" className="btn--small" onClick={() => void load()}>
           {t(`${k}.retry`)}
         </Button>
       </div>
     )
   }
 
+  const trimmedQuery = query.trim()
+
   return (
     <div className="admin-shop-orders">
-      <div className="admin-shop-orders__bar">
-        <div className="admin-shop__filters" role="group" aria-label={t(`${k}.filterAria`)}>
-          {FILTERS.map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`admin-shop__filter${filter === value ? ' is-active' : ''}`}
-              aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-            >
-              {value === 'all' ? t(`${k}.filterAll`) : t(`${k}.status.${value}`)}
-            </button>
-          ))}
+      <div className="admin-shop-orders__intro">
+        <p className="admin-shop-orders__subtitle">{t(`${k}.subtitle`)}</p>
+        <div className="admin-shop-orders__intro-meta">
+          <p className="admin-shop__pulse" aria-live="polite">
+            {t(`${k}.pendingCount`, { count: summary.counts.pendiente })}
+          </p>
+          <AdminIconButton
+            className={refreshing ? 'is-spinning' : ''}
+            disabled={refreshing}
+            icon={RefreshCw}
+            label={refreshing ? t(`${k}.refreshing`) : t(`${k}.refresh`)}
+            onClick={() => void load({ silent: true })}
+            variant="ghost"
+          />
         </div>
-        <p className="admin-shop__pulse" aria-live="polite">
-          {t(`${k}.pendingCount`, { count: counts.pendiente })}
-        </p>
+      </div>
+
+      <div className="admin-shop-orders__kpis" role="group" aria-label={t(`${k}.kpiAria`)}>
+        <button
+          type="button"
+          className={`admin-shop-orders__kpi${filter === 'all' ? ' is-selected' : ''}`}
+          onClick={() => setFilter('all')}
+        >
+          <span className="admin-shop-orders__kpi-label">{t(`${k}.kpiTotal`)}</span>
+          <strong className="admin-shop-orders__kpi-value">{summary.total}</strong>
+        </button>
+        <button
+          type="button"
+          className={`admin-shop-orders__kpi${filter === 'pendiente' ? ' is-selected' : ''}${
+            summary.counts.pendiente > 0 ? ' has-attention' : ''
+          }`}
+          onClick={() => setFilter('pendiente')}
+        >
+          <span className="admin-shop-orders__kpi-label">{t(`${k}.kpiPending`)}</span>
+          <strong className="admin-shop-orders__kpi-value">{summary.counts.pendiente}</strong>
+        </button>
+        <div className="admin-shop-orders__kpi admin-shop-orders__kpi--static">
+          <span className="admin-shop-orders__kpi-label">{t(`${k}.kpiCollected`)}</span>
+          <strong className="admin-shop-orders__kpi-value">
+            {money(summary.collectedAmount, locale)}
+          </strong>
+        </div>
+        <button
+          type="button"
+          className={`admin-shop-orders__kpi${filter === 'aprobado' ? ' is-selected' : ''}`}
+          onClick={() => setFilter('aprobado')}
+        >
+          <span className="admin-shop-orders__kpi-label">{t(`${k}.kpiToFulfill`)}</span>
+          <strong className="admin-shop-orders__kpi-value">{summary.pendingFulfillment}</strong>
+        </button>
+      </div>
+
+      <div className="admin-shop-orders__bar">
+        <div
+          className="admin-shop-orders__tabs"
+          role="group"
+          aria-label={t(`${k}.filterAria`)}
+        >
+          {FILTERS.map((value) => {
+            const label = value === 'all' ? t(`${k}.filterAll`) : t(`${k}.status.${value}`)
+            const count = summary.counts[value] ?? 0
+            return (
+              <button
+                key={value}
+                type="button"
+                className={`admin-shop-orders__tab${filter === value ? ' is-active' : ''}`}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+                <span className="admin-shop-orders__tab-count" aria-hidden="true">
+                  {count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+
+        <label className="admin-shop-orders__search">
+          <Search size={15} aria-hidden />
+          <span className="visually-hidden">{t(`${k}.searchLabel`)}</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t(`${k}.searchPlaceholder`)}
+          />
+          {trimmedQuery ? (
+            <button
+              type="button"
+              className="admin-shop-orders__search-clear"
+              aria-label={t(`${k}.clearSearch`)}
+              onClick={() => setQuery('')}
+            >
+              <X size={14} aria-hidden />
+            </button>
+          ) : null}
+        </label>
       </div>
 
       {orders.length === 0 ? (
         <OrdersEmpty title={t(`${k}.empty`)} lead={t(`${k}.emptyLead`)} />
       ) : visible.length === 0 ? (
-        <OrdersEmpty title={t(`${k}.emptyFilter`)} lead={t(`${k}.emptyLead`)} />
+        trimmedQuery ? (
+          <OrdersEmpty
+            title={t(`${k}.emptySearch`)}
+            lead={t(`${k}.emptyLead`)}
+            actionLabel={t(`${k}.clearSearch`)}
+            onAction={() => setQuery('')}
+          />
+        ) : (
+          <OrdersEmpty
+            title={t(`${k}.emptyFilter`)}
+            lead={t(`${k}.emptyFilterHasOrders`, { total: orders.length })}
+            actionLabel={filter !== 'all' ? t(`${k}.showAll`) : null}
+            onAction={filter !== 'all' ? () => setFilter('all') : null}
+          />
+        )
       ) : (
-        <ul className="admin-shop-orders__list">
-          {visible.map((order) => (
-            <OrderRow
-              key={order.id}
-              canEdit={canEdit}
-              locale={locale}
-              order={order}
-              t={t}
-              onChanged={replaceOrder}
-            />
-          ))}
-        </ul>
+        <div className="admin-shop-orders__surface">
+          <div className="admin-shop-orders__head" aria-hidden="true">
+            <span>{t(`${k}.colOrder`)}</span>
+            <span>{t(`${k}.colBuyer`)}</span>
+            <span>{t(`${k}.colItems`)}</span>
+            <span className="is-num">{t(`${k}.colTotal`)}</span>
+            <span className="is-end">{t(`${k}.colActions`)}</span>
+          </div>
+          <ul className="admin-shop-orders__list">
+            {visible.map((order) => (
+              <OrderRow
+                key={order.id}
+                canEdit={canEdit}
+                locale={locale}
+                order={order}
+                t={t}
+                onChanged={replaceOrder}
+              />
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   )

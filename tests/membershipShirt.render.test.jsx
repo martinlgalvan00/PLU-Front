@@ -277,6 +277,78 @@ describe('remeras en el panel', () => {
     expect((await screen.findAllByText('No se pudieron cargar las remeras.')).length).toBe(1)
   })
 
+  describe('avisos por mail', () => {
+    const reminder = { season: '2027', sent: 0, lastSentAt: null, undeliverable: false }
+    const pending = (athleteId, fullName) => ({
+      ...ROSTER.rows[0],
+      athleteId,
+      fullName,
+      shirtId: null,
+      size: null,
+    })
+    const WITH_REMINDERS = {
+      ...ROSTER,
+      rows: [pending('a1', 'Ana Torres'), pending('a2', 'Beto Luna'), pending('a3', 'Caro Paz')],
+      reminders: {
+        available: true,
+        automatic: false,
+        rows: [
+          { ...reminder, athleteId: 'a1', canSend: true },
+          { ...reminder, athleteId: 'a2', canSend: true },
+          { ...reminder, athleteId: 'a3', canSend: false, undeliverable: true },
+        ],
+      },
+    }
+    const posts = (api) => api.mock.calls.filter(([, init]) => init?.method === 'POST')
+
+    it('pide confirmación y manda por tandas hasta terminar', async () => {
+      const batches = [
+        { sent: 1, remaining: 1 },
+        { sent: 1, remaining: 0 },
+      ]
+      const api = stubApi((_url, body) => [200, body ? batches.shift() : WITH_REMINDERS])
+      mount(<MembershipShirtsPanel canManage onBack={() => {}} />)
+      expect(await screen.findByText('Sin talle elegido: 3')).toBeTruthy()
+      expect(screen.getByText('Sin mail válido: 1')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Avisar por mail' }))
+      expect(screen.getByText(/Mails: 2\./)).toBeTruthy()
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancelar' }))
+      expect(posts(api)).toHaveLength(0)
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar mails' }))
+      expect(await screen.findByText('Avisos enviados: 2.')).toBeTruthy()
+      expect(posts(api)).toHaveLength(2)
+      expect(JSON.parse(posts(api)[0][1].body)).toEqual({ season: '2027' })
+    })
+
+    it('corta si una tanda no logra enviar ninguno y dice cuántos faltaron', async () => {
+      const api = stubApi((_url, body) => [200, body ? { sent: 0, remaining: 2 } : WITH_REMINDERS])
+      mount(<MembershipShirtsPanel canManage onBack={() => {}} />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Avisar por mail' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Enviar mails' }))
+      expect(await screen.findByText(/No salieron: 2\./)).toBeTruthy()
+      expect(posts(api)).toHaveLength(1)
+    })
+
+    it('avisa a una sola persona y no ofrece hacerlo sin mail válido', async () => {
+      const api = stubApi((_url, body) => [200, body ? { sent: 1, remaining: 0 } : WITH_REMINDERS])
+      mount(<MembershipShirtsPanel canManage onBack={() => {}} />)
+      const [remind] = await screen.findAllByRole('button', {
+        name: 'Avisar por mail a Beto Luna',
+      })
+      expect(screen.queryByRole('button', { name: 'Avisar por mail a Caro Paz' })).toBeNull()
+      fireEvent.click(remind)
+      expect(await screen.findByText('Aviso enviado a Beto Luna.')).toBeTruthy()
+      expect(JSON.parse(posts(api)[0][1].body)).toEqual({ season: '2027', athleteId: 'a2' })
+    })
+
+    it('en solo lectura muestra el estado sin permitir enviar', async () => {
+      stubApi(() => [200, WITH_REMINDERS])
+      mount(<MembershipShirtsPanel onBack={() => {}} />)
+      expect(await screen.findByText('Sin talle elegido: 3')).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /Avisar por mail/ })).toBeNull()
+    })
+  })
+
   it('en solo lectura no ofrece acciones', async () => {
     stubApi(() => [200, ROSTER])
     mount(<MembershipShirtsPanel onBack={() => {}} />)

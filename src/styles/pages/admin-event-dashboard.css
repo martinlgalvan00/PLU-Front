@@ -1,55 +1,262 @@
 /* =============================================
    RESUMEN DEL EVENTO
-   Hasta tres cifras en una franja con hairlines (sin cajas ni íconos decorativos), un
-   acceso a la página pública y, en el rail, la operación como lista de filas.
-   Sin barras de progreso: la ocupación es una cifra con su porcentaje.
+   Tablero ejecutivo propio del evento: algoritmo de salud (5 pilares + próxima
+   acción), tarjetas KPI con filete, embudo de conversión y rail derecho
+   enmarcado con la misma gramática visual del Resumen global.
    ============================================= */
 
 .admin-event-dashboard {
   display: grid;
-  gap: var(--space-xl);
-  padding: 8px 0 0;
+  gap: 14px;
+  padding: 0;
 }
 
-.admin-event-dashboard__figures {
-  border-block: 1px solid var(--admin-hairline-strong);
+/* ---- Algoritmo de salud del evento ---- */
+
+.admin-event-intel {
+  --intel-tone: var(--admin-muted, #64748b);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
   display: grid;
-  gap: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.admin-event-intel--success {
+  --intel-tone: var(--admin-status-success, #16a34a);
+}
+
+.admin-event-intel--warning {
+  --intel-tone: var(--admin-status-warning, #d97706);
+}
+
+.admin-event-intel--info {
+  --intel-tone: var(--color-brand-celeste, #3b82f6);
+}
+
+.admin-event-intel--gold {
+  --intel-tone: var(--color-brand-gold, #c9a227);
+}
+
+.admin-event-intel__top {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  justify-content: space-between;
+}
+
+.admin-event-intel__headline {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 7px;
+  min-width: 0;
+}
+
+.admin-event-intel__eyebrow {
+  align-items: center;
+  color: var(--admin-muted);
+  display: inline-flex;
+  font-size: 10px;
+  font-weight: 700;
+  gap: 6px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.admin-event-intel__score-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.admin-event-intel__stage {
+  align-items: center;
+  background: color-mix(in srgb, var(--intel-tone) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--intel-tone) 28%, transparent);
+  border-radius: 999px;
+  color: var(--intel-tone);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 650;
+  gap: 6px;
+  padding: 3px 10px;
+}
+
+.admin-event-intel__stage-dot {
+  background: currentColor;
+  border-radius: 50%;
+  height: 7px;
+  width: 7px;
+}
+
+.admin-event-intel__score {
+  align-items: baseline;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.admin-event-intel__score strong {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.admin-event-intel__score small {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
+
+.admin-event-intel__bar {
+  background: color-mix(in srgb, var(--admin-ink) 9%, transparent);
+  border-radius: 999px;
+  display: block;
+  height: 4px;
+  max-width: 320px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.admin-event-intel__bar-fill {
+  background: var(--intel-tone);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.admin-event-intel__cta {
+  align-items: center;
+  background: var(--admin-action);
+  border: 0;
+  border-radius: 9px;
+  color: var(--admin-on-action);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  white-space: nowrap;
+  transition: opacity 150ms var(--ease-out, ease);
+}
+
+.admin-event-intel__cta:hover {
+  opacity: 0.9;
+}
+
+.admin-event-intel__cta:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+.admin-event-intel__pillars {
+  border-top: 1px solid var(--admin-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 12px 0 0;
+}
+
+.admin-event-intel__pillar {
+  align-items: center;
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 999px;
+  color: var(--admin-text-secondary);
+  display: inline-flex;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 10px 2px 7px;
+}
+
+button.admin-event-intel__pillar {
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out, ease),
+    border-color 150ms var(--ease-out, ease),
+    color 150ms var(--ease-out, ease);
+}
+
+button.admin-event-intel__pillar:hover {
+  background: var(--admin-row-hover);
+  border-color: var(--admin-hairline-strong);
+  color: var(--admin-ink);
+}
+
+.admin-event-intel__pillar-dot {
+  align-items: center;
+  background: var(--admin-muted);
+  border-radius: 50%;
+  color: #fff;
+  display: inline-flex;
+  flex: none;
+  height: 14px;
+  justify-content: center;
+  width: 14px;
+}
+
+.admin-event-intel__pillar-dot.is-ok {
+  background: var(--admin-status-success, #16a34a);
+}
+
+.admin-event-intel__pillar-dot.is-warn {
+  background: var(--admin-status-warning, #d97706);
+}
+
+.admin-event-intel__pillar-dot.is-danger {
+  background: var(--admin-status-danger, #d64545);
+}
+
+/* ---- Tarjetas KPI del evento ---- */
+
+.admin-event-dashboard__figures {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   margin: 0;
 }
 
-.admin-event-dashboard__figures--ops {
-  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
-}
-
-/* Meet sin entradas de público: una sola cifra, la que importa. */
 .admin-event-dashboard__figures--single {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Inscriptos manda: un escalón más grande que el resto. */
-.admin-event-dashboard__figure--lead dd strong {
-  font-size: clamp(36px, 4.2vw, 48px);
-}
-
 .admin-event-dashboard__figure {
-  display: grid;
-  gap: 8px;
   align-content: start;
-  padding: 22px 16px 22px 0;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
 }
 
-.admin-event-dashboard__figure + .admin-event-dashboard__figure {
-  border-left: 1px solid var(--admin-hairline);
-  padding-left: 20px;
+.admin-event-dashboard__figure--attention {
+  border-color: color-mix(in srgb, var(--admin-status-warning, #d97706) 34%, var(--admin-hairline));
+}
+
+.admin-event-dashboard__figure--attention dd strong {
+  color: var(--admin-status-warning, #d97706);
 }
 
 .admin-event-dashboard__figure dt {
   color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
 }
 
@@ -63,63 +270,161 @@
 .admin-event-dashboard__figure dd strong {
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
-  font-size: clamp(30px, 3.4vw, 40px);
+  font-size: clamp(24px, 2.5vw, 30px);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
 }
 
 .admin-event-dashboard__figure dd span {
   color: var(--admin-muted);
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 500;
+}
+
+.admin-event-dashboard__meter {
+  background: color-mix(in srgb, var(--admin-ink) 9%, transparent);
+  border-radius: 999px;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.admin-event-dashboard__meter-fill {
+  background: var(--color-brand-celeste, #74acdf);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.admin-event-dashboard__meter-fill.is-high {
+  background: var(--color-brand-gold, #c9a227);
+}
+
+.admin-event-dashboard__meter-fill.is-full {
+  background: var(--admin-status-danger, #d64545);
 }
 
 .admin-event-dashboard__figure small {
   color: var(--admin-muted);
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
-@media (max-width: 899px) {
-  .admin-event-dashboard__figures--ops:not(.admin-event-dashboard__figures--single) {
-    grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 1fr));
+/* ---- Embudo del evento ---- */
+
+.admin-event-funnel {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: grid;
+  gap: 12px;
+  padding: 15px 18px;
+}
+
+.admin-event-funnel__head {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  justify-content: space-between;
+}
+
+.admin-event-funnel__head span {
+  color: var(--admin-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.admin-event-funnel__head small {
+  color: var(--admin-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.admin-event-funnel__steps {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 640px) {
+  .admin-event-funnel__steps {
+    grid-template-columns: 1fr;
   }
 }
 
-@media (max-width: 599px) {
-  .admin-event-dashboard__figures,
-  .admin-event-dashboard__figures--ops {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.admin-event-funnel__steps li {
+  display: grid;
+  gap: 5px;
+}
 
-  .admin-event-dashboard__figure,
-  .admin-event-dashboard__figure + .admin-event-dashboard__figure {
-    border-left: 0;
-    padding: 18px 0;
-  }
+.admin-event-funnel__label {
+  color: var(--admin-muted);
+  font-size: 12px;
+}
 
-  .admin-event-dashboard__figure + .admin-event-dashboard__figure {
-    border-top: 1px solid var(--admin-hairline);
-  }
+.admin-event-funnel__steps strong {
+  color: var(--admin-ink);
+  font-family: var(--font-display, var(--font-family));
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.admin-event-funnel__steps strong small {
+  color: var(--admin-muted);
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.admin-event-funnel__bar {
+  background: color-mix(in srgb, var(--admin-ink) 9%, transparent);
+  border-radius: 999px;
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.admin-event-funnel__bar > span {
+  background: var(--color-brand-celeste, #74acdf);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+}
+
+.admin-event-funnel__bar--ok > span {
+  background: var(--admin-status-success, #16a34a);
 }
 
 /* ---- Página pública ---- */
 
 .admin-event-dashboard__public {
   align-items: center;
-  border-bottom: 1px solid var(--admin-hairline);
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
   color: var(--admin-ink);
   display: flex;
-  font-size: 14px;
-  font-weight: 500;
-  gap: 12px;
-  margin-top: calc(var(--space-xl) * -1 + 8px);
-  min-height: 56px;
-  padding: 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 16px;
   text-decoration: none;
-  transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
 }
 
 .admin-event-dashboard__public span {
@@ -132,35 +437,37 @@
 
 .admin-event-dashboard__public:hover {
   background: var(--admin-row-hover);
+  border-color: var(--admin-hairline-strong);
 }
 
 .admin-event-dashboard__public:focus-visible {
   outline: 2px solid var(--admin-focus);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
-/* ---- Rail: operación como lista de filas ---- */
+/* ---- Rail derecho: tarjetas coherentes con filete ---- */
 
 .admin-event-workspace__card {
-  background: none;
-  border: 0;
-  border-radius: 0;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
   box-shadow: none;
-  padding: 0;
+  padding: 14px 16px;
 }
 
 .admin-event-workspace__card-head {
   align-items: baseline;
-  border-bottom: 1px solid var(--admin-hairline-strong);
+  border-bottom: 1px solid var(--admin-hairline);
   display: flex;
   gap: 12px;
-  padding: 0 4px 10px;
+  justify-content: space-between;
+  padding: 0 0 10px;
 }
 
 .admin-event-workspace__card-title {
   color: var(--admin-muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 10.5px;
+  font-weight: 700;
   letter-spacing: 0.1em;
   margin: 0;
   text-transform: uppercase;
@@ -180,12 +487,17 @@
   cursor: pointer;
   display: flex;
   font: inherit;
-  gap: 14px;
-  min-height: 60px;
-  padding: 10px 4px;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 4px;
   text-align: left;
   transition: background-color var(--motion-fast, 150ms) var(--ease-standard, ease);
   width: 100%;
+}
+
+.admin-event-workspace__goto:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 
 .admin-event-workspace__goto:hover {
@@ -210,13 +522,13 @@
 }
 
 .admin-event-workspace__goto-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
 }
 
 .admin-event-workspace__goto-value {
   color: var(--admin-muted);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 
 .admin-event-workspace__goto-chevron {
@@ -240,8 +552,6 @@
   }
 }
 
-/* Tablero en Excel (Resumen del evento): misma fila que los accesos de
-   Operación, con un estado debajo que dice qué se bajó. */
 .admin-event-dashboard-export__action:disabled {
   cursor: progress;
 }
@@ -261,30 +571,8 @@
   display: none;
 }
 
-.admin-event-dashboard-export__status,
-.admin-event-dashboard-export__warning {
-  font-size: 12.5px;
-  line-height: 1.45;
-  margin: 8px 4px 0;
-}
-
 .admin-event-dashboard-export__status {
   color: var(--admin-muted);
-}
-
-.admin-event-dashboard-export__warning {
-  background: var(--color-warning-bg);
-  border-radius: 6px;
-  color: var(--color-warning-text);
-  padding: 6px 8px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .admin-event-dashboard-export__icon {
-    transition: none;
-  }
-
-  .admin-event-dashboard-export__action:hover:not(:disabled) .admin-event-dashboard-export__icon {
-    transform: none;
-  }
+  font-size: 12px;
+  margin: 6px 0 0;
 }

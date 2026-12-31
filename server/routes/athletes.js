@@ -17,7 +17,10 @@ import { sendPortraitBinary } from '../lib/portraitBinaryCache.js'
 import { touchProofAccessed } from '../modules/payments/paymentProofRetention.js'
 import { resolveEventRegistrationOpensAt } from '../lib/registrationSchedule.js'
 import { promotionCodeAllowsChannel } from '../../shared/promotionPaymentChannels.js'
-import { EQUIPMENT_TYPES, competitionProfileFieldsChanged } from '../../shared/competitionLexicon.js'
+import {
+  EQUIPMENT_TYPES,
+  competitionProfileFieldsChanged,
+} from '../../shared/competitionLexicon.js'
 import {
   canonicalDeclaredWeightClass,
   isDeclaredWeightClassForSex,
@@ -865,8 +868,7 @@ const LOGIN_CODE_OK_MESSAGE =
 // Un solo mensaje para todo código rechazado (incorrecto, vencido, usado,
 // intentos agotados o mail sin cuenta): distinguirlos le diría a quien prueba
 // qué casillas tienen cuenta. El motivo real queda en la auditoría.
-const LOGIN_CODE_REJECTED_MESSAGE =
-  'El código no es válido o ya venció. Revisalo o pedí uno nuevo.'
+const LOGIN_CODE_REJECTED_MESSAGE = 'El código no es válido o ya venció. Revisalo o pedí uno nuevo.'
 
 const PASSWORD_RESET_TTL_MS = 1000 * 60 * 30
 
@@ -1135,9 +1137,12 @@ export function createAthleteRoutes({
   // sólo lo podía declarar la propia persona). El lote no lo toca.
   const athleteAdminPatchSchema = z
     .object({ ...athletePatchFields, isCoach: z.boolean().optional() })
-    .refine((data) => data.status !== undefined || data.gym !== undefined || data.isCoach !== undefined, {
-      message: 'Ingresá al menos un campo para actualizar.',
-    })
+    .refine(
+      (data) => data.status !== undefined || data.gym !== undefined || data.isCoach !== undefined,
+      {
+        message: 'Ingresá al menos un campo para actualizar.',
+      },
+    )
   const athleteBulkUpdateSchema = z.object({
     athleteIds: z.array(z.string().uuid()).min(1).max(100),
     patch: athletePatchFieldsSchema,
@@ -1386,7 +1391,11 @@ export function createAthleteRoutes({
    * terminan en un pago, y mandar un comprobante a una dirección con un typo
    * deja al atleta sin constancia y sin forma de reclamar.
    */
-  async function assertAthleteDocumentsComplete(athleteId, purpose, { requiresMembership = false } = {}) {
+  async function assertAthleteDocumentsComplete(
+    athleteId,
+    purpose,
+    { requiresMembership = false } = {},
+  ) {
     if (typeof repo().findDocumentPack !== 'function') return
     const pack = await repo().findDocumentPack(athleteId)
     if (pack?.unavailable) return
@@ -1396,9 +1405,7 @@ export function createAthleteRoutes({
     }
     const gate = documentPackGate(athlete, pack.documents, { purpose, requiresMembership })
     if (!gate.blocked) return
-    const labels = gate.missing
-      .map((kind) => ATHLETE_DOCUMENT_KIND_LABELS[kind] ?? kind)
-      .join(', ')
+    const labels = gate.missing.map((kind) => ATHLETE_DOCUMENT_KIND_LABELS[kind] ?? kind).join(', ')
     throw new HttpError(
       422,
       `Subí los documentos obligatorios antes de continuar: falta ${labels}.`,
@@ -1567,8 +1574,15 @@ export function createAthleteRoutes({
 
   /** Submission admite una inscripción por cada categoría elegida. */
   function eventAllowsMultipleCategories(event) {
-    const template = String(event?.rules?.landing?.templateId ?? '').trim().toLowerCase()
-    return template === 'submission' || String(event?.slug ?? '').toLowerCase().startsWith('barbell-submission')
+    const template = String(event?.rules?.landing?.templateId ?? '')
+      .trim()
+      .toLowerCase()
+    return (
+      template === 'submission' ||
+      String(event?.slug ?? '')
+        .toLowerCase()
+        .startsWith('barbell-submission')
+    )
   }
 
   /**
@@ -1610,7 +1624,9 @@ export function createAthleteRoutes({
       throw new HttpError(422, messages[modalities.code], { code: modalities.code })
     }
     // Lo que el evento ofrece manda sobre el catálogo completo.
-    const categories = normalizeRegistrationCategories(body.categories?.length ? body.categories : body.category)
+    const categories = normalizeRegistrationCategories(
+      body.categories?.length ? body.categories : body.category,
+    )
     if (!categories.length) {
       throw new HttpError(422, 'Elegí al menos una categoría de competencia.', {
         code: 'CATEGORY_REQUIRED',
@@ -1619,9 +1635,13 @@ export function createAthleteRoutes({
     // `category` es obligatoria y tiene que estar entre las elegidas: si no, un
     // cliente desfasado inscribía en otra categoría sin que nadie lo notara.
     if (body.categories?.length && !categories.includes(body.category)) {
-      throw new HttpError(422, 'La categoría elegida no coincide con la inscripción. Volvé a elegirla.', {
-        code: 'CATEGORY_MISMATCH',
-      })
+      throw new HttpError(
+        422,
+        'La categoría elegida no coincide con la inscripción. Volvé a elegirla.',
+        {
+          code: 'CATEGORY_MISMATCH',
+        },
+      )
     }
     if (categories.length > 1 && !eventAllowsMultipleCategories(event)) {
       throw new HttpError(422, 'Este evento permite una sola categoría de competencia.', {
@@ -1798,9 +1818,7 @@ export function createAthleteRoutes({
         if (supabase?.from) {
           const { data, error } = await supabase.from('athletes').select('gym')
           if (error) throw error
-          const anchors = mergeGymVariants(
-            (data ?? []).map((row) => ({ name: row.gym, count: 1 })),
-          )
+          const anchors = mergeGymVariants((data ?? []).map((row) => ({ name: row.gym, count: 1 })))
           gyms = anchors.map((g) => g.name).sort((a, b) => a.localeCompare(b, 'es'))
         }
       } catch (athleteCatalogError) {
@@ -2219,7 +2237,10 @@ export function createAthleteRoutes({
           actorId: row.id,
           status: 'succeeded',
           severity: 'success',
-          metadata: requestAuditMetadata(req, { method: 'email_code', remember: remember === true }),
+          metadata: requestAuditMetadata(req, {
+            method: 'email_code',
+            remember: remember === true,
+          }),
         })
         res.json(body)
       } catch (error) {
@@ -2347,7 +2368,10 @@ export function createAthleteRoutes({
       if (req.validatedBody.gym) {
         req.validatedBody.gym = await resolveGymName(req.validatedBody.gym)
       }
-      if (typeof repo().athleteHasFrozenRoster === 'function' && typeof repo().findCompetitionProfile === 'function') {
+      if (
+        typeof repo().athleteHasFrozenRoster === 'function' &&
+        typeof repo().findCompetitionProfile === 'function'
+      ) {
         const frozen = await repo().athleteHasFrozenRoster(auth.athleteId)
         if (frozen) {
           const current = await repo().findCompetitionProfile(auth.athleteId)
@@ -2492,7 +2516,9 @@ export function createAthleteRoutes({
       if (typeof repo().markProfileNotice !== 'function') {
         throw new HttpError(503, 'Avisos de perfil no disponibles.')
       }
-      res.json({ notice: await repo().markProfileNotice(noticeId.data, auth.athleteId, { read: true }) })
+      res.json({
+        notice: await repo().markProfileNotice(noticeId.data, auth.athleteId, { read: true }),
+      })
     } catch (error) {
       next(error)
     }
@@ -2526,34 +2552,38 @@ export function createAthleteRoutes({
    * el checkout) y dónde se paga en efectivo. Sin datos bancarios: alias y CBU
    * se muestran en el checkout, a quien ya está pagando.
    */
-  router.get('/public/events/:eventSlug/payment-info', publicReadLimiter, async (req, res, next) => {
-    try {
-      const eventSlug = String(req.params.eventSlug ?? '').trim()
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
-        throw new HttpError(400, 'El identificador del evento es inválido.')
+  router.get(
+    '/public/events/:eventSlug/payment-info',
+    publicReadLimiter,
+    async (req, res, next) => {
+      try {
+        const eventSlug = String(req.params.eventSlug ?? '').trim()
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(eventSlug)) {
+          throw new HttpError(400, 'El identificador del evento es inválido.')
+        }
+        const [toggles, event] = await Promise.all([
+          platformSettingsRepo().get(),
+          repo().findEventPricing(eventSlug),
+        ])
+        if (!event) throw new HttpError(404, 'El evento no existe.')
+        const availability = applyEventPaymentChannelOverrides(
+          resolvePublicCheckoutAvailability(
+            applyEventChannelOpens(toggles, event.payment_channel_overrides),
+          ),
+          event.payment_channel_overrides,
+        )
+        const registration = availability.paymentChannels?.registration ?? {}
+        res.set('Cache-Control', 'public, max-age=60')
+        res.json({
+          registrationEnabled: availability.registrationEnabled,
+          channels: Object.keys(registration).filter((channel) => registration[channel] === true),
+          cashPayment: resolveCashPaymentDetails(event),
+        })
+      } catch (error) {
+        next(error)
       }
-      const [toggles, event] = await Promise.all([
-        platformSettingsRepo().get(),
-        repo().findEventPricing(eventSlug),
-      ])
-      if (!event) throw new HttpError(404, 'El evento no existe.')
-      const availability = applyEventPaymentChannelOverrides(
-        resolvePublicCheckoutAvailability(
-          applyEventChannelOpens(toggles, event.payment_channel_overrides),
-        ),
-        event.payment_channel_overrides,
-      )
-      const registration = availability.paymentChannels?.registration ?? {}
-      res.set('Cache-Control', 'public, max-age=60')
-      res.json({
-        registrationEnabled: availability.registrationEnabled,
-        channels: Object.keys(registration).filter((channel) => registration[channel] === true),
-        cashPayment: resolveCashPaymentDetails(event),
-      })
-    } catch (error) {
-      next(error)
-    }
-  })
+    },
+  )
   router.get(
     '/me/registration-access-requirements',
     athleteWriteLimiter,
@@ -3279,20 +3309,16 @@ export function createAthleteRoutes({
    * (comprobante adjunto, pago declarado, intento de pasarela en vuelo) viajan
    * con errcode propio para que la pantalla explique cuál aplica.
    */
-  router.post(
-    '/me/payment-orders/:orderId/cancel',
-    athleteWriteLimiter,
-    async (req, res, next) => {
-      try {
-        const auth = await athlete(req)
-        const orderId = z.string().uuid().safeParse(req.params.orderId)
-        if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
-        res.json(await repo().cancelOpenOrder(auth.athleteId, orderId.data))
-      } catch (error) {
-        next(error)
-      }
-    },
-  )
+  router.post('/me/payment-orders/:orderId/cancel', athleteWriteLimiter, async (req, res, next) => {
+    try {
+      const auth = await athlete(req)
+      const orderId = z.string().uuid().safeParse(req.params.orderId)
+      if (!orderId.success) throw new HttpError(400, 'Orden inválida.')
+      res.json(await repo().cancelOpenOrder(auth.athleteId, orderId.data))
+    } catch (error) {
+      next(error)
+    }
+  })
   /**
    * Pago diferido de una orden financiada.
    *
@@ -3458,10 +3484,12 @@ export function createAthleteRoutes({
           req.validatedBody.kind,
           req.validatedBody.storagePath,
         )
-        if (!isSafeAthleteDocumentPath(req.validatedBody.storagePath, {
-          athleteId: auth.athleteId,
-          kind: req.validatedBody.kind,
-        })) {
+        if (
+          !isSafeAthleteDocumentPath(req.validatedBody.storagePath, {
+            athleteId: auth.athleteId,
+            kind: req.validatedBody.kind,
+          })
+        ) {
           throw new HttpError(400, 'Ruta de documento inválida.')
         }
         const document = await repo().registerDocument(auth.athleteId, req.validatedBody)
@@ -3736,8 +3764,7 @@ export function createAthleteRoutes({
       } = parsed.data
       if (type === 'lifters' && format === 'csv') format = 'xls'
 
-      const exportPermission =
-        type === 'plu_usa' ? 'admin.exports.plu_usa' : 'admin.exports.admin'
+      const exportPermission = type === 'plu_usa' ? 'admin.exports.plu_usa' : 'admin.exports.admin'
       if (!hasPermission(req.auth.user, exportPermission)) {
         throw new HttpError(403, 'Sin permisos para este export.')
       }
@@ -3765,10 +3792,7 @@ export function createAthleteRoutes({
           throw new HttpError(404, 'No hay datos para exportar con esos filtros.')
         }
         const readiness = buildLiftersReadiness(liftersRows)
-        const filteredRows = filterLiftersRowsByCompleteness(
-          liftersRows,
-          liftersOptions.rowFilter,
-        )
+        const filteredRows = filterLiftersRowsByCompleteness(liftersRows, liftersOptions.rowFilter)
         const exportCheck = validateLifterExport(filteredRows)
         const meetSummary = summarizeLifterMeet(filteredRows)
         const importColumnsMissing = liftersImportColumnsMissing(liftersOptions)
@@ -3800,12 +3824,15 @@ export function createAthleteRoutes({
         const slugPart = dataset.event?.slug
           ? `-${dataset.event.slug}`
           : eventSlug
-            ? `-${String(eventSlug).replaceAll(/[^a-z0-9-]+/gi, '-').toLowerCase()}`
+            ? `-${String(eventSlug)
+                .replaceAll(/[^a-z0-9-]+/gi, '-')
+                .toLowerCase()}`
             : ''
-        const sheetName = String(dataset.event?.slug || 'Lifters')
-          .replaceAll(/[[\]:*?/\\]/g, ' ')
-          .trim()
-          .slice(0, 31) || 'Lifters'
+        const sheetName =
+          String(dataset.event?.slug || 'Lifters')
+            .replaceAll(/[[\]:*?/\\]/g, ' ')
+            .trim()
+            .slice(0, 31) || 'Lifters'
         const columnKeys = resolveLiftersColumnKeys(liftersOptions)
         const body =
           format === 'xls'
@@ -3815,9 +3842,7 @@ export function createAthleteRoutes({
         const filename = `lifters-export${slugPart}.${format === 'xls' ? 'xls' : 'csv'}`
         res.setHeader(
           'Content-Type',
-          format === 'xls'
-            ? 'application/vnd.ms-excel; charset=utf-8'
-            : 'text/csv; charset=utf-8',
+          format === 'xls' ? 'application/vnd.ms-excel; charset=utf-8' : 'text/csv; charset=utf-8',
         )
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
         res.setHeader('Cache-Control', 'no-store')
@@ -3865,7 +3890,9 @@ export function createAthleteRoutes({
       const slugPart = dataset.event?.slug
         ? `-${dataset.event.slug}`
         : eventSlug
-          ? `-${String(eventSlug).replaceAll(/[^a-z0-9-]+/gi, '-').toLowerCase()}`
+          ? `-${String(eventSlug)
+              .replaceAll(/[^a-z0-9-]+/gi, '-')
+              .toLowerCase()}`
           : ''
       const baseName =
         type === 'plu_usa' ? `plu-usa-export${slugPart}` : `plu-arg-admin-export${slugPart}`
@@ -3879,9 +3906,7 @@ export function createAthleteRoutes({
 
       res.setHeader(
         'Content-Type',
-        format === 'xls'
-          ? 'application/vnd.ms-excel; charset=utf-8'
-          : 'text/csv; charset=utf-8',
+        format === 'xls' ? 'application/vnd.ms-excel; charset=utf-8' : 'text/csv; charset=utf-8',
       )
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
       res.setHeader('Cache-Control', 'no-store')
@@ -4120,7 +4145,8 @@ export function createAthleteRoutes({
       stage: 'manual_cancellation',
       trailAction: PAYMENT_TRAIL_ACTIONS.manualCancellation,
       severity: 'warning',
-      perform: (orderId, body, actor) => repo().cancelPaymentOrderByStaff(orderId, body.reason, actor),
+      perform: (orderId, body, actor) =>
+        repo().cancelPaymentOrderByStaff(orderId, body.reason, actor),
     }),
   )
   router.post(
@@ -4651,9 +4677,17 @@ export function createAthleteRoutes({
    */
   function buildRegistrationNotifyParams(registration, type, message) {
     const eventUrl = registration.event?.slug ? `${appUrl}/eventos/${registration.event.slug}` : ''
-    const base = { name: tidyPersonName(registration.athlete.full_name), eventTitle: registration.event?.title ?? '', eventUrl }
+    const base = {
+      name: tidyPersonName(registration.athlete.full_name),
+      eventTitle: registration.event?.title ?? '',
+      eventUrl,
+    }
     if (type !== 'registration_cancelled') return base
-    const reason = (message || registration.manual_override_reason || DEFAULT_CANCELLED_REASON).trim()
+    const reason = (
+      message ||
+      registration.manual_override_reason ||
+      DEFAULT_CANCELLED_REASON
+    ).trim()
     return { ...base, reason }
   }
 
@@ -4764,16 +4798,21 @@ export function createAthleteRoutes({
         if (resolveTemplateId(type, env)) {
           res.json({
             available: false,
-            reason: 'Este aviso usa un template cargado en Brevo: la vista previa no está disponible acá.',
+            reason:
+              'Este aviso usa un template cargado en Brevo: la vista previa no está disponible acá.',
           })
           return
         }
 
-        const rendered = renderEmail(type, buildRegistrationNotifyParams(registration, type, message), {
-          subject: getEmailDefinition(type)?.subject,
-          appUrl,
-          logoUrl: env.EMAIL_LOGO_URL,
-        })
+        const rendered = renderEmail(
+          type,
+          buildRegistrationNotifyParams(registration, type, message),
+          {
+            subject: getEmailDefinition(type)?.subject,
+            appUrl,
+            logoUrl: env.EMAIL_LOGO_URL,
+          },
+        )
         if (!rendered) {
           res.json({ available: false, reason: 'No hay plantilla para este tipo de aviso.' })
           return
@@ -4877,6 +4916,8 @@ export function createAthleteRoutes({
     prisma,
     writeGuard: membershipWriteGuard,
     actorLabel,
+    env,
+    brevo: mailer,
   })
 
   /**
@@ -5056,7 +5097,12 @@ export function createAthleteRoutes({
     const order = created?.paymentOrder ?? created?.order ?? null
     if (entityId) {
       await repo()
-        .addObservation(entityType, entityId, `Alta manual desde el panel: ${reason}`, actorLabel(req))
+        .addObservation(
+          entityType,
+          entityId,
+          `Alta manual desde el panel: ${reason}`,
+          actorLabel(req),
+        )
         .catch((error) =>
           logger.warn('staff.manual_entry_observation_failed', { concept, entityId, err: error }),
         )
@@ -5096,9 +5142,7 @@ export function createAthleteRoutes({
       if (!hasPermission(req.auth.user, 'admin.athletes.read')) {
         throw new HttpError(403, 'Tu rol no puede ver el padrón de atletas.')
       }
-      const parsed = z
-        .object({ q: z.string().trim().min(2).max(80) })
-        .safeParse(req.query)
+      const parsed = z.object({ q: z.string().trim().min(2).max(80) }).safeParse(req.query)
       if (!parsed.success) {
         res.json({ athletes: [] })
         return
@@ -5143,7 +5187,11 @@ export function createAthleteRoutes({
           manualPrice: plan.manual_price,
           manualPaymentChannel: manualPaymentChannel(paymentMethod),
         })
-        await recordOrderCreated(req, { concept: 'membership', result: created, planCode: plan.code })
+        await recordOrderCreated(req, {
+          concept: 'membership',
+          result: created,
+          planCode: plan.code,
+        })
         const membershipId = created?.membership?.id ?? null
         const settled = await settleStaffManualEntry(req, {
           concept: 'membership',
@@ -5600,7 +5648,11 @@ export function createAthleteRoutes({
       try {
         const eventId = z.string().uuid().safeParse(req.params.eventId)
         if (!eventId.success) throw new HttpError(400, 'Evento inválido.')
-        const registrationId = z.string().uuid().optional().safeParse(req.query.registrationId || undefined)
+        const registrationId = z
+          .string()
+          .uuid()
+          .optional()
+          .safeParse(req.query.registrationId || undefined)
         if (!registrationId.success) throw new HttpError(400, 'Inscripción inválida.')
         assertEventAccess(req, { eventId: eventId.data })
         const query = String(req.query.q ?? '')
@@ -5611,7 +5663,11 @@ export function createAthleteRoutes({
           res.json({ results: [] })
           return
         }
-        const rows = await repo().searchEventCoaches(eventId.data, registrationId.data ?? null, query)
+        const rows = await repo().searchEventCoaches(
+          eventId.data,
+          registrationId.data ?? null,
+          query,
+        )
         res.json({
           results: (rows ?? []).map((row) => ({
             ...toCoachCandidate(row),

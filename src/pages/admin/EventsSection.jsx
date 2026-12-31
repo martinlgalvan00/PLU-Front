@@ -338,6 +338,12 @@ function EventListRow({
               {row.registered}
               <span>/{row.slots}</span>
             </strong>
+            <span className="admin-event-row__meter" aria-hidden="true">
+              <span
+                className="admin-event-row__meter-fill"
+                style={{ width: `${Math.min(100, Math.max(0, rawFill))}%` }}
+              />
+            </span>
             <small>{t('admin.sections.events.registeredCaption')}</small>
           </span>
         </span>
@@ -1826,67 +1832,95 @@ export default function EventsSection({
           aria-label={t('admin.sections.events.kpisAria')}
         >
           <div className="admin-events-kpi admin-events-kpi--primary">
-            <strong className="admin-events-kpi__value">{kpiStats.upcomingCount}</strong>
             <span className="admin-events-kpi__label">
               {t('admin.sections.events.kpiUpcoming')}
             </span>
+            <strong className="admin-events-kpi__value">{kpiStats.upcomingCount}</strong>
           </div>
           <div className="admin-events-kpi">
-            <strong className="admin-events-kpi__value">{kpiStats.totalRegistered}</strong>
             <span className="admin-events-kpi__label">
               {t('admin.sections.events.kpiRegistered')}
             </span>
+            <strong className="admin-events-kpi__value">{kpiStats.totalRegistered}</strong>
           </div>
           <div className="admin-events-kpi">
-            <strong className="admin-events-kpi__value">{kpiStats.fillPercent}%</strong>
             <span className="admin-events-kpi__label">{t('admin.sections.events.kpiFill')}</span>
+            <strong className="admin-events-kpi__value">{kpiStats.fillPercent}%</strong>
           </div>
         </div>
         {unpublishedNotice}
       </div>
-      <section
-        className="admin-events-navigation-preview"
-        aria-labelledby="admin-events-navigation-preview-title"
+
+      <div
+        className={`admin-events-sitebar${eventScoped ? ' admin-events-sitebar--single' : ''}`}
       >
-        <div className="admin-events-navigation-preview__heading">
-          <div>
-            <span className="admin-events-navigation-preview__eyebrow">
-              {t('admin.sections.events.navigationPreviewEyebrow')}
-            </span>
-            <h2 id="admin-events-navigation-preview-title">
-              {t('admin.sections.events.navigationPreviewTitle')}
-            </h2>
+        <section
+          className="admin-events-navigation-preview"
+          aria-labelledby="admin-events-navigation-preview-title"
+        >
+          <div className="admin-events-navigation-preview__heading">
+            <div>
+              <span className="admin-events-navigation-preview__eyebrow">
+                {t('admin.sections.events.navigationPreviewEyebrow')}
+              </span>
+              <h2 id="admin-events-navigation-preview-title">
+                {t('admin.sections.events.navigationPreviewTitle')}
+              </h2>
+            </div>
+            <p>{t('admin.sections.events.navigationPreviewHint')}</p>
           </div>
-          <p>{t('admin.sections.events.navigationPreviewHint')}</p>
-        </div>
-        {navigationEvents.length > 0 ? (
-          <ol className="admin-events-navigation-preview__list">
-            {navigationEvents.map((event, index) => (
-              <li key={event.id ?? event.slug}>
-                <span className="admin-events-navigation-preview__position" aria-hidden="true">
-                  {index + 1}
-                </span>
-                <button type="button" onClick={() => handleSelectEvent(event.id)}>
-                  <span>
-                    <strong>{event.title}</strong>
-                    <small>
-                      {index === 0
-                        ? t('admin.sections.events.navigationPrimary')
-                        : t('admin.sections.events.navigationNext')}
-                      {event.dateISO ? ` - ${formatDayMonth(event.dateISO, locale)}` : ''}
-                    </small>
-                  </span>
-                  {index === 0 ? <Star size={15} aria-hidden /> : <CalendarDays size={15} aria-hidden />}
-                </button>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="admin-events-navigation-preview__empty">
-            {t('admin.sections.events.navigationPreviewEmpty')}
-          </p>
+          {navigationEvents.length > 0 ? (
+            <ol className="admin-events-navigation-preview__list">
+              {navigationEvents.map((event, index) => (
+                <li key={event.id ?? event.slug}>
+                  <button type="button" onClick={() => handleSelectEvent(event.id)}>
+                    <span className="admin-events-navigation-preview__position" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <span className="admin-events-navigation-preview__copy">
+                      <strong>{event.title}</strong>
+                      <small>
+                        {index === 0
+                          ? t('admin.sections.events.navigationPrimary')
+                          : t('admin.sections.events.navigationNext')}
+                        {event.dateISO ? ` · ${formatDayMonth(event.dateISO, locale)}` : ''}
+                      </small>
+                    </span>
+                    {index === 0 ? (
+                      <Star size={14} className="admin-events-navigation-preview__icon" aria-hidden />
+                    ) : (
+                      <CalendarDays
+                        size={14}
+                        className="admin-events-navigation-preview__icon"
+                        aria-hidden
+                      />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="admin-events-navigation-preview__empty">
+              {t('admin.sections.events.navigationPreviewEmpty')}
+            </p>
+          )}
+        </section>
+
+        {eventScoped ? null : (
+          <div className="admin-events-sitebar__teaser">
+            <AdminSiteTeaserControl
+              busy={teaserBusy}
+              canEdit={canEdit}
+              compact
+              enabled={teaserEnabled}
+              loadFailed={teaserLoadFailed}
+              onRetry={loadSiteTeaser}
+              onToggle={handleToggleTeaser}
+            />
+          </div>
         )}
-      </section>
+      </div>
+
       <div
         className="admin-events-views"
         role="tablist"
@@ -2478,17 +2512,6 @@ export default function EventsSection({
           </button>
         </p>
       ) : null}
-
-        {eventScoped ? null : (
-          <AdminSiteTeaserControl
-            busy={teaserBusy}
-            canEdit={canEdit}
-            enabled={teaserEnabled}
-            loadFailed={teaserLoadFailed}
-            onRetry={loadSiteTeaser}
-            onToggle={handleToggleTeaser}
-          />
-        )}
 
         <div className="admin-events-workspace">
           <div className="admin-events-workspace__main">

@@ -77,13 +77,13 @@ Frontend y API comparten origen en Vercel: alcanza con `APP_URL`; no hace falta
 definir `API_URL`. Usar dos
 aplicaciones distintas en Mercado Pago (TEST para DEV, PROD para produccion).
 
-| Entorno | `APP_URL` | Webhook en panel MP |
-|---------|------------------------|---------------------|
+| Entorno                  | `APP_URL`                                                  | Webhook en panel MP                                                                         |
+| ------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | DEV (preview rama `dev`) | `https://plu-git-dev-martinlgalvan00s-projects.vercel.app` | `https://plu-git-dev-martinlgalvan00s-projects.vercel.app/api/payments/webhook/mercadopago` |
-| PROD | `https://www.powerliftingunited.ar` | `https://www.powerliftingunited.ar/api/payments/webhook/mercadopago` |
+| PROD                     | `https://www.powerliftingunited.ar`                        | `https://www.powerliftingunited.ar/api/payments/webhook/mercadopago`                        |
 
 > **Siempre con `www`.** El apex `powerliftingunited.ar` no sirve la aplicacion: responde `308
-> Permanent Redirect` hacia `www`. Un navegador lo sigue y no se nota, pero Mercado Pago exige
+Permanent Redirect` hacia `www`. Un navegador lo sigue y no se nota, pero Mercado Pago exige
 > 200/201 en la `notification_url` y **no sigue redirects**, asi que toda notificacion se da por
 > fallida. Eso tuvo `payment_integration_events` en cero durante toda la vida del sistema con
 > pagos reales acreditados: los cobros con tarjeta seguian funcionando porque el checkout
@@ -149,14 +149,14 @@ puede **cerrar** un canal que la plataforma tiene abierto y **abrir** uno que la
 plataforma tiene cerrado (por ejemplo transferencia o efectivo solo para ese
 meet). También define o reutiliza datos bancarios.
 
-| Pieza | Semántica |
-|-------|-----------|
-| `events.payment_channel_overrides` | JSONB opcional `{registration:{canal:v}, ticket:{canal:v}}`. `NULL` = heredar plataforma. `v`: `false` cierra, `'open'` abre, sin clave hereda. El `true` heredado del panel anterior significa «sin opinión» (no abre nada). |
-| `events.bank_transfer_*` | Fallback Fase A (alias/CBU/titular en la fila del evento). |
-| `payment_profiles` | Catálogo reutilizable. `bank_transfer` (B1) y `mercado_pago` (B3). |
-| `events.bank_transfer_profile_id` | FK al perfil bancario. Si está set, manda sobre las columnas del evento. |
-| `events.mercado_pago_profile_id` | FK al perfil MP. `NULL` = cuenta global `MERCADO_PAGO_*` / `VITE_MERCADO_PAGO_PUBLIC_KEY`. |
-| `payment_profiles.secrets_ciphertext` | AES-256-GCM (`PAYMENT_PROFILE_SECRETS_KEY`). Solo access token + webhook secret. La public key va en `config`. |
+| Pieza                                 | Semántica                                                                                                                                                                                                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events.payment_channel_overrides`    | JSONB opcional `{registration:{canal:v}, ticket:{canal:v}}`. `NULL` = heredar plataforma. `v`: `false` cierra, `'open'` abre, sin clave hereda. El `true` heredado del panel anterior significa «sin opinión» (no abre nada). |
+| `events.bank_transfer_*`              | Fallback Fase A (alias/CBU/titular en la fila del evento).                                                                                                                                                                    |
+| `payment_profiles`                    | Catálogo reutilizable. `bank_transfer` (B1) y `mercado_pago` (B3).                                                                                                                                                            |
+| `events.bank_transfer_profile_id`     | FK al perfil bancario. Si está set, manda sobre las columnas del evento.                                                                                                                                                      |
+| `events.mercado_pago_profile_id`      | FK al perfil MP. `NULL` = cuenta global `MERCADO_PAGO_*` / `VITE_MERCADO_PAGO_PUBLIC_KEY`.                                                                                                                                    |
+| `payment_profiles.secrets_ciphertext` | AES-256-GCM (`PAYMENT_PROFILE_SECRETS_KEY`). Solo access token + webhook secret. La public key va en `config`.                                                                                                                |
 
 Resolución de alias en checkout:
 
@@ -176,7 +176,7 @@ recovery diferido → GET /payments contra cada cuenta conocida hasta encontrar 
 
 Canales: `abierto = override[concepto][canal]` si el evento decidió (`false` /
 `'open'`), si no `plataforma[concepto][canal]`. El panel guarda solo lo que
-*difiere* de la plataforma, así una celda sin tocar sigue lo que Finanzas cambie
+_difiere_ de la plataforma, así una celda sin tocar sigue lo que Finanzas cambie
 después. Lo que **no** abre un evento: el maestro de cobros (`checkout`), el alta
 del concepto (`registration` / `ticket`) y las pausas de validación; tampoco el
 plazo de 72 h de los canales manuales de entradas. Ese plazo cierra solo
@@ -194,11 +194,11 @@ medio de pago, con la transferencia abierta y sin alias/perfil propio, con
 entradas habilitadas sin tipo vendible, o con Mercado Pago abierto y destino
 poco claro (`src/lib/eventPublishChecks.js`):
 
-| Código | Significado |
-|--------|-------------|
-| `mpUsingPlatformDefault` | MP abierto y `mercado_pago_profile_id` vacío → cobra la cuenta global PLU (`MERCADO_PAGO_*` / `VITE_MERCADO_PAGO_PUBLIC_KEY`). Es válido y frecuente: se muestra en la ficha, **no** pide confirmación al publicar (`resolveEventPublishConfirmChecks`). |
-| `mpProfileNeedsReconnect` | Perfil OAuth vinculado en `needs_reconnect`: hay que reconectar antes de cobrar. Sí pide confirmación. |
-| `mpProfileMissing` | El id apunta a un perfil inexistente o archivado. Sí pide confirmación. |
+| Código                    | Significado                                                                                                                                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mpUsingPlatformDefault`  | MP abierto y `mercado_pago_profile_id` vacío → cobra la cuenta global PLU (`MERCADO_PAGO_*` / `VITE_MERCADO_PAGO_PUBLIC_KEY`). Es válido y frecuente: se muestra en la ficha, **no** pide confirmación al publicar (`resolveEventPublishConfirmChecks`). |
+| `mpProfileNeedsReconnect` | Perfil OAuth vinculado en `needs_reconnect`: hay que reconectar antes de cobrar. Sí pide confirmación.                                                                                                                                                   |
+| `mpProfileMissing`        | El id apunta a un perfil inexistente o archivado. Sí pide confirmación.                                                                                                                                                                                  |
 
 El listado admin de eventos adjunta `mercado_pago_readiness` (destino, nombre,
 `connectionStatus`) y muestra un chip «MP · cuenta PLU» / nombre del perfil /
@@ -220,10 +220,10 @@ Checkout: requirements y tickets availability devuelven `bankTransfer` y
 `rules.salesIntent` (`charge` | `announce`), merge post-upsert
 `staff_merge_event_sales_intent`:
 
-| Valor | Efecto |
-|-------|--------|
-| `charge` (default) | El meet vende; aplican avisos de medios y destino MP. |
-| `announce` | Soft-launch: se puede publicar sin exigir medios de inscripción. **No** es inscripción gratis (`price = 0`). |
+| Valor              | Efecto                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `charge` (default) | El meet vende; aplican avisos de medios y destino MP.                                                        |
+| `announce`         | Soft-launch: se puede publicar sin exigir medios de inscripción. **No** es inscripción gratis (`price = 0`). |
 
 Semáforo en la lista admin (`resolveEventSalesReadiness`):
 
@@ -257,15 +257,15 @@ Configuración (una vez por entorno, app TEST en DEV y app PROD en producción):
    secreto tiene que estar en `MERCADO_PAGO_WEBHOOK_SECRET` (acepta lista
    separada por comas si la app OAuth no es la misma que la cuenta global).
 
-| Pieza | Semántica |
-|-------|-----------|
-| `POST /api/payment-profiles/mercado-pago/oauth/start` | Devuelve la URL de autorización. `profileId` reconecta esa cuenta. Permiso `admin.events.write`. |
+| Pieza                                                   | Semántica                                                                                                                                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/payment-profiles/mercado-pago/oauth/start`   | Devuelve la URL de autorización. `profileId` reconecta esa cuenta. Permiso `admin.events.write`.                                                                                                              |
 | `GET /api/payment-profiles/mercado-pago/oauth/callback` | Vuelta de MP, sin sesión: la autoriza el `state` (cifrado con `PAYMENT_PROFILE_SECRETS_KEY`, vence a los 20 min). Canjea el `code`, guarda la cuenta y redirige a `/admin/mercado-pago/vinculacion?status=…`. |
-| `POST /api/payment-profiles/:id/refresh` | Renovación manual del token. |
-| `DELETE /api/payment-profiles/:id` | Baja definitiva solo sin referencias (eventos, tienda, órdenes fijadas); si no, 409 `PAYMENT_PROFILE_IN_USE` y se archiva. No revoca la autorización en MP (no hay API): el titular la quita desde su cuenta. |
-| `PATCH … {active:false}` | Archivar. 409 `PAYMENT_PROFILE_IN_USE_LIVE_EVENTS` si un evento no terminado la usa. |
-| `GET /api/payment-profiles?includeUsage=true` | Suma `usage: {events, shop, pinnedOrders}` por cuenta. |
-| Índice `payment_profiles_mp_oauth_collector_key` | Una cuenta OAuth por usuario de MP: reconectar la misma cuenta renueva su perfil, no lo duplica. Reconectar un perfil con **otra** cuenta de MP se rechaza (`MP_OAUTH_ACCOUNT_MISMATCH`). |
+| `POST /api/payment-profiles/:id/refresh`                | Renovación manual del token.                                                                                                                                                                                  |
+| `DELETE /api/payment-profiles/:id`                      | Baja definitiva solo sin referencias (eventos, tienda, órdenes fijadas); si no, 409 `PAYMENT_PROFILE_IN_USE` y se archiva. No revoca la autorización en MP (no hay API): el titular la quita desde su cuenta. |
+| `PATCH … {active:false}`                                | Archivar. 409 `PAYMENT_PROFILE_IN_USE_LIVE_EVENTS` si un evento no terminado la usa.                                                                                                                          |
+| `GET /api/payment-profiles?includeUsage=true`           | Suma `usage: {events, shop, pinnedOrders}` por cuenta.                                                                                                                                                        |
+| Índice `payment_profiles_mp_oauth_collector_key`        | Una cuenta OAuth por usuario de MP: reconectar la misma cuenta renueva su perfil, no lo duplica. Reconectar un perfil con **otra** cuenta de MP se rechaza (`MP_OAUTH_ACCOUNT_MISMATCH`).                     |
 
 Tokens: duran 180 días y el refresh token **rota** en cada renovación. El job
 `mercado-pago-oauth-refresh` (cron diario 04:00 UTC + loop residente cada 12 h)
@@ -415,7 +415,7 @@ que para Mercado Pago.
   mano desde el panel.
 - `DOMAIN_MAINTENANCE_JOB_ENABLED=true`: vence reservas de tickets y ordenes de inscripcion abandonadas.
 - `MEMBERSHIP_RENEWAL_JOB_ENABLED=true`: envia avisos de renovacion. La migracion cron existente vence afiliaciones por fecha como segunda barrera.
-- `MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`: escribe a los afiliados que no eligieron el talle de su remera, uno por temporada. La primera activacion recorre todo el padron en tandas por hora de `MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE` (10 por defecto, 200 como maximo); subirla solo si la cuota diaria de Brevo lo permite.
+- `MEMBERSHIP_SHIRT_NOTICE_JOB_ENABLED=true`: escribe a los afiliados que no eligieron el talle de su remera, hasta tres mails por temporada (aviso, 7 dias y 21 dias). Necesita la migracion `20280206100000_membership_shirt_reminders.sql` para los recordatorios. La primera activacion recorre todo el padron en tandas por hora de `MEMBERSHIP_SHIRT_NOTICE_BATCH_SIZE` (10 por defecto, 200 como maximo); subirla solo si la cuota diaria de Brevo lo permite.
 - `PAYMENT_ORDER_EXPIRY_JOB_ENABLED` (default on, `=false` lo apaga): reclama
   y envia el recordatorio (~2 dias antes) y el aviso final de vencimiento de
   ordenes de pago manual (transferencia/efectivo, plazo de 5 dias desde
@@ -618,12 +618,12 @@ para que quede prolijo destruiria su valor probatorio. En su lugar, la lectura a
 acciones en **categorias** (`server/modules/audit/auditActionCategories.js`), que es lo que usa
 el filtro del panel:
 
-| Categoria | Agrupa |
-|---|---|
-| `webhook` | `payment.webhook_*` **y** `payment_webhook.*` |
-| `conciliacion` | `payment.reconcil*`, `payment_reconciliation.*`, `payment.recovery_*` |
+| Categoria          | Agrupa                                                                |
+| ------------------ | --------------------------------------------------------------------- |
+| `webhook`          | `payment.webhook_*` **y** `payment_webhook.*`                         |
+| `conciliacion`     | `payment.reconcil*`, `payment_reconciliation.*`, `payment.recovery_*` |
 | `checkout_cliente` | `payment_brick.*` (falla en el navegador del atleta, no del servidor) |
-| `cobro` | el resto del ciclo, incluidos `payment_attempt.*` |
+| `cobro`            | el resto del ciclo, incluidos `payment_attempt.*`                     |
 
 Filtrar por categoria en Panel > Auditoria trae las dos convenciones juntas; el filtro de accion
 exacta sigue disponible para cuando ya se sabe que se busca.
@@ -707,17 +707,17 @@ Complementos: `npm run mercado-pago:doctor` (credenciales),
 
 Automatizado, en cada PR y en cada push a `main`:
 
-| Compuerta | Donde | Que prueba |
-|---|---|---|
-| `tests/paymentRevalidation.test.js` | job `application` | seleccion del pago canonico, revalidacion y barrido con dobles |
-| `tests/infra.apiSurface.test.js` | job `application` | que acreditar, corregir y revalidar sigan detras de `admin.payments.approve`, y que los dos paths del webhook verifiquen firma |
-| `tests/infra.httpHardening.test.js` | job `application` | la app levantada: 401 sin sesion en las rutas de plata, webhook sin firma rechazado |
-| `tests/integration/mercadoPagoWebhook.integration.test.js` | job `supabase-integration` | webhook firmado end-to-end contra Postgres: acredita, activa la afiliacion, no duplica, y rechaza monto que no coincide |
-| `tests/integration/paymentRevalidation.integration.test.js` | job `supabase-integration` | una orden cancelada vuelve a `aprobado` con el pago del proveedor, activa la membresia y queda asentada |
-| `npm run db:verify:payments` | job `supabase-integration` | smoke transaccional de la maquina de estados |
-| `npm run db:verify:schema` | job `supabase-integration` | las RPC de cobro existen y no las puede ejecutar el navegador |
-| `npm run mercado-pago:doctor` | job `integrations-live` | el token real responde (solo con secrets cargados) |
-| `deployment-smoke.yml` | post-deploy | health, readiness, ruta privada cerrada y webhook sin firma rechazado en la instancia publicada |
+| Compuerta                                                   | Donde                      | Que prueba                                                                                                                     |
+| ----------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `tests/paymentRevalidation.test.js`                         | job `application`          | seleccion del pago canonico, revalidacion y barrido con dobles                                                                 |
+| `tests/infra.apiSurface.test.js`                            | job `application`          | que acreditar, corregir y revalidar sigan detras de `admin.payments.approve`, y que los dos paths del webhook verifiquen firma |
+| `tests/infra.httpHardening.test.js`                         | job `application`          | la app levantada: 401 sin sesion en las rutas de plata, webhook sin firma rechazado                                            |
+| `tests/integration/mercadoPagoWebhook.integration.test.js`  | job `supabase-integration` | webhook firmado end-to-end contra Postgres: acredita, activa la afiliacion, no duplica, y rechaza monto que no coincide        |
+| `tests/integration/paymentRevalidation.integration.test.js` | job `supabase-integration` | una orden cancelada vuelve a `aprobado` con el pago del proveedor, activa la membresia y queda asentada                        |
+| `npm run db:verify:payments`                                | job `supabase-integration` | smoke transaccional de la maquina de estados                                                                                   |
+| `npm run db:verify:schema`                                  | job `supabase-integration` | las RPC de cobro existen y no las puede ejecutar el navegador                                                                  |
+| `npm run mercado-pago:doctor`                               | job `integrations-live`    | el token real responde (solo con secrets cargados)                                                                             |
+| `deployment-smoke.yml`                                      | post-deploy                | health, readiness, ruta privada cerrada y webhook sin firma rechazado en la instancia publicada                                |
 
 ## Pruebas de aceptacion
 
@@ -785,7 +785,7 @@ ultimo estado conocido y nadie vuelve a preguntarle al proveedor.
 El orden de resolucion es:
 
 1. **Revalidar contra Mercado Pago** -- Panel > Pagos, boton `Revalidar con
-   Mercado Pago` de la fila (o el barrido `Revalidar con Mercado Pago` de la
+Mercado Pago` de la fila (o el barrido `Revalidar con Mercado Pago` de la
    franja de operaciones, que lista todas las divergencias de los ultimos 30
    dias antes de tocar nada). Relee los pagos que el proveedor tiene contra esa
    orden por `external_reference` y aplica el mismo camino canonico del webhook,

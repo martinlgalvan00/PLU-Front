@@ -193,212 +193,245 @@ export default function AdminEventSaleControl({
   const ticketsEnded = event.status === 'finalizado'
   const platformTicketsOff = sale.platform?.ticketEnabled === false
 
+  const showTicketsCard = editable && !ticketsEnded
+  const ticketsNeedsSetup =
+    ticketsOn && (!hasPublicTicketPrice(event) || !event.published || platformTicketsOff)
+  const ticketsTone = ticketsOn ? (ticketsNeedsSetup ? 'blocked' : 'on_sale') : 'closed'
+
   return (
     <section
-      className={`admin-event-sale is-${sale.state}`}
+      className={`admin-event-sale is-${sale.state}${showTicketsCard ? ' admin-event-sale--dual' : ''}`}
       aria-labelledby={`event-sale-${event.id ?? event.slug}`}
     >
-      <div className="admin-event-sale__head">
-        <p className="admin-event-sale__eyebrow" id={`event-sale-${event.id ?? event.slug}`}>
-          {text('title')}
-        </p>
-        <p className="admin-event-sale__state" role="status">
-          <span className="admin-event-sale__dot" aria-hidden />
-          <strong>{text(`state_${sale.state}`)}</strong>
-        </p>
-        <p className="admin-event-sale__detail">{stateLine}</p>
-      </div>
-
-      {editable && !ticketsEnded ? (
-        <div className={`admin-event-sale__tickets${ticketsOn ? ' is-on' : ''}`}>
-          <p className="admin-event-sale__eyebrow">{text('ticketsTitle')}</p>
-          <p className="admin-event-sale__state">
-            <span className="admin-event-sale__dot" aria-hidden />
-            <strong>{ticketsOn ? text('ticketsOn') : text('ticketsOff')}</strong>
-          </p>
-          <p className="admin-event-sale__detail">
-            {ticketsOn ? text('ticketsDetailOn') : text('ticketsDetailOff')}
-          </p>
-          {ticketsOn && !hasPublicTicketPrice(event) ? (
-            <p className="admin-event-sale__detail">{text('ticketsNeedPrice')}</p>
-          ) : null}
-          {ticketsOn && !event.published ? (
-            <p className="admin-event-sale__detail">{text('ticketsHidden')}</p>
-          ) : null}
-          {ticketsOn && platformTicketsOff ? (
-            <p className="admin-event-sale__detail">{text('ticketsPlatformOff')}</p>
-          ) : null}
-          <div className="admin-event-sale__actions">
-            {ticketsOn ? (
-              <button
-                type="button"
-                className="admin-event-sale__btn"
-                disabled={busy}
-                onClick={() => void apply({ ticketsEnabled: false }, text('ticketsClosedToast'))}
-              >
-                <LockKeyhole size={14} aria-hidden />
-                {text('ticketsClose')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="admin-event-sale__btn admin-event-sale__btn--primary"
-                disabled={busy}
-                onClick={() => void apply({ ticketsEnabled: true }, text('ticketsOpenedToast'))}
-              >
-                <Unlock size={14} aria-hidden />
-                {text('ticketsOpen')}
-              </button>
-            )}
-            {onFix ? (
-              <button
-                type="button"
-                className="admin-event-sale__btn admin-event-sale__btn--quiet"
-                onClick={() => onFix('tickets')}
-              >
-                {text('ticketsEditTypes')}
-              </button>
-            ) : null}
+      <div className="admin-event-sale__grid">
+        {/* Canal 1: Inscripciones de atletas */}
+        <div className={`admin-event-sale__card admin-event-sale__card--registrations is-${sale.state}`}>
+          <div className="admin-event-sale__head">
+            <div className="admin-event-sale__card-top">
+              <p className="admin-event-sale__eyebrow" id={`event-sale-${event.id ?? event.slug}`}>
+                {text('title')}
+              </p>
+              <span className="admin-event-sale__pill" role="status">
+                <span className="admin-event-sale__dot" aria-hidden />
+                {text(`state_${sale.state}`)}
+              </span>
+            </div>
+            <p className="admin-event-sale__detail">{stateLine}</p>
           </div>
-        </div>
-      ) : null}
 
-      {/* Programando, la única acción es confirmar la fecha. */}
-      {editable && !scheduling ? (
-        <div className="admin-event-sale__actions">
-          {canOpen ? (
-            <button
-              type="button"
-              className="admin-event-sale__btn admin-event-sale__btn--primary"
-              disabled={busy}
-              onClick={openNow}
-            >
-              <Unlock size={14} aria-hidden />
-              {text('openNow')}
-            </button>
-          ) : null}
-          {canSchedule ? (
-            <button
-              type="button"
-              className="admin-event-sale__btn"
-              disabled={busy}
-              onClick={startScheduling}
-            >
-              <CalendarClock size={14} aria-hidden />
-              {sale.state === 'scheduled' ? text('reschedule') : text('schedule')}
-            </button>
-          ) : null}
-          {canClose ? (
-            <button
-              type="button"
-              className="admin-event-sale__btn"
-              disabled={busy}
-              onClick={() => void apply(registrationSalePatch('closed'), text('closedToast'))}
-            >
-              <LockKeyhole size={14} aria-hidden />
-              {text('close')}
-            </button>
-          ) : null}
-          {sale.state === 'sold_out' && onFix ? (
-            <button type="button" className="admin-event-sale__btn" onClick={() => onFix('cupo')}>
-              {text('raiseCapacity')}
-            </button>
-          ) : null}
-          {eventOver && sale.state !== 'ended' ? (
-            <button
-              type="button"
-              className="admin-event-sale__btn admin-event-sale__btn--quiet"
-              disabled={busy}
-              onClick={() => void apply(registrationSalePatch('ended'), text('endedToast'))}
-            >
-              <Flag size={14} aria-hidden />
-              {text('markEnded')}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {scheduling ? (
-        <form className="admin-event-sale__schedule" onSubmit={schedule}>
-          <label className="admin-event-sale__schedule-field">
-            <span>{text('scheduleLabel')}</span>
-            <input
-              required
-              type="datetime-local"
-              value={scheduleValue}
-              onChange={(changeEvent) => setScheduleValue(changeEvent.target.value)}
-            />
-          </label>
-          <div className="admin-event-sale__schedule-actions">
-            <button
-              type="submit"
-              className="admin-event-sale__btn admin-event-sale__btn--primary"
-              disabled={busy}
-            >
-              {text('scheduleConfirm')}
-            </button>
-            <button
-              type="button"
-              className="admin-event-sale__btn admin-event-sale__btn--quiet"
-              onClick={() => setScheduling(false)}
-            >
-              {text('scheduleCancel')}
-            </button>
-          </div>
-          <p className="admin-event-sale__hint">{text('scheduleHint')}</p>
-        </form>
-      ) : null}
-
-      {sale.blockers.length > 0 ? (
-        <ul className="admin-event-sale__issues" aria-label={text('blockersLabel')}>
-          {sale.blockers.map((code) => (
-            <li key={code}>
-              <span>{text(`blocker_${code}`)}</span>
-              {code === 'hidden' && editable ? (
+          {/* Programando, la única acción es confirmar la fecha. */}
+          {editable && !scheduling ? (
+            <div className="admin-event-sale__actions">
+              {canOpen ? (
                 <button
                   type="button"
-                  className="admin-event-sale__fix"
+                  className="admin-event-sale__btn admin-event-sale__btn--primary"
                   disabled={busy}
-                  onClick={() => void apply({ published: true }, t('admin.eventState.publishedSaved'))}
+                  onClick={openNow}
                 >
-                  {text('fixPublish')}
-                </button>
-              ) : BLOCKER_FIX[code] && onFix ? (
-                <button
-                  type="button"
-                  className="admin-event-sale__fix"
-                  onClick={() => onFix(BLOCKER_FIX[code])}
-                >
-                  {text('fixPayment')}
+                  <Unlock size={14} aria-hidden />
+                  {text('openNow')}
                 </button>
               ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+              {canSchedule ? (
+                <button
+                  type="button"
+                  className="admin-event-sale__btn"
+                  disabled={busy}
+                  onClick={startScheduling}
+                >
+                  <CalendarClock size={14} aria-hidden />
+                  {sale.state === 'scheduled' ? text('reschedule') : text('schedule')}
+                </button>
+              ) : null}
+              {canClose ? (
+                <button
+                  type="button"
+                  className="admin-event-sale__btn"
+                  disabled={busy}
+                  onClick={() => void apply(registrationSalePatch('closed'), text('closedToast'))}
+                >
+                  <LockKeyhole size={14} aria-hidden />
+                  {text('close')}
+                </button>
+              ) : null}
+              {sale.state === 'sold_out' && onFix ? (
+                <button
+                  type="button"
+                  className="admin-event-sale__btn"
+                  onClick={() => onFix('cupo')}
+                >
+                  {text('raiseCapacity')}
+                </button>
+              ) : null}
+              {eventOver && sale.state !== 'ended' ? (
+                <button
+                  type="button"
+                  className="admin-event-sale__btn admin-event-sale__btn--quiet"
+                  disabled={busy}
+                  onClick={() => void apply(registrationSalePatch('ended'), text('endedToast'))}
+                >
+                  <Flag size={14} aria-hidden />
+                  {text('markEnded')}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
-      {sale.warnings.length > 0 && sale.state !== 'ended' ? (
-        <ul
-          className="admin-event-sale__issues admin-event-sale__issues--warning"
-          aria-label={text('warningsLabel')}
-        >
-          {sale.warnings.map((code) => (
-            <li key={code}>
-              <span>{t(`admin.eventEditor.publishChecks.codes.${code}`)}</span>
+          {scheduling ? (
+            <form className="admin-event-sale__schedule" onSubmit={schedule}>
+              <label className="admin-event-sale__schedule-field">
+                <span>{text('scheduleLabel')}</span>
+                <input
+                  required
+                  type="datetime-local"
+                  value={scheduleValue}
+                  onChange={(changeEvent) => setScheduleValue(changeEvent.target.value)}
+                />
+              </label>
+              <div className="admin-event-sale__schedule-actions">
+                <button
+                  type="submit"
+                  className="admin-event-sale__btn admin-event-sale__btn--primary"
+                  disabled={busy}
+                >
+                  {text('scheduleConfirm')}
+                </button>
+                <button
+                  type="button"
+                  className="admin-event-sale__btn admin-event-sale__btn--quiet"
+                  onClick={() => setScheduling(false)}
+                >
+                  {text('scheduleCancel')}
+                </button>
+              </div>
+              <p className="admin-event-sale__hint">{text('scheduleHint')}</p>
+            </form>
+          ) : null}
+
+          {sale.blockers.length > 0 ? (
+            <ul className="admin-event-sale__issues" aria-label={text('blockersLabel')}>
+              {sale.blockers.map((code) => (
+                <li key={code}>
+                  <span>{text(`blocker_${code}`)}</span>
+                  {code === 'hidden' && editable ? (
+                    <button
+                      type="button"
+                      className="admin-event-sale__fix"
+                      disabled={busy}
+                      onClick={() =>
+                        void apply({ published: true }, t('admin.eventState.publishedSaved'))
+                      }
+                    >
+                      {text('fixPublish')}
+                    </button>
+                  ) : BLOCKER_FIX[code] && onFix ? (
+                    <button
+                      type="button"
+                      className="admin-event-sale__fix"
+                      onClick={() => onFix(BLOCKER_FIX[code])}
+                    >
+                      {text('fixPayment')}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {sale.warnings.length > 0 && sale.state !== 'ended' ? (
+            <ul
+              className="admin-event-sale__issues admin-event-sale__issues--warning"
+              aria-label={text('warningsLabel')}
+            >
+              {sale.warnings.map((code) => (
+                <li key={code}>
+                  <span>{t(`admin.eventEditor.publishChecks.codes.${code}`)}</span>
+                  {onFix ? (
+                    <button
+                      type="button"
+                      className="admin-event-sale__fix"
+                      onClick={() => onFix('payment')}
+                    >
+                      {text('fixPayment')}
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+
+        {/* Canal 2: Entradas de público (independiente con su propio estado semántico) */}
+        {showTicketsCard ? (
+          <div className={`admin-event-sale__card admin-event-sale__tickets is-${ticketsTone}`}>
+            <div className="admin-event-sale__head">
+              <div className="admin-event-sale__card-top">
+                <p className="admin-event-sale__eyebrow">{text('ticketsTitle')}</p>
+                <span className="admin-event-sale__pill">
+                  <span className="admin-event-sale__dot" aria-hidden />
+                  {ticketsOn ? text('ticketsOn') : text('ticketsOff')}
+                </span>
+              </div>
+              <p className="admin-event-sale__detail">
+                {ticketsOn ? text('ticketsDetailOn') : text('ticketsDetailOff')}
+              </p>
+              {ticketsOn && !hasPublicTicketPrice(event) ? (
+                <p className="admin-event-sale__detail admin-event-sale__detail--warn">
+                  {text('ticketsNeedPrice')}
+                </p>
+              ) : null}
+              {ticketsOn && !event.published ? (
+                <p className="admin-event-sale__detail admin-event-sale__detail--warn">
+                  {text('ticketsHidden')}
+                </p>
+              ) : null}
+              {ticketsOn && platformTicketsOff ? (
+                <p className="admin-event-sale__detail admin-event-sale__detail--warn">
+                  {text('ticketsPlatformOff')}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="admin-event-sale__actions">
+              {ticketsOn ? (
+                <button
+                  type="button"
+                  className="admin-event-sale__btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void apply({ ticketsEnabled: false }, text('ticketsClosedToast'))
+                  }
+                >
+                  <LockKeyhole size={14} aria-hidden />
+                  {text('ticketsClose')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="admin-event-sale__btn admin-event-sale__btn--primary"
+                  disabled={busy}
+                  onClick={() =>
+                    void apply({ ticketsEnabled: true }, text('ticketsOpenedToast'))
+                  }
+                >
+                  <Unlock size={14} aria-hidden />
+                  {text('ticketsOpen')}
+                </button>
+              )}
               {onFix ? (
                 <button
                   type="button"
-                  className="admin-event-sale__fix"
-                  onClick={() => onFix('payment')}
+                  className="admin-event-sale__btn admin-event-sale__btn--quiet"
+                  onClick={() => onFix('tickets')}
                 >
-                  {text('fixPayment')}
+                  {text('ticketsEditTypes')}
                 </button>
               ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
+            </div>
+          </div>
+        ) : null}
+      </div>
     </section>
   )
 }

@@ -32,6 +32,7 @@ import {
   resolveMercadoPagoNotificationCredentials,
 } from '../modules/payments/mercadoPagoProfileRuntime.js'
 import { createSupabasePaymentProfileRepository } from '../modules/payments/supabasePaymentProfileRepository.js'
+import { summarizeShopOrders } from '../../shared/shopOrdersSummary.js'
 import {
   assertShopMethodOpen,
   assertShopPaymentMatchesOrder,
@@ -677,7 +678,8 @@ export function createShopOrderRoutes(deps = {}) {
         .optional()
         .parse(req.query.status)
       res.set('Cache-Control', 'private, no-store')
-      res.json({ orders: await repo().listAdminOrders({ status: status ?? null, limit: 200 }) })
+      const orders = await repo().listAdminOrders({ status: status ?? null, limit: 200 })
+      res.json({ orders, summary: summarizeShopOrders(orders) })
     } catch (error) {
       next(error)
     }
