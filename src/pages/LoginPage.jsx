@@ -49,6 +49,18 @@ function normalizeEmail(value) {
     .toLowerCase()
 }
 
+/** Nombre de la animación que delata el autocompletado de Chrome. */
+const AUTOFILL_ANIMATION = 'login-autofill'
+
+/**
+ * Chrome puede pintar el mail y la contraseña sin disparar onChange. El valor
+ * que se ve en el campo es el que hay que mandar.
+ */
+function readField(form, name, fallback) {
+  const field = form?.elements?.namedItem(name)
+  return field && 'value' in field ? String(field.value) : fallback
+}
+
 /**
  * CTA con estado ocupado real: la etiqueta cambia y el spinner reemplaza a la
  * flecha sin alterar el ancho del botón, así el submit no "salta" al enviar.
@@ -168,16 +180,16 @@ export default function LoginPage({ onLogin, onNavigate }) {
     switchMode('login', -1)
   }
 
-  function validateLogin() {
+  function validateLogin(nextEmail = email, nextPassword = password) {
     const next = {}
-    const raw = String(email ?? '').trim()
+    const raw = String(nextEmail ?? '').trim()
     const normalized = raw.toLowerCase()
     if (!normalized) next.email = t('login.errorEmailRequired')
     else if (normalized.includes('@') && !EMAIL_RE.test(normalized))
       next.email = t('login.errorEmailInvalid')
-    if (!password) next.password = t('login.errorPasswordRequired')
+    if (!nextPassword) next.password = t('login.errorPasswordRequired')
     // Escrita pero corta: decir "ingresá tu contraseña" a quien ya la escribió confundía.
-    else if (password.length < 3) next.password = t('login.errorPasswordTooShort')
+    else if (nextPassword.length < 3) next.password = t('login.errorPasswordTooShort')
     setFieldErrors(next)
     // El foco va al primer campo con error: el lector de pantalla lee el
     // mensaje asociado (aria-describedby) y el teclado queda donde hay que corregir.
@@ -186,9 +198,9 @@ export default function LoginPage({ onLogin, onNavigate }) {
     return Object.keys(next).length === 0
   }
 
-  function validateRecover() {
+  function validateRecover(nextEmail = email) {
     const next = {}
-    const normalized = normalizeEmail(email)
+    const normalized = normalizeEmail(nextEmail)
     if (!normalized) next.email = t('login.errorEmailRequired')
     else if (!EMAIL_RE.test(normalized)) next.email = t('login.errorEmailInvalid')
     setFieldErrors(next)
@@ -205,14 +217,23 @@ export default function LoginPage({ onLogin, onNavigate }) {
     return false
   }
 
-  function validateReset() {
+  function validateReset(nextPassword = password, nextConfirm = passwordConfirm) {
     const next = {}
-    if (!password) next.password = t('login.errorPasswordRequired')
-    else if (password.length < 12) next.password = t('login.errorPasswordResetShort')
-    if (!passwordConfirm) next.passwordConfirm = t('login.errorPasswordConfirmRequired')
-    else if (password !== passwordConfirm) next.passwordConfirm = t('login.errorPasswordMismatch')
+    if (!nextPassword) next.password = t('login.errorPasswordRequired')
+    else if (nextPassword.length < 12) next.password = t('login.errorPasswordResetShort')
+    if (!nextConfirm) next.passwordConfirm = t('login.errorPasswordConfirmRequired')
+    else if (nextPassword !== nextConfirm)
+      next.passwordConfirm = t('login.errorPasswordMismatch')
     setFieldErrors(next)
     return Object.keys(next).length === 0
+  }
+
+  function adoptAutofill(event) {
+    if (event.animationName !== AUTOFILL_ANIMATION) return
+    const { name, value } = event.currentTarget
+    if (name === 'email') setEmail(value)
+    else if (name === 'password') setPassword(value)
+    else if (name === 'passwordConfirm') setPasswordConfirm(value)
   }
 
   async function enter(credentialsOrType) {
@@ -237,11 +258,19 @@ export default function LoginPage({ onLogin, onNavigate }) {
   async function handleLoginSubmit(event) {
     event.preventDefault()
     clearErrors()
-    if (!validateLogin()) return
+    const nextEmail = readField(event.currentTarget, 'email', email)
+    const nextPassword = readField(event.currentTarget, 'password', password)
+    if (nextEmail !== email) setEmail(nextEmail)
+    if (nextPassword !== password) setPassword(nextPassword)
+    if (!validateLogin(nextEmail, nextPassword)) return
 
     setIsSubmitting(true)
     try {
-      await enter({ email: normalizeEmail(email), password, remember: rememberMe })
+      await enter({
+        email: normalizeEmail(nextEmail),
+        password: nextPassword,
+        remember: rememberMe,
+      })
     } catch (error) {
       // Un 429 no es una credencial mal puesta: mostrarlo como tal hacía que
       // el atleta cambiara una contraseña que estaba bien. 502/503 (API caída
@@ -252,8 +281,8 @@ export default function LoginPage({ onLogin, onNavigate }) {
         const targetSlug = error.body.eventSlug
         try {
           await enter({
-            email: normalizeEmail(email),
-            password,
+            email: normalizeEmail(nextEmail),
+            password: nextPassword,
             eventSlug: targetSlug,
             remember: rememberMe,
           })
@@ -277,12 +306,14 @@ export default function LoginPage({ onLogin, onNavigate }) {
   async function handleRecoverSubmit(event) {
     event.preventDefault()
     clearErrors()
-    if (!validateRecover()) return
+    const nextEmail = readField(event.currentTarget, 'email', email)
+    if (nextEmail !== email) setEmail(nextEmail)
+    if (!validateRecover(nextEmail)) return
 
     setIsSubmitting(true)
     try {
-      const result = await forgotAthletePassword(normalizeEmail(email))
-      const sentTo = normalizeEmail(email)
+      const result = await forgotAthletePassword(normalizeEmail(nextEmail))
+      const sentTo = normalizeEmail(nextEmail)
       setRecoverMessage(result?.message || t('login.forgotSentDesc', { email: sentTo }))
       switchMode('recoverSent', 1)
     } catch (error) {
@@ -294,9 +325,9 @@ export default function LoginPage({ onLogin, onNavigate }) {
 
   // El servidor responde lo mismo exista o no la cuenta: acá sólo puede
   // fallar la red o el tope de pedidos (429, que trae su propio texto).
-  async function sendLoginCode() {
+  async function sendLoginCode(nextEmail = email) {
     try {
-      await requestAthleteLoginCode(normalizeEmail(email))
+      await requestAthleteLoginCode(normalizeEmail(nextEmail))
       setLoginCode('')
       return true
     } catch (error) {
@@ -310,11 +341,13 @@ export default function LoginPage({ onLogin, onNavigate }) {
   async function handleCodeRequestSubmit(event) {
     event.preventDefault()
     clearErrors()
-    if (!validateRecover()) return
+    const nextEmail = readField(event.currentTarget, 'email', email)
+    if (nextEmail !== email) setEmail(nextEmail)
+    if (!validateRecover(nextEmail)) return
 
     setIsSubmitting(true)
     try {
-      if (await sendLoginCode()) switchMode('codeEnter', 1)
+      if (await sendLoginCode(nextEmail)) switchMode('codeEnter', 1)
     } finally {
       setIsSubmitting(false)
     }
@@ -362,7 +395,11 @@ export default function LoginPage({ onLogin, onNavigate }) {
   async function handleResetSubmit(event) {
     event.preventDefault()
     clearErrors()
-    if (!validateReset()) return
+    const nextPassword = readField(event.currentTarget, 'password', password)
+    const nextConfirm = readField(event.currentTarget, 'passwordConfirm', passwordConfirm)
+    if (nextPassword !== password) setPassword(nextPassword)
+    if (nextConfirm !== passwordConfirm) setPasswordConfirm(nextConfirm)
+    if (!validateReset(nextPassword, nextConfirm)) return
     if (!resetToken) {
       setSubmitError(t('login.resetInvalid'))
       return
@@ -370,7 +407,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
 
     setIsSubmitting(true)
     try {
-      await resetAthletePassword({ token: resetToken, password })
+      await resetAthletePassword({ token: resetToken, password: nextPassword })
       clearPasswordResetToken()
       setPassword('')
       setPasswordConfirm('')
@@ -521,6 +558,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onChange={(event) => setEmail(event.target.value)}
                           placeholder={t('login.emailPlaceholder')}
                           autoComplete="username"
+                          onAnimationStart={adoptAutofill}
                           autoCapitalize="none"
                           autoCorrect="off"
                           spellCheck={false}
@@ -563,6 +601,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onKeyDown={trackCapsLock}
                           onBlur={() => setCapsLock(false)}
                           autoComplete="current-password"
+                          onAnimationStart={adoptAutofill}
                           enterKeyHint="go"
                           aria-invalid={Boolean(fieldErrors.password)}
                           aria-describedby={
@@ -729,6 +768,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onChange={(event) => setEmail(event.target.value)}
                           placeholder={t('login.forgotEmailPlaceholder')}
                           autoComplete="email"
+                          onAnimationStart={adoptAutofill}
                           autoFocus
                           aria-invalid={Boolean(fieldErrors.email)}
                           aria-describedby={fieldErrors.email ? 'recover-email-error' : undefined}
@@ -795,6 +835,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onChange={(event) => setEmail(event.target.value)}
                           placeholder={t('login.emailPlaceholder')}
                           autoComplete="email"
+                          onAnimationStart={adoptAutofill}
                           autoCapitalize="none"
                           spellCheck={false}
                           enterKeyHint="send"
@@ -939,6 +980,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           onKeyDown={trackCapsLock}
                           onBlur={() => setCapsLock(false)}
                           autoComplete="new-password"
+                          onAnimationStart={adoptAutofill}
                           autoFocus
                           aria-invalid={Boolean(fieldErrors.password)}
                           required
@@ -976,6 +1018,7 @@ export default function LoginPage({ onLogin, onNavigate }) {
                           value={passwordConfirm}
                           onChange={(event) => setPasswordConfirm(event.target.value)}
                           autoComplete="new-password"
+                          onAnimationStart={adoptAutofill}
                           aria-invalid={Boolean(fieldErrors.passwordConfirm)}
                           required
                         />
