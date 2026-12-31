@@ -96,6 +96,25 @@ describe('LoginPage', () => {
     })
   })
 
+  it('ingresa con lo que el navegador completó aunque no haya avisado el cambio', async () => {
+    const onLogin = vi.fn(async () => ({ role: 'athlete_plu' }))
+    renderLogin({ onLogin })
+
+    const email = screen.getByPlaceholderText('tu@email.com')
+    const password = screen.getByLabelText('Contraseña')
+    email.value = 'atleta@plu.test'
+    password.value = 'secreta123'
+    fireEvent.click(screen.getByRole('button', { name: /Ingresar/i }))
+
+    await waitFor(() => expect(onLogin).toHaveBeenCalledTimes(1))
+    expect(onLogin).toHaveBeenCalledWith({
+      email: 'atleta@plu.test',
+      password: 'secreta123',
+      remember: false,
+    })
+    expect(screen.queryByText('Ingresá tu correo.')).toBeNull()
+  })
+
   it('manda remember: true cuando se marca Recordarme', async () => {
     const onLogin = vi.fn(async () => ({ role: 'athlete_plu' }))
     renderLogin({ onLogin })
