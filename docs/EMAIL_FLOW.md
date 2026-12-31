@@ -23,17 +23,17 @@ emailDispatchJob  ──> claim_retryable_emails() ──> dispatcher.retry()
 webhook de Brevo  ──> record_email_delivery_event() ──> delivered | bounced + supresión
 ```
 
-| Archivo | Rol |
-|---|---|
-| `server/modules/notifications/emailCatalog.js` | **Fuente de verdad**: tipos, template env, params obligatorios, categoría, opt-out |
-| `server/modules/notifications/emailDispatcher.js` | Camino único de envío: validación, idempotencia, supresión, reintentos |
-| `server/modules/notifications/brevoAdapter.js` | Cliente HTTP: timeout, backoff, clasificación de errores |
-| `server/modules/notifications/emailTemplates.js` | Fallback HTML de marca cuando falta el template de Brevo |
-| `docs/email-previews/` | HTML de referencia abribles (`npm run email:previews`) |
-| `server/modules/notifications/supabaseNotificationRepository.js` | Persistencia sobre `transactional_email_logs` y `email_suppressions` |
-| `server/modules/notifications/eventNotificationService.js` | Avisos de evento a una audiencia |
-| `server/jobs/emailDispatchJob.js` | Vacía la cola de `retrying` |
-| `server/routes/emails.js` | `/send`, `/webhook/brevo`, `/logs`, `/catalog`, `/suppressions` |
+| Archivo                                                          | Rol                                                                                |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `server/modules/notifications/emailCatalog.js`                   | **Fuente de verdad**: tipos, template env, params obligatorios, categoría, opt-out |
+| `server/modules/notifications/emailDispatcher.js`                | Camino único de envío: validación, idempotencia, supresión, reintentos             |
+| `server/modules/notifications/brevoAdapter.js`                   | Cliente HTTP: timeout, backoff, clasificación de errores                           |
+| `server/modules/notifications/emailTemplates.js`                 | Fallback HTML de marca cuando falta el template de Brevo                           |
+| `docs/email-previews/`                                           | HTML de referencia abribles (`npm run email:previews`)                             |
+| `server/modules/notifications/supabaseNotificationRepository.js` | Persistencia sobre `transactional_email_logs` y `email_suppressions`               |
+| `server/modules/notifications/eventNotificationService.js`       | Avisos de evento a una audiencia                                                   |
+| `server/jobs/emailDispatchJob.js`                                | Vacía la cola de `retrying`                                                        |
+| `server/routes/emails.js`                                        | `/send`, `/webhook/brevo`, `/logs`, `/catalog`, `/suppressions`                    |
 
 Cada transición de `transactional_email_logs` se copia además a
 `operational_event_logs`. El historial operativo es append-only: un `delivered`, `bounced` o
@@ -60,34 +60,34 @@ para relacionar la única entrega con todos los derechos habilitados.
 Alta de un email nuevo: se declara **solo** en `emailCatalog.js` y se le agrega un cuerpo en
 `emailTemplates.js`. Nada más hay que tocar.
 
-| Tipo | Disparador | Opt-out |
-|---|---|---|
-| `welcome` | Legacy (ya no se dispara en el alta; se mantiene el template) | no |
-| `email_verification` | Registro + `POST /api/athletes/me/resend-verification` | no (crítico) |
-| `password_reset` | `POST /api/athletes/forgot-password` | no (crítico) |
-| `security_access` | Alta y reenvío del acceso del equipo de Seguridad | no (crítico) |
-| `staff_invitation` | Alta o reenvío de acceso al panel | no (crítico) |
-| `staff_email_change` | Solicitud de cambio de email del staff | no (crítico) |
-| `staff_email_changed` | Aviso a la casilla anterior | no (crítico) |
-| `affiliation_started` | Legacy; su estado ahora se incluye en `payment_confirmation` | no |
-| `affiliation_approved` | Activación administrativa directa, fuera de un pago | no |
-| `affiliation_cancelled` | Cancelación administrativa o de un pago sin reintegro | no |
-| `membership_renewal` | Job de renovación (30/7/0 días) | sí |
-| `membership_shirt_size` | Job opt-in: afiliado sin talle de remera elegido | sí |
-| `payment_approved` | Legacy; reemplazado por `payment_confirmation` | no |
-| `payment_receipt` | Legacy; reemplazado por `payment_confirmation` | no (crítico) |
-| `payment_confirmation` | Pago aprobado por Mercado Pago o aprobación manual, con todos sus derechos | no (crítico) |
-| `payment_pending` | Pago pendiente de acreditación | no |
-| `payment_order_reminder` | Job de vencimiento de pago manual (~2 días antes de los 5) | no |
-| `payment_order_expired` | Job de vencimiento de pago manual (tras cancelarse) | no |
-| `payment_rejected` | Pago rechazado | no |
-| `payment_refunded` | Pago reintegrado por el proveedor, incluyendo la baja asociada | no |
-| `registration_confirmed` | Legacy; la confirmación se incluye en `payment_confirmation` | no |
-| `ticket_confirmation` | Legacy; la entrada se incluye en `payment_confirmation` | no (crítico) |
-| `event_announcement` | Manual, desde el panel | sí |
-| `event_reminder` | Manual, desde el panel | sí |
-| `admin_notification` | Alertas operativas | no |
-| `export_ready` | Exportación lista | no |
+| Tipo                     | Disparador                                                                 | Opt-out      |
+| ------------------------ | -------------------------------------------------------------------------- | ------------ |
+| `welcome`                | Legacy (ya no se dispara en el alta; se mantiene el template)              | no           |
+| `email_verification`     | Registro + `POST /api/athletes/me/resend-verification`                     | no (crítico) |
+| `password_reset`         | `POST /api/athletes/forgot-password`                                       | no (crítico) |
+| `security_access`        | Alta y reenvío del acceso del equipo de Seguridad                          | no (crítico) |
+| `staff_invitation`       | Alta o reenvío de acceso al panel                                          | no (crítico) |
+| `staff_email_change`     | Solicitud de cambio de email del staff                                     | no (crítico) |
+| `staff_email_changed`    | Aviso a la casilla anterior                                                | no (crítico) |
+| `affiliation_started`    | Legacy; su estado ahora se incluye en `payment_confirmation`               | no           |
+| `affiliation_approved`   | Activación administrativa directa, fuera de un pago                        | no           |
+| `affiliation_cancelled`  | Cancelación administrativa o de un pago sin reintegro                      | no           |
+| `membership_renewal`     | Job de renovación (30/7/0 días)                                            | sí           |
+| `membership_shirt_size`  | Job opt-in o botón del panel: afiliado sin talle de remera (hasta 3)       | sí           |
+| `payment_approved`       | Legacy; reemplazado por `payment_confirmation`                             | no           |
+| `payment_receipt`        | Legacy; reemplazado por `payment_confirmation`                             | no (crítico) |
+| `payment_confirmation`   | Pago aprobado por Mercado Pago o aprobación manual, con todos sus derechos | no (crítico) |
+| `payment_pending`        | Pago pendiente de acreditación                                             | no           |
+| `payment_order_reminder` | Job de vencimiento de pago manual (~2 días antes de los 5)                 | no           |
+| `payment_order_expired`  | Job de vencimiento de pago manual (tras cancelarse)                        | no           |
+| `payment_rejected`       | Pago rechazado                                                             | no           |
+| `payment_refunded`       | Pago reintegrado por el proveedor, incluyendo la baja asociada             | no           |
+| `registration_confirmed` | Legacy; la confirmación se incluye en `payment_confirmation`               | no           |
+| `ticket_confirmation`    | Legacy; la entrada se incluye en `payment_confirmation`                    | no (crítico) |
+| `event_announcement`     | Manual, desde el panel                                                     | sí           |
+| `event_reminder`         | Manual, desde el panel                                                     | sí           |
+| `admin_notification`     | Alertas operativas                                                         | no           |
+| `export_ready`           | Exportación lista                                                          | no           |
 
 `GET /api/emails/catalog` muestra, por tipo, si sale por template de Brevo o por fallback HTML.
 
@@ -106,8 +106,8 @@ inscribirse** (`assertEmailVerified` en `routes/athletes.js`), que son las dos a
 terminan en un pago. Un typo en la dirección ahí deja al atleta sin comprobante y sin forma de
 reclamar.
 
-- Registro → manda **un solo** `email_verification` (asunto *Bienvenido a PLU ARG: confirma tu
-  correo*; título *Te damos la bienvenida a PLU Argentina* + CTA + OTP de 8 dígitos).
+- Registro → manda **un solo** `email_verification` (asunto _Bienvenido a PLU ARG: confirma tu
+  correo_; título _Te damos la bienvenida a PLU Argentina_ + CTA + OTP de 8 dígitos).
 - El link es `/?verificar=<token>`, con token HMAC de 7 días, resuelto por
   `EmailVerificationNotice.jsx`.
 - Fallback OTP: código de 8 dígitos (hash en `athletes.email_otp_*`, TTL 24 h). Se ingresa en
@@ -198,7 +198,7 @@ rechazarlo después, de forma asincrónica. Pasó en este proyecto: `BREVO_SENDE
 un remitente sin validar y el evento posterior decía
 
 > `Sending has been rejected because the sender you used soporte@pluarg.com is not valid.
-> Validate your sender or authenticate your domain`
+Validate your sender or authenticate your domain`
 
 Desde el código no hay nada que detectar: la llamada fue exitosa, el log queda en `sent`, y no se
 entrega un solo mail. Por eso:
@@ -228,15 +228,15 @@ npm run email:doctor -- --send tu@email.com   # envía una prueba real
 
 ## Rendimiento
 
-| Punto | Antes | Ahora |
-|---|---|---|
-| Pago aprobado | 2 a 4 emails por orden | 1 `payment_confirmation` contextual |
-| Pago reintegrado con afiliación | 2 emails | 1 `payment_refunded` consolidado |
-| Renovación por ciclo | Hasta 5 recordatorios | 3 hitos: 30, 7 y 0 días |
-| Reserva de la fila (`beginEmail`) | SELECT + INSERT | INSERT y el conflicto 23505 como señal de duplicado |
-| Supresiones en un envío masivo | 1 consulta por destinatario | 1 consulta para toda la audiencia, cacheada en memoria |
-| Aviso a una audiencia | Secuencial (~100 s para 500, **excedía** el `maxDuration` de 60 s de Vercel) | 8 en paralelo, ~12 s |
-| Job de reintentos | Secuencial | 8 en paralelo |
+| Punto                             | Antes                                                                        | Ahora                                                  |
+| --------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Pago aprobado                     | 2 a 4 emails por orden                                                       | 1 `payment_confirmation` contextual                    |
+| Pago reintegrado con afiliación   | 2 emails                                                                     | 1 `payment_refunded` consolidado                       |
+| Renovación por ciclo              | Hasta 5 recordatorios                                                        | 3 hitos: 30, 7 y 0 días                                |
+| Reserva de la fila (`beginEmail`) | SELECT + INSERT                                                              | INSERT y el conflicto 23505 como señal de duplicado    |
+| Supresiones en un envío masivo    | 1 consulta por destinatario                                                  | 1 consulta para toda la audiencia, cacheada en memoria |
+| Aviso a una audiencia             | Secuencial (~100 s para 500, **excedía** el `maxDuration` de 60 s de Vercel) | 8 en paralelo, ~12 s                                   |
+| Job de reintentos                 | Secuencial                                                                   | 8 en paralelo                                          |
 
 El paralelismo es acotado a propósito (`EMAIL_BROADCAST_CONCURRENCY`, `EMAIL_DISPATCH_CONCURRENCY`):
 sin límite, Brevo responde 429 y se pierde el control sobre la cuota diaria.
@@ -260,16 +260,16 @@ La ruta siempre responde 200 (un 5xx hace que Brevo desactive el webhook).
 Los nombres de evento se normalizan (`hardBounce` → `hard_bounce`): Brevo no es consistente entre
 su API de estadísticas y algunas versiones del webhook.
 
-Configurar en Brevo: *Transactional → Settings → Webhooks*, con la URL y los eventos de arriba.
+Configurar en Brevo: _Transactional → Settings → Webhooks_, con la URL y los eventos de arriba.
 `npm run email:doctor` devuelve error si falta el webhook, el token o una URL HTTPS pública; no
 considera sana una instalación que solo puede observar el `201` inicial.
 
 ## Política de supresión
 
-| Motivo | Frena |
-|---|---|
-| `hard_bounce`, `spam`, `blocked`, `invalid` | **Todo**, incluso los críticos. La dirección no existe o nos denunció; insistir daña la reputación del dominio. |
-| `unsubscribed` | Solo los tipos con `optOutAllowed` (avisos de evento, renovación). Nadie deja de recibir su comprobante de pago por haber cortado los anuncios. |
+| Motivo                                      | Frena                                                                                                                                           |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hard_bounce`, `spam`, `blocked`, `invalid` | **Todo**, incluso los críticos. La dirección no existe o nos denunció; insistir daña la reputación del dominio.                                 |
+| `unsubscribed`                              | Solo los tipos con `optOutAllowed` (avisos de evento, renovación). Nadie deja de recibir su comprobante de pago por haber cortado los anuncios. |
 
 ## Seguridad
 

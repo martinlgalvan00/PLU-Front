@@ -8,40 +8,75 @@
    ============================================= */
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__section--sales {
-  --sales-field-h: 48px;
+  --sales-field-h: 44px;
 }
 
-/* ---- Cupo ---- */
+.admin-shell .admin-event-workspace__panel .admin-event-workspace__main-col > .admin-event-editor--accordion .admin-event-form__body {
+  padding: 0;
+}
+
+/* ---- Superficie framed compartida en todos los submódulos de Venta ---- */
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__sales-card {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+/* ---- Cupo: 2 columnas balanceadas (Capacidad + Ventana) ---- */
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__cupo-layout {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+@media (min-width: 920px) {
+  .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__cupo-layout {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy {
   border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--admin-hairline) 75%, transparent);
   display: grid;
-  gap: 4px;
-  margin: 0 0 var(--space-lg);
-  padding: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 14px;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-copy {
   align-items: baseline;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 10px;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-value {
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
-  font-size: clamp(2.2rem, 4vw, 3rem);
+  font-size: clamp(1.75rem, 2.8vw, 2.25rem);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-pct {
-  color: var(--admin-text-secondary);
-  font-size: 1.1rem;
-  font-weight: 600;
+  background: color-mix(in srgb, var(--color-brand-celeste) 14%, transparent);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  padding: 2px 9px;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-sep {
@@ -50,30 +85,68 @@
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-hint {
   color: var(--admin-muted);
-  flex-basis: 100%;
-  font-size: 13px;
+  font-size: 12.5px;
+  margin-left: auto;
 }
 
-/* Cupos totales: un número corto, no una barra de ancho completo. */
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-meter {
+  background: var(--admin-surface-muted);
+  border-radius: 999px;
+  height: 6px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__occupancy-fill {
+  background: var(--color-brand-celeste);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+  transition: width var(--motion-base, 240ms) var(--ease-standard, ease);
+}
+
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__cupo {
   display: grid;
-  gap: var(--space-lg);
-  max-width: 640px;
+  gap: 14px;
+  max-width: none;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__cupo > .form-field,
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__cupo > label {
-  max-width: 220px;
+  max-width: 180px;
 }
 
-.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__lane--cupo .admin-event-form__grid {
-  gap: var(--space-md) var(--space-lg);
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__window-card .admin-event-form__grid {
+  gap: 14px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: var(--space-lg);
-  max-width: 760px;
+  margin-top: 0;
+  max-width: none;
 }
 
-/* ---- Precios ---- */
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__window-card .admin-event-form__field-hint {
+  margin: 0;
+}
+
+/* ---- Precios: 2 columnas (Tarifas + Programación) ---- */
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__prices-layout {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+@media (min-width: 960px) {
+  .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__prices-layout:has(> .admin-event-form__schedule-card) {
+    grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+  }
+}
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__schedule-card .admin-event-form__price-schedule {
+  margin-top: 0;
+  max-width: none;
+}
 
 /* El contenedor de las dos tarifas llegaba con caja propia (hoja vieja de
    `.admin-event-form__rate-cards`): una tarjeta adentro de otra. */
@@ -88,7 +161,7 @@
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__price-summary {
   color: var(--admin-text-secondary);
-  font-size: 14px;
+  font-size: 13.5px;
   grid-column: 1 / -1;
   line-height: 1.5;
   margin: 0;
@@ -96,10 +169,10 @@
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__rate-cards {
   display: grid;
-  gap: var(--space-md) var(--space-lg);
+  gap: 14px 18px;
   align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: 760px;
+  max-width: none;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__rate-card,
@@ -190,7 +263,7 @@
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__channel-matrix {
   display: grid;
   gap: 0;
-  max-width: 760px;
+  max-width: none;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__channel-lead {
@@ -404,12 +477,39 @@
   opacity: 0.45;
 }
 
-/* ---- Cobro: formularios por medio ---- */
+/* ---- Cobro: 2 columnas (Matriz de medios + Cuentas configuradas) ---- */
 
-/* Mismos controles que Precios (44px, radio 12, borde fino) y un ancho de
-   lectura: un alias no necesita 750px. */
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__lane--payment {
-  max-width: 760px;
+  max-width: none;
+  width: 100%;
+}
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__payment-layout {
+  align-items: start;
+  display: grid;
+  gap: 16px 20px;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+}
+
+@media (min-width: 1020px) {
+  .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__payment-layout {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__payment-configs {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__payment-configs > .admin-event-form__bank-transfer {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  margin-top: 0;
+  padding: 16px 18px;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__lane--payment select,
@@ -486,7 +586,11 @@
 /* ---- Entradas: interruptor de venta ---- */
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__lane--tickets > .admin-event-form__toggle {
-  max-width: 760px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  max-width: none;
+  padding: 14px 18px;
 }
 
 .admin-event-workspace__panel .admin-event-editor--accordion .admin-event-form__lane--tickets > .admin-event-form__toggle strong {

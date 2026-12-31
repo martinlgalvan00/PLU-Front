@@ -53,8 +53,8 @@ const StaffApplicationsSection = lazyWithRetry(() => import('./admin/StaffApplic
 const SystemStatusSection = lazyWithRetry(() => import('./admin/SystemStatusSection.jsx'))
 const AnalyticsSection = lazyWithRetry(() => import('./admin/AnalyticsSection.jsx'))
 const EventsSection = lazyWithRetry(() => import('./admin/EventsSection.jsx'))
+const ExportsSection = lazyWithRetry(() => import('./admin/ExportsSection.jsx'))
 const MembershipsSection = lazyWithRetry(() => import('./admin/MembershipsSection.jsx'))
-const PlaceholderSection = lazyWithRetry(() => import('./admin/PlaceholderSection.jsx'))
 const RecordsAdminSection = lazyWithRetry(() => import('./admin/RecordsAdminSection.jsx'))
 const PluUsaSection = lazyWithRetry(() => import('./admin/PluUsaSection.jsx'))
 const RegistrationsSection = lazyWithRetry(() => import('./admin/RegistrationsSection.jsx'))
@@ -493,6 +493,7 @@ export default function AdminPage({
           onSelectAthlete={handleSelectAthlete}
           getAthleteDetail={getAthleteDetail}
           canViewAnalytics={hasPermission(authorization, 'admin.analytics.read')}
+          canExport={hasPermission(authorization, 'admin.exports.admin')}
           canSeeFinance={hasPermission(authorization, 'admin.payments.read')}
           canSeeResults={hasPermission(authorization, 'admin.results.read')}
         />
@@ -946,6 +947,19 @@ export default function AdminPage({
       )
     }
 
+    if (section === 'exports') {
+      return (
+        <ExportsSection
+          events={adminEvents}
+          canExportAdmin={hasPermission(authorization, 'admin.exports.admin')}
+          canExportPluUsa={hasPermission(authorization, 'admin.exports.plu_usa')}
+          onExportAdmin={onExportAdmin}
+          onExportPluUsa={onExportPluUsa}
+          onExportLifters={onExportLifters}
+        />
+      )
+    }
+
     if (section === 'results') {
       return (
         <RecordsAdminSection
@@ -953,10 +967,6 @@ export default function AdminPage({
           canWrite={hasPermission(authorization, 'admin.results.write')}
         />
       )
-    }
-
-    if (section === 'exports') {
-      return <PlaceholderSection section={section} />
     }
 
     return null

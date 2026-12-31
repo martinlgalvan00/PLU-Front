@@ -28,36 +28,247 @@
 }
 
 .sold-tickets__stats {
-  border-block: 1px solid var(--admin-hairline);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 40px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   margin: 0 0 var(--space-md);
-  padding: 12px 0;
+  padding: 0;
 }
 
 .sold-tickets__stats > div {
-  align-items: baseline;
-  display: flex;
-  gap: 8px;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 12px;
+  display: grid;
+  gap: 5px;
+  padding: 12px 15px;
 }
 
 .sold-tickets__stats dd {
   color: var(--admin-ink);
   font-family: var(--font-display, var(--font-family));
-  font-size: 22px;
+  font-size: clamp(20px, 2vw, 24px);
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
   margin: 0;
-  order: 0;
+  order: 1;
 }
 
 .sold-tickets__stats dt {
   color: var(--admin-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  order: 0;
+  text-transform: uppercase;
+}
+
+/* ---- Estado y pipeline guiado de venta de entradas ---- */
+
+.admin-shell .admin-ticket-sales-status,
+.admin-ticket-sales-status {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.admin-shell .admin-ticket-sales-status--open,
+.admin-ticket-sales-status--open {
+  border-color: color-mix(in srgb, var(--admin-status-success, #16a34a) 30%, var(--admin-hairline));
+}
+
+.admin-ticket-sales-status__header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+}
+
+.admin-ticket-sales-status__head {
+  margin: 0;
+}
+
+.admin-ticket-sales-status__badge {
+  --tss-tone: var(--admin-status-warning, #d97706);
+  align-items: center;
+  background: color-mix(in srgb, var(--tss-tone) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tss-tone) 28%, transparent);
+  border-radius: 999px;
+  color: var(--tss-tone);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 650;
+  gap: 7px;
+  padding: 4px 12px;
+}
+
+.admin-ticket-sales-status--open .admin-ticket-sales-status__badge {
+  --tss-tone: var(--admin-status-success, #16a34a);
+}
+
+.admin-ticket-sales-status__detail {
+  color: var(--admin-muted);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.admin-ticket-sales-status__steps {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+@media (max-width: 780px) {
+  .admin-ticket-sales-status__steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-ticket-sales-status__step {
+  align-items: center;
+  background: var(--admin-surface-muted);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 10px 12px;
+}
+
+.admin-ticket-sales-status__step.is-done {
+  border-color: color-mix(in srgb, var(--admin-status-success, #16a34a) 26%, var(--admin-hairline));
+}
+
+.admin-ticket-sales-status__step-num {
+  align-items: center;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 50%;
+  color: var(--admin-muted);
+  display: inline-flex;
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 24px;
+  justify-content: center;
+  width: 24px;
+}
+
+.admin-ticket-sales-status__step.is-done .admin-ticket-sales-status__step-num {
+  background: color-mix(in srgb, var(--admin-status-success, #16a34a) 15%, transparent);
+  border-color: color-mix(in srgb, var(--admin-status-success, #16a34a) 36%, transparent);
+  color: var(--admin-status-success, #16a34a);
+}
+
+.admin-ticket-sales-status__step-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.admin-ticket-sales-status__step-copy strong {
+  color: var(--admin-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.admin-ticket-sales-status__step-copy small {
+  color: var(--admin-muted);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.admin-ticket-sales-status__blockers {
+  border-top: 1px solid var(--admin-hairline);
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 8px 0 0;
+}
+
+.admin-ticket-sales-status__blockers li {
+  align-items: center;
+  border-bottom: 1px solid color-mix(in srgb, var(--admin-hairline) 65%, transparent);
+  display: grid;
+  gap: 6px 12px;
+  grid-template-columns: 7.2rem minmax(0, 1fr) auto;
+  padding: 8px 0;
+}
+
+.admin-ticket-sales-status__blockers li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.admin-ticket-sales-status__scope {
+  color: var(--admin-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-ticket-sales-status__reason {
+  color: var(--admin-text-secondary);
   font-size: 13px;
-  order: 1;
+  line-height: 1.4;
+}
+
+.admin-ticket-sales-status__go {
+  align-items: center;
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline-strong);
+  border-radius: 999px;
+  color: var(--admin-ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 11px;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--ease-standard, ease),
+    border-color var(--motion-fast, 150ms) var(--ease-standard, ease);
+}
+
+.admin-ticket-sales-status__go:hover {
+  background: var(--admin-row-hover);
+  border-color: var(--admin-ink);
+}
+
+.admin-ticket-sales-status__go:focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .admin-ticket-sales-status__blockers li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Tarjeta editorial de emisión de entradas ---- */
+
+.admin-ticket-issue {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
+  padding: 20px 22px;
 }
 
 .sold-tickets__toolbar {

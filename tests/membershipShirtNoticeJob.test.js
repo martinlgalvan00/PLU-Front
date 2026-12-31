@@ -38,18 +38,47 @@ describe('mail para elegir el talle de la remera', () => {
       params: {
         name: 'Ana Gómez',
         season: '2027',
+        stage: 1,
         shirtUrl: 'https://plu.test/mi-cuenta?section=remera',
       },
     })
+    expect(client.rpc).toHaveBeenCalledWith(
+      'record_membership_shirt_reminder',
+      expect.objectContaining({ p_athlete_id: 'a1', p_season: '2027', p_stage: 1, p_sent: true }),
+    )
   })
 
-  it('un mail que falla no frena a los demás', async () => {
+  it('cada recordatorio tiene su clave y su asunto', async () => {
+    const send = vi.fn().mockResolvedValue({ status: 'sent' })
+    await run(clientWith({ data: [{ ...ROWS[0], stage: 3 }], error: null }), { send })
+    expect(send.mock.calls[0][1]).toMatchObject({
+      idempotencyKey: 'email:membership-shirt:a1:2027:3',
+      subject: 'Último aviso: elegí el talle de tu remera · PLU ARG',
+      params: { stage: 3 },
+    })
+  })
+
+  it('un mail que falla no frena a los demás ni cuenta como enviado', async () => {
+    const client = clientWith({ data: ROWS, error: null })
     const send = vi
       .fn()
       .mockRejectedValueOnce(new Error('brevo caído'))
       .mockResolvedValueOnce({ status: 'sent' })
-    const result = await run(clientWith({ data: ROWS, error: null }), { send })
-    expect(result).toEqual({ processed: 2, sent: 1, failed: 1 })
+    expect(await run(client, { send })).toEqual({ processed: 2, sent: 1, failed: 1 })
+    const recorded = client.rpc.mock.calls
+      .filter(([name]) => name === 'record_membership_shirt_reminder')
+      .map(([, args]) => [args.p_athlete_id, args.p_sent])
+    expect(recorded).toEqual([
+      ['a1', false],
+      ['b2', true],
+    ])
+  })
+
+  it('si el outbox lo dejó en cola para reintentar, cuenta como enviado', async () => {
+    const queued = Object.assign(new Error('429'), { emailLog: { status: 'retrying' } })
+    const send = vi.fn().mockRejectedValue(queued)
+    const result = await run(clientWith({ data: [ROWS[0]], error: null }), { send })
+    expect(result).toEqual({ processed: 1, sent: 1, failed: 0 })
   })
 
   it('sin Brevo o sin la migración no escribe ni falla', async () => {
@@ -81,5 +110,8 @@ describe('mail para elegir el talle de la remera', () => {
     })
     expect(htmlContent).toContain('https://plu.test/mi-cuenta?section=remera')
     expect(textContent).toContain('tu afiliación 2027 incluye una remera sin cargo')
+    const last = renderEmail('membership_shirt_size', { season: '2027', stage: 3 })
+    expect(last.textContent).toContain('Último aviso para elegir tu talle')
+    expect(last.textContent).toContain('todavía no elegiste el talle')
   })
 })

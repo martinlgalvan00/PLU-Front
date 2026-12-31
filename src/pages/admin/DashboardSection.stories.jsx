@@ -98,6 +98,54 @@ export default {
   parameters: { layout: 'fullscreen' },
 }
 
+const MOCK_METRICS = {
+  period: '30d',
+  kpis: {
+    athletes: { total: 142, inPeriod: 18, previousPeriod: 14 },
+    memberships: { active: 89, expiringSoon: 6, scheduled: 2, inPeriod: 15, previousPeriod: 11, coverageRate: 63 },
+    registrations: { total: 48, confirmed: 39, pendingPayment: 7, observed: 2, inPeriod: 22, previousPeriod: 16 },
+    finance: {
+      baseCurrency: 'ARS',
+      incomeArs: 3420000,
+      expenseArs: 280000,
+      balanceArs: 3140000,
+      previousIncomeArs: 2710000,
+      totalsByCurrency: { ARS: { income: 3420000, expense: 280000, balance: 3140000 } },
+    },
+  },
+  membershipHealth: {
+    total: 108,
+    active: 89,
+    expiringSoon: 6,
+    scheduled: 2,
+    pendingPayment: 3,
+    expired: 8,
+    cancelled: 6,
+    coverageRate: 63,
+  },
+  funnel: {
+    registeredAthletes: 142,
+    documentsComplete: 114,
+    currentMembers: 89,
+    confirmedCompetitors: 39,
+  },
+  monthlyTrend: [
+    { month: '2026-07', memberships: 12, revenueArs: 1420000 },
+    { month: '2026-08', memberships: 18, revenueArs: 2150000 },
+    { month: '2026-09', memberships: 15, revenueArs: 1980000 },
+    { month: '2026-10', memberships: 24, revenueArs: 2940000 },
+    { month: '2026-11', memberships: 19, revenueArs: 2710000 },
+    { month: '2026-12', memberships: 27, revenueArs: 3420000 },
+  ],
+  topGyms: [
+    { gym: 'Pitbull Barbell Club', count: 34 },
+    { gym: 'Power House', count: 21 },
+    { gym: 'Strength Is Science', count: 14 },
+    { gym: 'Saiyangym', count: 11 },
+    { gym: 'Eco Barbell', count: 9 },
+  ],
+}
+
 export const ConCola = {
   render: () => (
     <AdminPreviewShell section="dashboard">
@@ -106,7 +154,10 @@ export const ConCola = {
         pendingActions={buildPendingActions(DATA)}
         pendingPayments={PAYMENTS.length}
         canEdit
+        canExport
+        canSeeFinance
         canDismissQueueItems
+        initialMetrics={MOCK_METRICS}
         onNavigate={() => {}}
       />
     </AdminPreviewShell>
@@ -123,6 +174,9 @@ export const SinPendientes = {
           pendingActions={[]}
           pendingPayments={0}
           canEdit
+          canExport
+          canSeeFinance
+          initialMetrics={MOCK_METRICS}
           onNavigate={() => {}}
         />
       </AdminPreviewShell>

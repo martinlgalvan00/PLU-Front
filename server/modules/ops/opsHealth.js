@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readJobRuns } from '../../lib/jobRuns.js'
 import { logger } from '../../lib/logger.js'
+import { classifyEmailDeliveryError } from '../../../shared/emailDeliveryErrors.js'
 
 /**
  * Foto operativa de producción: lo que el 12/12 sólo se veía corriendo
@@ -85,7 +86,7 @@ async function readQrMailFailures(client, now) {
   const since = new Date(now.getTime() - 24 * 60 * MINUTE).toISOString()
   const { data, error } = await client
     .from('transactional_email_logs')
-    .select('entity_id, status, created_at')
+    .select('entity_id, status, error, error_code, created_at')
     .eq('template_key', 'ticket_confirmation')
     .in('status', QR_MAIL_FAILED)
     .gt('created_at', since)
@@ -102,11 +103,15 @@ async function readQrMailFailures(client, now) {
   // Sin el mail del comprador: el aviso va a admins y alcanza con la compra.
   return {
     count: rows.length,
-    recent: rows.slice(0, 5).map((row) => ({
-      reference: references.get(row.entity_id) ?? null,
-      status: row.status,
-      at: row.created_at,
-    })),
+    recent: rows.slice(0, 5).map((row) => {
+      const diagnosis = classifyEmailDeliveryError(row.error, row.error_code)
+      return {
+        reference: references.get(row.entity_id) ?? null,
+        status: row.status,
+        reasonCode: diagnosis?.code ?? null,
+        at: row.created_at,
+      }
+    }),
   }
 }
 
@@ -194,12 +199,23 @@ export function opsAlerts(health) {
   }
   const mail = health?.qrMail
   if (mail?.count > 0) {
-    const refs = mail.recent.map((item) => `${item.reference ?? 'sin referencia'} (${item.status})`).join(', ')
+    const refs = mail.recent
+      .map((item) => {
+        const tag =
+          item.reasonCode === 'RECIPIENT_MAILBOX_FULL' ? 'casilla llena' : item.status
+        return `${item.reference ?? 'sin referencia'} (${tag})`
+      })
+      .join(', ')
+    const allMailboxFull =
+      mail.recent.length > 0 &&
+      mail.recent.every((item) => item.reasonCode === 'RECIPIENT_MAILBOX_FULL')
     const which = createHash('sha256').update(refs).digest('hex').slice(0, 12)
     alerts.push({
       key: `qr_mail:${which}`,
       once: true,
-      line: `${mail.count} mail(s) con QR no se entregaron en las últimas 24 h: ${refs}. Corregí el mail del comprador y reenviá desde la compra.`,
+      line: allMailboxFull
+        ? `${mail.count} mail(s) con QR rebotaron porque la casilla del destinatario está llena (Gmail sin espacio): ${refs}. No es falla de PLU; pedile que libere espacio o use otro correo y reenviá desde la compra.`
+        : `${mail.count} mail(s) con QR no se entregaron en las últimas 24 h: ${refs}. Corregí el mail del comprador y reenviá desde la compra.`,
     })
   }
   const stuck = (health?.jobs ?? []).filter((job) => job.critical && (job.state === 'failing' || job.state === 'late'))

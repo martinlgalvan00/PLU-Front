@@ -1,5 +1,6 @@
 import { HttpError } from '../../lib/errors.js'
 import { resolveDeploymentAppUrl } from '../../lib/deploymentEnvironment.js'
+import { classifyEmailDeliveryError } from '../../../shared/emailDeliveryErrors.js'
 import { findMissingParams, getEmailDefinition, resolveTemplateId } from './emailCatalog.js'
 import { hasHtmlFallback, renderEmail } from './emailTemplates.js'
 import { withSignedTicketOpenUrl } from '../ticketing/ticketOpenLink.js'
@@ -305,12 +306,13 @@ export function createEmailDispatcher({
     // claro. Esos emails se reemiten desde su flujo de negocio, generando un
     // token nuevo; los emails sin secretos conservan el backoff automático.
     const containsCredential = (definition?.sensitiveParams?.length ?? 0) > 0
-    const retryable =
-      !containsCredential && error?.retryable === true && attempt < MAX_EMAIL_ATTEMPTS
+    const diagnosis = classifyEmailDeliveryError(error?.message ?? String(error), error?.providerCode)
+    const isTransientFailure = error?.retryable === true || diagnosis?.retryable === true
+    const retryable = !containsCredential && isTransientFailure && attempt < MAX_EMAIL_ATTEMPTS
     return repository.completeEmail(emailLog.id, {
       status: retryable ? 'retrying' : 'failed',
       error: error?.message ?? String(error),
-      errorCode: error?.providerCode ?? null,
+      errorCode: error?.providerCode ?? diagnosis?.code ?? null,
       attempt,
       nextRetryAt: retryable ? nextRetryAt(attempt) : null,
     })

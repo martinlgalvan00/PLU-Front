@@ -9,10 +9,14 @@
    ============================================= */
 
 .admin-shell .admin-event-zones {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  padding: 18px 20px;
 }
 
 .admin-shell .admin-event-zones__loading {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import Button from '../ui/Button.jsx'
+import AdminEventSecurityDiagram from './AdminEventSecurityDiagram.jsx'
 import { useEventWatch } from '../../hooks/useEventWatch.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { formatAmounts } from '../../lib/orderTotals.js'
@@ -468,6 +469,14 @@ export default function AdminEventWatch({
           <p>{t('admin.eventWatch.clearLead')}</p>
         </div>
       ) : null}
+
+      <AdminEventSecurityDiagram
+        metrics={metrics}
+        canViewDoor={canViewDoor}
+        canViewSales={canViewSales}
+        locale={locale}
+        onOpenChapter={onOpenChapter}
+      />
 
       <dl className="admin-event-watch__metrics" aria-label={t('admin.eventWatch.metricsLabel')}>
         {!salesState.hidden ? (

@@ -7,9 +7,13 @@
    ============================================= */
 
 .admin-event-security {
+  background: var(--admin-surface);
+  border: 1px solid var(--admin-hairline);
+  border-radius: 14px;
   display: grid;
-  gap: var(--space-xl);
+  gap: var(--space-lg);
   min-width: 0;
+  padding: 18px 20px;
 }
 
 .admin-event-security__head {

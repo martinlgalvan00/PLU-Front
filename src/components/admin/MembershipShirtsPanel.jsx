@@ -1,9 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, FileDown, RefreshCw, Save, Shirt, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, FileDown, Mail, RefreshCw, Save, Shirt, Undo2 } from 'lucide-react'
 import Button from '../ui/Button.jsx'
 import AdminDataTable from './AdminDataTable.jsx'
 import AdminEmptyState from './AdminEmptyState.jsx'
 import AdminListSection from './AdminListSection.jsx'
+import MembershipShirtReminders from './MembershipShirtReminders.jsx'
 import { AdminIdentityCell, AdminMonoCell, AdminTableActionsEmpty } from './AdminTableCells.jsx'
 import { useMembershipShirtCopy } from '../../hooks/useMembershipShirtCopy.js'
 import { notifyError, notifySuccess, notifyWarning } from '../../lib/adminToast.js'
@@ -18,9 +19,12 @@ import {
   membershipShirtErrorMessage,
   membershipShirtSizeRank,
   saveMembershipShirtAsStaff,
+  sendMembershipShirtReminders,
   setMembershipShirtDelivery,
+  summarizeMembershipShirtReminders,
 } from '../../services/membershipShirtService.js'
 import {
+  MEMBERSHIP_SHIRT_REMINDER_MAX,
   MEMBERSHIP_SHIRT_SIZES,
   MEMBERSHIP_SHIRT_STATUS,
   MEMBERSHIP_SHIRTS_ALL_SEASONS,
@@ -36,6 +40,12 @@ const STATUS_ORDER = [PENDING, MISSING, DELIVERED]
 const SETTLE_MS = 700
 
 const nameOf = (row) => tidyPersonName(row.fullName ?? '') || row.memberCode || '—'
+const formatDayMonth = (iso, locale) =>
+  new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    day: 'numeric',
+    month: 'numeric',
+  }).format(new Date(iso))
 const without = (map, key) => {
   if (!(key in map)) return map
   const rest = { ...map }
@@ -56,6 +66,7 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
   const [drafts, setDrafts] = useState({})
   const [busyIds, setBusyIds] = useState(() => new Set())
   const [exporting, setExporting] = useState(false)
+  const [sending, setSending] = useState(null)
   const headingRef = useRef(null)
   const inFlight = useRef(new Set())
   const settledAt = useRef(0)
@@ -88,6 +99,7 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
 
   const allRows = roster?.rows ?? EMPTY_ROWS
   const summary = useMemo(() => summarizeMembershipShirts(allRows), [allRows])
+  const reminders = useMemo(() => summarizeMembershipShirtReminders(allRows), [allRows])
   const rows = useMemo(
     () => filterMembershipShirtRows(allRows, { query: deferredQuery, status, size }),
     [allRows, deferredQuery, status, size],
@@ -96,7 +108,7 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
   const allSeasons = Boolean(roster?.allSeasons)
   // En la vista conjunta la misma persona puede aparecer dos veces.
   const labelOf = (row) => (allSeasons ? `${nameOf(row)} (${row.season})` : nameOf(row))
-  const busy = busyIds.size > 0
+  const busy = busyIds.size > 0 || sending !== null
   const refresh = () => {
     loadingRef.current = true
     setReload((count) => count + 1)
@@ -174,6 +186,40 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
   function runAction(event, row, request, noticeKey) {
     if (event.detail > 1 || Date.now() - settledAt.current < SETTLE_MS) return
     void mutate(row, request, noticeKey)
+  }
+
+  /** Sin fila avisa a todos los de la vista; con fila, solo a esa persona. */
+  async function sendReminders(row = null) {
+    if (sending !== null) return
+    setSending({ rowId: row?.id ?? null, count: 0 })
+    try {
+      const { sent, remaining } = await sendMembershipShirtReminders({
+        season: row?.season ?? activeSeason,
+        athleteId: row?.athleteId,
+        onProgress: (count) => setSending({ rowId: row?.id ?? null, count }),
+      })
+      if (row && sent) notifySuccess(t('admin.reminders.sentOne', { name: nameOf(row) }))
+      else if (remaining) notifyWarning(t('admin.reminders.sentPartial', { sent, remaining }))
+      else if (sent) notifySuccess(t('admin.reminders.sent', { count: sent }))
+      else notifyWarning(t('admin.reminders.none'))
+    } catch (sendError) {
+      notifyError(membershipShirtErrorMessage(sendError, t, 'admin.reminders.error'))
+    } finally {
+      settledAt.current = Date.now()
+      setSending(null)
+      refresh()
+    }
+  }
+
+  function reminderDetail({ reminder }) {
+    if (!reminder) return null
+    if (reminder.undeliverable) return t('admin.reminders.undeliverable')
+    if (!reminder.sent) return null
+    return t('admin.reminders.rowSent', {
+      sent: reminder.sent,
+      max: MEMBERSHIP_SHIRT_REMINDER_MAX,
+      date: formatDayMonth(reminder.lastSentAt, locale),
+    })
   }
 
   async function exportRoster() {
@@ -306,6 +352,9 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
         <span className={`admin-shirts__status admin-shirts__status--${row.status}`}>
           {t(`admin.status.${row.status}`)}
           {row.deliveredAt ? <small>{formatShortStamp(row.deliveredAt, locale)}</small> : null}
+          {row.status === MISSING && reminderDetail(row) ? (
+            <small>{reminderDetail(row)}</small>
+          ) : null}
         </span>
       ),
     },
@@ -323,8 +372,8 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
               const name = labelOf(row)
               const common = {
                 className: 'btn--small admin-shirts__action',
-                disabled: busyIds.has(row.id) || loading,
-                'aria-busy': busyIds.has(row.id) || undefined,
+                disabled: busyIds.has(row.id) || loading || sending !== null,
+                'aria-busy': busyIds.has(row.id) || sending?.rowId === row.id || undefined,
               }
               if (draft) {
                 return (
@@ -350,7 +399,23 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
                   </Button>
                 )
               }
-              if (row.status === MISSING) return <AdminTableActionsEmpty />
+              if (row.status === MISSING) {
+                if (!row.reminder?.canSend) return <AdminTableActionsEmpty />
+                return (
+                  <Button
+                    {...common}
+                    variant="ghost"
+                    aria-label={t('admin.reminders.sendFor', { name })}
+                    onClick={(event) => {
+                      if (event.detail > 1 || Date.now() - settledAt.current < SETTLE_MS) return
+                      void sendReminders(row)
+                    }}
+                  >
+                    <Mail size={14} aria-hidden />
+                    {t('admin.reminders.sendOne')}
+                  </Button>
+                )
+              }
               const delivered = row.status === DELIVERED
               const Icon = delivered ? Undo2 : Check
               return (
@@ -521,6 +586,19 @@ export default function MembershipShirtsPanel({ canManage = false, canExport = f
               </button>
             ))}
           </div>
+        ) : null}
+
+        {roster?.reminders && !blocked && reminders.missing > 0 ? (
+          <MembershipShirtReminders
+            key={activeSeason}
+            summary={reminders}
+            automatic={roster.reminders.automatic}
+            canManage={canManage}
+            disabled={loading || busy}
+            sentCount={sending && !sending.rowId ? sending.count : null}
+            onSend={() => void sendReminders()}
+            t={t}
+          />
         ) : null}
 
         {roster?.truncated && !blocked ? (

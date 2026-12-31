@@ -16,7 +16,12 @@ import {
 import { forgetAthleteSessionCache } from '../../services/athleteSessionService.js'
 import { trashFilesOfOrders } from '../payments/paymentProofTrash.js'
 import { recordProofFingerprint } from '../payments/paymentProofFingerprint.js'
-import { argentinaDayEnd, argentinaDayStart, fetchAllRows } from '../finance/ledgerReport.js'
+import {
+  argentinaDate,
+  argentinaDayEnd,
+  argentinaDayStart,
+  fetchAllRows,
+} from '../finance/ledgerReport.js'
 import { ORDER_EXPORT_MAX, summarizeOrderTotals } from '../finance/orderTotals.js'
 
 const PHOTO_BUCKET = 'athlete-photos'
@@ -1946,7 +1951,7 @@ export function createSupabaseAthleteRepository(
         scoped(),
         client
           .from('athlete_payment_orders')
-          .select('amount')
+          .select('amount, currency')
           .eq('organization_id', organizationId)
           .in('status', OPEN_PAYMENT_ORDER_STATUSES)
           .limit(OPEN_AMOUNT_SAMPLE_LIMIT),
@@ -1955,7 +1960,7 @@ export function createSupabaseAthleteRepository(
         // a `openAmount` de la base.
         client
           .from('athlete_payment_orders')
-          .select('amount')
+          .select('amount, currency')
           .eq('organization_id', organizationId)
           .eq('status', 'aprobado')
           .limit(OPEN_AMOUNT_SAMPLE_LIMIT),
@@ -1977,6 +1982,17 @@ export function createSupabaseAthleteRepository(
         'No se pudo sumar lo cobrado.',
       )
 
+      const sumByCurrency = (rows) => {
+        const totals = {}
+        for (const row of rows ?? []) {
+          const code = String(row.currency || 'ARS').toUpperCase()
+          totals[code] = (totals[code] ?? 0) + (Number(row.amount) || 0)
+        }
+        return totals
+      }
+      const openAmountByCurrency = sumByCurrency(amounts)
+      const approvedAmountByCurrency = sumByCurrency(collected)
+
       return {
         pending: openResponse.count ?? 0,
         validacion_manual: manualResponse.count ?? 0,
@@ -1984,11 +2000,14 @@ export function createSupabaseAthleteRepository(
         rechazado: rejectedResponse.count ?? 0,
         aprobado: approvedResponse.count ?? 0,
         all: totalResponse.count ?? 0,
-        openAmount: (amounts ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0),
+        // Pesos argentinos como moneda base (nunca mezclamos USD con ARS).
+        openAmount: openAmountByCurrency.ARS ?? 0,
+        openAmountByCurrency,
         // El importe queda truncado si hay más órdenes abiertas que la muestra:
         // la pantalla lo dice en vez de mostrar un total que no es el total.
         openAmountTruncated: (openResponse.count ?? 0) > (amounts?.length ?? 0),
-        approvedAmount: (collected ?? []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0),
+        approvedAmount: approvedAmountByCurrency.ARS ?? 0,
+        approvedAmountByCurrency,
         approvedAmountTruncated: (approvedResponse.count ?? 0) > (collected?.length ?? 0),
       }
     },
@@ -2669,19 +2688,32 @@ export function createSupabaseAthleteRepository(
       // pagador, últimos cuatro dígitos, headers internos) y era el 62% del
       // snapshot del atleta antes de 20260907100000. No vuelve por la puerta
       // del panel.
+      // Se divide en lotes de 120 UUIDs para evitar desbordes de query string /
+      // headers (UND_ERR_HEADERS_OVERFLOW) en PostgREST cuando hay cientos de
+      // órdenes o atletas en el snapshot.
+      const IN_CHUNK_SIZE = 120
+
       if (payload.paymentOrders.length) {
-        const orderIds = payload.paymentOrders.map((order) => order.id)
-        const attempts =
-          assertSupabaseResult(
-            await client
-              .from('athlete_payments')
-              .select(
-                'order_id, external_payment_id, status, status_detail, amount, confirmed_at, created_at, updated_at',
-              )
-              .in('order_id', orderIds)
-              .order('created_at', { ascending: true }),
-            'No se pudieron leer los intentos de cobro.',
-          ) ?? []
+        const orderIds = payload.paymentOrders.map((order) => order.id).filter(Boolean)
+        const orderChunks = []
+        for (let i = 0; i < orderIds.length; i += IN_CHUNK_SIZE) {
+          orderChunks.push(orderIds.slice(i, i + IN_CHUNK_SIZE))
+        }
+        const chunkResults = await Promise.all(
+          orderChunks.map(async (chunk) =>
+            assertSupabaseResult(
+              await client
+                .from('athlete_payments')
+                .select(
+                  'order_id, external_payment_id, status, status_detail, amount, confirmed_at, created_at, updated_at',
+                )
+                .in('order_id', chunk)
+                .order('created_at', { ascending: true }),
+              'No se pudieron leer los intentos de cobro.',
+            ) ?? [],
+          ),
+        )
+        const attempts = chunkResults.flat()
 
         const byOrderId = new Map()
         for (const attempt of attempts) {
@@ -2697,14 +2729,22 @@ export function createSupabaseAthleteRepository(
       if (payload.athletes?.length) {
         try {
           const ids = payload.athletes.map((row) => row.id).filter(Boolean)
-          const documents =
-            assertSupabaseResult(
-              await client
-                .from('athlete_documents')
-                .select(DOCUMENT_LIST_COLUMNS)
-                .in('athlete_id', ids),
-              'No se pudieron leer los documentos.',
-            ) ?? []
+          const athleteChunks = []
+          for (let i = 0; i < ids.length; i += IN_CHUNK_SIZE) {
+            athleteChunks.push(ids.slice(i, i + IN_CHUNK_SIZE))
+          }
+          const docChunkResults = await Promise.all(
+            athleteChunks.map(async (chunk) =>
+              assertSupabaseResult(
+                await client
+                  .from('athlete_documents')
+                  .select(DOCUMENT_LIST_COLUMNS)
+                  .in('athlete_id', chunk),
+                'No se pudieron leer los documentos.',
+              ) ?? [],
+            ),
+          )
+          const documents = docChunkResults.flat()
           const byAthlete = new Map()
           for (const row of documents) {
             const bucket = byAthlete.get(row.athlete_id)
@@ -2781,18 +2821,33 @@ export function createSupabaseAthleteRepository(
           .from('event_registrations')
           .select('id', { count: 'exact', head: true })
           .eq('organization_id', organizationId)
-      const expiringBefore = new Date(
-        Date.now() + MEMBERSHIP_EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000,
-      )
-        .toISOString()
-        .slice(0, 10)
+      // Vigencia real en calendario de Argentina (mismo criterio que
+      // `membershipService.getMembershipLifecycle` y `shared/affiliatesPdf.js`):
+      // una fila `activa` con `expiration_date < todayArg` está vencida, y una
+      // con `start_date > todayArg` está programada.
+      const todayArg = argentinaDate(new Date().toISOString())
+      const shiftArgDay = (dateKey, deltaDays) => {
+        const date = new Date(`${dateKey}T12:00:00Z`)
+        date.setUTCDate(date.getUTCDate() + deltaDays)
+        return date.toISOString().slice(0, 10)
+      }
+      const tomorrowArg = shiftArgDay(todayArg, 1)
+      const expiringBefore = shiftArgDay(todayArg, MEMBERSHIP_EXPIRING_SOON_DAYS)
+      const currentMembershipFilter = () =>
+        membershipScoped()
+          .eq('status', 'activa')
+          .or(`start_date.is.null,start_date.lte.${todayArg}`)
+          .gte('expiration_date', todayArg)
 
       const [
         athletesTotal,
         membershipsTotal,
         membershipsActive,
+        membershipsScheduled,
         membershipsExpiring,
-        membershipsExpired,
+        membershipsExpiredStatus,
+        membershipsExpiredActive,
+        membershipsPending,
         membershipsCancelled,
         registrationsTotal,
         registrationsConfirmed,
@@ -2807,11 +2862,19 @@ export function createSupabaseAthleteRepository(
               .eq('organization_id', organizationId)
           : skip,
         read.memberships ? membershipScoped() : skip,
-        read.memberships ? membershipScoped().eq('status', 'activa') : skip,
+        read.memberships ? currentMembershipFilter() : skip,
         read.memberships
-          ? membershipScoped().eq('status', 'activa').lte('expiration_date', expiringBefore)
+          ? membershipScoped()
+              .eq('status', 'activa')
+              .not('start_date', 'is', null)
+              .gte('start_date', tomorrowArg)
           : skip,
+        read.memberships ? currentMembershipFilter().lte('expiration_date', expiringBefore) : skip,
         read.memberships ? membershipScoped().eq('status', 'vencida') : skip,
+        read.memberships
+          ? membershipScoped().eq('status', 'activa').lt('expiration_date', todayArg)
+          : skip,
+        read.memberships ? membershipScoped().eq('status', 'pendiente_pago') : skip,
         read.memberships ? membershipScoped().eq('status', 'cancelada') : skip,
         read.registrations ? registrationScoped() : skip,
         read.registrations ? registrationScoped().eq('status', 'confirmada') : skip,
@@ -2825,8 +2888,11 @@ export function createSupabaseAthleteRepository(
           athletesTotal,
           membershipsTotal,
           membershipsActive,
+          membershipsScheduled,
           membershipsExpiring,
-          membershipsExpired,
+          membershipsExpiredStatus,
+          membershipsExpiredActive,
+          membershipsPending,
           membershipsCancelled,
           registrationsTotal,
           registrationsConfirmed,
@@ -2846,8 +2912,10 @@ export function createSupabaseAthleteRepository(
           ? {
               total: membershipsTotal.count ?? 0,
               active: membershipsActive.count ?? 0,
+              scheduled: membershipsScheduled.count ?? 0,
               expiringSoon: membershipsExpiring.count ?? 0,
-              expired: membershipsExpired.count ?? 0,
+              expired: (membershipsExpiredStatus.count ?? 0) + (membershipsExpiredActive.count ?? 0),
+              pendingPayment: membershipsPending.count ?? 0,
               cancelled: membershipsCancelled.count ?? 0,
             }
           : null,

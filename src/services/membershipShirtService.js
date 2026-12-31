@@ -1,4 +1,4 @@
-import { ApiError, apiGet, apiPut } from '../lib/api.js'
+import { ApiError, apiGet, apiPost, apiPut } from '../lib/api.js'
 import { registerMemoryCache } from '../lib/memoryCaches.js'
 import { getMembershipLifecycle, MEMBERSHIP_LIFECYCLE } from './membershipService.js'
 import {
@@ -12,6 +12,7 @@ import {
 const MINE_PATH = '/api/athletes/me/membership-shirts'
 const ADMIN_PATH = '/api/athletes/admin/membership-shirts'
 const CACHE_TTL_MS = 60_000
+const REMINDERS_TIMEOUT_MS = 55_000
 const DAY_MS = 86_400_000
 const ELIGIBLE = new Set([
   MEMBERSHIP_LIFECYCLE.CURRENT,
@@ -24,6 +25,7 @@ const ERROR_COPY = {
   [MEMBERSHIP_SHIRT_ERRORS.NOT_ELIGIBLE]: 'errors.notEligible',
   [MEMBERSHIP_SHIRT_ERRORS.DELIVERED]: 'errors.delivered',
   [MEMBERSHIP_SHIRT_ERRORS.SIZE_CHANGED]: 'errors.sizeChanged',
+  [MEMBERSHIP_SHIRT_ERRORS.MAIL_UNAVAILABLE]: 'errors.mailUnavailable',
 }
 
 let mineCache = null
@@ -158,7 +160,15 @@ export async function fetchMembershipShirtRoster(season, { signal } = {}) {
   const body = await apiGet(membershipShirtRosterPath(ADMIN_PATH, season), { signal })
   if (typeof body?.available !== 'boolean' || !Array.isArray(body.rows)) throw invalidResponse()
   const allSeasons = body.allSeasons === true
-  const rows = body.rows.map((row) => toRosterRow({ ...row, season: row.season ?? body.season }))
+  const reminders = body.reminders?.available === true ? body.reminders : null
+  const reminderByRow = new Map(
+    (reminders?.rows ?? []).map((item) => [`${item.athleteId}:${item.season}`, item]),
+  )
+  const rows = body.rows.map((row) => {
+    const next = toRosterRow({ ...row, season: row.season ?? body.season })
+    const reminder = reminderByRow.get(next.id)
+    return reminder ? { ...next, reminder } : next
+  })
   // Sin temporada por fila no se sabe qué remera se está tocando.
   if (rows.some((row) => !row.season)) throw invalidResponse()
   return {
@@ -167,7 +177,47 @@ export async function fetchMembershipShirtRoster(season, { signal } = {}) {
     season: allSeasons ? MEMBERSHIP_SHIRTS_ALL_SEASONS : (body.season ?? null),
     seasons: Array.isArray(body.seasons) ? body.seasons : [],
     truncated: Boolean(body.truncated),
+    reminders: reminders ? { automatic: reminders.automatic === true } : null,
     rows,
+  }
+}
+
+/** Avisos de las filas sin talle. `ready` cuenta personas: sale un mail por atleta. */
+export function summarizeMembershipShirtReminders(rows) {
+  const missing = rows.filter(
+    (row) => row.status === MEMBERSHIP_SHIRT_STATUS.MISSING && row.reminder,
+  )
+  const undeliverable = missing.filter((row) => row.reminder.undeliverable).length
+  const notified = missing.filter(
+    (row) => !row.reminder.undeliverable && row.reminder.sent > 0,
+  ).length
+  return {
+    missing: missing.length,
+    undeliverable,
+    notified,
+    unsent: missing.length - undeliverable - notified,
+    ready: new Set(missing.filter((row) => row.reminder.canSend).map((row) => row.athleteId)).size,
+  }
+}
+
+/**
+ * Manda los avisos por tandas hasta terminar. Corta si una tanda no logra
+ * enviar ninguno: `remaining` son los que quedaron sin salir.
+ */
+export async function sendMembershipShirtReminders({ season, athleteId, onProgress } = {}) {
+  const payload = {
+    ...(season && season !== MEMBERSHIP_SHIRTS_ALL_SEASONS ? { season } : {}),
+    ...(athleteId ? { athleteId } : {}),
+  }
+  let sent = 0
+  for (;;) {
+    const body = await apiPost(`${ADMIN_PATH}/reminders`, payload, {
+      timeoutMs: REMINDERS_TIMEOUT_MS,
+    })
+    if (!Number.isInteger(body?.sent) || !Number.isInteger(body?.remaining)) throw invalidResponse()
+    sent += body.sent
+    onProgress?.(sent)
+    if (body.sent === 0 || body.remaining === 0) return { sent, remaining: body.remaining }
   }
 }
 

@@ -128,7 +128,7 @@ function Frame({ rows }) {
   return (
     <AppConfigProvider>
       <div className="admin-shell" style={{ background: 'var(--admin-canvas)', padding: '24px' }}>
-        <MembershipsSection canManage memberships={rows} registrations={REGISTRATIONS} />
+        <MembershipsSection canExport canManage memberships={rows} registrations={REGISTRATIONS} />
       </div>
     </AppConfigProvider>
   )

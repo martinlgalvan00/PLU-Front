@@ -462,11 +462,18 @@ export default function AdminEventWorkspace({
     // entrada de prueba. Antes la lista de invitados vivía al pie de Zonas
     // y seguridad, debajo del registro de escaneos.
     ...(canEdit
-      ? [{ id: 'issue', label: t('admin.eventEditor.salesChapterIssue') }]
+      ? [
+          {
+            id: 'issue',
+            label: t('admin.eventEditor.salesChapterIssue'),
+            value: t('admin.eventEditor.salesChapterIssueMeta'),
+          },
+        ]
       : []),
     {
       id: 'sold',
       label: t('admin.eventEditor.salesChapterSold'),
+      value: String(Array.isArray(tickets) ? tickets.length : 0),
     },
   ]
 
@@ -890,9 +897,15 @@ export default function AdminEventWorkspace({
             />
             <AdminEventDashboard
               event={event}
+              sale={sale}
               registrationCounts={registrationCounts}
+              paymentsAttention={paymentsAttention}
               showRevenue={canSeeRevenue}
               tickets={tickets}
+              onNavigate={(section, chapter) => {
+                if (chapter && onSelectChapter) onSelectChapter(event, section, chapter)
+                else onSelectSection?.(event, section)
+              }}
             />
             {canViewEventClosing && event?.id ? (
               <section
@@ -926,160 +939,196 @@ export default function AdminEventWorkspace({
         </div>
       )
     }
-    // Datos: el formulario a ancho completo. Ocupación, operación y la ficha
-    // pública viven en el Resumen; acá solo se edita título, sede y estado.
+    // Datos: especificaciones editoriales en 2 columnas (ficha + estado y acceso).
     return (
-      <div className="admin-event-workspace__main-col">
-        <AdminEventLogoControl
-          event={event}
-          canEdit={canEdit}
-          onSetEventLogo={onSetEventLogo}
-        />
-        {onSetEventState ? (
-          <AdminEventStateControl
-            canEdit={canEdit}
-            deferSave
+      <div className="admin-event-workspace__main-col admin-event-workspace__main-col--basics">
+        <div className="admin-event-workspace__basics-primary">
+          <AdminEventLogoControl
             event={event}
-            onDirtyChange={(dirty) => {
-              stateDirtyRef.current = dirty
-            }}
-            onPendingChange={onStatePendingChange}
-            onRegisterDiscard={onRegisterStateDiscard}
-            onEditWindow={
-              onSelectChapter ? () => onSelectChapter(event, 'sales', 'cupo') : undefined
-            }
-            onSetState={onSetEventState}
-            // El estado de la inscripción se maneja desde el control de venta (Resumen).
-            showStatus={false}
+            canEdit={canEdit}
+            onSetEventLogo={onSetEventLogo}
           />
+          {editor}
+        </div>
+        {onSetEventState ? (
+          <aside
+            className="admin-event-workspace__basics-aside"
+            aria-label={t('admin.eventState.title')}
+          >
+            <AdminEventStateControl
+              canEdit={canEdit}
+              deferSave
+              event={event}
+              onDirtyChange={(dirty) => {
+                stateDirtyRef.current = dirty
+              }}
+              onPendingChange={onStatePendingChange}
+              onRegisterDiscard={onRegisterStateDiscard}
+              onEditWindow={
+                onSelectChapter ? () => onSelectChapter(event, 'sales', 'cupo') : undefined
+              }
+              onSetState={onSetEventState}
+              showStatus
+            />
+          </aside>
         ) : null}
-        {editor}
       </div>
     )
   }
+
+  const hasToolbarChapters = activeTab === 'sales' || showEventChapters
 
   return (
     <section
       className="admin-event-workspace admin-event-workspace--sidebar"
       aria-label={t('admin.sections.events.panelLabel')}
     >
-      <aside ref={sidebarRef} className="admin-event-workspace__sidebar">
-        {/* Columna de chrome: el sticky vive en el aside (CSS). Este inner
-            agrupa volver, identidad y nav sin un segundo ancla. */}
+      <header ref={sidebarRef} className="admin-event-workspace__sidebar">
+        {/* Cabecera horizontal única del evento (sin doble sidebar):
+            Fila 1 = volver + identidad + estados + acciones rápidas.
+            Fila 2 = navegación horizontal unificada (Armado | Operación). */}
         <div className="admin-event-workspace__sidebar-inner">
-        <button
-          type="button"
-          className="admin-event-workspace__back"
-          onClick={handleBack}
-          aria-label={t('admin.eventConsole.backAria')}
-        >
-          <ChevronLeft size={14} aria-hidden />
-          <span>{t('admin.eventConsole.back')}</span>
-        </button>
+          <div className="admin-event-workspace__sidebar-head">
+            <div className="admin-event-workspace__sidebar-lead">
+              <button
+                type="button"
+                className="admin-event-workspace__back"
+                onClick={handleBack}
+                aria-label={t('admin.eventConsole.backAria')}
+              >
+                <ChevronLeft size={14} aria-hidden />
+                <span>{t('admin.eventConsole.back')}</span>
+              </button>
 
-        <div className="admin-event-workspace__sidebar-head">
-          <AdminEventLogoControl
-            variant="mark"
-            event={event}
-            canEdit={canEdit}
-            onSetEventLogo={onSetEventLogo}
-          />
-          <h1 className="admin-event-workspace__title">{event.title}</h1>
-          {/* Estado de la venta, no el estado guardado: "Inscripción abierta"
-              con el evento oculto o sin medios de cobro no decía la verdad. */}
-          <button
-            type="button"
-            className={`admin-event-workspace__sale is-${sale.state}`}
-            onClick={() => onSelectSection?.(event, 'dashboard')}
+              <span className="admin-event-workspace__lead-sep" aria-hidden="true" />
+
+              <div className="admin-event-workspace__identity">
+                <AdminEventLogoControl
+                  variant="mark"
+                  event={event}
+                  canEdit={canEdit}
+                  onSetEventLogo={onSetEventLogo}
+                />
+                <div className="admin-event-workspace__identity-copy">
+                  <div className="admin-event-workspace__title-row">
+                    <h1 className="admin-event-workspace__title">{event.title}</h1>
+                    <div className="admin-event-workspace__status-pills">
+                      {/* Estado de la venta, no el estado guardado: "Inscripción abierta"
+                          con el evento oculto o sin medios de cobro no decía la verdad. */}
+                      <button
+                        type="button"
+                        className={`admin-event-workspace__sale is-${sale.state}`}
+                        onClick={() => onSelectSection?.(event, 'dashboard')}
+                      >
+                        <span className="admin-event-workspace__sale-dot" aria-hidden />
+                        {t('admin.eventSale.sidebarLabel', {
+                          state: t(`admin.eventSale.state_${sale.state}`),
+                        })}
+                      </button>
+                      <button
+                        type="button"
+                        className={`admin-event-workspace__site is-${siteState}`}
+                        title={t(SITE_STATE_NOTE[siteState])}
+                        onClick={() => onSelectSection?.(event, 'visibility')}
+                      >
+                        {siteState === 'live' ? (
+                          <Eye size={12} aria-hidden />
+                        ) : siteState === 'construction' ? (
+                          <Construction size={12} aria-hidden />
+                        ) : (
+                          <EyeOff size={12} aria-hidden />
+                        )}
+                        {t(SITE_STATE_LABEL[siteState])}
+                      </button>
+                      {event.featured ? (
+                        <span className="visually-hidden">
+                          {t('admin.sections.events.leadFeatured')}
+                        </span>
+                      ) : null}
+                      {inNav ? (
+                        <span className="visually-hidden">{t('admin.sections.events.inNav')}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  {sidebarMeta ? (
+                    <p className="admin-event-workspace__meta">
+                      <span
+                        className="admin-event-workspace__meta-item"
+                        title={venueLine || sidebarMeta}
+                      >
+                        {sidebarMeta}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="admin-event-workspace__sidebar-actions">
+              <AdminEventQuickActions
+                event={event}
+                canEdit={canEdit}
+                onSetEventState={onSetEventState}
+                hasUnsavedState={() => stateDirtyRef.current}
+                onEditDate={handleEditDate}
+                showRegistrationToggle={
+                  activeTab !== 'dashboard' && !(activeTab === 'sales' && saleChapter === 'cupo')
+                }
+              />
+              <div className="admin-event-workspace__head-actions">
+                {canEdit && onTogglePin && event.status !== 'finalizado' ? (
+                  <AdminIconButton
+                    icon={Star}
+                    label={
+                      event.featured
+                        ? t('admin.sections.events.unpin')
+                        : t('admin.sections.events.pin')
+                    }
+                    className={`admin-event-workspace__pin${event.featured ? ' is-pinned' : ''}`}
+                    disabled={pinBusy}
+                    pressed={Boolean(event.featured)}
+                    onClick={() => onTogglePin?.(event)}
+                    variant="ghost"
+                  />
+                ) : null}
+                <AdminCopyLinkMenu links={buildEventLinks(event, t)} />
+                {canDelete && onDelete ? (
+                  <AdminIconButton
+                    icon={Trash2}
+                    label={t('admin.sections.events.delete.action')}
+                    onClick={() => onDelete?.(event)}
+                    variant="danger"
+                  />
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {/* Es un tablist horizontal: el panel de abajo cambia en el lugar. */}
+          <div
+            ref={navRef}
+            className="admin-event-workspace__nav"
+            role="tablist"
+            aria-orientation="horizontal"
+            aria-label={t('admin.eventConsole.tabsLabel')}
           >
-            <span className="admin-event-workspace__sale-dot" aria-hidden />
-            {t('admin.eventSale.sidebarLabel', { state: t(`admin.eventSale.state_${sale.state}`) })}
-          </button>
-          {/* Qué se ve en el sitio es el dato que más se pregunta después de
-              crear un meet: nace oculto. Va junto al estado, con icono y texto
-              (no solo color), y refleja lo guardado, no lo que está por guardar. */}
-          {/* Tres estados, no dos: publicado con la página completa, publicado
-              con el cartel de "en construcción", u oculto. Lleva a Vista
-              pública, que es donde se cambia la página. */}
-          <button
-            type="button"
-            className={`admin-event-workspace__site is-${siteState}`}
-            title={t(SITE_STATE_NOTE[siteState])}
-            onClick={() => onSelectSection?.(event, 'visibility')}
-          >
-            {siteState === 'live' ? (
-              <Eye size={13} aria-hidden />
-            ) : siteState === 'construction' ? (
-              <Construction size={13} aria-hidden />
-            ) : (
-              <EyeOff size={13} aria-hidden />
-            )}
-            {t(SITE_STATE_LABEL[siteState])}
-          </button>
-          {event.featured ? (
-            <span className="admin-event-workspace__featured">
-              <Star size={11} aria-hidden />
-              {t('admin.sections.events.leadFeatured')}
-            </span>
-          ) : null}
-          {inNav ? (
-            <span
-              className="admin-event-workspace__featured"
-              title={t('admin.sections.events.inNavHint')}
-            >
-              {t('admin.sections.events.inNav')}
-            </span>
-          ) : null}
-          {sidebarMeta ? (
-            <p className="admin-event-workspace__meta">
-              <span className="admin-event-workspace__meta-item" title={venueLine || sidebarMeta}>
-                {sidebarMeta}
+            <span className="admin-event-workspace__nav-indicator" aria-hidden />
+            {buildNav.map((tab) => renderNavItem(tab))}
+            {operationNav.length ? (
+              // Separador visual: no es una pestaña, el lector de pantalla lo saltea.
+              <span className="admin-event-workspace__nav-label" aria-hidden="true">
+                {t('admin.eventConsole.operationLabel')}
               </span>
-            </p>
-          ) : null}
-          <AdminEventQuickActions
-            event={event}
-            canEdit={canEdit}
-            onSetEventState={onSetEventState}
-            hasUnsavedState={() => stateDirtyRef.current}
-            onEditDate={handleEditDate}
-            showRegistrationToggle={
-              activeTab !== 'dashboard' && !(activeTab === 'sales' && saleChapter === 'cupo')
-            }
-          />
+            ) : null}
+            {operationNav.map((tab) => renderNavItem(tab))}
+          </div>
         </div>
-
-        {/* Es un tablist, no una lista de botones: el panel de la derecha cambia
-            en el lugar. Sin estos roles la pestaña activa se distinguía sólo por
-            color -- un lector de pantalla no tenía forma de saber cuál estaba
-            abierta, y ninguna forma de recorrerlas como grupo. */}
-        <div
-          ref={navRef}
-          className="admin-event-workspace__nav"
-          role="tablist"
-          aria-orientation="vertical"
-          aria-label={t('admin.eventConsole.tabsLabel')}
-        >
-          <span className="admin-event-workspace__nav-indicator" aria-hidden />
-          {buildNav.map((tab) => renderNavItem(tab))}
-          {operationNav.length ? (
-            // Separador visual: no es una pestaña, el lector de pantalla lo saltea.
-            <span className="admin-event-workspace__nav-label" aria-hidden="true">
-              {t('admin.eventConsole.operationLabel')}
-            </span>
-          ) : null}
-          {operationNav.map((tab) => renderNavItem(tab))}
-        </div>
-        </div>
-        <div id="admin-event-workspace-save" className="admin-event-workspace__save" />
-      </aside>
+      </header>
 
       <div className="admin-event-workspace__panel">
         <div
           className={`admin-event-workspace__toolbar${
-            activeTab === 'sales' || showEventChapters
-              ? ' admin-event-workspace__toolbar--chapters'
-              : ''
+            hasToolbarChapters ? ' admin-event-workspace__toolbar--chapters' : ''
           }`}
         >
           {activeTab === 'sales'
@@ -1101,32 +1150,6 @@ export default function AdminEventWorkspace({
                 ariaLabel: t('admin.eventConsole.navEventChapters'),
               })
             : null}
-          <div className="admin-event-workspace__head-actions">
-            {canEdit && onTogglePin && event.status !== 'finalizado' ? (
-              <AdminIconButton
-                icon={Star}
-                label={
-                  event.featured
-                    ? t('admin.sections.events.unpin')
-                    : t('admin.sections.events.pin')
-                }
-                className={`admin-event-workspace__pin${event.featured ? ' is-pinned' : ''}`}
-                disabled={pinBusy}
-                pressed={Boolean(event.featured)}
-                onClick={() => onTogglePin?.(event)}
-                variant="ghost"
-              />
-            ) : null}
-            <AdminCopyLinkMenu links={buildEventLinks(event, t)} />
-            {canDelete && onDelete ? (
-              <AdminIconButton
-                icon={Trash2}
-                label={t('admin.sections.events.delete.action')}
-                onClick={() => onDelete?.(event)}
-                variant="danger"
-              />
-            ) : null}
-          </div>
         </div>
 
         <div
@@ -1139,6 +1162,8 @@ export default function AdminEventWorkspace({
         >
           {renderTabPanel()}
         </div>
+
+        <div id="admin-event-workspace-save" className="admin-event-workspace__save" />
       </div>
     </section>
   )

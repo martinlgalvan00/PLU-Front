@@ -221,7 +221,7 @@ begin
   assert not (v_res->'rows'->0 ? 'deliveredBy'), 'el padrón no trae quién entregó';
   perform public.staff_set_membership_shirt_delivery(v_shirt, false, null, 'staff', v_org);
 
-  -- Avisos por mail: solo a quien tiene derecho y no eligió, y una sola vez.
+  -- Avisos por mail: solo a quien tiene derecho y no eligió, hasta tres veces.
   insert into public.athletes (full_name, email, document_id)
   values ('Aaa Remera Cinco', 'Shirt-5@example.test', '30999705') returning id into v_e;
   v_res := public.list_membership_shirt_reminders(v_org, 200);
@@ -232,19 +232,69 @@ begin
     (v_e, (v_y + 1)::text, 'activa', v_today + 31, v_today + 390, 'SHIRT-TEST-8');
   select r into v_res from jsonb_array_elements(public.list_membership_shirt_reminders(v_org, 200)) r
   where r->>'athleteId' = v_e::text;
-  assert v_res->>'season' = v_y::text and v_res->>'email' = 'shirt-5@example.test',
-    'aviso: ' || coalesce(v_res::text, 'nada');
-  insert into public.transactional_email_logs
-    (idempotency_key, template_key, recipient_email, entity_type, entity_id, status)
-  values ('email:membership-shirt:' || v_e || ':' || v_y, 'membership_shirt_size',
-    'shirt-5@example.test', 'athlete', v_e::text, 'sent');
-  assert public.list_membership_shirt_reminders(v_org, 200)::text not like '%' || v_e::text || '%',
-    'avisado: ni la misma temporada ni la próxima en el mismo mes';
-  update public.transactional_email_logs set created_at = now() - interval '40 days'
-  where idempotency_key = 'email:membership-shirt:' || v_e || ':' || v_y;
-  select r into v_res from jsonb_array_elements(public.list_membership_shirt_reminders(v_org, 200)) r
-  where r->>'athleteId' = v_e::text;
-  assert v_res->>'season' <> v_y::text, 'más adelante solo la otra temporada';
+  assert v_res->>'season' = v_y::text and v_res->>'email' = 'shirt-5@example.test'
+     and (v_res->>'stage')::int = 1, 'aviso: ' || coalesce(v_res::text, 'nada');
+
+  -- Un envío que falla no suma, pero pasa al final de la cola.
+  perform public.record_membership_shirt_reminder(v_org, v_e, v_y::text, 1, false);
+  v_res := public.list_membership_shirt_reminders(v_org, 200, false, null, v_e);
+  assert (v_res->0->>'stage')::int = 1 and v_res->0->>'season' = v_y::text, 'falla sin sumar';
+  v_res := public.list_membership_shirt_reminders(v_org, 200);
+  assert jsonb_array_length(v_res) = 1 or v_res->-1->>'athleteId' = v_e::text, 'falla al final';
+
+  -- Primer mail: repetir el registro no suma y no se escribe por ninguna temporada.
+  perform public.record_membership_shirt_reminder(v_org, v_e, v_y::text, 1, true);
+  v_res := public.record_membership_shirt_reminder(v_org, v_e, v_y::text, 1, true);
+  assert (v_res->>'sentCount')::int = 1, 'registro idempotente';
+  assert public.list_membership_shirt_reminders(v_org, 200, false, null, v_e) = '[]'::jsonb, 'recién avisado';
+  assert public.list_membership_shirt_reminders(v_org, 200, true, null, v_e) = '[]'::jsonb, 'manual antes de 48 h';
+
+  -- A los tres días el staff puede adelantarlo; el automático espera siete.
+  update public.membership_shirt_reminders set last_sent_at = now() - interval '3 days' where athlete_id = v_e;
+  assert public.list_membership_shirt_reminders(v_org, 200, false, null, v_e) = '[]'::jsonb, 'automático a los 3 días';
+  v_res := public.list_membership_shirt_reminders(v_org, 200, true, v_y::text, v_e);
+  assert (v_res->0->>'stage')::int = 2, 'manual a los 3 días';
+  select r into v_res from jsonb_array_elements(public.staff_list_membership_shirt_reminders(v_org)) r
+  where r->>'athleteId' = v_e::text and r->>'season' = v_y::text;
+  assert (v_res->>'canSend')::boolean and (v_res->>'sent')::int = 1 and v_res->>'nextAt' is not null
+     and not v_res ? 'email', 'estado: ' || v_res::text;
+  update public.membership_shirt_reminders set last_sent_at = now() - interval '7 days' where athlete_id = v_e;
+  v_res := public.list_membership_shirt_reminders(v_org, 200, false, null, v_e);
+  assert v_res->0->>'season' = v_y::text and (v_res->0->>'stage')::int = 2, 'recordatorio a los 7 días';
+
+  -- El último sale 14 días después del segundo.
+  perform public.record_membership_shirt_reminder(v_org, v_e, v_y::text, 2, true);
+  update public.membership_shirt_reminders set last_sent_at = now() - interval '13 days' where athlete_id = v_e;
+  assert public.list_membership_shirt_reminders(v_org, 200, false, null, v_e) = '[]'::jsonb, 'antes del último';
+  update public.membership_shirt_reminders set last_sent_at = now() - interval '14 days' where athlete_id = v_e;
+  v_res := public.list_membership_shirt_reminders(v_org, 200, false, null, v_e);
+  assert (v_res->0->>'stage')::int = 3, 'último aviso';
+
+  -- Con tres se termina esa temporada; la otra espera 30 días.
+  perform public.record_membership_shirt_reminder(v_org, v_e, v_y::text, 3, true);
+  assert public.list_membership_shirt_reminders(v_org, 200, false, null, v_e) = '[]'::jsonb, 'otra temporada enseguida';
+  update public.membership_shirt_reminders set last_sent_at = now() - interval '31 days' where athlete_id = v_e;
+  v_res := public.list_membership_shirt_reminders(v_org, 200, false, null, v_e);
+  assert v_res->0->>'season' = (v_y + 1)::text and (v_res->0->>'stage')::int = 1, 'temporada siguiente';
+  assert public.list_membership_shirt_reminders(v_org, 200, true, v_y::text, v_e) = '[]'::jsonb, 'nunca un cuarto mail';
+
+  -- Mail rebotado o vacío: figura en el panel y no se le escribe.
+  insert into public.email_suppressions (email, reason, source) values ('shirt-5@example.test', 'hard_bounce', 'manual');
+  assert public.list_membership_shirt_reminders(v_org, 200, true, null, v_e) = '[]'::jsonb, 'mail rebotado';
+  assert exists (select 1 from jsonb_array_elements(public.staff_list_membership_shirt_reminders(v_org)) r
+                 where r->>'athleteId' = v_e::text and (r->>'undeliverable')::boolean
+                   and not (r->>'canSend')::boolean), 'rebotado en el panel';
+  delete from public.email_suppressions where email = 'shirt-5@example.test';
+
+  -- Elegir el talle corta los avisos.
+  perform public.set_membership_shirt_size(v_e, (v_y + 1)::text, 'M', 'athlete', 't', v_org);
+  assert public.list_membership_shirt_reminders(v_org, 200, false, null, v_e) = '[]'::jsonb, 'ya eligió';
+  delete from public.membership_shirts where athlete_id = v_e;
+
+  perform pg_temp.expect_error(
+    format('select public.record_membership_shirt_reminder(%L, %L, %L, 4, true)', v_org, v_e, v_y), 'PLU01');
+  perform pg_temp.expect_error(
+    format('select public.record_membership_shirt_reminder(%L, %L, %L, 1, true)', v_other_org, v_e, v_y), 'PLU02');
   update public.athletes set status = 'bloqueado' where id = v_e;
   assert public.list_membership_shirt_reminders(v_org, 200)::text not like '%' || v_e::text || '%',
     'cuenta bloqueada';
@@ -277,6 +327,7 @@ begin
   assert not has_table_privilege('anon', 'public.membership_shirts', 'select'), 'anon tabla';
   assert not has_table_privilege('authenticated', 'public.membership_shirts', 'select'), 'auth tabla';
   assert not has_table_privilege('service_role', 'public.membership_shirts', 'insert'), 'escritura directa';
+  assert not has_table_privilege('service_role', 'public.membership_shirt_reminders', 'select'), 'avisos tabla';
   assert not exists (
     select 1 from pg_proc p
     where p.proname like '%membership_shirt%'

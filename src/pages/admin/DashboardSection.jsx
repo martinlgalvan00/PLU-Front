@@ -1,6 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, CalendarDays, MapPin, Send, Trash2 } from 'lucide-react'
+import {
+  ArrowDownRight,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarDays,
+  FileDown,
+  MapPin,
+  Minus,
+  Send,
+  Trash2,
+} from 'lucide-react'
 import AdminTopBar from '../../components/layout/AdminTopBar.jsx'
 import AdminActionDrawer from '../../components/admin/AdminActionDrawer.jsx'
 import { LazyPhoto } from '../../components/ui/LazyPhoto.jsx'
@@ -8,9 +18,17 @@ import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmD
 import AdminIconButton from '../../components/admin/AdminIconButton.jsx'
 import AdminPriorityBoard from '../../components/admin/AdminPriorityBoard.jsx'
 import ActionQueue from '../../components/admin/ActionQueue.jsx'
+import DashboardFederationFunnel from '../../components/admin/DashboardFederationFunnel.jsx'
+import DashboardMonthlyTrend from '../../components/admin/DashboardMonthlyTrend.jsx'
 import DashboardTrafficCard from '../../components/admin/DashboardTrafficCard.jsx'
 import { useAdminModal } from '../../components/admin/useAdminModal.js'
 import Button from '../../components/ui/Button.jsx'
+import {
+  DASHBOARD_PERIODS,
+  fetchDashboardMetrics,
+  peekDashboardMetrics,
+} from '../../services/dashboardMetricsApi.js'
+import { downloadAffiliatesPdf } from '../../services/membershipExportService.js'
 import {
   getLaunchInterestSummary,
   notifyLaunchInterestSource,
@@ -55,19 +73,6 @@ function formatQueueMix(items, t) {
       return t(key, { count })
     })
     .join(' · ')
-}
-
-const METRIC_TONES = {
-  users: 'celeste',
-  badge: 'gold',
-  clipboard: 'default',
-  shield: 'alert',
-  success: 'celeste',
-  warning: 'alert',
-  celeste: 'celeste',
-  gold: 'gold',
-  alert: 'alert',
-  default: 'default',
 }
 
 const QUICK_ACTIONS = [
@@ -115,37 +120,45 @@ function humanizeLaunchSource(source, t) {
     : t('admin.dashboard.launchInterest.unknownSource')
 }
 
-function mapMetrics(items, t, locale) {
-  return items.map((item) => {
-    let hint = null
-    if (item.hintKey === 'expiringSoon' && item.hintValue > 0) {
-      hint = t('admin.dashboard.kpiHintExpiring', { count: item.hintValue })
-    } else if (item.hintKey === 'gatePending' && item.hintValue > 0) {
-      hint = t('admin.dashboard.kpiHintGatePending', { count: item.hintValue })
-    } else if (item.hintKey === 'observed' && item.hintValue > 0) {
-      hint = t('admin.dashboard.kpiHintObserved', { count: item.hintValue })
-    } else if (item.hintKey === 'pendingAmount' && item.hintValue > 0) {
-      hint = t('admin.dashboard.kpiHintPendingAmount', {
-        amount: money(item.hintValue, locale),
-      })
-    } else if (item.hintKey === 'newThisWeek' && item.hintValue > 0) {
-      hint = t('admin.dashboard.kpiHintNewThisWeek', { count: item.hintValue })
-    }
-
-    return {
-      ...item,
-      label: t(METRIC_LABEL_KEYS[item.labelKey] ?? item.labelKey),
-      tone: METRIC_TONES[item.tone ?? item.icon] ?? item.tone ?? 'default',
-      hint,
-    }
-  })
+function computePercentDelta(current, previous) {
+  if (previous === null || previous === undefined) return null
+  const prev = Number(previous)
+  if (!Number.isFinite(prev) || prev <= 0) return null
+  const cur = Number(current ?? 0)
+  return (cur - prev) / prev
 }
 
-function DashboardKpiTile({ label, value, hint, tone, onClick }) {
+function KpiDeltaBadge({ current, previous, locale, t }) {
+  const change = computePercentDelta(current, previous)
+  if (change === null) return null
+  const formatted = new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-AR', {
+    style: 'percent',
+    maximumFractionDigits: 0,
+    signDisplay: 'exceptZero',
+  }).format(change)
+  const dir = change > 0 ? 'up' : change < 0 ? 'down' : 'flat'
+  const Icon = dir === 'up' ? ArrowUpRight : dir === 'down' ? ArrowDownRight : Minus
+  return (
+    <span
+      className={`admin-ops__kpi-delta admin-ops__kpi-delta--${dir}`}
+      aria-label={t('admin.dashboard.kpiDeltaAria', { value: formatted })}
+    >
+      <Icon size={11} aria-hidden />
+      {formatted}
+    </span>
+  )
+}
+
+function DashboardKpiTile({ label, value, formattedValue, hint, tone, delta, onClick }) {
   return (
     <button type="button" className={`admin-ops__kpi admin-ops__kpi--${tone}`} onClick={onClick}>
-      <span className="admin-ops__kpi-label">{label}</span>
-      {typeof value === 'number' ? (
+      <span className="admin-ops__kpi-head">
+        <span className="admin-ops__kpi-label">{label}</span>
+        {delta}
+      </span>
+      {formattedValue !== undefined ? (
+        <span className="admin-ops__kpi-value">{formattedValue}</span>
+      ) : typeof value === 'number' ? (
         <AnimatedNumber className="admin-ops__kpi-value" value={value} />
       ) : (
         <span className="admin-ops__kpi-value">{value}</span>
@@ -195,8 +208,6 @@ function BreakdownPanel({ breakdowns, onNavigate, getLabel, locale, t }) {
 }
 
 function BreakdownRow({ title, total, items, section, onNavigate, getLabel, locale, t }) {
-  // Sin barra: cada estado es una línea (punto + nombre + cifra). Una lista
-  // se escanea más rápido que un segmento de color, y las cifras son exactas.
   const { activeItems } = selectBreakdownLegendItems(items)
   const isEmpty = activeItems.length === 0
   const totalLabel = t('admin.dashboard.chartTotal', { count: total })
@@ -218,6 +229,21 @@ function BreakdownRow({ title, total, items, section, onNavigate, getLabel, loca
       <strong className="admin-ops__mix-total" aria-label={totalLabel}>
         {total}
       </strong>
+
+      {!isEmpty && total > 0 ? (
+        <div className="admin-ops__mix-bar" aria-hidden>
+          {activeItems.map((item) => {
+            const pct = Math.max(4, Math.round((item.value / total) * 100))
+            return (
+              <span
+                key={item.status}
+                className={`admin-ops__mix-seg admin-ops__mix-seg--${item.tone}`}
+                style={{ width: `${pct}%` }}
+              />
+            )
+          })}
+        </div>
+      ) : null}
 
       {!isEmpty ? (
         <ul className="admin-ops__legend">
@@ -249,16 +275,88 @@ function BreakdownRow({ title, total, items, section, onNavigate, getLabel, loca
   )
 }
 
+function MembershipHealthCard({ health, canExport, busyExport, onDownloadExpiring, onNavigate, t }) {
+  if (!health) return null
+  const rows = [
+    { key: 'active', label: t('admin.dashboard.membershipHealth.active'), value: health.active, tone: 'success' },
+    {
+      key: 'expiringSoon',
+      label: t('admin.dashboard.membershipHealth.expiringSoon'),
+      value: health.expiringSoon,
+      tone: 'gold',
+    },
+    {
+      key: 'scheduled',
+      label: t('admin.dashboard.membershipHealth.scheduled'),
+      value: health.scheduled,
+      tone: 'celeste',
+    },
+    {
+      key: 'pendingPayment',
+      label: t('admin.dashboard.membershipHealth.pendingPayment'),
+      value: health.pendingPayment,
+      tone: 'warning',
+    },
+    { key: 'expired', label: t('admin.dashboard.membershipHealth.expired'), value: health.expired, tone: 'alert' },
+    {
+      key: 'cancelled',
+      label: t('admin.dashboard.membershipHealth.cancelled'),
+      value: health.cancelled,
+      tone: 'default',
+    },
+  ].filter((row) => row.value > 0 || row.key === 'active' || row.key === 'expiringSoon')
+
+  return (
+    <section className="admin-ops__health" aria-labelledby="admin-ops-health-title">
+      <header className="admin-ops__section-head">
+        <div className="admin-ops__chart-copy">
+          <p className="admin-ops__eyebrow">{t('admin.dashboard.membershipHealth.eyebrow')}</p>
+          <h3 id="admin-ops-health-title">{t('admin.dashboard.membershipHealth.title')}</h3>
+        </div>
+        <div className="admin-ops__health-actions">
+          {canExport && health.expiringSoon > 0 ? (
+            <button
+              type="button"
+              className="admin-ops__mini-action"
+              disabled={busyExport}
+              onClick={onDownloadExpiring}
+            >
+              <FileDown size={13} aria-hidden />
+              <span>{t('admin.dashboard.membershipHealth.downloadExpiring')}</span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="admin-dashboard-link"
+            onClick={() => onNavigate?.('memberships')}
+          >
+            {t('admin.actions.view')}
+            <ArrowRight size={12} aria-hidden />
+          </button>
+        </div>
+      </header>
+      <ul className="admin-ops__legend">
+        {rows.map((row) => (
+          <li key={row.key} className={`admin-ops__legend-item admin-ops__legend-item--${row.tone}`}>
+            <span className="admin-ops__legend-line">
+              <span className="admin-ops__legend-label">{row.label}</span>
+              <strong>{row.value}</strong>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function SpotlightInline({ event, locale, onNavigate, t }) {
   if (!event) return null
 
   const { label: statusLabel, tone } = getStatusMeta(event.status, t)
-  const fillPercent = event.slots > 0 ? Math.round((event.registered / event.slots) * 100) : 0
+  const fillPercent = event.slots > 0 ? Math.min(100, Math.round((event.registered / event.slots) * 100)) : 0
   const closesAt = event.registrationClosesAt
     ? formatDayMonth(event.registrationClosesAt.slice(0, 10), locale)
     : null
-  // Countdown del cierre: sólo cuando la fecha está a la vista (≤14 días)
-  // para que el dato invite a actuar y no sea una fecha más del bloque.
   let closesInLabel = null
   if (event.registrationClosesAt) {
     const closesAtDate = new Date(event.registrationClosesAt)
@@ -278,7 +376,7 @@ function SpotlightInline({ event, locale, onNavigate, t }) {
   }
 
   return (
-    <aside className="admin-ops__spotlight">
+    <aside className="admin-ops__spotlight admin-ops__spotlight--elevated">
       <div className="admin-ops__spotlight-copy">
         <span className="admin-ops__eyebrow">{t('admin.dashboard.spotlightTitle')}</span>
         <strong>{event.title}</strong>
@@ -303,6 +401,19 @@ function SpotlightInline({ event, locale, onNavigate, t }) {
         <span className={`admin-ops__spotlight-status admin-ops__spotlight-status--${tone}`}>
           {statusLabel}
         </span>
+      </div>
+      <div
+        className="admin-ops__spotlight-bar"
+        role="progressbar"
+        aria-label={t('admin.dashboard.spotlightCupoAria')}
+        aria-valuenow={fillPercent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <span
+          className={`admin-ops__spotlight-fill admin-ops__spotlight-fill--${tone}`}
+          style={{ width: `${fillPercent}%` }}
+        />
       </div>
       <button type="button" className="admin-dashboard-link" onClick={() => onNavigate?.('events')}>
         {t('admin.actions.manage')}
@@ -338,11 +449,6 @@ const RECENT_TABS = [
 
 const TAB_KEY_OFFSETS = { ArrowRight: 1, ArrowLeft: -1 }
 
-/**
- * Actividad reciente en un solo bloque: altas, afiliaciones e inscripciones
- * comparten el mismo formato de fila, así que se leen de a una pestaña en vez
- * de tres columnas que compiten entre sí. Solo aparecen las que tienen datos.
- */
 function RecentActivityTabs({
   recentAthletes,
   recentMemberships,
@@ -516,15 +622,6 @@ function RecentAthletesList({ athletes, locale, onSelectAthlete, t }) {
   )
 }
 
-/**
- * Afiliaciones recientes. Separada de `RecentAthletesList` a propósito: esa
- * lista son altas de cuenta, y registrarse no afilia a nadie. Acá se ve quién
- * quedó cubierto, con qué código y desde cuándo.
- *
- * La fila abre el detalle del atleta; el botón de peligro (solo Super Admin)
- * elimina al atleta con toda su cascada, reusando el mismo dialog y endpoint
- * que la zona de peligro del detalle.
- */
 function RecentMembershipsList({
   memberships,
   locale,
@@ -710,9 +807,7 @@ function LaunchInterestWidget() {
     try {
       setLoading(true)
       const res = await getLaunchInterestSummary()
-      if (res?.summary) {
-        setSummary(res.summary)
-      }
+      if (res?.summary) setSummary(res.summary)
     } catch (err) {
       console.error(err)
     } finally {
@@ -741,7 +836,6 @@ function LaunchInterestWidget() {
   }
 
   const pendingTotal = summary.reduce((sum, item) => sum + (item.pending ?? 0), 0)
-
   if (loading || summary.length === 0) return null
 
   return (
@@ -886,11 +980,17 @@ export default function DashboardSection({
   onSelectAthlete,
   getAthleteDetail,
   canViewAnalytics = false,
+  canExport = false,
   canSeeFinance = false,
   canSeeResults = false,
+  initialMetrics = null,
 }) {
   const { locale, t } = useI18n()
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [period, setPeriod] = useState('30d')
+  const [queueFilter, setQueueFilter] = useState('all')
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [metrics, setMetrics] = useState(() => initialMetrics ?? peekDashboardMetrics('30d'))
   const [recordsPending, setRecordsPending] = useState(null)
   const [recordsSchemaReady, setRecordsSchemaReady] = useState(true)
   const { startTour } = useAdminTour()
@@ -928,8 +1028,23 @@ export default function DashboardSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al montar
   }, [])
 
-  // Validación rápida desde la lista de pendientes de cobros: sin esto el
-  // botón disparaba la acción sin esperarse ni avisar el resultado.
+  useEffect(() => {
+    if (initialMetrics) return undefined
+    let cancelled = false
+    const cached = peekDashboardMetrics(period)
+    if (cached) setMetrics(cached)
+    fetchDashboardMetrics(period)
+      .then((data) => {
+        if (!cancelled && data) setMetrics(data)
+      })
+      .catch(() => {
+        // Fallback silencioso: el dashboard sigue mostrando dashboardOverview.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [period, initialMetrics])
+
   async function handleQuickValidate(paymentId) {
     try {
       const result = await onApprovePayment?.(paymentId)
@@ -940,8 +1055,6 @@ export default function DashboardSection({
     }
   }
 
-  // Descartar es reversible: el toast de éxito ofrece "Deshacer" por si el
-  // click fue un error, sin obligar a ir a buscar el ítem de vuelta.
   async function handleDismiss(itemKey, itemType) {
     try {
       const result = await onDismissItem?.(itemKey, itemType)
@@ -962,6 +1075,23 @@ export default function DashboardSection({
     }
   }
 
+  async function handleQuickAffiliatesPdf(filters = null) {
+    if (!canExport || pdfBusy) return
+    setPdfBusy(true)
+    try {
+      const result = await downloadAffiliatesPdf({ locale, filters })
+      if (result.empty) {
+        notifyError(t('admin.sections.memberships.exportPdf.empty'))
+      } else {
+        notifySuccess(t('admin.sections.memberships.exportPdf.success', { count: result.count }))
+      }
+    } catch (error) {
+      notifyError(error?.message ?? t('admin.sections.memberships.exportPdf.error'))
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
   const {
     breakdowns,
     eventLeaderboard,
@@ -974,11 +1104,14 @@ export default function DashboardSection({
     topGyms,
   } = dashboardOverview
 
-  const primaryMetrics = useMemo(() => mapMetrics(primary, t, locale), [primary, t, locale])
-
-  const queuePreview = useMemo(
-    () => previewQueueByType(pendingActions, QUEUE_PREVIEW_LIMIT),
+  const urgentActions = useMemo(
+    () => pendingActions.filter((item) => item.priority === 'high'),
     [pendingActions],
+  )
+  const visibleActions = queueFilter === 'urgent' && urgentActions.length > 0 ? urgentActions : pendingActions
+  const queuePreview = useMemo(
+    () => previewQueueByType(visibleActions, QUEUE_PREVIEW_LIMIT),
+    [visibleActions],
   )
   const queueMix = useMemo(() => formatQueueMix(pendingActions, t), [pendingActions, t])
 
@@ -987,6 +1120,7 @@ export default function DashboardSection({
     [dashboardOverview.reminders],
   )
   const showAttentionBoard = attentionReminders.items.length > 0 || pendingActions.length === 0
+  const showAttentionAside = Boolean(spotlightEvent) || showAttentionBoard
 
   const hasWork =
     pendingActions.length > 0 || (canSeeFinance && finance.pendingItems.length > 0)
@@ -999,6 +1133,169 @@ export default function DashboardSection({
   const workFigureLabel = hasQueue
     ? t(workCount === 1 ? 'admin.dashboard.queueFigureOne' : 'admin.dashboard.queueFigure')
     : t(workCount === 1 ? 'admin.dashboard.queueFigurePaymentOne' : 'admin.dashboard.queueFigurePayments')
+
+  const periodLabel = t(`admin.dashboard.periods.${period}`)
+  const liveFinance = metrics?.kpis?.finance ?? null
+  const liveMemberships = metrics?.kpis?.memberships ?? null
+  const liveAthletes = metrics?.kpis?.athletes ?? null
+  const liveRegistrations = metrics?.kpis?.registrations ?? null
+
+  const fallbackAthletes = primary.find((m) => m.labelKey === 'athletes')
+  const fallbackMemberships = primary.find((m) => m.labelKey === 'activeMemberships')
+  const fallbackRegistrations = primary.find((m) => m.labelKey === 'registrations')
+
+  const usdCollected = Number(liveFinance?.totalsByCurrency?.USD?.income ?? 0)
+  const displayedCollectedArs =
+    liveFinance !== null ? liveFinance.incomeArs : finance.collectedAmount
+
+  const executiveKpis = useMemo(() => {
+    const activeMembers = liveMemberships?.active ?? fallbackMemberships?.value ?? 0
+    const expiringMembers = liveMemberships?.expiringSoon ?? fallbackMemberships?.hintValue ?? 0
+    const coverageRate = liveMemberships?.coverageRate ?? null
+    const memberHint =
+      coverageRate != null && expiringMembers > 0
+        ? t('admin.dashboard.kpiCoverageHint', { pct: coverageRate, expiring: expiringMembers })
+        : coverageRate != null
+          ? t('admin.dashboard.kpiCoverageHintSimple', { pct: coverageRate })
+          : expiringMembers > 0
+            ? t('admin.dashboard.kpiHintExpiring', { count: expiringMembers })
+            : null
+
+    const memberTile = {
+      key: 'memberships',
+      label: t(METRIC_LABEL_KEYS.activeMemberships ?? 'admin.metrics.activeMemberships'),
+      value: activeMembers,
+      tone: 'gold',
+      delta: liveMemberships ? (
+        <KpiDeltaBadge
+          current={liveMemberships.inPeriod}
+          previous={liveMemberships.previousPeriod}
+          locale={locale}
+          t={t}
+        />
+      ) : null,
+      hint: memberHint,
+      onClick: () => onNavigate?.('memberships'),
+    }
+
+    const secondTile = canSeeFinance
+      ? {
+          key: 'finance',
+          label: t('admin.dashboard.kpiFinanceNet', { period: periodLabel }),
+          formattedValue: money(displayedCollectedArs, locale),
+          tone: 'celeste',
+          delta: liveFinance ? (
+            <KpiDeltaBadge
+              current={liveFinance.incomeArs}
+              previous={liveFinance.previousIncomeArs}
+              locale={locale}
+              t={t}
+            />
+          ) : null,
+          hint:
+            usdCollected > 0
+              ? t('admin.dashboard.kpiFinanceUsdNote', {
+                  amount: new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-AR').format(
+                    usdCollected,
+                  ),
+                })
+              : finance.pendingAmount > 0
+                ? t('admin.dashboard.kpiFinancePendingHint', {
+                    amount: money(finance.pendingAmount, locale),
+                  })
+                : null,
+          onClick: () => onNavigate?.('finance'),
+        }
+      : {
+          key: 'athletes',
+          label: t(METRIC_LABEL_KEYS.athletes ?? 'admin.metrics.athletes'),
+          value: liveAthletes?.total ?? fallbackAthletes?.value ?? 0,
+          tone: 'celeste',
+          delta: liveAthletes ? (
+            <KpiDeltaBadge
+              current={liveAthletes.inPeriod}
+              previous={liveAthletes.previousPeriod}
+              locale={locale}
+              t={t}
+            />
+          ) : null,
+          hint:
+            liveAthletes?.inPeriod > 0
+              ? t('admin.dashboard.kpiPeriodHint', { count: liveAthletes.inPeriod })
+              : fallbackAthletes?.hintValue > 0
+                ? t('admin.dashboard.kpiHintNewThisWeek', { count: fallbackAthletes.hintValue })
+                : null,
+          onClick: () => onNavigate?.('athletes'),
+        }
+
+    const regTotal = liveRegistrations?.total ?? fallbackRegistrations?.value ?? 0
+    const regHint =
+      fallbackRegistrations?.hintKey === 'gatePending' && fallbackRegistrations.hintValue > 0
+        ? t('admin.dashboard.kpiHintGatePending', { count: fallbackRegistrations.hintValue })
+        : (liveRegistrations?.observed ?? fallbackRegistrations?.hintValue ?? 0) > 0
+          ? t('admin.dashboard.kpiHintObserved', {
+              count: liveRegistrations?.observed ?? fallbackRegistrations?.hintValue ?? 0,
+            })
+          : liveRegistrations?.inPeriod > 0
+            ? t('admin.dashboard.kpiPeriodHint', { count: liveRegistrations.inPeriod })
+            : null
+
+    const regTile = {
+      key: 'registrations',
+      label: t(METRIC_LABEL_KEYS.registrations ?? 'admin.metrics.registrations'),
+      value: regTotal,
+      tone: 'default',
+      delta: liveRegistrations ? (
+        <KpiDeltaBadge
+          current={liveRegistrations.inPeriod}
+          previous={liveRegistrations.previousPeriod}
+          locale={locale}
+          t={t}
+        />
+      ) : null,
+      hint: regHint,
+      onClick: () => onNavigate?.('registrations'),
+    }
+
+    const decisionTile = {
+      key: 'decisions',
+      label: t('admin.dashboard.kpiDecisionsLabel'),
+      value: workCount,
+      tone: workCount > 0 ? 'alert' : 'celeste',
+      delta: null,
+      hint:
+        workCount > 0
+          ? t('admin.dashboard.kpiDecisionsSub', {
+              urgent: dashboardOverview.reminders?.urgentCount ?? urgentActions.length,
+            })
+          : t('admin.dashboard.kpiDecisionsClear'),
+      onClick: () => (hasQueue ? setAlertsOpen(true) : onNavigate?.('payments')),
+    }
+
+    return [memberTile, secondTile, regTile, decisionTile]
+  }, [
+    canSeeFinance,
+    dashboardOverview.reminders?.urgentCount,
+    displayedCollectedArs,
+    fallbackAthletes,
+    fallbackMemberships,
+    fallbackRegistrations,
+    finance.pendingAmount,
+    hasQueue,
+    liveAthletes,
+    liveFinance,
+    liveMemberships,
+    liveRegistrations,
+    locale,
+    onNavigate,
+    periodLabel,
+    t,
+    urgentActions.length,
+    usdCollected,
+    workCount,
+  ])
+
+  const effectiveTopGyms = metrics?.topGyms?.length ? metrics.topGyms : topGyms.items
 
   function breakdownLabel(item) {
     if (item.status === 'expiringSoon') return t('admin.metrics.expiringSoon')
@@ -1034,16 +1331,70 @@ export default function DashboardSection({
       />
 
       <div className="admin-ops">
+        {/* ── NIVEL 1: Pulso Ejecutivo ─────────────────────────────────── */}
         <section className="admin-ops__summary" aria-label={t('admin.dashboard.metricsAria')}>
+          <div className="admin-ops__executive-bar">
+            <div
+              className="admin-ops__period-switch"
+              role="tablist"
+              aria-label={t('admin.dashboard.periods.aria')}
+            >
+              {DASHBOARD_PERIODS.map((option) => {
+                const selected = option === period
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    className={`admin-ops__period-btn${selected ? ' is-active' : ''}`}
+                    onClick={() => setPeriod(option)}
+                  >
+                    {t(`admin.dashboard.periods.${option}`)}
+                  </button>
+                )
+              })}
+            </div>
+
+            {canExport ? (
+              <div className="admin-ops__executive-actions">
+                <button
+                  type="button"
+                  className="admin-ops__exec-btn"
+                  disabled={pdfBusy}
+                  aria-busy={pdfBusy || undefined}
+                  onClick={() => void handleQuickAffiliatesPdf(null)}
+                >
+                  <FileDown size={14} aria-hidden />
+                  <span>
+                    {pdfBusy
+                      ? t('admin.dashboard.executiveActions.affiliatesPdfBusy')
+                      : t('admin.dashboard.executiveActions.affiliatesPdf')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="admin-ops__exec-link"
+                  onClick={() => onNavigate?.('exports')}
+                >
+                  <span>{t('admin.dashboard.executiveActions.exportsCenter')}</span>
+                  <ArrowRight size={13} aria-hidden />
+                </button>
+              </div>
+            ) : null}
+          </div>
+
           <div className="admin-ops__kpis" data-tour="dashboard-kpis">
-            {primaryMetrics.map((item) => (
+            {executiveKpis.map((item) => (
               <DashboardKpiTile
-                key={item.labelKey}
+                key={item.key}
                 label={item.label}
                 tone={item.tone}
                 value={item.value}
+                formattedValue={item.formattedValue}
+                delta={item.delta}
                 hint={item.hint}
-                onClick={() => onNavigate?.(item.section)}
+                onClick={item.onClick}
               />
             ))}
             {canSeeResults ? (
@@ -1055,6 +1406,7 @@ export default function DashboardSection({
               />
             ) : null}
           </div>
+
           <nav
             className="admin-ops__links"
             aria-label={t('admin.dashboard.quickTitle')}
@@ -1078,14 +1430,25 @@ export default function DashboardSection({
           </nav>
         </section>
 
-        <div
-          className={`admin-ops__attention${showAttentionBoard ? '' : ' admin-ops__attention--queue-only'}`}
-        >
-          {showAttentionBoard ? (
-            <AdminPriorityBoard reminders={attentionReminders} onNavigate={onNavigate} />
-          ) : null}
+        {/* ── NIVEL 1B: Diagramas ejecutivos arriba del pliegue ────────── */}
+        {metrics?.monthlyTrend?.length || metrics?.funnel ? (
+          <section className="admin-ops__insights-band" aria-label={t('admin.dashboard.analyticsTitle')}>
+            <div className="admin-ops__insights-grid">
+              {metrics?.monthlyTrend?.length ? (
+                <DashboardMonthlyTrend series={metrics.monthlyTrend} />
+              ) : null}
+              {metrics?.funnel ? (
+                <DashboardFederationFunnel funnel={metrics.funnel} onNavigate={onNavigate} />
+              ) : null}
+            </div>
+          </section>
+        ) : null}
 
-          <div className="admin-ops__work" data-tour="dashboard-queue">
+        {/* ── NIVEL 2: Operación del Día (60/40) ───────────────────────── */}
+        <div
+          className={`admin-ops__attention admin-ops__attention--split${showAttentionAside ? '' : ' admin-ops__attention--queue-only'}`}
+        >
+          <div className="admin-ops__work admin-ops__work--unified" data-tour="dashboard-queue">
             <header className="admin-ops__work-head">
               <div className="admin-ops__work-copy">
                 <h3 className="admin-ops__eyebrow">{t('admin.dashboard.queueTitle')}</h3>
@@ -1103,16 +1466,44 @@ export default function DashboardSection({
                   <p className="admin-ops__work-sub">{t('admin.dashboard.noUrgency')}</p>
                 )}
               </div>
-              {hasQueue ? (
-                <button
-                  type="button"
-                  className="admin-ops__work-cta"
-                  onClick={() => setAlertsOpen(true)}
-                >
-                  {t('admin.dashboard.queueOpen')}
-                  <ArrowRight size={14} aria-hidden />
-                </button>
-              ) : null}
+              <div className="admin-ops__work-controls">
+                {urgentActions.length > 0 && pendingActions.length > urgentActions.length ? (
+                  <div
+                    className="admin-ops__queue-tabs"
+                    role="tablist"
+                    aria-label={t('admin.dashboard.queueTabs.aria')}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={queueFilter === 'all'}
+                      className={`admin-ops__queue-tab${queueFilter === 'all' ? ' is-active' : ''}`}
+                      onClick={() => setQueueFilter('all')}
+                    >
+                      {t('admin.dashboard.queueTabs.all', { count: pendingActions.length })}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={queueFilter === 'urgent'}
+                      className={`admin-ops__queue-tab${queueFilter === 'urgent' ? ' is-active' : ''}`}
+                      onClick={() => setQueueFilter('urgent')}
+                    >
+                      {t('admin.dashboard.queueTabs.urgent', { count: urgentActions.length })}
+                    </button>
+                  </div>
+                ) : null}
+                {hasQueue ? (
+                  <button
+                    type="button"
+                    className="admin-ops__work-cta"
+                    onClick={() => setAlertsOpen(true)}
+                  >
+                    {t('admin.dashboard.queueOpen')}
+                    <ArrowRight size={14} aria-hidden />
+                  </button>
+                ) : null}
+              </div>
             </header>
 
             {pendingActions.length > 0 ? (
@@ -1175,8 +1566,24 @@ export default function DashboardSection({
               </div>
             ) : null}
           </div>
+
+          {showAttentionAside ? (
+            <div className="admin-ops__attention-aside">
+              {spotlightEvent ? (
+                <SpotlightInline
+                  event={spotlightEvent}
+                  locale={locale}
+                  onNavigate={onNavigate}
+                  t={t}
+                />
+              ) : (
+                <AdminPriorityBoard reminders={attentionReminders} onNavigate={onNavigate} />
+              )}
+            </div>
+          ) : null}
         </div>
 
+        {/* ── NIVEL 3: Salud del Padrón y Negocio ──────────────────────── */}
         <section className="admin-ops__board" aria-labelledby="admin-ops-board-title">
           <header className="admin-ops__board-head">
             <h2 id="admin-ops-board-title">{t('admin.dashboard.analyticsTitle')}</h2>
@@ -1186,50 +1593,50 @@ export default function DashboardSection({
             <div className="admin-ops__main">
               <div className="admin-ops__period">
                 {canSeeFinance ? (
-                <section className="admin-ops__finance" aria-labelledby="admin-ops-finance-title">
-                  <header className="admin-ops__section-head">
-                    <div className="admin-ops__chart-copy">
-                      <h3 id="admin-ops-finance-title">{t('admin.dashboard.financeEyebrow')}</h3>
-                    </div>
-                    <button
-                      type="button"
-                      className="admin-dashboard-link"
-                      onClick={() => onNavigate?.('payments')}
-                    >
-                      {t('admin.actions.payments')}
-                      <ArrowRight size={12} aria-hidden />
-                    </button>
-                  </header>
+                  <section className="admin-ops__finance" aria-labelledby="admin-ops-finance-title">
+                    <header className="admin-ops__section-head">
+                      <div className="admin-ops__chart-copy">
+                        <h3 id="admin-ops-finance-title">{t('admin.dashboard.financeEyebrow')}</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="admin-dashboard-link"
+                        onClick={() => onNavigate?.('finance')}
+                      >
+                        {t('admin.actions.payments')}
+                        <ArrowRight size={12} aria-hidden />
+                      </button>
+                    </header>
 
-                  <div className="admin-ops__finance-hero">
-                    <span className="admin-ops__finance-hero-label">
-                      {t('admin.dashboard.financeCollected')}
-                    </span>
-                    <strong className="admin-ops__finance-hero-value">
-                      {money(finance.collectedAmount, locale)}
-                    </strong>
-                  </div>
+                    <div className="admin-ops__finance-hero">
+                      <span className="admin-ops__finance-hero-label">
+                        {t('admin.dashboard.financeCollected')} · {periodLabel}
+                      </span>
+                      <strong className="admin-ops__finance-hero-value">
+                        {money(displayedCollectedArs, locale)}
+                      </strong>
+                    </div>
 
-                  <dl className="admin-ops__finance-metrics">
-                    <div className="admin-ops__finance-metric">
-                      <dt>{t('admin.dashboard.financeRate')}</dt>
-                      <dd>{finance.collectionRate}%</dd>
-                    </div>
-                    <div className="admin-ops__finance-metric admin-ops__finance-metric--pending">
-                      <dt>{t('admin.dashboard.financePending')}</dt>
-                      <dd>{money(finance.pendingAmount, locale)}</dd>
-                    </div>
-                    <div className="admin-ops__finance-metric">
-                      <dt>{t('admin.dashboard.financeOperated')}</dt>
-                      <dd>{money(finance.totalAmount, locale)}</dd>
-                    </div>
-                  </dl>
-                  {finance.amountsTruncated ? (
-                    <p className="admin-ops__finance-note" role="status">
-                      {t('admin.dashboard.financeTruncated')}
-                    </p>
-                  ) : null}
-                </section>
+                    <dl className="admin-ops__finance-metrics">
+                      <div className="admin-ops__finance-metric">
+                        <dt>{t('admin.dashboard.financeRate')}</dt>
+                        <dd>{finance.collectionRate}%</dd>
+                      </div>
+                      <div className="admin-ops__finance-metric admin-ops__finance-metric--pending">
+                        <dt>{t('admin.dashboard.financePending')}</dt>
+                        <dd>{money(finance.pendingAmount, locale)}</dd>
+                      </div>
+                      <div className="admin-ops__finance-metric">
+                        <dt>{t('admin.dashboard.financeOperated')}</dt>
+                        <dd>{money(displayedCollectedArs + finance.pendingAmount, locale)}</dd>
+                      </div>
+                    </dl>
+                    {finance.amountsTruncated ? (
+                      <p className="admin-ops__finance-note" role="status">
+                        {t('admin.dashboard.financeTruncated')}
+                      </p>
+                    ) : null}
+                  </section>
                 ) : null}
 
                 <BreakdownPanel
@@ -1256,9 +1663,17 @@ export default function DashboardSection({
             </div>
 
             <div className="admin-ops__rail">
-              <SpotlightInline
-                event={spotlightEvent}
-                locale={locale}
+              {spotlightEvent && attentionReminders.openCount > 0 ? (
+                <AdminPriorityBoard reminders={attentionReminders} onNavigate={onNavigate} />
+              ) : null}
+
+              <MembershipHealthCard
+                health={metrics?.membershipHealth ?? null}
+                canExport={canExport}
+                busyExport={pdfBusy}
+                onDownloadExpiring={() =>
+                  void handleQuickAffiliatesPdf({ status: 'activa', expiring: 'soon' })
+                }
                 onNavigate={onNavigate}
                 t={t}
               />
@@ -1289,20 +1704,30 @@ export default function DashboardSection({
                 <LeaderboardCard
                   eyebrow={t('admin.dashboard.topGymsEyebrow')}
                   title={t('admin.dashboard.topGymsTitle')}
-                  items={topGyms.items}
+                  items={effectiveTopGyms}
                   navigateSection="athletes"
                   onNavigate={onNavigate}
                   t={t}
                   renderItem={(gym, index) => {
+                    const maxGym = Math.max(effectiveTopGyms[0]?.count ?? 1, 1)
+                    const barPct = Math.max(8, Math.round((gym.count / maxGym) * 100))
                     return (
                       <li
                         key={gym.gym}
                         className="admin-ops__leaderboard-item admin-ops__leaderboard-item--rank"
                       >
                         <span className="admin-ops__leaderboard-rank">{index + 1}</span>
-                        <div className="admin-ops__leaderboard-main">
-                          <span className="admin-ops__leaderboard-title">{gym.gym}</span>
-                          <span className="admin-ops__leaderboard-value">{gym.count}</span>
+                        <div className="admin-ops__leaderboard-body">
+                          <div className="admin-ops__leaderboard-main">
+                            <span className="admin-ops__leaderboard-title">{gym.gym}</span>
+                            <span className="admin-ops__leaderboard-value">{gym.count}</span>
+                          </div>
+                          <span className="admin-ops__leaderboard-track" aria-hidden>
+                            <span
+                              className="admin-ops__leaderboard-fill"
+                              style={{ width: `${barPct}%` }}
+                            />
+                          </span>
                         </div>
                       </li>
                     )

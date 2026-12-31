@@ -17,7 +17,7 @@ export const MAX_PINNED_SECTIONS = 5
 const DENSITY_KEY = 'plu-admin-density'
 const PINNED_KEY = 'plu-admin-pinned-sections'
 
-function read(key) {
+export function readPreference(key) {
   try {
     return window.localStorage.getItem(key)
   } catch {
@@ -25,7 +25,7 @@ function read(key) {
   }
 }
 
-function write(key, value) {
+export function writePreference(key, value) {
   try {
     if (value == null) window.localStorage.removeItem(key)
     else window.localStorage.setItem(key, value)
@@ -35,16 +35,19 @@ function write(key, value) {
 }
 
 export function readAdminDensity() {
-  const stored = read(DENSITY_KEY)
+  const stored = readPreference(DENSITY_KEY)
   return ADMIN_DENSITIES.includes(stored) ? stored : 'auto'
 }
 
 export function writeAdminDensity(density) {
-  write(DENSITY_KEY, density !== 'auto' && ADMIN_DENSITIES.includes(density) ? density : null)
+  writePreference(
+    DENSITY_KEY,
+    density !== 'auto' && ADMIN_DENSITIES.includes(density) ? density : null,
+  )
 }
 
 export function readPinnedSections() {
-  const stored = read(PINNED_KEY)
+  const stored = readPreference(PINNED_KEY)
   if (!stored) return []
   try {
     const parsed = JSON.parse(stored)
@@ -60,7 +63,7 @@ export function readPinnedSections() {
 
 export function writePinnedSections(keys) {
   const clean = [...new Set(keys)].slice(0, MAX_PINNED_SECTIONS)
-  write(PINNED_KEY, clean.length ? JSON.stringify(clean) : null)
+  writePreference(PINNED_KEY, clean.length ? JSON.stringify(clean) : null)
 }
 
 /** Agrega o saca una sección; respeta el tope y devuelve la lista nueva. */
@@ -71,6 +74,6 @@ export function togglePinnedSection(current, key) {
 }
 
 export function resetAdminPreferences() {
-  write(DENSITY_KEY, null)
-  write(PINNED_KEY, null)
+  writePreference(DENSITY_KEY, null)
+  writePreference(PINNED_KEY, null)
 }
