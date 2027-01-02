@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react'
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
@@ -293,7 +293,6 @@ export default function StaffInvitationPage({ token, onAccept, onCancel, onLoadI
                   {isSubmitting
                     ? t('staffAccount.invitationSubmitting')
                     : t('staffAccount.invitationSubmit')}
-                  {!isSubmitting && <ArrowRight size={16} aria-hidden />}
                 </button>
 
                 <p className="login-form__notice" role="note">

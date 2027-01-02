@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Check, Mail } from 'lucide-react'
+import { Check, Mail } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { SPONSOR_TIERS } from '../../data/sponsors.js'
 import { buildMailtoHref, CONTACT_EMAIL } from '../../lib/contact.js'
@@ -158,9 +158,7 @@ export default function SponsorInquiryForm({ tier = SPONSOR_TIER_UNDECIDED, onTi
           </span>
           {submitting ? (
             <span className="plu-spinner" aria-hidden />
-          ) : (
-            <ArrowRight size={15} strokeWidth={1.5} aria-hidden />
-          )}
+          ) : null}
         </button>
         <a className="sponsor-form__mail" href={mailHref}>
           <Mail size={14} aria-hidden />

@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import ConfirmationSeal from './ConfirmationSeal.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -92,7 +91,6 @@ export default function RegisterProfileWelcome({ athleteName, onNavigate, resume
           {resumeEventTitle
             ? t('pages.register.profileWelcomeCtaResume', { event: resumeEventTitle })
             : t('pages.register.profileWelcomeCta')}
-          <ArrowRight size={14} aria-hidden />
         </button>
       </Block>
     </Section>

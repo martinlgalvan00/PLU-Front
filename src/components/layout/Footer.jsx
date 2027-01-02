@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { buildMailtoHref, CONTACT_EMAIL } from '../../lib/contact.js'
 import {
@@ -132,7 +131,6 @@ export default function Footer({ onNavigate, navEvents = [], checkoutFocus = fal
                 onClick={() => onNavigate?.(closing.target)}
               >
                 <span>{t(`footer.closing.${closing.key}.cta`)}</span>
-                <ArrowRight size={18} aria-hidden className="motion-icon-shift__target" />
               </button>
               {/* Secundaria con rótulo: el correo suelto se leía como texto,
                   no como una forma de contactarse. */}

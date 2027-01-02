@@ -32,8 +32,9 @@ import Pill from '../../components/ui/Pill.jsx'
 import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { PAYMENT_METHODS } from '../../lib/constants.js'
-import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { notifyError } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
+import { omitDefault, readAllowedParam, writeSearchParams } from '../../lib/publicListQuery.js'
 import { isFilterActive, neutralValue } from '../../lib/adminFilterValue.js'
 import { money, tidyPersonName } from '../../lib/format.js'
 import { formatRejectionActor } from '../../lib/paymentAudit.js'
@@ -123,6 +124,9 @@ const CHANNEL_FILTERS = [
   ['cash_pitbull', 'admin.athletePayments.channelCash'],
   ['wise_transfer', 'admin.athletePayments.channelWise'],
 ]
+
+const ATHLETE_STATUS_VALUES = STATUS_FILTERS.map(([value]) => value)
+const ATHLETE_CHANNEL_VALUES = CHANNEL_FILTERS.map(([value]) => value)
 
 /**
  * Orden de la cola por vista. "Por validar" prioriza lo declarado más viejo
@@ -248,8 +252,13 @@ export default function AthletePaymentOrdersSection({
 }) {
   const { locale, t } = useI18n()
   const [orders, setOrders] = useState([])
-  const [status, setStatus] = useState('pending')
-  const [channel, setChannel] = useState('all')
+  const paymentSearch = typeof window !== 'undefined' ? window.location.search : ''
+  const [status, setStatus] = useState(() =>
+    readAllowedParam('pagoEstado', ATHLETE_STATUS_VALUES, 'pending', paymentSearch),
+  )
+  const [channel, setChannel] = useState(() =>
+    readAllowedParam('pagoCanal', ATHLETE_CHANNEL_VALUES, 'all', paymentSearch),
+  )
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [approvingId, setApprovingId] = useState(null)
@@ -405,7 +414,31 @@ export default function AthletePaymentOrdersSection({
   useEffect(() => {
     if (statusFilter?.status == null) return
     setStatus(statusFilter.status)
+    writeSearchParams(
+      { pagoEstado: statusFilter.status === 'pending' ? '' : statusFilter.status },
+      { replace: true },
+    )
   }, [statusFilter])
+
+  function handleStatusChange(next) {
+    setStatus(next)
+    writeSearchParams({ pagoEstado: next === 'pending' ? '' : next }, { replace: false })
+  }
+
+  function handleChannelChange(next) {
+    setChannel(next)
+    writeSearchParams({ pagoCanal: omitDefault(next) }, { replace: false })
+  }
+
+  useEffect(() => {
+    function onPopState() {
+      const search = window.location.search
+      setStatus(readAllowedParam('pagoEstado', ATHLETE_STATUS_VALUES, 'pending', search))
+      setChannel(readAllowedParam('pagoCanal', ATHLETE_CHANNEL_VALUES, 'all', search))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   useEffect(() => {
     if (!highlightOrderId || loading) return undefined
@@ -515,7 +548,6 @@ export default function AthletePaymentOrdersSection({
       } else {
         await load(status, channel, recount)
       }
-      notifySuccess(t('admin.toasts.paymentApproved'))
       return true
     } finally {
       setApprovingId(null)
@@ -590,7 +622,6 @@ export default function AthletePaymentOrdersSection({
       } else {
         await load(status, channel, recount)
       }
-      notifySuccess(t('admin.toasts.paymentRejected'))
       return true
     } finally {
       setApprovingId(null)
@@ -602,7 +633,7 @@ export default function AthletePaymentOrdersSection({
    * cierran la orden en la base (con sus guardas) y devuelven la fila cerrada;
    * el error de una guarda (409) se muestra en el diálogo, que sigue abierto.
    */
-  async function runReviewAction(orderId, perform, successKey) {
+  async function runReviewAction(orderId, perform, _successKey) {
     setApprovingId(orderId)
     setError('')
     try {
@@ -617,7 +648,6 @@ export default function AthletePaymentOrdersSection({
       // Afiliación o inscripción pudieron darse de baja: la cuenta del atleta
       // tiene que releer su estado.
       publishAthleteSnapshotInvalidation()
-      notifySuccess(t(successKey))
       setReviewRow(null)
     } catch (actionError) {
       const message = actionError?.message ?? t('admin.athletePayments.loadError')
@@ -675,7 +705,6 @@ export default function AthletePaymentOrdersSection({
     setDeleteError('')
     try {
       await deleteAthletePaymentOrder(deleteTarget.id, t('admin.athletePayments.delete.reason'))
-      notifySuccess(t('admin.toasts.orderDeleted'))
       setDeleteTarget(null)
       await load(status, channel, recount)
     } catch (deleteFail) {
@@ -689,7 +718,6 @@ export default function AthletePaymentOrdersSection({
     await trashOrderProof({ source: 'athlete', orderId: row.paymentId })
     setReviewRow(null)
     await load(status, channel, recount)
-    notifySuccess(t('admin.toasts.proofTrashed'))
   }
 
   // Las mismas opciones alimentan los selectores y las etiquetas de criterios
@@ -705,7 +733,7 @@ export default function AthletePaymentOrdersSection({
       id: 'athlete-orders-channel',
       label: t('admin.athletePayments.channelLabel'),
       value: channel,
-      onChange: setChannel,
+      onChange: handleChannelChange,
       defaultValue: 'all',
       options: channelOptions,
     },
@@ -775,7 +803,7 @@ export default function AthletePaymentOrdersSection({
             label={t('admin.filters.status')}
             ariaLabel={t('admin.filters.status')}
             value={status}
-            onChange={setStatus}
+            onChange={handleStatusChange}
             compact
             defaultValue="all"
             clearable
@@ -824,7 +852,7 @@ export default function AthletePaymentOrdersSection({
             id="athlete-orders-channel"
             ariaLabel={t('admin.athletePayments.channelLabel')}
             value={channel}
-            onChange={setChannel}
+            onChange={handleChannelChange}
             defaultValue="all"
             options={channelOptions}
           />
@@ -1172,6 +1200,13 @@ export default function AthletePaymentOrdersSection({
             },
           ]}
           rows={rows}
+          onRowClick={(row) => {
+            if (canEdit && canValidateManualOrder(row) && row.validatable) {
+              void openReview(row)
+              return
+            }
+            if (row.hasProof || row.paymentProofPath) void openReview(row, 'view')
+          }}
           emptyMessage={
             narrowed ? (
               <AdminEmptyState

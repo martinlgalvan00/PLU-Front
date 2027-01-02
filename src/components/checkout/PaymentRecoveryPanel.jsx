@@ -1,4 +1,4 @@
-import { ArrowRight, Landmark, Mail } from 'lucide-react'
+import { Landmark, Mail } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { buildMailtoHref } from '../../lib/contact.js'
 import { money } from '../../lib/format.js'
@@ -51,7 +51,6 @@ export default function PaymentRecoveryPanel({
           >
             <Landmark size={16} aria-hidden />
             <span>{t('paymentRecovery.transferAction')}</span>
-            <ArrowRight size={15} aria-hidden />
           </button>
         ) : null}
         <a className="payment-recovery-panel__contact" href={contactHref}>

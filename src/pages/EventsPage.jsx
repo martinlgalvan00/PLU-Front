@@ -4,7 +4,13 @@ import '../styles/pages/events.css'
 import '../styles/components/page-skeleton.css'
 import '../styles/layout/design-page-notebook.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarDays, Ticket } from 'lucide-react'
+import { CalendarDays, Ticket } from 'lucide-react'
+import {
+  EVENT_FILTERS,
+  omitDefault,
+  readAllowedParam,
+  writeSearchParams,
+} from '../lib/publicListQuery.js'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import FilterPills from '../components/ui/FilterPills.jsx'
 import MotionContentSwap from '../motion/MotionContentSwap.tsx'
@@ -252,7 +258,6 @@ function EventsDetailPanel({
               onClick={onRegister}
             >
               {resolvedRegisterLabel}
-              <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
             </button>
           ) : null}
           {onViewEvent ? (
@@ -262,7 +267,6 @@ function EventsDetailPanel({
               onClick={onViewEvent}
             >
               {t('pages.events.viewFull')}
-              <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
             </button>
           ) : null}
         </div>
@@ -373,7 +377,6 @@ function EventsDetailPanel({
             onClick={onRegister}
           >
             {resolvedRegisterLabel}
-            <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
           </Button>
         ) : null}
         {showComingSoonCta ? (
@@ -388,7 +391,6 @@ function EventsDetailPanel({
             onClick={onViewEvent}
           >
             {t('pages.events.viewFull')}
-            <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
           </Button>
         ) : null}
       </div>
@@ -465,7 +467,6 @@ function EventsAudienceTicketsPanel({ event, locale, offer, onBuyTickets, t, min
               onClick={onBuyTickets}
             >
               {t('pages.events.publicTicketsCta')}
-              <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
             </button>
           ) : null}
         </div>
@@ -498,7 +499,6 @@ function EventsAudienceTicketsPanel({ event, locale, offer, onBuyTickets, t, min
         >
           <Ticket size={14} aria-hidden />
           {t('pages.events.publicTicketsCta')}
-          <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
         </Button>
       </div>
     </section>
@@ -630,7 +630,14 @@ export default function EventsPage({
     return spotlightEvent?.slug ?? null
   })
   const selected = events.find((event) => event.slug === selectedSlug) ?? null
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(() =>
+    readAllowedParam(
+      'filtro',
+      EVENT_FILTERS,
+      'all',
+      typeof window !== 'undefined' ? window.location.search : '',
+    ),
+  )
   const [calendarFocus, setCalendarFocus] = useState(spotlightEvent?.dateISO ?? '2026-12-01')
   const [calendarFocusNonce, setCalendarFocusNonce] = useState(0)
 
@@ -645,6 +652,19 @@ export default function EventsPage({
     setSelectedSlug((current) => (current === linkedEvent.slug ? current : linkedEvent.slug))
     setCalendarFocus((current) => (current === linkedEvent.dateISO ? current : linkedEvent.dateISO))
   }, [events, initialEventSlug])
+
+  useEffect(() => {
+    function onPopState() {
+      setFilter(readAllowedParam('filtro', EVENT_FILTERS, 'all', window.location.search))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  function handleFilterChange(next) {
+    setFilter(next)
+    writeSearchParams({ filtro: omitDefault(next) }, { replace: false })
+  }
 
   const filters = useMemo(
     () => [
@@ -836,7 +856,6 @@ export default function EventsPage({
             <div className="events-season-empty__actions">
               <Button className="motion-icon-shift" onClick={() => onNavigate('members')}>
                 {t('hero.ctaAffiliate')}
-                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
               </Button>
               <button
                 type="button"
@@ -844,7 +863,6 @@ export default function EventsPage({
                 onClick={() => onNavigate('results')}
               >
                 {t('hero.ctaResults')}
-                <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
               </button>
             </div>
           </section>
@@ -860,7 +878,7 @@ export default function EventsPage({
                   active={filter}
                   ariaLabel={t('pages.events.filterAria')}
                   className="events-page__filters filter-pills--refined plu-tab-rail"
-                  onChange={setFilter}
+                  onChange={handleFilterChange}
                   options={filters}
                 />
               </div>
@@ -919,10 +937,9 @@ export default function EventsPage({
                     <button
                       type="button"
                       className="events-list__empty-link motion-icon-shift"
-                      onClick={() => setFilter('all')}
+                      onClick={() => handleFilterChange('all')}
                     >
                       {t('nav.viewAllEvents')}
-                      <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
                     </button>
                   ) : null}
                 </div>

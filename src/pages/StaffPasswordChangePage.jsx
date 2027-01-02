@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, LogOut } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Lock, LogOut } from 'lucide-react'
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
@@ -209,7 +209,6 @@ export default function StaffPasswordChangePage({ session, onChangePassword, onL
 
               <button type="submit" className="login-submit" disabled={isSubmitting}>
                 {isSubmitting ? t('staffAccount.gateSubmitting') : t('staffAccount.gateSubmit')}
-                {!isSubmitting && <ArrowRight size={16} aria-hidden />}
               </button>
 
               <p className="login-form__notice" role="note">

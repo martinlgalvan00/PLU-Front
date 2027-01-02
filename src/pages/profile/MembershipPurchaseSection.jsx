@@ -10,7 +10,6 @@ import {
   LockKeyhole,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Tag,
 } from 'lucide-react'
 import { env } from '../../config/env.js'
@@ -1361,7 +1360,6 @@ export default function MembershipPurchaseSection({
                           className="code-band-detail"
                           onClick={() => setRevealOpen(true)}
                         >
-                          <Sparkles size={12} aria-hidden />
                           {t('promotionReveal.reopen')}
                         </button>
                       ) : null}

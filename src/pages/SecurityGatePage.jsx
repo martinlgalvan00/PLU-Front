@@ -1,7 +1,7 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
 import authVisualPhoto from '../assets/DSC00286-display.jpg'
 import authVisualPhotoAvif from '../assets/DSC00286-display.avif'
 import authVisualPhotoAvif480 from '../assets/DSC00286-display-480.avif'
@@ -785,7 +785,7 @@ function SecurityGateLogin({
                       {isSubmitting ? t('login.submitting') : t('securityGate.submit')}
                     </span>
                     <span className="login-submit__mark" aria-hidden>
-                      {isSubmitting ? <span className="plu-spinner" /> : <ArrowRight size={16} />}
+                      {isSubmitting ? <span className="plu-spinner" /> : null}
                     </span>
                   </button>
                   {onKeepSession && (

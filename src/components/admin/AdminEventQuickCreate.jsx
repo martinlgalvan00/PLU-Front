@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   Banknote,
   CalendarDays,
@@ -16,6 +15,7 @@ import {
   ShieldCheck,
   Unlock,
 } from 'lucide-react'
+import AdminConfirmDialog from './AdminConfirmDialog.jsx'
 import AdminEventLogoStage from './AdminEventLogoStage.jsx'
 import AdminFilterChipGroup from './AdminFilterChipGroup.jsx'
 import Button from '../ui/Button.jsx'
@@ -207,6 +207,8 @@ export default function AdminEventQuickCreate({
   // El preset solo precarga política (acceso, plantilla, venta); duplicar ya trae
   // su propia configuración, así que ahí no se ofrece.
   const [presetId, setPresetId] = useState(DEFAULT_EVENT_PRESET_ID)
+  const [pendingDiscard, setPendingDiscard] = useState(false)
+  const [pendingPublish, setPendingPublish] = useState(null)
   const presetOptions = EVENT_PRESET_IDS.map((id) => [
     id,
     t(`admin.eventQuickCreate.preset${id[0].toUpperCase()}${id.slice(1)}`),
@@ -285,7 +287,10 @@ export default function AdminEventQuickCreate({
       finish({ open: false })
       return
     }
-    if (isDirty && !window.confirm(t('admin.eventQuickCreate.discardConfirm'))) return
+    if (isDirty) {
+      setPendingDiscard(true)
+      return
+    }
     onCancel?.()
   }
 
@@ -401,7 +406,7 @@ export default function AdminEventQuickCreate({
     return result
   }
 
-  async function submit({ another }) {
+  async function submit({ another, skipPublishConfirm = false } = {}) {
     setSubmitError(null)
 
     const errors = collectErrors()
@@ -423,20 +428,21 @@ export default function AdminEventQuickCreate({
 
     // Publicar al crear es lo que ve el público: se avisa si el evento quedaría
     // sin cobro posible. Es un aviso, no un bloqueo (ver eventPublishChecks).
-    if (draft.published === true) {
+    if (!skipPublishConfirm && draft.published === true) {
       const checks = resolveEventPublishConfirmChecks(draft, platformChannels.platform, {
         mpProfiles,
       })
       if (checks.length > 0) {
         const lines = checks.map((code) => `• ${t(`admin.eventEditor.publishChecks.codes.${code}`)}`)
-        const proceed = window.confirm(
-          [
+        setPendingPublish({
+          another,
+          message: [
             t('admin.eventEditor.publishChecks.bulkIntro', { count: 1 }),
             lines.join('\n'),
             t('admin.eventEditor.publishChecks.confirmOutro'),
           ].join('\n\n'),
-        )
-        if (!proceed) return
+        })
+        return
       }
     }
 
@@ -509,7 +515,6 @@ export default function AdminEventQuickCreate({
                 onClick={() => finish({ open: true })}
               >
                 {t('admin.eventQuickCreate.doneOpen')}
-                <ArrowRight size={15} aria-hidden />
               </Button>
             ) : null}
             {/* La landing se termina en el editor visual: entra directo, sin
@@ -1278,11 +1283,37 @@ export default function AdminEventQuickCreate({
               {t('admin.eventQuickCreate.stepNext', {
                 step: t(`admin.eventQuickCreate.step_${STEPS[step + 1]}`),
               })}
-              <ArrowRight size={15} aria-hidden />
             </Button>
           )}
         </div>
       </form>
+      {pendingDiscard ? (
+        <AdminConfirmDialog
+          title={t('admin.eventEditor.confirmDialog.discardTitle')}
+          description={t('admin.eventQuickCreate.discardConfirm')}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.discard')}
+          onCancel={() => setPendingDiscard(false)}
+          onConfirm={() => {
+            setPendingDiscard(false)
+            onCancel?.()
+          }}
+        />
+      ) : null}
+      {pendingPublish ? (
+        <AdminConfirmDialog
+          title={t('admin.eventEditor.confirmDialog.publishTitle')}
+          description={pendingPublish.message}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.continue')}
+          onCancel={() => setPendingPublish(null)}
+          onConfirm={() => {
+            const next = pendingPublish
+            setPendingPublish(null)
+            void submit({ another: next.another, skipPublishConfirm: true })
+          }}
+        />
+      ) : null}
     </section>
   )
 }

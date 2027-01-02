@@ -86,7 +86,6 @@ export default function PaymentRecoveryAction({
         return
       }
       setReviewOpen(false)
-      notifySuccess(t('admin.toasts.paymentApproved'))
       await onRefreshAthleteData?.()
     } catch (error) {
       const message = error?.message ?? t('admin.paymentValidation.confirmError')

@@ -1,7 +1,7 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/records.css'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Mail, Search, X } from 'lucide-react'
+import { Mail, Search, X } from 'lucide-react'
 import { m } from 'motion/react'
 import Button from '../components/ui/Button.jsx'
 import ExportButton from '../components/ui/ExportButton.jsx'
@@ -15,6 +15,15 @@ import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import { MOTION_VIEWPORT } from '../motion/tokens.ts'
 import { staggerContainer, staggerItem } from '../motion/variants.ts'
 import { formatShortDate } from '../lib/format.js'
+import {
+  RECORDS_LIFTS,
+  RECORDS_SEX,
+  RECORDS_VIEWS,
+  omitDefault,
+  readAllowedParam,
+  readTextParam,
+  writeSearchParams,
+} from '../lib/publicListQuery.js'
 import {
   buildRecordsCsv,
   buildRecordsRegister,
@@ -112,12 +121,21 @@ function RecordsClassTable({ weightClassBlock, locale, t, visibleLifts }) {
 
 export default function RecordsPage({ onNavigate }) {
   const { locale, t } = useI18n()
-  const [liftFilter, setLiftFilter] = useState('all')
-  const [sexFilter, setSexFilter] = useState('all')
-  const [groupFilter, setGroupFilter] = useState('all')
-  const [equipmentFilter, setEquipmentFilter] = useState('all')
-  const [query, setQuery] = useState('')
-  const [view, setView] = useState('current')
+  const initialSearch = typeof window !== 'undefined' ? window.location.search : ''
+  const [liftFilter, setLiftFilter] = useState(() =>
+    readAllowedParam('lift', RECORDS_LIFTS, 'all', initialSearch),
+  )
+  const [sexFilter, setSexFilter] = useState(() =>
+    readAllowedParam('sexo', RECORDS_SEX, 'all', initialSearch),
+  )
+  const [groupFilter, setGroupFilter] = useState(() => readTextParam('grupo', initialSearch, { maxLength: 32 }) || 'all')
+  const [equipmentFilter, setEquipmentFilter] = useState(
+    () => readTextParam('equipo', initialSearch, { maxLength: 40 }) || 'all',
+  )
+  const [query, setQuery] = useState(() => readTextParam('q', initialSearch))
+  const [view, setView] = useState(() =>
+    readAllowedParam('vista', RECORDS_VIEWS, 'current', initialSearch),
+  )
 
   const [register, setRegister] = useState(() => buildRecordsRegister())
   const [phase, setPhase] = useState('loading')
@@ -193,13 +211,62 @@ export default function RecordsPage({ onNavigate }) {
     downloadRecordsCsv(csv, `plu-records-${new Date().toISOString().slice(0, 10)}.csv`)
   }
 
+  function syncRecordsQuery(patch, { replace = true } = {}) {
+    writeSearchParams(patch, { replace })
+  }
+
+  function handleViewChange(next) {
+    setView(next)
+    syncRecordsQuery({ vista: omitDefault(next, 'current') }, { replace: false })
+  }
+
+  function handleQueryChange(next) {
+    setQuery(next)
+    syncRecordsQuery({ q: next.trim() })
+  }
+
+  function handleLiftChange(next) {
+    setLiftFilter(next)
+    syncRecordsQuery({ lift: omitDefault(next) }, { replace: false })
+  }
+
+  function handleSexChange(next) {
+    setSexFilter(next)
+    syncRecordsQuery({ sexo: omitDefault(next) }, { replace: false })
+  }
+
+  function handleGroupChange(next) {
+    setGroupFilter(next)
+    syncRecordsQuery({ grupo: omitDefault(next) }, { replace: false })
+  }
+
+  function handleEquipmentChange(next) {
+    setEquipmentFilter(next)
+    syncRecordsQuery({ equipo: omitDefault(next) }, { replace: false })
+  }
+
   function clearFilters() {
     setQuery('')
     setSexFilter('all')
     setGroupFilter('all')
     setEquipmentFilter('all')
     setLiftFilter('all')
+    syncRecordsQuery({ q: '', sexo: '', grupo: '', equipo: '', lift: '' }, { replace: false })
   }
+
+  useEffect(() => {
+    function onPopState() {
+      const search = window.location.search
+      setLiftFilter(readAllowedParam('lift', RECORDS_LIFTS, 'all', search))
+      setSexFilter(readAllowedParam('sexo', RECORDS_SEX, 'all', search))
+      setGroupFilter(readTextParam('grupo', search, { maxLength: 32 }) || 'all')
+      setEquipmentFilter(readTextParam('equipo', search, { maxLength: 40 }) || 'all')
+      setQuery(readTextParam('q', search))
+      setView(readAllowedParam('vista', RECORDS_VIEWS, 'current', search))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   return (
     <main
@@ -259,7 +326,7 @@ export default function RecordsPage({ onNavigate }) {
                 role="tab"
                 aria-selected={view === 'current'}
                 className={view === 'current' ? 'is-active' : ''}
-                onClick={() => setView('current')}
+                onClick={() => handleViewChange('current')}
               >
                 {t('pages.records.viewCurrent')}
               </button>
@@ -268,7 +335,7 @@ export default function RecordsPage({ onNavigate }) {
                 role="tab"
                 aria-selected={view === 'history'}
                 className={view === 'history' ? 'is-active' : ''}
-                onClick={() => setView('history')}
+                onClick={() => handleViewChange('history')}
               >
                 {t('pages.records.viewHistory')}
               </button>
@@ -299,7 +366,6 @@ export default function RecordsPage({ onNavigate }) {
                     onClick={() => onNavigate('results')}
                   >
                     {t('pages.records.ctaResults')}
-                    <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
                   </Button>
                   <Button
                     variant="outline"
@@ -342,7 +408,7 @@ export default function RecordsPage({ onNavigate }) {
                   <input
                     type="search"
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(event) => handleQueryChange(event.target.value)}
                     placeholder={t('pages.records.searchPlaceholder')}
                     autoComplete="off"
                   />
@@ -350,7 +416,7 @@ export default function RecordsPage({ onNavigate }) {
                     <button
                       type="button"
                       className="records-sheet__search-clear"
-                      onClick={() => setQuery('')}
+                      onClick={() => handleQueryChange('')}
                       aria-label={t('pages.records.clearSearch')}
                     >
                       <X size={14} aria-hidden />
@@ -378,7 +444,7 @@ export default function RecordsPage({ onNavigate }) {
                   active={sexFilter}
                   ariaLabel={t('pages.records.sexFiltersAria')}
                   className="records-sheet__pills records-sheet__pills--sex filter-pills--refined"
-                  onChange={setSexFilter}
+                  onChange={handleSexChange}
                   options={sexFilters}
                 />
               </div>
@@ -391,7 +457,7 @@ export default function RecordsPage({ onNavigate }) {
                   active={groupFilter}
                   ariaLabel={t('pages.records.groupFiltersAria')}
                   className="records-sheet__pills filter-pills--refined"
-                  onChange={setGroupFilter}
+                  onChange={handleGroupChange}
                   options={groupFilters}
                 />
               </div>
@@ -405,7 +471,7 @@ export default function RecordsPage({ onNavigate }) {
                     active={equipmentFilter}
                     ariaLabel={t('pages.records.equipmentFiltersAria')}
                     className="records-sheet__pills filter-pills--refined"
-                    onChange={setEquipmentFilter}
+                    onChange={handleEquipmentChange}
                     options={equipmentFilters}
                   />
                 </div>
@@ -419,7 +485,7 @@ export default function RecordsPage({ onNavigate }) {
                   active={liftFilter}
                   ariaLabel={t('pages.records.liftsAria')}
                   className="records-sheet__pills filter-pills--refined"
-                  onChange={setLiftFilter}
+                  onChange={handleLiftChange}
                   options={liftFilters}
                 />
               </div>
@@ -537,7 +603,6 @@ export default function RecordsPage({ onNavigate }) {
                   onClick={() => onNavigate('results')}
                 >
                   {t('pages.records.ctaResults')}
-                  <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
                 </Button>
                 <Button
                   variant="outline"

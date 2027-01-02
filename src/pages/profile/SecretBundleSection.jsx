@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { channelOpen } from '../../lib/paymentChannels.js'
 import BundleTicket, { bundleChannels, bundlePrice } from '../../components/ui/BundleTicket.jsx'
 import LoadingState from '../../components/ui/LoadingState.jsx'
@@ -405,7 +405,6 @@ export default function SecretBundleSection({
               : t('account.bundle.form.submit', {
                   amount: money(price, locale, offer.event?.currency ?? 'ARS'),
                 })}
-            <ArrowRight size={16} aria-hidden />
           </button>
         </form>
       ) : null}
@@ -420,7 +419,6 @@ export default function SecretBundleSection({
           <p className="bundle-section__hint">{t('account.bundle.gatewayNote')}</p>
           <button type="button" className="bundle-section__action" onClick={() => goToGateway()}>
             {t('account.bundle.resumeGateway')}
-            <ArrowRight size={16} aria-hidden />
           </button>
         </div>
       ) : null}

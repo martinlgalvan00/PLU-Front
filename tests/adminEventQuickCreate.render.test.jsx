@@ -63,26 +63,30 @@ describe('alta de evento como página', () => {
   })
 
   it('vuelve sin preguntar si no se cargó nada', () => {
-    const confirm = vi.spyOn(window, 'confirm')
     const { onCancel } = renderCreate()
 
     fireEvent.click(screen.getByRole('button', { name: /Volver a eventos/ }))
 
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
   it('pregunta antes de descartar lo cargado y respeta el "no"', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { onCancel } = renderCreate()
     type('Título público', 'Copa Otoño')
 
     fireEvent.click(screen.getByRole('button', { name: /Volver a eventos/ }))
-    expect(confirm).toHaveBeenCalledTimes(1)
+    const dialog = screen.getByRole('dialog', { name: 'Descartar cambios' })
+    expect(onCancel).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     expect(onCancel).not.toHaveBeenCalled()
 
-    confirm.mockReturnValue(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: /Volver a eventos/ }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Descartar cambios' })).getByRole('button', {
+        name: 'Descartar',
+      }),
+    )
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 

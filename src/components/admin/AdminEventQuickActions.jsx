@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CalendarClock, Eye, EyeOff, LockKeyhole, Unlock } from 'lucide-react'
+import AdminConfirmDialog from './AdminConfirmDialog.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { resolveEventPublishConfirmChecks } from '../../lib/eventPublishChecks.js'
@@ -33,6 +34,7 @@ export default function AdminEventQuickActions({
 }) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
+  const [pendingPublish, setPendingPublish] = useState(null)
   const platformChannels = usePlatformPaymentChannels()
   const sale = useEventRegistrationSale(event)
 
@@ -79,13 +81,15 @@ export default function AdminEventQuickActions({
       void apply(registrationSalePatch('closed'), { status }, t('admin.eventQuick.registrationsClosed'))
       return
     }
-    if (!published && !confirmPublish()) return
-    // Abrir ya: también borra una apertura pendiente o un cierre vencido, si
-    // no la inscripción quedaría "abierta" sin poder usarse.
     const patch = { ...registrationSalePatch('open', { event }), published: true }
     const previous = { status, published }
     if ('registrationOpensAt' in patch) previous.registrationOpensAt = event.registrationOpensAt ?? null
     if ('registrationClosesAt' in patch) previous.registrationClosesAt = event.registrationClosesAt ?? null
+    if (!published && requestPublishConfirm({ patch, previous, successText: t('admin.eventQuick.registrationsOpened') })) {
+      return
+    }
+    // Abrir ya: también borra una apertura pendiente o un cierre vencido, si
+    // no la inscripción quedaría "abierta" sin poder usarse.
     void apply(patch, previous, t('admin.eventQuick.registrationsOpened'))
   }
 
@@ -94,22 +98,27 @@ export default function AdminEventQuickActions({
    * cobro posible se avisa antes, con el motivo; es un aviso y no un bloqueo
    * porque hay eventos que se anuncian antes de abrir ventas.
    */
-  function confirmPublish() {
+  function requestPublishConfirm(next) {
     const checks = resolveEventPublishConfirmChecks(event, platformChannels.platform)
-    if (checks.length === 0) return true
+    if (checks.length === 0) return false
     const lines = checks.map((code) => `• ${t(`admin.eventEditor.publishChecks.codes.${code}`)}`)
-    return window.confirm(
-      `${t('admin.eventEditor.publishChecks.intro')}\n\n${lines.join('\n')}\n\n${t('admin.eventEditor.publishChecks.confirmOutro')}`,
-    )
+    setPendingPublish({
+      ...next,
+      message: `${t('admin.eventEditor.publishChecks.intro')}\n\n${lines.join('\n')}\n\n${t('admin.eventEditor.publishChecks.confirmOutro')}`,
+    })
+    return true
   }
 
   function togglePublished() {
-    if (!published && !confirmPublish()) return
-    void apply(
-      { published: !published },
-      { published },
-      published ? t('admin.eventState.unpublishedSaved') : t('admin.eventState.publishedSaved'),
-    )
+    const next = {
+      patch: { published: !published },
+      previous: { published },
+      successText: published
+        ? t('admin.eventState.unpublishedSaved')
+        : t('admin.eventState.publishedSaved'),
+    }
+    if (!published && requestPublishConfirm(next)) return
+    void apply(next.patch, next.previous, next.successText)
   }
 
   return (
@@ -159,6 +168,20 @@ export default function AdminEventQuickActions({
           <CalendarClock size={14} aria-hidden />
           {t('admin.eventQuick.changeDate')}
         </button>
+      ) : null}
+      {pendingPublish ? (
+        <AdminConfirmDialog
+          title={t('admin.eventEditor.confirmDialog.publishTitle')}
+          description={pendingPublish.message}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.continue')}
+          onCancel={() => setPendingPublish(null)}
+          onConfirm={() => {
+            const next = pendingPublish
+            setPendingPublish(null)
+            void apply(next.patch, next.previous, next.successText)
+          }}
+        />
       ) : null}
     </div>
   )

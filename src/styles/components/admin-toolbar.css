@@ -9,7 +9,7 @@
 
 .admin-toolbar {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -226,16 +226,29 @@
 
 .admin-toolbar__row--lens {
   border-bottom: 1px solid var(--admin-hairline);
-  flex-wrap: wrap;
-  gap: 4px 20px;
+  flex-wrap: nowrap;
+  gap: 4px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.admin-toolbar__row--lens::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-toolbar__segments {
   align-items: stretch;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 4px;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 0 2px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.admin-toolbar__segments::-webkit-scrollbar {
+  display: none;
 }
 
 .admin-toolbar__segment {
@@ -284,10 +297,11 @@
   align-items: center;
   border-left: 1px solid var(--admin-hairline);
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
+  flex-wrap: nowrap;
   gap: 6px;
   margin-bottom: 6px;
-  padding-left: 18px;
+  padding-left: 14px;
 }
 
 .admin-toolbar__chip {
@@ -298,12 +312,14 @@
   color: var(--admin-text-secondary);
   cursor: pointer;
   display: inline-flex;
+  flex: none;
   font: inherit;
   font-size: 12.5px;
   font-weight: 550;
   gap: 7px;
   min-height: 30px;
   padding: 0 12px 0 10px;
+  white-space: nowrap;
   transition:
     background-color var(--motion-fast) var(--ease-out),
     border-color var(--motion-fast) var(--ease-out),
@@ -340,6 +356,7 @@
 
 .admin-toolbar__count {
   color: var(--admin-muted);
+  flex: none;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   margin-bottom: 2px;
@@ -653,27 +670,66 @@
 
 /* ---- Pantallas angostas ---- */
 
-@media (max-width: 720px) {
+@media (max-width: 900px) {
   .admin-toolbar__row--search {
     flex-wrap: wrap;
   }
 
-  /* Buscador y «Filtros» comparten renglón; las acciones del listado pasan abajo. */
+  /* Buscador y «Filtros» comparten renglón; alcance y acciones bajan compactos. */
   .admin-shell .admin-toolbar .admin-filters__search {
     flex: 1 1 0;
     max-width: none;
   }
 
   .admin-toolbar__actions {
-    flex-basis: 100%;
-    flex-wrap: wrap;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
     margin-left: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .admin-toolbar__actions::-webkit-scrollbar {
+    display: none;
   }
 
   .admin-toolbar__scope {
-    flex: 1 1 100%;
+    flex: 1 1 12rem;
+    min-width: 9rem;
   }
 
+  .admin-toolbar__row--lens {
+    flex-wrap: wrap;
+  }
+
+  .admin-toolbar__quick {
+    border-left: 0;
+    margin-bottom: 6px;
+    overflow-x: auto;
+    padding-left: 0;
+    scrollbar-width: none;
+    width: 100%;
+  }
+
+  .admin-toolbar__quick::-webkit-scrollbar {
+    display: none;
+  }
+
+  .admin-toolbar__segments {
+    margin-inline: -4px;
+    width: calc(100% + 8px);
+  }
+
+  .admin-toolbar__segment {
+    flex: none;
+  }
+
+  .admin-toolbar__count {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 720px) {
   .admin-toolbar__trigger {
     justify-content: center;
     min-width: 44px;
@@ -690,32 +746,6 @@
     position: absolute;
     white-space: nowrap;
     width: 1px;
-  }
-
-  .admin-toolbar__quick {
-    border-left: 0;
-    margin-bottom: 8px;
-    padding-left: 0;
-  }
-
-  .admin-toolbar__segments {
-    flex-wrap: nowrap;
-    margin-inline: -4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    width: calc(100% + 8px);
-  }
-
-  .admin-toolbar__segments::-webkit-scrollbar {
-    display: none;
-  }
-
-  .admin-toolbar__segment {
-    flex: none;
-  }
-
-  .admin-toolbar__count {
-    margin-left: 0;
   }
 }
 
@@ -778,7 +808,10 @@
 }
 
 @supports (animation-timeline: scroll()) {
+  .admin-shell .admin-toolbar__row--lens,
   .admin-shell .admin-toolbar__segments,
+  .admin-shell .admin-toolbar__quick,
+  .admin-shell .admin-toolbar__actions,
   .admin-shell .admin-filter-chips {
     animation: admin-filter-rail-fade linear both;
     animation-timeline: scroll(self inline);

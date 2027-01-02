@@ -177,7 +177,6 @@ describe('venta de inscripciones en la página del evento', { timeout: 30000 }, 
   })
 
   it('«Volver» desde el Resumen pregunta si quedaron cambios del evento sin guardar', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<Panel onSaveEvent={vi.fn()} onSetEventState={vi.fn()} />)
     const panel = openEvent()
     fireEvent.change(document.querySelector('[name="title"]'), {
@@ -186,11 +185,17 @@ describe('venta de inscripciones en la página del evento', { timeout: 30000 }, 
     fireEvent.click(within(panel).getByRole('tab', { name: /^resumen$/i }))
     fireEvent.click(screen.getByRole('button', { name: /volver a la lista de eventos/i }))
 
-    expect(confirm).toHaveBeenCalledTimes(1)
+    const dialog = screen.getByRole('dialog', { name: 'Descartar cambios' })
+    expect(screen.getByRole('region', { name: 'Evento seleccionado' })).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     expect(screen.getByRole('region', { name: 'Evento seleccionado' })).toBeTruthy()
 
-    confirm.mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: /volver a la lista de eventos/i }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Descartar cambios' })).getByRole('button', {
+        name: 'Descartar',
+      }),
+    )
     expect(screen.queryByRole('region', { name: 'Evento seleccionado' })).toBeNull()
   })
 

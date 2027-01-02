@@ -88,8 +88,8 @@ describe('CommunitySpotlight — métricas en cero', () => {
       expect(container.querySelector('.community-spotlight__stats')?.dataset.count).toBe('2')
     })
 
-    expect(screen.getByText('04')).toBeTruthy()
-    expect(screen.getByText('02')).toBeTruthy()
+    expect(screen.getByText('4')).toBeTruthy()
+    expect(screen.getByText('2')).toBeTruthy()
     expect(screen.getByText('Gimnasios')).toBeTruthy()
     expect(screen.getByText('Provincias')).toBeTruthy()
     expect(screen.queryByText('Afiliados')).toBeNull()

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { eventLandingFromEvent } from '../lib/eventLanding.js'
 import { normalizeLandingMotion } from '../lib/eventLandingMotion.js'
 import { landingPaletteStyle } from '../lib/eventLandingPalette.js'
@@ -275,7 +275,6 @@ export default function EventUnderConstructionPage({
                   onClick={() => onSelectEvent(event)}
                 >
                   {text('register')}
-                  <ArrowRight aria-hidden size={17} strokeWidth={1.75} />
                 </button>
               ) : null}
               <button

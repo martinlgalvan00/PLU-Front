@@ -2,7 +2,7 @@ import '../styles/pages/faq.css'
 import '../styles/pages/institutional-pages.css'
 import '../styles/pages/institutional-editorial.css'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import InstitutionalPageHero from '../components/layout/InstitutionalPageHero.jsx'
 import MotionContentSwap from '../motion/MotionContentSwap.tsx'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
@@ -35,18 +35,6 @@ export default function FAQPage({ onNavigate }) {
   return (
     <main className="institutional-page faq-page--institutional">
       <InstitutionalPageHero
-        aside={
-          <dl className="institutional-hero__ledger">
-            <div>
-              <dt>{t('pages.faq.heroLedgerTopics')}</dt>
-              <dd>{FAQ_GROUPS.length}</dd>
-            </div>
-            <div>
-              <dt>{t('pages.faq.heroLedgerChannel')}</dt>
-              <dd>{t('pages.faq.heroLedgerChannelValue')}</dd>
-            </div>
-          </dl>
-        }
         breadcrumb={t('pages.faq.heroBreadcrumbShort')}
         className="institutional-hero--editorial"
         description={t('pages.faq.heroDesc')}
@@ -58,7 +46,6 @@ export default function FAQPage({ onNavigate }) {
       <div className="institutional-page__inner faq-institutional__inner">
         <section className="faq-finder" aria-labelledby="faq-finder-title">
           <div className="faq-finder__intro">
-            <p className="institutional-kicker">{t('pages.faq.finderEyebrow')}</p>
             <h2 id="faq-finder-title">{t('pages.faq.finderTitle')}</h2>
           </div>
           <form className="faq-search" role="search" onSubmit={(event) => event.preventDefault()}>
@@ -127,7 +114,6 @@ export default function FAQPage({ onNavigate }) {
             ))
           ) : (
             <section className="faq-empty-state" aria-labelledby="faq-empty-title">
-              <span aria-hidden>00</span>
               <div>
                 <h2 id="faq-empty-title">{t('pages.faq.emptyTitle')}</h2>
                 <p>{t('pages.faq.emptyDesc')}</p>
@@ -161,7 +147,6 @@ export default function FAQPage({ onNavigate }) {
               onClick={() => onNavigate?.('contact')}
             >
               <span>{t('pages.faq.notFoundCta')}</span>
-              <ArrowRight size={14} aria-hidden />
             </button>
           </div>
         </section>

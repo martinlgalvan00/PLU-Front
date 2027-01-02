@@ -1,6 +1,6 @@
 import '../styles/pages/national.css'
 import { useMemo, useRef } from 'react'
-import { ArrowDown, ArrowRight, ExternalLink } from 'lucide-react'
+import { ArrowDown, ExternalLink } from 'lucide-react'
 import { m, useScroll, useSpring } from 'motion/react'
 import anthemSrc from '../assets/audio/himno-nacional-argentino.mp3'
 import { ANTHEM_PEAKS } from '../components/ui/anthemPeaks.js'
@@ -116,7 +116,6 @@ function NationalClosing({ copy, year, title, showPath = false, onNavigate }) {
             onClick={() => onNavigate?.('standards')}
           >
             {copy.closing.secondary}
-            <ArrowRight size={14} aria-hidden />
           </button>
         </div>
         <p className="national-closing__signature">
@@ -223,7 +222,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
     : hasResults
       ? copy.hero.ctaResults
       : copy.hero.ctaParticipate
-  const PrimaryIcon = canRegister || hasResults ? ArrowRight : ArrowDown
+  const showParticipateScroll = !canRegister && !hasResults
 
   const infoRows = [
     { key: 'dates', label: copy.info.rows.dates, value: dates },
@@ -294,7 +293,9 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                 onClick={primaryHeroAction}
               >
                 {primaryLabel}
-                <PrimaryIcon size={16} aria-hidden className="motion-icon-shift__target" />
+                {showParticipateScroll ? (
+                  <ArrowDown size={16} aria-hidden className="motion-icon-shift__target" />
+                ) : null}
               </button>
               <button
                 type="button"
@@ -302,7 +303,6 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                 onClick={() => onNavigate?.('rulebook')}
               >
                 {copy.hero.ctaRulebook}
-                <ArrowRight size={14} aria-hidden />
               </button>
             </Actions>
             {/* El himno acompaña la edición publicada: discreto para no
@@ -438,7 +438,6 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                         }
                       >
                         {step.action.label}
-                        <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
                       </button>
                     ) : null}
                   </div>
@@ -474,7 +473,6 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                   ) : row.view ? (
                     <button type="button" onClick={() => onNavigate?.(row.view)}>
                       {row.value}
-                      <ArrowRight size={13} aria-hidden />
                     </button>
                   ) : (
                     row.value
@@ -528,7 +526,6 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
                       onClick={() => onNavigate?.('results', { eventSlug: past.resultsEventSlug })}
                     >
                       {copy.history.results}
-                      <ArrowRight size={13} aria-hidden />
                     </button>
                   ) : null}
                 </li>
@@ -544,7 +541,7 @@ export default function NationalChampionshipPage({ onNavigate, onSelectEvent, ev
           <h2 id="national-faq-title" className="national-heading">
             {copy.faq.title}
           </h2>
-          <FAQAccordion idPrefix="national-faq" items={copy.faq.items} variant="ref" numbered />
+          <FAQAccordion idPrefix="national-faq" items={copy.faq.items} variant="ref" />
         </div>
       </section>
 

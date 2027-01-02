@@ -50,7 +50,7 @@ describe('AboutSection — manifiesto de pilares', () => {
     const { container } = renderAbout()
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /Un estándar para afiliar, competir/i }),
+      screen.getByRole('heading', { level: 2, name: /Federación de powerlifting en Argentina/i }),
     ).toBeTruthy()
     expect(container.querySelectorAll('.about-section__plate-item')).toHaveLength(3)
     expect(container.querySelector('.about-section__plate-item--lead')?.textContent).toContain(

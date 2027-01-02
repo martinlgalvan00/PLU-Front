@@ -1,4 +1,4 @@
-import { ArrowRight, Share2 } from 'lucide-react'
+import { Share2 } from 'lucide-react'
 import { m } from 'motion/react'
 import StatusPill from './StatusPill.jsx'
 import ConfirmationSeal from './ConfirmationSeal.jsx'
@@ -225,7 +225,6 @@ export default function RegisterMembershipConfirmation({
             {isActive
               ? t('pages.register.membershipGoProfileCredential')
               : t('pages.register.membershipGoProfile')}
-            <ArrowRight size={14} aria-hidden />
           </button>
         )}
       </Block>

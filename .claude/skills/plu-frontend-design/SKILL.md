@@ -67,9 +67,10 @@ Invocar después las skills tácticas mínimas necesarias:
 | TiltCard, showcase o transición de presencia | `agent-skills/motion-premium/SKILL.md` |
 | Estructura/copy de conversión en landings | `.claude/skills/landing-page-design/` (+ `PLU.md`) |
 | Hero cinematic scroll-mundo 3D (solo con OK) | `.claude/skills/scroll-world/` (+ `PLU.md`) |
+| Limpieza de UI genérica (50 checks) | `.claude/skills/unslop-ui/` (+ `PLU.md`) |
 
 No cargar ni aplicar todas por reflejo. Esta skill define marca y criterio; las tácticas aportan
-inventario o procedimiento específico. Skills externas (`landing-page-design`, `scroll-world`)
+inventario o procedimiento específico. Skills externas (`landing-page-design`, `scroll-world`, `unslop-ui`)
 nunca definen identidad: leer su `PLU.md` antes de usarlas.
 
 ## Dirección visual

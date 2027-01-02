@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Clock3, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Clock3, ShieldCheck } from 'lucide-react'
 import { m } from 'motion/react'
 import heroPhoto from '../assets/DSC00392-display.jpg'
 import heroPhotoAvif from '../assets/DSC00392-display.avif'
@@ -455,11 +455,6 @@ export default function TicketsPage({
                   {ticketSalesOpen && !holdingPass ? (
                     <a className="tickets-page__hero-cta motion-icon-shift" href="#checkout">
                       {t('pages.ticketsPage.heroCta')}
-                      <ArrowRight
-                        size={15}
-                        aria-hidden
-                        className="tickets-page__hero-cta-icon motion-icon-shift__target"
-                      />
                     </a>
                   ) : null}
                   {heroFromPrice ? (

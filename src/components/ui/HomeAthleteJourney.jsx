@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, BadgeCheck, CalendarCheck, QrCode, ScanLine, Trophy } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, QrCode, ScanLine, Trophy } from 'lucide-react'
 import { m, useScroll, useTransform } from 'motion/react'
 import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -364,7 +364,6 @@ export default function HomeAthleteJourney({ onNavigate }) {
                       onClick={() => onNavigate(stage.view)}
                     >
                       {t(stage.ctaKey)}
-                      <ArrowRight aria-hidden className="motion-icon-shift__target" size={15} />
                     </button>
                   ) : null}
                 </li>

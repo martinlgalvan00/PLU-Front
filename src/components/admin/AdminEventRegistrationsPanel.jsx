@@ -172,7 +172,6 @@ export default function AdminEventRegistrationsPanel({
         notifyError(result.error)
         return
       }
-      notifySuccess(t('admin.toasts.registrationStatusUpdated'))
       setStatusTarget(null)
     } catch (error) {
       const message = error?.message ?? text('statusError')

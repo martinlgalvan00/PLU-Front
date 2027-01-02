@@ -223,9 +223,9 @@
 
 .admin-shell .admin-people-section .admin-toolbar__tags .admin-athletes-select-incomplete {
   align-items: center;
-  background: var(--admin-surface);
-  border: 1px solid var(--admin-hairline);
-  border-radius: 999px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
   box-shadow: none;
   display: inline-flex;
   flex: 0 1 auto;
@@ -234,7 +234,7 @@
   margin: 0;
   max-width: 100%;
   min-height: 32px;
-  padding: 3px 12px;
+  padding: 0;
   width: auto;
 }
 
@@ -252,8 +252,10 @@
 .admin-shell .admin-people-section .admin-toolbar__tags .admin-athletes-select-incomplete__n {
   color: var(--admin-ink);
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
 }
 
 .admin-shell .admin-people-section .admin-toolbar__tags .admin-athletes-select-incomplete__label {
@@ -448,9 +450,10 @@
 /* Vista elegida desde el submenú: el nombre de la vista hace de título, en
    la misma escala que el resto de las secciones del panel. */
 .admin-people-section--nav .admin-people-section__bar {
+  align-items: baseline;
   border-bottom: 0;
-  min-height: 44px;
-  padding-bottom: 4px;
+  min-height: 36px;
+  padding-bottom: 0;
 }
 
 .admin-people-section__title {
@@ -461,6 +464,34 @@
   letter-spacing: -0.045em;
   line-height: 1.05;
   margin: 0;
+}
+
+.admin-people-section--nav .admin-people-section__title {
+  font-size: clamp(1.5rem, 2.2vw, 1.85rem);
+  letter-spacing: -0.04em;
+}
+
+/* Remeras reemplaza el listado: el H1 de Afiliaciones queda para lectores
+   y el título visible pasa a ser el de la vista de remeras. */
+.admin-shell .admin-people-section:has(.admin-shirts) .admin-people-section__title {
+  border: 0;
+  clip: rect(0 0 0 0);
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+.admin-shell .admin-people-section:has(.admin-shirts) .admin-people-section__bar {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.admin-shell .admin-people-section:has(.admin-shirts) .admin-people-section__bar:not(:has(.admin-people-section__actions:not(:empty))) {
+  display: none;
 }
 
 /* Teléfono: el nombre del atleta es el dato que se busca con la vista; el

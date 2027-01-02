@@ -355,7 +355,7 @@ describe('SecurityPulseBoard', () => {
     fireEvent.change(screen.getByLabelText('¿Qué se hizo? (opcional)'), {
       target: { value: 'Le llevamos un router' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar resolución' }))
     await waitFor(() => expect(onResolve).toHaveBeenCalledWith(EVENT, 'i1', 'Le llevamos un router'))
     await waitFor(() => expect(onLoad).toHaveBeenCalledTimes(2))
   })

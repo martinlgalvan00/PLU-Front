@@ -2,7 +2,6 @@ import '../styles/pages/institutional-pages.css'
 import '../styles/pages/sponsors.css'
 import '../styles/pages/sponsors-luxe.css'
 import { useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import InstitutionalPageHero from '../components/layout/InstitutionalPageHero.jsx'
 import EditorialLedger from '../components/ui/EditorialLedger.jsx'
@@ -73,7 +72,6 @@ export default function SponsorsPage({ onNavigate }) {
               onClick={() => openProposal()}
             >
               <span>{t('pages.sponsors.heroCta')}</span>
-              <ArrowRight size={15} aria-hidden />
             </button>
             <button
               type="button"
@@ -172,7 +170,6 @@ export default function SponsorsPage({ onNavigate }) {
                       onClick={() => openProposal(tier)}
                     >
                       <span>{t('pages.sponsors.tierCta')}</span>
-                      <ArrowRight size={13} aria-hidden className="motion-icon-shift__target" />
                     </button>
                   </TiltCard>
                 </TierItem>

@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 
@@ -62,7 +61,6 @@ export default function PitbullHeroRail({
           onClick={onRegister}
         >
           {primaryLabel}
-          <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
         </button>
         <button
           type="button"

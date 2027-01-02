@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, CalendarDays, MapPin } from 'lucide-react'
+import { ArrowDown, ArrowLeft, CalendarDays, MapPin } from 'lucide-react'
 import SubmissionLogoCover from '../components/events/SubmissionLogoCover.jsx'
 import ConstructionScene from '../components/events/construction/ConstructionScene.jsx'
 import EmblemMedallion from '../components/events/EmblemMedallion.jsx'
@@ -134,19 +134,7 @@ function copyFor(locale) {
 }
 
 function CtaContent({ children }) {
-  return (
-    <>
-      <span>{children}</span>
-      <span className="submission-landing__cta-mark">
-        <ArrowRight
-          aria-hidden
-          className="submission-landing__cta-icon"
-          size={16}
-          strokeWidth={1.75}
-        />
-      </span>
-    </>
-  )
+  return <span>{children}</span>
 }
 
 /** Landing propia de Barbell Submission, separada del dossier de Pitbull. */

@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 
@@ -144,7 +143,6 @@ export default function MembershipCard({
               onClick={onSelect}
             >
               {resolvedCtaLabel}
-              <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
             </button>
           </footer>
         </div>

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 
 const APPEAR_AFTER_PX = 520
@@ -61,7 +60,6 @@ export default function StickyMobileCta({ onNavigate, onBecameVisible }) {
           onClick={() => onNavigate('members')}
         >
           {t('hero.ctaAffiliate')}
-          <ArrowRight className="sticky-mobile-cta__icon" size={14} strokeWidth={2} aria-hidden />
         </button>
       </div>
     </div>

@@ -146,6 +146,36 @@ describe('AdminListSection — sin duplicar el censo', () => {
     expect(screen.getByText('3 de 77 registros')).toBeTruthy()
   })
 
+  it('en toolbar tampoco repite el censo si las pestañas ya lo muestran', () => {
+    render(
+      <I18nProvider>
+        <AdminListSection
+          filteredCount={77}
+          totalCount={77}
+          query=""
+          onQueryChange={vi.fn()}
+          title="Atletas"
+          filterLayout="toolbar"
+          filters={[
+            {
+              id: 'status',
+              surface: 'rail',
+              label: 'Estado',
+              value: 'all',
+              onChange: vi.fn(),
+              options: STATUS_OPTIONS,
+            },
+          ]}
+        >
+          <p>tabla</p>
+        </AdminListSection>
+      </I18nProvider>,
+    )
+
+    expect(screen.getByRole('button', { name: /Registrado/ }).textContent).toContain('77')
+    expect(screen.queryByText('77 registros')).toBeNull()
+  })
+
   it('no renderiza el slot de acciones si viene vacío', () => {
     const { container } = render(
       <I18nProvider>

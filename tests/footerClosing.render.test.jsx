@@ -33,7 +33,7 @@ const closingTitle = () => screen.queryByRole('heading', { level: 2 })
 describe('Footer · cierre según la página', () => {
   it('en el home invita a afiliarse', () => {
     const onNavigate = renderFooter({ view: 'home' })
-    expect(closingTitle().textContent).toBe('Empezá tu recorrido.')
+    expect(closingTitle().textContent).toBe('Afiliate para competir.')
     fireEvent.click(screen.getByRole('button', { name: /Afiliarme ahora/ }))
     expect(onNavigate).toHaveBeenCalledWith('members')
   })

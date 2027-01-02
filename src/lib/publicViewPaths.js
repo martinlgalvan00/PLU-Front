@@ -134,8 +134,13 @@ export function readResultsMeetSlug(
 
 export function writeResultsPath(meetSlug, { replace = false } = {}) {
   if (typeof window === 'undefined') return
-  const target = buildResultsPath(meetSlug)
-  const current = `${window.location.pathname}${window.location.search}`
+  const url = new URL(window.location.href)
+  url.pathname = PUBLIC_VIEW_PATHS.results
+  const slug = String(meetSlug ?? '').trim()
+  if (slug && MEET_SLUG.test(slug)) url.searchParams.set('meet', slug)
+  else url.searchParams.delete('meet')
+  const target = `${url.pathname}${url.search}${url.hash}`
+  const current = `${window.location.pathname}${window.location.search}${window.location.hash}`
   if (current === target) return
   const method = replace ? 'replaceState' : 'pushState'
   window.history[method]({ view: 'results', meet: meetSlug || null }, '', target)

@@ -170,8 +170,11 @@ describe('alta de un evento: vuelve a la lista', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo evento' }))
     fillRequired()
     fireEvent.click(screen.getByRole('button', { name: 'Publicado' }))
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     fireEvent.click(screen.getByRole('button', { name: /Crear evento/ }))
+    const publishDialog = screen.queryByRole('dialog', { name: 'Publicar evento' })
+    if (publishDialog) {
+      fireEvent.click(within(publishDialog).getByRole('button', { name: 'Continuar' }))
+    }
     await waitFor(() => expect(published.onSaveEvent).toHaveBeenCalledTimes(1))
     expect(published.onSaveEvent.mock.calls[0][0].published).toBe(true)
   })

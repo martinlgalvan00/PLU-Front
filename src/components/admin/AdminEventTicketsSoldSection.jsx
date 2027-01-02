@@ -354,7 +354,6 @@ export default function AdminEventTicketsSoldSection({
           : onApproveTicketOrder?.(row.orderId, { overrideReason: reason }),
       )
       if (result?.error) throw new Error(result.error)
-      notifySuccess(t(action === 'reject' ? 'admin.checkin.rejectedOk' : 'admin.checkin.enabledOk'))
       setDecisionRow(null)
       setReloadKey((current) => current + 1)
     } catch (err) {

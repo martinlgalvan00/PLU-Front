@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, CalendarClock, CheckCircle2, LoaderCircle } from 'lucide-react'
+import { CalendarClock, CheckCircle2, LoaderCircle } from 'lucide-react'
 import {
   confirmAthleteManualPayment,
   deferAthleteFinancedPayment,
@@ -179,7 +179,6 @@ export default function ManualPaymentConfirmation({
                 onClick={goToProfile}
               >
                 {t('payments.manualConfirmation.goProfile')}
-                <ArrowRight size={14} aria-hidden />
               </button>
             ) : null}
           </div>

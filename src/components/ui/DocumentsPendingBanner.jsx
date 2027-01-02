@@ -1,4 +1,4 @@
-import { ArrowRight, FileWarning } from 'lucide-react'
+import { FileWarning } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { documentPackFocus, isDocumentPackComplete } from '../../lib/athleteDocuments.js'
 
@@ -62,7 +62,6 @@ export default function DocumentsPendingBanner({
         {onComplete ? (
           <button type="button" className="account-verify__action" onClick={onComplete}>
             {t('account.membershipFile.bannerAction')}
-            <ArrowRight size={14} aria-hidden />
           </button>
         ) : null}
       </aside>
@@ -90,7 +89,6 @@ export default function DocumentsPendingBanner({
       {onComplete ? (
         <button type="button" className="account-verify__action" onClick={onComplete}>
           {t('account.documents.bannerAction')}
-          <ArrowRight size={14} aria-hidden />
         </button>
       ) : null}
     </aside>

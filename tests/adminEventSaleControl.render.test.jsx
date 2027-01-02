@@ -39,7 +39,6 @@ const EVENT = {
 beforeEach(() => {
   platform.current = { checkoutEnabled: true, registrationEnabled: true }
   invalidatePlatformPaymentChannels()
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 
 afterEach(() => {
@@ -119,6 +118,10 @@ describe('AdminEventSaleControl', () => {
     expect(within(issues).getByText('El evento está oculto en el sitio.')).toBeTruthy()
 
     fireEvent.click(within(issues).getByRole('button', { name: 'Publicar' }))
+    const publishDialog = screen.queryByRole('dialog', { name: 'Publicar evento' })
+    if (publishDialog) {
+      fireEvent.click(within(publishDialog).getByRole('button', { name: 'Continuar' }))
+    }
     await waitFor(() =>
       expect(setState).toHaveBeenCalledWith('pitbull-classic-2026', { published: true }),
     )

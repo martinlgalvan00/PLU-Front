@@ -14,11 +14,10 @@ import Reveal from '../components/ui/Reveal.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { getRulebookContent } from '../services/rulebookContentService.js'
 
-function ActionLink({ children, icon: Icon = ArrowRight, onClick }) {
+function ActionLink({ children, onClick }) {
   return (
     <button type="button" className="resource-action-link" onClick={onClick}>
       <span>{children}</span>
-      <Icon size={16} aria-hidden />
     </button>
   )
 }
@@ -53,10 +52,6 @@ export default function ResourcesPage({ onNavigate }) {
             <div>
               <dt>{t('pages.resources.heroLedgerDocument')}</dt>
               <dd>v{rulebook.manifest.version}</dd>
-            </div>
-            <div>
-              <dt>{t('pages.resources.heroLedgerCoverage')}</dt>
-              <dd>{t('pages.resources.heroLedgerAudience')}</dd>
             </div>
           </dl>
         }
@@ -162,12 +157,11 @@ export default function ResourcesPage({ onNavigate }) {
           </header>
           <div className="resource-support__layout">
             <div className="resource-support__directory">
-              {supportItems.map(({ key, icon: Icon, type }, index) => (
+              {supportItems.map(({ key, icon: Icon, type }) => (
                 <article
                   key={key}
                   className={`resource-support__row resource-support__row--${type}`}
                 >
-                  <span className="resource-support__index">0{index + 1}</span>
                   <Icon size={18} aria-hidden />
                   <div>
                     <h3>{t(`pages.resources.support.${key}Title`)}</h3>

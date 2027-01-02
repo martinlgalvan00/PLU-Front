@@ -1,4 +1,4 @@
-import { ArrowRight, Ticket } from 'lucide-react'
+import { Ticket } from 'lucide-react'
 import { m } from 'motion/react'
 import photoMedals from '../../assets/DSC01606-display.jpg'
 import photoMedalsAvif from '../../assets/DSC01606-display.avif'
@@ -185,7 +185,6 @@ export default function PitbullSpotlight({
                     onClick={primaryAction}
                   >
                     {primaryLabel}
-                    <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
                   </Button>
                 ) : null}
                 <Button
@@ -495,7 +494,6 @@ export default function PitbullSpotlight({
                   >
                     <Ticket size={16} aria-hidden />
                     {t('pages.home.spectatorTickets')}
-                    <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
                   </Button>
                 ) : null}
                 {repeatsHomeAffiliation ? (
@@ -513,7 +511,6 @@ export default function PitbullSpotlight({
                     onClick={() => primaryAction?.()}
                   >
                     {primaryLabel}
-                    <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
                   </Button>
                 )}
                 {soonHint ? <p className="pitbull-spotlight__home-soon-hint">{soonHint}</p> : null}
@@ -540,7 +537,6 @@ export default function PitbullSpotlight({
                   >
                     <Ticket size={15} aria-hidden />
                     {t('pages.home.spectatorTickets')}
-                    <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
                   </button>
                 ) : null}
               </footer>

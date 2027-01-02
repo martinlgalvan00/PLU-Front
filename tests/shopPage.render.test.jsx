@@ -171,9 +171,9 @@ describe('Tienda — catálogo público', () => {
     renderShop()
 
     await waitFor(() => expect(screen.getByRole('tab', { name: /Ropa y accesorios/ })).toBeTruthy())
-    expect(screen.getByRole('tab', { name: /Ropa y accesorios.*02/ })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Exclusivas.*01/ })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Cursos.*01/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Ropa y accesorios.*2/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Exclusivas.*1/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Cursos.*1/ })).toBeTruthy()
   })
 
   it('lista la ropa con una marca por tarjeta: destacado o agotado', async () => {
@@ -211,7 +211,7 @@ describe('Tienda — catálogo público', () => {
       target: { value: 'lucia@example.com' },
     })
     expect(within(drawer).getByLabelText(/^Mensaje$/i).value).toContain('talle M')
-    fireEvent.click(within(drawer).getByRole('button', { name: /^Enviar$/i }))
+    fireEvent.click(within(drawer).getByRole('button', { name: /Enviar consulta/i }))
 
     await waitFor(() =>
       expect(submitContactMessage).toHaveBeenCalledWith(
@@ -249,7 +249,7 @@ describe('Tienda — catálogo público', () => {
     fireEvent.change(within(drawer).getByLabelText(/^Email$/i), {
       target: { value: 'ana@example.com' },
     })
-    fireEvent.click(within(drawer).getByRole('button', { name: /^Enviar$/i }))
+    fireEvent.click(within(drawer).getByRole('button', { name: /Enviar consulta/i }))
 
     await waitFor(() =>
       expect(submitContactMessage).toHaveBeenCalledWith(
@@ -301,7 +301,7 @@ describe('Tienda — catálogo público', () => {
     expect(screen.getByText('Virtus fitness · Berazategui')).toBeTruthy()
     expect(screen.getAllByText('Venta cerrada').length).toBeGreaterThan(0)
     expect(screen.queryByText('Todavía no hay fechas próximas en el calendario.')).toBeNull()
-    expect(screen.getByRole('tab', { name: /Entradas.*01/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Entradas.*1/ })).toBeTruthy()
   })
 
   it('la entrada destacada muestra la fecha del catálogo', async () => {

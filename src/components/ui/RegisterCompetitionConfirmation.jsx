@@ -1,4 +1,4 @@
-import { ArrowRight, ImageDown } from 'lucide-react'
+import { ImageDown } from 'lucide-react'
 import { m } from 'motion/react'
 import { useEffect, useRef } from 'react'
 import ConfirmationSeal from './ConfirmationSeal.jsx'
@@ -197,7 +197,6 @@ export default function RegisterCompetitionConfirmation({
             onClick={() => onNavigate('profile', { tab: 'account-events' })}
           >
             {t('pages.register.competitionGoMyEvents')}
-            <ArrowRight size={14} aria-hidden />
           </button>
         ) : null}
       </Block>

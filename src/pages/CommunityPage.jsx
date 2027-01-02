@@ -42,11 +42,6 @@ export default function CommunityPage({ onNavigate }) {
       <div className="institutional-page__inner community-institutional__inner">
         <Reveal variant="fade">
           <section className="community-manifesto" aria-labelledby="community-manifesto-title">
-            <div className="community-manifesto__index" aria-hidden>
-              <span>01</span>
-              <i />
-              <span>ARG</span>
-            </div>
             <div className="community-manifesto__copy">
               <p className="institutional-kicker">{t('pages.community.manifestoEyebrow')}</p>
               <h2 id="community-manifesto-title">{t('pages.community.manifestoTitle')}</h2>
@@ -73,11 +68,8 @@ export default function CommunityPage({ onNavigate }) {
             </div>
           </header>
           <ol className="community-participation__steps">
-            {participation.map((key, index) => (
+            {participation.map((key) => (
               <li key={key}>
-                <span className="community-participation__step" aria-hidden>
-                  {String(index + 1).padStart(2, '0')}
-                </span>
                 <div>
                   <h3>{t(`pages.community.participation.${key}Title`)}</h3>
                   <p>{t(`pages.community.participation.${key}Desc`)}</p>
@@ -87,7 +79,6 @@ export default function CommunityPage({ onNavigate }) {
                     onClick={() => onNavigate?.(key)}
                   >
                     {t(`pages.community.participation.${key}Cta`)}
-                    <ArrowRight size={14} aria-hidden />
                   </button>
                 </div>
               </li>
@@ -147,7 +138,6 @@ export default function CommunityPage({ onNavigate }) {
               <p>{t('pages.community.venueDesc')}</p>
               <button type="button" onClick={() => onNavigate?.('pitbull')}>
                 {t('pages.community.venueCta')}
-                <ArrowRight size={15} aria-hidden />
               </button>
             </aside>
           </div>
@@ -169,7 +159,6 @@ export default function CommunityPage({ onNavigate }) {
               onClick={() => onNavigate?.('contact')}
             >
               {t('pages.community.directoryCta')}
-              <ArrowRight size={16} aria-hidden />
             </button>
           </section>
         </Reveal>

@@ -21,6 +21,7 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react'
+import AdminConfirmDialog from './AdminConfirmDialog.jsx'
 import AdminCopyLinkMenu from './AdminCopyLinkMenu.jsx'
 import AdminEventLogoControl from './AdminEventLogoControl.jsx'
 import AdminIconButton from './AdminIconButton.jsx'
@@ -185,6 +186,7 @@ export default function AdminEventWorkspace({
   // Emitir: lo nuevo remonta la lista de invitados para que aparezca ahí.
   const [issueVersion, setIssueVersion] = useState(0)
   const [manualSale, setManualSale] = useState({ open: false, busy: false, error: '' })
+  const [discardOpen, setDiscardOpen] = useState(false)
   const scrollHostRef = useRef(null)
   const navRef = useRef(null)
   const chaptersRef = useRef(null)
@@ -376,11 +378,8 @@ export default function AdminEventWorkspace({
   function handleBack() {
     // Con el editor montado, el cambio de estado pendiente es parte de sus
     // cambios (`extraDirty`) y la confirmación la muestra él: no preguntar dos veces.
-    if (
-      !editor &&
-      stateDirtyRef.current &&
-      !window.confirm(t('admin.eventState.discardUnsavedConfirm'))
-    ) {
+    if (!editor && stateDirtyRef.current) {
+      setDiscardOpen(true)
       return
     }
     onBack?.()
@@ -1165,6 +1164,19 @@ export default function AdminEventWorkspace({
 
         <div id="admin-event-workspace-save" className="admin-event-workspace__save" />
       </div>
+      {discardOpen ? (
+        <AdminConfirmDialog
+          title={t('admin.eventEditor.confirmDialog.discardTitle')}
+          description={t('admin.eventState.discardUnsavedConfirm')}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.discard')}
+          onCancel={() => setDiscardOpen(false)}
+          onConfirm={() => {
+            setDiscardOpen(false)
+            onBack?.()
+          }}
+        />
+      ) : null}
     </section>
   )
 }

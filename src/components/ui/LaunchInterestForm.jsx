@@ -1,6 +1,5 @@
 import { useId, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
 import { MOTION_DURATION, MOTION_EASE } from '../../motion/tokens.ts'
@@ -92,7 +91,6 @@ export default function LaunchInterestForm({ source, eventSlug }) {
               ? t('pages.shop.catalog.interest.sending')
               : t('pages.shop.catalog.interest.cta')}
           </span>
-          <ArrowRight size={15} aria-hidden />
         </button>
       </div>
       <AnimatePresence initial={false}>

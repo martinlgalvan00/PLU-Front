@@ -331,7 +331,6 @@ function MembershipHealthCard({ health, canExport, busyExport, onDownloadExpirin
             onClick={() => onNavigate?.('memberships')}
           >
             {t('admin.actions.view')}
-            <ArrowRight size={12} aria-hidden />
           </button>
         </div>
       </header>
@@ -417,7 +416,6 @@ function SpotlightInline({ event, locale, onNavigate, t }) {
       </div>
       <button type="button" className="admin-dashboard-link" onClick={() => onNavigate?.('events')}>
         {t('admin.actions.manage')}
-        <ArrowRight size={12} aria-hidden />
       </button>
     </aside>
   )
@@ -508,7 +506,6 @@ function RecentActivityTabs({
           onClick={() => onNavigate?.(active.section)}
         >
           {t('admin.actions.view')}
-          <ArrowRight size={12} aria-hidden />
         </button>
       </header>
 
@@ -786,7 +783,6 @@ function LeaderboardCard({
             onClick={() => onNavigate?.(navigateSection)}
           >
             {t('admin.actions.view')}
-            <ArrowRight size={12} aria-hidden />
           </button>
         ) : null}
       </header>
@@ -1049,7 +1045,6 @@ export default function DashboardSection({
     try {
       const result = await onApprovePayment?.(paymentId)
       if (result?.error) notifyError(result.error)
-      else notifySuccess(t('admin.toasts.paymentApproved'))
     } catch (error) {
       notifyError(error?.message ?? t('admin.toasts.actionError'))
     }
@@ -1378,7 +1373,6 @@ export default function DashboardSection({
                   onClick={() => onNavigate?.('exports')}
                 >
                   <span>{t('admin.dashboard.executiveActions.exportsCenter')}</span>
-                  <ArrowRight size={13} aria-hidden />
                 </button>
               </div>
             ) : null}
@@ -1500,7 +1494,6 @@ export default function DashboardSection({
                     onClick={() => setAlertsOpen(true)}
                   >
                     {t('admin.dashboard.queueOpen')}
-                    <ArrowRight size={14} aria-hidden />
                   </button>
                 ) : null}
               </div>
@@ -1559,7 +1552,6 @@ export default function DashboardSection({
                       onClick={() => onNavigate?.(section)}
                     >
                       {t(labelKey)}
-                      <ArrowRight size={13} aria-hidden />
                     </button>
                   ))}
                 </div>
@@ -1604,7 +1596,6 @@ export default function DashboardSection({
                         onClick={() => onNavigate?.('finance')}
                       >
                         {t('admin.actions.payments')}
-                        <ArrowRight size={12} aria-hidden />
                       </button>
                     </header>
 

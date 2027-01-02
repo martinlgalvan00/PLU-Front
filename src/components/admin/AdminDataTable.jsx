@@ -673,7 +673,7 @@ export default function AdminDataTable({
                 onClick: (event) => {
                   // El checkbox de selección vive dentro de la fila: sin este guard,
                   // tildarlo también dispara onRowClick (ej. navegar a la ficha).
-                  if (event.target.closest('.ant-checkbox-wrapper')) return
+                  if (event.target.closest('button, a, input, label, .ant-checkbox-wrapper, .admin-icon-btn')) return
                   if (selectOnRowClick && rowSelection) {
                     toggleRowSelection(record)
                     return

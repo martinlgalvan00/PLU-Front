@@ -1,0 +1,19 @@
+---
+description: Limpieza de UI genérica (50 checks). Subordinada a plu-frontend-design.
+globs:
+  - src/pages/**/*
+  - src/components/**/*
+  - src/styles/**/*
+  - src/i18n/**/*
+alwaysApply: false
+---
+
+# unslop-ui (PLU)
+
+Skill completa: `.claude/skills/unslop-ui/SKILL.md`  
+Adaptador obligatorio: `.claude/skills/unslop-ui/PLU.md`
+
+1. Invocar primero `plu-frontend-design`.
+2. Usar unslop como método: mirar, medir, borrar, alinear, unificar estados.
+3. No pisar marca PLU (tipografía, Lucide, kickers, oro, Pitbull yellow, CelebrationBurst, motion one-shot).
+4. Implementar con tokens y CSS modular del repo.

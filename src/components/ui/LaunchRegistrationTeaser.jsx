@@ -1,7 +1,7 @@
 // Solo lo usan Home, Pitbull y Registro: no viaja en el CSS global.
 import '../../styles/components/launch-registration-teaser.css'
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Bell, Check, ChevronRight, Share2 } from 'lucide-react'
+import { Check, Share2 } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getCountdownParts } from '../../lib/countdown.js'
@@ -382,14 +382,9 @@ export default function LaunchRegistrationTeaser({
                     className="launch-hero__input"
                   />
                   <button type="submit" disabled={isSubmitting} className="launch-hero__submit">
-                    {isSubmitting ? (
-                      t('launchTeaser.modalSubmitting')
-                    ) : (
-                      <>
-                        <Bell size={16} aria-hidden />
-                        <span>{t('launchTeaser.notifySubmit')}</span>
-                      </>
-                    )}
+                    {isSubmitting
+                      ? t('launchTeaser.modalSubmitting')
+                      : t('launchTeaser.notifySubmit')}
                   </button>
                 </div>
                 <p id={hintId} className="launch-hero__hint">
@@ -410,7 +405,6 @@ export default function LaunchRegistrationTeaser({
               {secondaryCta ? (
                 <button type="button" className="launch-hero__link" onClick={secondaryCta.onClick}>
                   <span>{secondaryCta.label}</span>
-                  <ChevronRight size={15} aria-hidden />
                 </button>
               ) : null}
               {!hideShare ? (
@@ -619,7 +613,6 @@ export default function LaunchRegistrationTeaser({
                 exit={reducedMotion ? undefined : { opacity: 0, y: -6 }}
                 transition={{ duration: MOTION_DURATION.base, ease: MOTION_EASE.out }}
               >
-                <Bell size={15} aria-hidden />
                 <span>{t('launchTeaser.notifyCta')}</span>
               </m.button>
             )}

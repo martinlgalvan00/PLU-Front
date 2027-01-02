@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowRight, MapPin, RotateCcw, WifiOff } from 'lucide-react'
+import { MapPin, RotateCcw, WifiOff } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import useEventTravelPlanner from '../../hooks/useEventTravelPlanner.js'
 import {
@@ -178,7 +178,6 @@ function MapFallback({ event, state, hidden, onRetry, showRetry, t }) {
             target="_blank"
           >
             {t('pages.events.map.directions')}
-            <ArrowRight size={14} aria-hidden />
           </a>
         ) : null}
       </div>
@@ -260,7 +259,6 @@ function Action({ action, className }) {
     <>
       {action.icon}
       <span>{action.label}</span>
-      <ArrowRight className="competition-map__action-arrow" size={14} aria-hidden />
     </>
   )
 

@@ -1004,6 +1004,24 @@
   border-color: color-mix(in srgb, var(--home-canvas-fg) 14%, transparent);
 }
 
+.home-teaser-card__empty {
+  color: var(--home-canvas-fg);
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 16px 16px 0;
+}
+
+.home-teaser-card__empty-meta {
+  color: var(--home-canvas-fg-muted, var(--color-text-muted));
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin: 0;
+  padding: 8px 16px 16px;
+  text-transform: uppercase;
+}
+
 /* Línea tricolor real (no ::before) para poder animar scaleX al entrar. */
 .home-teaser-card__sheet-rule {
   background: var(

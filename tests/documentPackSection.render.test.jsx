@@ -124,7 +124,7 @@ describe('legajo en el perfil', () => {
     fireEvent.change(input, { target: { files: [file] } })
 
     expect(
-      await screen.findByRole('dialog', { name: '¿Estás seguro de que querés subir este documento?' }),
+      await screen.findByRole('dialog', { name: '¿Subir este documento?' }),
     ).toBeTruthy()
     expect(screen.getByRole('img', { name: 'DNI — frente' }).getAttribute('src')).toBe('blob:frente')
     expect(screen.getByText(/frente\.jpg/)).toBeTruthy()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowRight, CalendarDays, MapPin, ShoppingBag } from 'lucide-react'
+import { CalendarDays, MapPin, ShoppingBag } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import LaunchInterestForm from '../components/ui/LaunchInterestForm.jsx'
 import ShopComingSoon from '../components/ui/ShopComingSoon.jsx'
@@ -254,12 +254,10 @@ function ShopFeatured({
           {canBuy ? (
             <button type="button" className="shop-ticket__cta" onClick={onBuyTickets}>
               <span>{t('pages.shop.buyTickets')}</span>
-              <ArrowRight size={16} aria-hidden />
             </button>
           ) : (
             <button type="button" className="shop-ticket__cta" onClick={onViewDetail}>
               <span>{t('pages.shop.featuredViewDetail')}</span>
-              <ArrowRight size={16} aria-hidden />
             </button>
           )}
           {canBuy ? (
@@ -360,7 +358,6 @@ function ShopEventRow({ event, locale, checkoutOpen, onBuyTickets, onOpenDetail,
               : checkoutOpen
                 ? t('pages.shop.cardHint')
                 : t('pages.shop.cardHintSoon')}
-            <ArrowRight size={14} aria-hidden />
           </span>
         </span>
       </button>
@@ -418,7 +415,6 @@ function ShopCourseRow({ course, locale, onOpen, t }) {
           <span className="shop-row__price">{money(course.price, locale)}</span>
           <span className="shop-row__hint">
             {t('pages.shop.catalog.enroll')}
-            <ArrowRight size={14} aria-hidden />
           </span>
         </span>
       </button>
@@ -615,7 +611,7 @@ export default function ShopPage({ events = [], onNavigate }) {
             >
               <ShoppingBag size={16} aria-hidden />
               <span>{t('pages.shop.checkout.bag')}</span>
-              <small>{String(cart.count).padStart(2, '0')}</small>
+              <small>{cart.count}</small>
             </button>
           ) : null}
         </div>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowRight, Check, KeyRound, LoaderCircle, Sparkles } from 'lucide-react'
+import { Check, KeyRound, LoaderCircle } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
   clearPendingPromotionCode,
@@ -283,7 +283,6 @@ export default function SecretOfferCodeRedeemer({
                     className="code-band-detail"
                     onClick={() => setRevealOpen(true)}
                   >
-                    <Sparkles size={12} aria-hidden />
                     {t('promotionReveal.reopen')}
                   </button>
                 </span>
@@ -297,7 +296,6 @@ export default function SecretOfferCodeRedeemer({
                     onClick={() => onNavigate?.(destination.view, destination.options)}
                   >
                     {continueLabel}
-                    <ArrowRight size={14} aria-hidden />
                   </button>
                 ) : null}
                 <button type="button" className="code-band-drop" onClick={resetRedeemer}>

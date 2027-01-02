@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import SeasonComboOffer from './SeasonComboOffer.jsx'
 import { useContent } from '../../hooks/useContent.js'
@@ -199,11 +198,8 @@ export default function HomeMembershipBand({
           {includedBenefits.length ? (
             <CopyItem {...itemProps}>
               <ul className="home-membership-band__includes">
-                {includedBenefits.map((benefit, index) => (
+                {includedBenefits.map((benefit) => (
                   <li key={benefit.id} className="home-membership-band__include">
-                    <span className="home-membership-band__include-index" aria-hidden>
-                      {String(index + 1).padStart(2, '0')}
-                    </span>
                     <span className="home-membership-band__include-copy">
                       <strong className="home-membership-band__include-title">
                         {benefit.title}
@@ -240,7 +236,6 @@ export default function HomeMembershipBand({
             <>
               <button type="button" className="home-membership-band__cta" onClick={goToAffiliation}>
                 {primaryCta}
-                <ArrowRight size={15} aria-hidden className="home-membership-band__cta-icon" />
               </button>
               <button
                 type="button"

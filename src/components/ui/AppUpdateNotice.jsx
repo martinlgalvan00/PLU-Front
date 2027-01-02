@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, RefreshCw, X } from 'lucide-react'
+import { RefreshCw, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { APP_UPDATE_READY_EVENT, isAppUpdateReady } from '../../lib/appUpdateNotice.js'
 
@@ -55,7 +55,6 @@ export default function AppUpdateNotice() {
               onClick={() => window.location.reload()}
             >
               {t('nav.updateAction')}
-              <ArrowRight size={12} strokeWidth={2} aria-hidden />
             </button>
           </div>
           <button

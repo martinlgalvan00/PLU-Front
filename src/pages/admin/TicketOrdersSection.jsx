@@ -31,6 +31,7 @@ import { useBroadcastTopic } from '../../hooks/useBroadcastTopic.js'
 import { formatRelativeTime, money } from '../../lib/format.js'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { EMPTY_DATE_RANGE } from '../../lib/adminDateRangeFilter.js'
+import { omitDefault, readAllowedParam, writeSearchParams } from '../../lib/publicListQuery.js'
 import { isFilterActive } from '../../lib/adminFilterValue.js'
 import { createXlsx } from '../../services/exportService.js'
 import { AdminTableActions } from '../../components/admin/AdminTableCells.jsx'
@@ -84,6 +85,9 @@ const CHANNEL_FILTERS = [
   ['mercado_pago', 'admin.ticketOrders.channelMercadoPago'],
   ['courtesy', 'admin.ticketOrders.channelCourtesy'],
 ]
+
+const TICKET_STATUS_VALUES = STATUS_FILTERS.map(([value]) => value)
+const TICKET_CHANNEL_VALUES = CHANNEL_FILTERS.map(([value]) => value)
 
 // Mismo formato que la cola de Atletas ("6 dic, 19:04"): "6/12/26, 7:04 p. m."
 // partía la celda en dos renglones y las dos colas de Cobros no coincidían.
@@ -260,9 +264,19 @@ export default function TicketOrdersSection({
 }) {
   const { locale, t } = useI18n()
   const [orders, setOrders] = useState(pendingTicketOrders)
-  const [status, setStatus] = useState('toValidate')
-  const [channel, setChannel] = useState('all')
-  const [eventSlug, setEventSlug] = useState(eventSlugFilter || 'all')
+  const ticketSearch = typeof window !== 'undefined' ? window.location.search : ''
+  const [status, setStatus] = useState(() =>
+    readAllowedParam('ticketEstado', TICKET_STATUS_VALUES, 'toValidate', ticketSearch),
+  )
+  const [channel, setChannel] = useState(() =>
+    readAllowedParam('ticketCanal', TICKET_CHANNEL_VALUES, 'all', ticketSearch),
+  )
+  const [eventSlug, setEventSlug] = useState(
+    () =>
+      eventSlugFilter ||
+      new URLSearchParams(ticketSearch).get('ticketEvento')?.trim() ||
+      'all',
+  )
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(pendingError)
   const [serverCounts, setServerCounts] = useState(null)
@@ -305,6 +319,19 @@ export default function TicketOrdersSection({
 
   useEffect(() => {
     setEventSlug(eventSlugFilter || 'all')
+  }, [eventSlugFilter])
+
+  useEffect(() => {
+    function onPopState() {
+      const search = window.location.search
+      setStatus(readAllowedParam('ticketEstado', TICKET_STATUS_VALUES, 'toValidate', search))
+      setChannel(readAllowedParam('ticketCanal', TICKET_CHANNEL_VALUES, 'all', search))
+      if (!eventSlugFilter) {
+        setEventSlug(new URLSearchParams(search).get('ticketEvento')?.trim() || 'all')
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
   }, [eventSlugFilter])
 
   const load = useCallback(
@@ -389,7 +416,9 @@ export default function TicketOrdersSection({
     setLoading(true)
     // Sin nada que validar pero con compras esperando el pago, se muestran
     // ésas; si no hay ni eso, el historial completo.
-    setStatus((serverCounts.awaitingProof ?? 0) > 0 ? 'pending' : 'all')
+    const next = (serverCounts.awaitingProof ?? 0) > 0 ? 'pending' : 'all'
+    setStatus(next)
+    writeSearchParams({ ticketEstado: next }, { replace: true })
   }, [serverCounts, status])
 
   const statusRef = useRef(status)
@@ -402,6 +431,19 @@ export default function TicketOrdersSection({
   function handleStatusChange(next) {
     statusTouchedRef.current = true
     setStatus(next)
+    writeSearchParams({ ticketEstado: next === 'toValidate' ? '' : next }, { replace: false })
+  }
+
+  function handleChannelChange(next) {
+    setChannel(next)
+    writeSearchParams({ ticketCanal: omitDefault(next) }, { replace: false })
+  }
+
+  function handleEventSlugChange(next) {
+    setEventSlug(next)
+    if (!eventSlugFilter) {
+      writeSearchParams({ ticketEvento: omitDefault(next) }, { replace: false })
+    }
   }
 
   const refreshList = useCallback(async () => {
@@ -600,7 +642,6 @@ export default function TicketOrdersSection({
     try {
       await onApproveTicketOrder?.(orderId, { overrideReason })
       settleRowLocally(orderId)
-      notifySuccess(t('admin.toasts.ticketApproved'))
       return true
     } catch (error) {
       console.error('approve ticket order:', error)
@@ -625,7 +666,6 @@ export default function TicketOrdersSection({
         return false
       }
       await refreshList()
-      notifySuccess(t('admin.toasts.ticketReopened'))
       return true
     } catch (error) {
       console.error('reopen ticket order:', error)
@@ -678,7 +718,6 @@ export default function TicketOrdersSection({
         return false
       }
       settleRowLocally(orderId)
-      notifySuccess(t('admin.toasts.ticketRejected'))
       return true
     } catch (error) {
       console.error('reject ticket order:', error)
@@ -706,11 +745,6 @@ export default function TicketOrdersSection({
       if (mode === 'cancel') await cancelTicketOrder(row.id, reason)
       else await reinstateTicketOrder(row.id)
       await refreshList()
-      notifySuccess(
-        mode === 'cancel'
-          ? t('admin.toasts.ticketCancelled')
-          : t('admin.toasts.ticketReinstated'),
-      )
       setLifecycle(null)
     } catch (error) {
       console.error(`${mode} ticket order:`, error)
@@ -873,6 +907,10 @@ export default function TicketOrdersSection({
             setChannel('all')
             setEventSlug('all')
             setPeriod(EMPTY_DATE_RANGE)
+            writeSearchParams(
+              { ticketEstado: 'all', ticketCanal: '', ticketEvento: '' },
+              { replace: false },
+            )
           }}
         />
       )
@@ -941,7 +979,6 @@ export default function TicketOrdersSection({
     await trashOrderProof({ source: 'ticket', orderId: row.orderId })
     setReviewRow(null)
     await refreshList()
-    notifySuccess(t('admin.toasts.proofTrashed'))
   }
 
   function renderTicketRowActions(row) {
@@ -1047,7 +1084,7 @@ export default function TicketOrdersSection({
       id: 'ticket-orders-channel',
       label: t('admin.ticketOrders.channelLabel'),
       value: channel,
-      onChange: setChannel,
+      onChange: handleChannelChange,
       defaultValue: 'all',
       options: channelOptions,
     },
@@ -1057,7 +1094,7 @@ export default function TicketOrdersSection({
             id: 'ticket-orders-event',
             label: t('admin.filters.event'),
             value: eventSlug,
-            onChange: setEventSlug,
+            onChange: handleEventSlugChange,
             defaultValue: 'all',
             options: eventFilterOptions,
           },
@@ -1164,7 +1201,7 @@ export default function TicketOrdersSection({
             id="ticket-orders-channel"
             ariaLabel={t('admin.ticketOrders.channelLabel')}
             value={channel}
-            onChange={setChannel}
+            onChange={handleChannelChange}
             defaultValue="all"
             options={channelOptions}
           />
@@ -1173,7 +1210,7 @@ export default function TicketOrdersSection({
               id="ticket-orders-event"
               ariaLabel={t('admin.filters.event')}
               value={eventSlug}
-              onChange={setEventSlug}
+              onChange={handleEventSlugChange}
               defaultValue="all"
               options={eventFilterOptions}
             />
@@ -1456,6 +1493,13 @@ export default function TicketOrdersSection({
           ]}
           rows={rows}
           emptyMessage={t('admin.ticketOrders.emptySearch')}
+          onRowClick={(row) => {
+            if (canEdit && isOpenManualTicketOrder(row)) {
+              openProof(row)
+              return
+            }
+            if (row.paymentProofPath) openProof(row, 'view')
+          }}
         />
       )}
 

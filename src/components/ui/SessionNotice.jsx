@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, LogIn, LogOut, X } from 'lucide-react'
+import { LogIn, LogOut, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
   consumeSignedInFlag,
@@ -176,7 +176,6 @@ export default function SessionNotice({ onNavigate }) {
                 }}
               >
                 {t('nav.loginAgain')}
-                <ArrowRight size={12} strokeWidth={2} aria-hidden />
               </button>
             ) : null}
           </div>

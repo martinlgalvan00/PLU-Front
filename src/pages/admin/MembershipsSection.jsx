@@ -4,6 +4,7 @@ import { AlertTriangle, BadgeCheck, PencilLine, Plus, QrCode, Shirt, Trash2 } fr
 import { env } from '../../config/env.js'
 import { useMembershipShirtCopy } from '../../hooks/useMembershipShirtCopy.js'
 import Button from '../../components/ui/Button.jsx'
+import TableSkeleton from '../../components/ui/TableSkeleton.jsx'
 import AdminListSection from '../../components/admin/AdminListSection.jsx'
 import AdminEmptyState from '../../components/admin/AdminEmptyState.jsx'
 import AdminPaymentReconciliationAlert from '../../components/admin/AdminPaymentReconciliationAlert.jsx'
@@ -453,7 +454,7 @@ export default function MembershipsSection({
 
   if (shirtsOpen) {
     return (
-      <Suspense fallback={<p role="status">{shirtT('admin.loading')}</p>}>
+      <Suspense fallback={<TableSkeleton rows={8} columns={6} label={shirtT('admin.loading')} />}>
         <MembershipShirtsPanel
           canManage={canManage}
           canExport={canExport}

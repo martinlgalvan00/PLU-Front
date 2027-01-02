@@ -54,7 +54,7 @@ export default function ShopTabs({ tabs, active, onChange, ariaLabel }) {
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
             <span>{tab.label}</span>
-            {tab.count > 0 ? <small>{String(tab.count).padStart(2, '0')}</small> : null}
+            {tab.count > 0 ? <small>{tab.count}</small> : null}
           </button>
         ))}
         <span className="shop-tabs__indicator" aria-hidden />

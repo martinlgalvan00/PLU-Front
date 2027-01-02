@@ -8,9 +8,9 @@ export const HOME_STATS = [
 
 export const ABOUT_INTRO = {
   eyebrow: 'About us',
-  title: 'One standard to affiliate, compete and publish.',
-  titleLead: 'One standard',
-  titleAccent: 'to affiliate,\ncompete and publish.',
+  title: 'Powerlifting federation in Argentina.',
+  titleLead: 'Powerlifting federation',
+  titleAccent: 'in Argentina.',
   description: 'PLU Argentina connects athletes, gyms and referees under the PLU USA standard.',
   descriptionLead: 'PLU Argentina connects athletes, gyms and referees under the PLU USA standard.',
   descriptionMeta: 'Annual membership, an official calendar and PLU USA-aligned results.',
@@ -31,15 +31,10 @@ export const HOME_MEMBERSHIP = {
 
 export const HOME_RESULTS = {
   eyebrow: 'Results',
-  title: 'Official ranking, after each meet closes.',
-  description: 'Categories, totals and season archive — with export ready for PLU USA.',
+  title: 'Score sheets from each meet.',
+  description: 'Categories, totals and the calendar archive.',
+  empty: 'No sheet is published yet. When the meet closes, the ranking lands here.',
   metaEvent: 'Pitbull Classic',
-  metaExport: 'PLU USA export',
-  classes: {
-    open83: 'Open · −83 kg',
-    open74: 'Open · −74 kg',
-    women63: 'Women · −63 kg',
-  },
 }
 
 export const HOME_RULEBOOK = {
@@ -52,7 +47,7 @@ export const HOME_RULEBOOK = {
 
 export const HOME_COMMUNITY = {
   eyebrow: 'Community',
-  title: 'Gyms and athletes under the same standard.',
+  title: 'Gyms and athletes.',
   description: 'Affiliate venues and members competing on the official PLU Argentina calendar.',
   cta: 'View community',
   recentLabel: 'Recent members',
@@ -135,7 +130,7 @@ export const ABOUT_PILLARS = [
   {
     id: 'ops',
     icon: 'ClipboardList',
-    title: 'No spreadsheets',
+    title: 'Paperwork on the platform',
     text: 'Membership, registration and payment in one place, for athletes and organizers.',
   },
   {

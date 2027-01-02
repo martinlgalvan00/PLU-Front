@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowLeft, ArrowRight, Minus, Plus, X } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, X } from 'lucide-react'
 import { money } from '../../lib/format.js'
 import { toOrderItems } from '../../lib/shopCart.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
@@ -117,7 +117,6 @@ function CartView({ cart, locale, onContinue, t }) {
         </p>
         <button type="button" className="shop-cta" onClick={onContinue}>
           <span>{t(`${k}.continue`)}</span>
-          <ArrowRight size={15} aria-hidden />
         </button>
       </footer>
     </>
@@ -268,7 +267,6 @@ function DetailsView({ cart, locale, onBack, onCreated, t }) {
 
       <button type="submit" className="shop-cta" disabled={submitting || !method}>
         <span>{submitting ? t(`${k}.submitting`) : t(`${k}.submit`)}</span>
-        {submitting ? null : <ArrowRight size={15} aria-hidden />}
       </button>
     </form>
   )

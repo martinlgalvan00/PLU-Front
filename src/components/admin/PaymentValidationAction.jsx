@@ -3,7 +3,7 @@ import { BadgeCheck } from 'lucide-react'
 import AdminIconButton from './AdminIconButton.jsx'
 import PaymentValidationDialog from './PaymentValidationDialog.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
-import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { notifyError } from '../../lib/adminToast.js'
 import { money } from '../../lib/format.js'
 import { buildPaymentValidationItem } from '../../services/paymentValidationService.js'
 
@@ -48,7 +48,7 @@ export default function PaymentValidationAction({
     setError('')
   }
 
-  async function run(action, successMessage) {
+  async function run(action) {
     setBusy(true)
     setError('')
     try {
@@ -59,7 +59,6 @@ export default function PaymentValidationAction({
         return
       }
       setOpen(false)
-      notifySuccess(successMessage)
       onDone?.(result)
     } catch (actionError) {
       const message = actionError?.message ?? t('admin.paymentValidation.confirmError')

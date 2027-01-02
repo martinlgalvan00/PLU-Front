@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
-  ArrowRight,
   Check,
   Eye,
   EyeOff,
@@ -62,8 +61,8 @@ function readField(form, name, fallback) {
 }
 
 /**
- * CTA con estado ocupado real: la etiqueta cambia y el spinner reemplaza a la
- * flecha sin alterar el ancho del botón, así el submit no "salta" al enviar.
+ * CTA con estado ocupado real: la etiqueta cambia y el spinner ocupa el hueco
+ * de 16px del mark, así el submit no "salta" al enviar.
  */
 function AuthSubmit({ busy, busyLabel, className = '', label, ...props }) {
   return (
@@ -76,7 +75,7 @@ function AuthSubmit({ busy, busyLabel, className = '', label, ...props }) {
     >
       <span className="login-submit__label">{busy ? busyLabel : label}</span>
       <span className="login-submit__mark" aria-hidden>
-        {busy ? <span className="plu-spinner" /> : <ArrowRight size={16} />}
+        {busy ? <span className="plu-spinner" /> : null}
       </span>
     </button>
   )
@@ -815,9 +814,6 @@ export default function LoginPage({ onLogin, onNavigate }) {
                     <p className="login-form__hint">{t('login.forgotSentHint')}</p>
                     <button type="button" className="login-submit" onClick={backToLogin}>
                       <span className="login-submit__label">{t('login.backToLogin')}</span>
-                      <span className="login-submit__mark" aria-hidden>
-                        <ArrowRight size={16} />
-                      </span>
                     </button>
                   </div>
                 )}

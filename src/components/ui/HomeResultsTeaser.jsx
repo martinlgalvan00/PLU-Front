@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useContent } from '../../hooks/useContent.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -30,88 +29,22 @@ const fadeUp = (delay = 0) => ({
 })
 
 const sheetVariants = {
-  hidden: {
-    opacity: 0,
-    y: 16,
-    scale: 0.985,
-  },
+  hidden: { opacity: 0, y: 16 },
   visible: {
     opacity: 1,
     y: 0,
-    scale: 1,
     transition: {
       duration: MOTION_DURATION.slow,
       ease: MOTION_EASE.cinematic,
-      when: 'beforeChildren',
-      staggerChildren: 0.07,
-      delayChildren: 0.08,
     },
-  },
-}
-
-const sheetRuleVariants = {
-  hidden: { scaleX: 0, opacity: 0 },
-  visible: {
-    scaleX: 1,
-    opacity: 1,
-    transition: { duration: MOTION_DURATION.slow, ease: MOTION_EASE.cinematic },
-  },
-}
-
-const sheetMetaVariants = {
-  hidden: { opacity: 0, y: 6 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: MOTION_DURATION.base, ease: MOTION_EASE.out },
-  },
-}
-
-const ledgerVariants = {
-  hidden: {},
-  visible: {
-    transition: {
-      staggerChildren: 0.065,
-      delayChildren: 0.06,
-    },
-  },
-}
-
-const rowVariants = {
-  hidden: { opacity: 0, x: -8 },
-  visible: {
-    opacity: 1,
-    x: 0,
-    transition: {
-      duration: MOTION_DURATION.base,
-      ease: MOTION_EASE.out,
-      when: 'beforeChildren',
-      staggerChildren: 0.04,
-    },
-  },
-}
-
-const ghostVariants = {
-  hidden: { scaleX: 0, opacity: 0 },
-  visible: {
-    scaleX: 1,
-    opacity: 1,
-    transition: { duration: MOTION_DURATION.slow, ease: MOTION_EASE.cinematic },
   },
 }
 
 const ctaVariants = fadeUp(0)
 
-/** Filas ghost: categoría real, total aún no publicado (barra de distinto largo). */
-const GHOST_ROWS = [
-  { place: '01', classKey: 'open83', tone: 'gold', fill: 'full' },
-  { place: '02', classKey: 'open74', tone: 'silver', fill: 'mid' },
-  { place: '03', classKey: 'women63', tone: 'bronze', fill: 'short' },
-]
-
 /**
- * Teaser de resultados — empty state editorial (sin inventar rankings).
- * Planilla de exportación ghost: evento · categorías · totales pendientes.
+ * Teaser de resultados: estado vacío honesto. Sin ranking inventado ni
+ * barras de podio; el dato real aparece cuando cierra el meet.
  *
  * `orchestrated`: el padre (.home-teaser-duo) dispara whileInView; acá solo
  * respondemos con variants para que Resultados entre antes que Reglamento.
@@ -125,11 +58,6 @@ export default function HomeResultsTeaser({ onNavigate, orchestrated = false }) 
   const Eyebrow = reducedMotion ? 'p' : m.p
   const Title = reducedMotion ? 'h2' : m.h2
   const Sheet = reducedMotion ? 'div' : m.div
-  const Rule = reducedMotion ? 'span' : m.span
-  const Meta = reducedMotion ? 'div' : m.div
-  const Ledger = reducedMotion ? 'div' : m.div
-  const Row = reducedMotion ? 'div' : m.div
-  const Ghost = reducedMotion ? 'span' : m.span
   const Cta = reducedMotion ? 'button' : m.button
 
   const groupProps = reducedMotion
@@ -162,32 +90,9 @@ export default function HomeResultsTeaser({ onNavigate, orchestrated = false }) 
         </Title>
       </div>
 
-      <Sheet {...withVariant(sheetVariants)} className="home-teaser-card__sheet" aria-hidden>
-        <Rule {...withVariant(sheetRuleVariants)} className="home-teaser-card__sheet-rule" />
-
-        <Meta {...withVariant(sheetMetaVariants)} className="home-teaser-card__sheet-meta">
-          <span className="home-teaser-card__sheet-event">{HOME_RESULTS.metaEvent}</span>
-          <span className="home-teaser-card__sheet-export">{HOME_RESULTS.metaExport}</span>
-        </Meta>
-
-        <Ledger {...withVariant(ledgerVariants)} className="home-teaser-card__ledger">
-          {GHOST_ROWS.map((row) => (
-            <Row
-              key={row.place}
-              {...withVariant(rowVariants)}
-              className={`home-teaser-card__ledger-row home-teaser-card__ledger-row--${row.tone}`}
-            >
-              <span className="home-teaser-card__ledger-place">{row.place}</span>
-              <span className="home-teaser-card__ledger-class">
-                {HOME_RESULTS.classes[row.classKey]}
-              </span>
-              <Ghost
-                {...withVariant(ghostVariants)}
-                className={`home-teaser-card__ledger-ghost home-teaser-card__ledger-ghost--${row.fill}`}
-              />
-            </Row>
-          ))}
-        </Ledger>
+      <Sheet {...withVariant(sheetVariants)} className="home-teaser-card__sheet">
+        <p className="home-teaser-card__empty">{HOME_RESULTS.empty}</p>
+        <p className="home-teaser-card__empty-meta">{HOME_RESULTS.metaEvent}</p>
       </Sheet>
 
       <Cta
@@ -197,7 +102,6 @@ export default function HomeResultsTeaser({ onNavigate, orchestrated = false }) 
         onClick={() => onNavigate('results')}
       >
         {t('pages.home.viewResults')}
-        <ArrowRight size={14} aria-hidden className="home-teaser-card__link-icon" />
       </Cta>
     </Group>
   )

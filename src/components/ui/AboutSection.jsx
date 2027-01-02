@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useContent } from '../../hooks/useContent.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
@@ -66,8 +65,6 @@ const aboutLinkIn = {
     transition: { duration: MOTION_DURATION.base, ease: MOTION_EASE.out },
   },
 }
-
-const pad2 = (value) => String(value).padStart(2, '0')
 
 export default function AboutSection({ onNavigate }) {
   const { ABOUT_INTRO, ABOUT_PILLARS } = useContent()
@@ -148,9 +145,6 @@ export default function AboutSection({ onNavigate }) {
           >
             <Rule {...variant(aboutRuleIn)} className="about-section__rule" aria-hidden />
             <div className="about-section__plate">
-              <span className="about-section__plate-index" aria-hidden>
-                {pad2(index + 1)}
-              </span>
               <h3 className="about-section__plate-title">{pillar.title}</h3>
               {pillar.text ? <p className="about-section__plate-text">{pillar.text}</p> : null}
             </div>
@@ -166,7 +160,6 @@ export default function AboutSection({ onNavigate }) {
           type="button"
         >
           {ABOUT_INTRO.cta}
-          <ArrowRight aria-hidden className="motion-icon-shift__target" size={15} />
         </Link>
       ) : null}
     </Root>

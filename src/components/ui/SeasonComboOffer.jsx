@@ -1,5 +1,4 @@
 import { useId } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { resolveComboDeal } from '../../lib/eventPricing.js'
@@ -198,7 +197,6 @@ export default function SeasonComboOffer({
             onClick={onCta}
           >
             {ctaLabel || t('comboDeal.cta')}
-            <ArrowRight size={15} aria-hidden className="season-combo-offer__cta-icon" />
           </button>
           {showSecondary ? (
             <button

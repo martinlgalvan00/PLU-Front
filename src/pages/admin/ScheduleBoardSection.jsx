@@ -20,7 +20,7 @@ import {
   Pencil,
   Plus,
   FileSpreadsheet,
-  Sparkles,
+  ListPlus,
   Trash2,
   UserCheck,
   Users,
@@ -747,7 +747,7 @@ export default function ScheduleBoardSection({
                 onClick={() => setPlanOpen((open) => !open)}
                 disabled={busy}
               >
-                <Sparkles size={15} aria-hidden />
+                <ListPlus size={15} aria-hidden />
                 {t('admin.board.planOpen')}
               </Button>
             ) : null}
@@ -1243,7 +1243,7 @@ function DayColumn({
             onClick={() => onAutofill(day)}
             aria-label={t('admin.board.autofill', { day: day.label })}
           >
-            <Sparkles size={15} aria-hidden />
+            <ListPlus size={15} aria-hidden />
             {t('admin.board.autofillShort')}
           </Button>
         ) : null}
@@ -1552,7 +1552,7 @@ function SessionItem({
                 count: fill.length,
               })}
             >
-              <Sparkles size={13} aria-hidden />
+              <ListPlus size={13} aria-hidden />
               {t('admin.board.fillSession', { count: fill.length })}
             </button>
           ) : null}

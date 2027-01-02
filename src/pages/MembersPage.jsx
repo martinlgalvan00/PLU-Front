@@ -3,7 +3,7 @@ import '../styles/pages/members.css'
 import '../styles/layout/design-page-notebook.css'
 import '../styles/pages/members-sections.css'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, Check, CircleAlert, RefreshCw } from 'lucide-react'
+import { CalendarClock, Check, CircleAlert, RefreshCw } from 'lucide-react'
 import { m } from 'motion/react'
 import FAQAccordion from '../components/ui/FAQAccordion.jsx'
 import FeatureComingSoon from '../components/ui/FeatureComingSoon.jsx'
@@ -514,9 +514,6 @@ export default function MembersPage({
                     ? t('pages.members.flowEventCta')
                     : t('pages.members.flowCalendarCta')}
                 </span>
-                <span className="members-flow__arrow" aria-hidden>
-                  <ArrowRight size={18} />
-                </span>
               </button>
             </RailItem>
             <RailItem className="members-flow__door" {...railItemProps}>
@@ -528,9 +525,6 @@ export default function MembersPage({
                 onClick={() => onNavigate?.('shop')}
               >
                 <span>{t('pages.members.flowShopCta')}</span>
-                <span className="members-flow__arrow" aria-hidden>
-                  <ArrowRight size={18} />
-                </span>
               </button>
             </RailItem>
           </FlowList>

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { LazyPhoto } from './LazyPhoto.jsx'
 import { useContent } from '../../hooks/useContent.js'
@@ -227,7 +226,7 @@ export default function CommunitySpotlight({ onNavigate, onEmpty }) {
           >
             {visibleStats.map((item) => (
               <li key={item.key} className="community-spotlight__stat-editorial">
-                <strong>{String(item.value).padStart(2, '0')}</strong>
+                <strong>{item.value}</strong>
                 <span>{item.label}</span>
               </li>
             ))}
@@ -240,7 +239,6 @@ export default function CommunitySpotlight({ onNavigate, onEmpty }) {
           onClick={() => onNavigate('community')}
         >
           {HOME_COMMUNITY.cta}
-          <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
         </button>
       </Reveal>
 

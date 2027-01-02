@@ -7,7 +7,6 @@ import '../styles/components/code-band.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
-  ArrowRight,
   Check,
   Eye,
   EyeOff,
@@ -24,7 +23,6 @@ import {
   LoaderCircle,
   LockKeyhole,
   ShieldCheck,
-  Sparkles,
   Tag,
   CalendarClock,
   CalendarDays,
@@ -3329,7 +3327,6 @@ export default function RegisterPage({
                 className="code-band-detail"
                 onClick={() => setRevealOpen(true)}
               >
-                <Sparkles size={12} aria-hidden />
                 {t('promotionReveal.reopen')}
               </button>
             ) : null}
@@ -3992,7 +3989,6 @@ export default function RegisterPage({
                 onClick={() => onNavigate('login')}
               >
                 {t('pages.register.haveAccount')}
-                <ArrowRight size={14} aria-hidden />
               </button>
             )}
           </nav>
@@ -4157,7 +4153,6 @@ export default function RegisterPage({
                     {onClearCreatedOrder ? (
                       <button type="button" className="btn" onClick={restartRejectedRegistration}>
                         {t('pages.register.settleRejectedRetry')}
-                        <ArrowRight size={16} aria-hidden />
                       </button>
                     ) : null}
                     {onNavigate ? (
@@ -4708,7 +4703,6 @@ export default function RegisterPage({
                             ? t('pages.register.competitionProfileAction')
                             : t('pages.register.competitionProfileReview')}
                         </span>
-                        <ArrowRight aria-hidden size={15} strokeWidth={2.25} />
                       </button>
                     </div>
                     {competitionProfileMissing.length ? (
@@ -4935,9 +4929,7 @@ export default function RegisterPage({
                     {advancing ? t('common.loading') : t('pages.register.continue')}
                     {advancing ? (
                       <span className="plu-spinner" aria-hidden />
-                    ) : (
-                      <ArrowRight size={16} className="register-card__submit-arrow" aria-hidden />
-                    )}
+                    ) : null}
                   </button>
                 ) : (
                   <>
@@ -5004,13 +4996,7 @@ export default function RegisterPage({
                           {submitting ? t('common.loading') : content[2]}
                           {submitting ? (
                             <span className="plu-spinner" aria-hidden />
-                          ) : (
-                            <ArrowRight
-                              size={16}
-                              className="register-card__submit-arrow"
-                              aria-hidden
-                            />
-                          )}
+                          ) : null}
                         </button>
                       </>
                     )}

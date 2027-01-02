@@ -1,4 +1,4 @@
-import { ArrowRight, Clock3 } from 'lucide-react'
+import { Clock3 } from 'lucide-react'
 import { computeFinancingRemaining, formatFinancingCountdown } from '../../lib/financingCountdown.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import '../../styles/components/financed-debt-notice.css'
@@ -57,7 +57,6 @@ export default function FinancedDebtNotice({ payment, scope = 'membership', onSe
       {onSettle ? (
         <button type="button" className="financed-debt__action" onClick={onSettle}>
           {t('financedDebt.settle')}
-          <ArrowRight size={14} aria-hidden />
         </button>
       ) : null}
     </div>

@@ -3,7 +3,7 @@ import '../styles/pages/event-landing-themes.css'
 import '../styles/pages/event-meet-page.css'
 import '../styles/pages/results.css'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, MapPin } from 'lucide-react'
+import { ArrowLeft, MapPin } from 'lucide-react'
 import Button from '../components/ui/Button.jsx'
 import EventCalendarActions from '../components/ui/EventCalendarActions.jsx'
 import EventLiveStream from '../components/ui/EventLiveStream.jsx'
@@ -301,10 +301,7 @@ export default function EventMeetPage({
           </div>
           <div className="event-meet-page__actions">
             {canRegister ? (
-              <Button className="motion-icon-shift" onClick={handleRegister}>
-                {registerLabel}
-                <ArrowRight size={15} aria-hidden className="motion-icon-shift__target" />
-              </Button>
+              <Button onClick={handleRegister}>{registerLabel}</Button>
             ) : athleteStatus === 'pending_payment' || athleteStatus === 'registered' || athleteStatus === 'observed' ? (
               <Button onClick={() => onNavigate?.('profile')}>
                 {athleteStatus === 'pending_payment'

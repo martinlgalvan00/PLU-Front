@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { buildMailtoHref, CONTACT_EMAIL } from '../../lib/contact.js'
 import { submitContactMessage } from '../../services/contactService.js'
@@ -172,9 +172,7 @@ export default function ContactForm() {
               <span>{status === 'submitting' ? t('contact.submitting') : t('contact.submit')}</span>
               {status === 'submitting' ? (
                 <span className="plu-spinner" aria-hidden />
-              ) : (
-                <ArrowRight size={15} strokeWidth={1.25} aria-hidden />
-              )}
+              ) : null}
             </button>
             <p className="contact-form__note">{t('contact.submitNote')}</p>
             <a className="contact-form__mailto" href={mailtoHref}>

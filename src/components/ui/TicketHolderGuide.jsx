@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import GateGuide from './GateGuide.jsx'
 import { useGateGuideCopy } from './useGateGuideCopy.js'
 
@@ -43,7 +42,6 @@ export default function TicketHolderGuide({ events = [], onNavigate = null, coac
                 onClick={() => onNavigate('events', { eventSlug: event.slug })}
               >
                 {t('ticketGuide.viewEvent', { event: event.title })}
-                <ArrowRight size={16} aria-hidden />
               </button>
             ))}
           </div>

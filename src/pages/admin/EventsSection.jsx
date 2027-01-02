@@ -13,6 +13,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react'
+import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog.jsx'
 import AdminDeleteConfirmDialog from '../../components/admin/AdminDeleteConfirmDialog.jsx'
 import AdminEventWorkspace, {
   formatEventVenueLine,
@@ -646,6 +647,8 @@ export default function EventsSection({
   const [editorFocus, setEditorFocus] = useState('details')
   const [message, setMessage] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
+  const [pendingDiscard, setPendingDiscard] = useState(false)
+  const [pendingVisibility, setPendingVisibility] = useState(null)
   const [deleteImpact, setDeleteImpact] = useState(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -722,9 +725,9 @@ export default function EventsSection({
       formOpen &&
       draft.id &&
       editorBaselineSignature != null &&
-      getAdminEventDraftSignature(draft) !== editorBaselineSignature &&
-      !window.confirm(t('admin.eventConsole.discardBackConfirm'))
+      getAdminEventDraftSignature(draft) !== editorBaselineSignature
     ) {
+      setPendingDiscard(true)
       return
     }
     closeEventConsole()
@@ -912,27 +915,25 @@ export default function EventsSection({
    * Publicar es lo que ve el público: antes de hacerlo se avisa de los eventos
    * que quedarían sin cobro posible. Es un aviso, no un bloqueo.
    */
-  function confirmPublishChecks(targets) {
+  function publishChecksMessage(targets) {
     const flagged = targets
       .map((row) => ({
         row,
         checks: resolveEventPublishConfirmChecks(row, platformChannels.platform),
       }))
       .filter((entry) => entry.checks.length > 0)
-    if (flagged.length === 0) return true
+    if (flagged.length === 0) return ''
     const lines = flagged.map(
       ({ row, checks }) =>
         `• ${row.title}: ${checks
           .map((code) => t(`admin.eventEditor.publishChecks.codes.${code}`))
           .join(' ')}`,
     )
-    return window.confirm(
-      [
-        t('admin.eventEditor.publishChecks.bulkIntro', { count: flagged.length }),
-        lines.join('\n'),
-        t('admin.eventEditor.publishChecks.confirmOutro'),
-      ].join('\n\n'),
-    )
+    return [
+      t('admin.eventEditor.publishChecks.bulkIntro', { count: flagged.length }),
+      lines.join('\n'),
+      t('admin.eventEditor.publishChecks.confirmOutro'),
+    ].join('\n\n')
   }
 
   /**
@@ -941,27 +942,32 @@ export default function EventsSection({
    * oculta solo la landing: se avisa antes de cortar una venta abierta o
    * programada. Es un aviso, no un bloqueo.
    */
-  function confirmHideSelling(targets) {
+  function hideSellingMessage(targets) {
     const selling = targets.filter((row) => {
       const { state } = resolveRegistrationSale(row)
       return state === 'on_sale' || state === 'scheduled'
     })
-    if (selling.length === 0) return true
-    return window.confirm(
-      [
-        t('admin.sections.events.hideSellingIntro', { count: selling.length }),
-        selling.map((row) => `• ${row.title}`).join('\n'),
-        t('admin.sections.events.hideSellingOutro'),
-      ].join('\n\n'),
-    )
+    if (selling.length === 0) return ''
+    return [
+      t('admin.sections.events.hideSellingIntro', { count: selling.length }),
+      selling.map((row) => `• ${row.title}`).join('\n'),
+      t('admin.sections.events.hideSellingOutro'),
+    ].join('\n\n')
   }
 
   /** Publicar u ocultar un solo evento desde su fila, sin abrir la consola. */
   async function handleToggleVisibility(row) {
     if (!canEdit || !onSetEventState || visibilityBusyId) return
     const published = row.published === false
-    if (published && !confirmPublishChecks([row])) return
-    if (!published && !confirmHideSelling([row])) return
+    const confirmText = published ? publishChecksMessage([row]) : hideSellingMessage([row])
+    if (confirmText) {
+      setPendingVisibility({ kind: 'row', row, published, message: confirmText })
+      return
+    }
+    await runToggleVisibility(row, published)
+  }
+
+  async function runToggleVisibility(row, published) {
     setVisibilityBusyId(row.id)
     setMessage(null)
     const { done, failed } = await setVisibilityFor([row], published)
@@ -992,8 +998,21 @@ export default function EventsSection({
       setMessage({ tone: 'success', text: t('admin.sections.events.bulkNothing') })
       return
     }
-    if (published && !confirmPublishChecks(targets)) return
-    if (!published && !confirmHideSelling(targets)) return
+    const confirmText = published ? publishChecksMessage(targets) : hideSellingMessage(targets)
+    if (confirmText) {
+      setPendingVisibility({ kind: 'bulk', published, message: confirmText })
+      return
+    }
+    await runApplyVisibility(published)
+  }
+
+  async function runApplyVisibility(published) {
+    if (!onSetEventState || bulkBusy) return
+    const targets = selectedRows.filter((row) => (row.published === true) !== published)
+    if (targets.length === 0) {
+      setMessage({ tone: 'success', text: t('admin.sections.events.bulkNothing') })
+      return
+    }
     setBulkBusy(true)
     setMessage(null)
     const { done, failed } = await setVisibilityFor(targets, published)
@@ -2410,6 +2429,19 @@ export default function EventsSection({
           tickets={eventScoped ? scopedTickets : selectedEventTickets}
         />
         {deleteDialog}
+        {pendingDiscard ? (
+          <AdminConfirmDialog
+            title={t('admin.eventEditor.confirmDialog.discardTitle')}
+            description={t('admin.eventConsole.discardBackConfirm')}
+            cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+            confirmLabel={t('admin.eventEditor.confirmDialog.discard')}
+            onCancel={() => setPendingDiscard(false)}
+            onConfirm={() => {
+              setPendingDiscard(false)
+              closeEventConsole()
+            }}
+          />
+        ) : null}
       </>
     )
   }
@@ -2676,6 +2708,38 @@ export default function EventsSection({
       ) : null}
 
       {deleteDialog}
+      {pendingDiscard ? (
+        <AdminConfirmDialog
+          title={t('admin.eventEditor.confirmDialog.discardTitle')}
+          description={t('admin.eventConsole.discardBackConfirm')}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.discard')}
+          onCancel={() => setPendingDiscard(false)}
+          onConfirm={() => {
+            setPendingDiscard(false)
+            closeEventConsole()
+          }}
+        />
+      ) : null}
+      {pendingVisibility ? (
+        <AdminConfirmDialog
+          title={
+            pendingVisibility.published
+              ? t('admin.eventEditor.confirmDialog.publishTitle')
+              : t('admin.eventEditor.confirmDialog.hideTitle')
+          }
+          description={pendingVisibility.message}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.continue')}
+          onCancel={() => setPendingVisibility(null)}
+          onConfirm={() => {
+            const next = pendingVisibility
+            setPendingVisibility(null)
+            if (next.kind === 'row') void runToggleVisibility(next.row, next.published)
+            else void runApplyVisibility(next.published)
+          }}
+        />
+      ) : null}
     </AdminListSection>
   )
 }

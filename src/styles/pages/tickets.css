@@ -1518,7 +1518,6 @@
   align-items: flex-start;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-subtle);
-  border-left: 3px solid var(--color-brand-celeste);
   border-radius: var(--border-radius-md);
   display: flex;
   gap: var(--space-sm);

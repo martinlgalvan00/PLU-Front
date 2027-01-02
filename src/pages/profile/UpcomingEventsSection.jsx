@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, ArrowRight } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import PitbullBrandMark from '../../components/ui/PitbullBrandMark.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { EVENT_STATUS } from '../../lib/events.js'
@@ -194,7 +194,6 @@ export default function UpcomingEventsSection({
           </div>
           <button type="button" className="account-inline-alert__action" onClick={handleGoToProfile}>
             {t('account.events.profileIncompleteAction')}
-            <ArrowRight size={14} aria-hidden />
           </button>
         </div>
       )}
@@ -210,7 +209,6 @@ export default function UpcomingEventsSection({
           </div>
           <button type="button" className="account-inline-alert__action" onClick={handleGoToDocuments}>
             {t('account.events.documentsIncompleteAction')}
-            <ArrowRight size={14} aria-hidden />
           </button>
         </div>
       )}
@@ -349,9 +347,6 @@ export default function UpcomingEventsSection({
                             : observed
                               ? t('account.events.observed')
                               : t('account.events.register')}
-                      {canAct ? (
-                        <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
-                      ) : null}
                     </button>
                   )}
                   {paymentPending && registrationCheckoutEnabled ? (

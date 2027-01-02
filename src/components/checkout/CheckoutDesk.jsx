@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
 import SeasonComboOffer from '../ui/SeasonComboOffer.jsx'
@@ -299,9 +298,7 @@ export function CheckoutBar({
           {ctaLabel}
           {submitting ? (
             <span className="plu-spinner" aria-hidden />
-          ) : (
-            <ArrowRight size={16} className="plu-checkout__submit-arrow" aria-hidden />
-          )}
+          ) : null}
         </button>
       )}
     </div>

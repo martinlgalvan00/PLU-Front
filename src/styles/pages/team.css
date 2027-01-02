@@ -310,15 +310,6 @@
   padding-top: 20px;
 }
 
-.team-why__index {
-  color: var(--color-accent-ink);
-  font-family: var(--font-headline);
-  font-size: clamp(36px, 3.6vw, 48px);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--font-headline-weight);
-  line-height: 1;
-}
-
 .team-why__list h3 {
   color: var(--color-text-primary);
   font-size: clamp(17px, 1.5vw, 19px);

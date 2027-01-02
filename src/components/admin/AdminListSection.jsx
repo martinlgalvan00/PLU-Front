@@ -133,7 +133,9 @@ export default function AdminListSection({
   // recorta el padrón — si no, los chips ya dicen el total.
   const filterCount =
     isToolbarLayout
-      ? resultLabel
+      ? hasActiveQuery || filtersAreActive
+        ? resultLabel
+        : null
       : filterLayout === 'popover'
         ? hasActiveQuery || filtersAreActive
           ? resultLabel

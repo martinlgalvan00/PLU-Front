@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowRight, CheckCircle2, LoaderCircle } from 'lucide-react'
+import { AlertCircle, CheckCircle2, LoaderCircle } from 'lucide-react'
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/auth.css'
 import BrandLogo from '../components/ui/BrandLogo.jsx'
@@ -101,7 +101,6 @@ export default function StaffEmailChangePage({ token, onDone }) {
               {state !== 'pending' ? (
                 <button type="button" className="login-submit" onClick={onDone}>
                   {t('staffAccount.confirmGoToLogin')}
-                  <ArrowRight size={16} aria-hidden />
                 </button>
               ) : null}
             </div>

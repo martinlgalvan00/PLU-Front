@@ -1,7 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/results.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import Button from '../components/ui/Button.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
@@ -11,6 +10,14 @@ import ResultsSpotlight from '../components/ui/ResultsSpotlight.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
 import { UPCOMING_EVENTS } from '../lib/events.js'
 import { matchPublicViewPath, readResultsMeetSlug, writeResultsPath } from '../lib/publicViewPaths.js'
+import {
+  RESULTS_FILTERS,
+  RESULTS_SORTS,
+  omitDefault,
+  readAllowedParam,
+  readTextParam,
+  writeSearchParams,
+} from '../lib/publicListQuery.js'
 import { useResource } from '../lib/resourceCache.js'
 import { PUBLIC_RESOURCES } from '../services/publicViewData.js'
 import ListSkeleton from '../components/ui/ListSkeleton.jsx'
@@ -29,9 +36,14 @@ const ABOUT_NOTES = ['normalization', 'pluUsa']
 
 export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
   const { locale, t } = useI18n()
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState('all')
-  const [sort, setSort] = useState('recent')
+  const initialSearch = typeof window !== 'undefined' ? window.location.search : ''
+  const [query, setQuery] = useState(() => readTextParam('q', initialSearch))
+  const [filter, setFilter] = useState(() =>
+    readAllowedParam('filtro', RESULTS_FILTERS, 'all', initialSearch),
+  )
+  const [sort, setSort] = useState(() =>
+    readAllowedParam('orden', RESULTS_SORTS, 'recent', initialSearch),
+  )
   const [selectedSlug, setSelectedSlug] = useState(() => readResultsMeetSlug())
   const deepMeetRef = useRef(readResultsMeetSlug())
   // Caché de la visita: volver a Resultados (o llegar desde un link precargado)
@@ -58,7 +70,23 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
     setFilter('all')
     setQuery('')
     setSelectedSlug(slug)
+    writeSearchParams({ filtro: '', q: '' })
     writeResultsPath(slug)
+  }
+
+  function handleFilterChange(next) {
+    setFilter(next)
+    writeSearchParams({ filtro: omitDefault(next) }, { replace: false })
+  }
+
+  function handleQueryChange(next) {
+    setQuery(next)
+    writeSearchParams({ q: next.trim() })
+  }
+
+  function handleSortChange(next) {
+    setSort(next)
+    writeSearchParams({ orden: omitDefault(next, 'recent') }, { replace: false })
   }
 
   const resultsFilters = useMemo(() => getResultsFilters(t), [t])
@@ -103,10 +131,9 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
       if (matchPublicViewPath() !== 'results') return
       const slug = readResultsMeetSlug()
       setSelectedSlug(slug)
-      if (slug) {
-        setFilter('all')
-        setQuery('')
-      }
+      setFilter(readAllowedParam('filtro', RESULTS_FILTERS, 'all', window.location.search))
+      setQuery(readTextParam('q', window.location.search))
+      setSort(readAllowedParam('orden', RESULTS_SORTS, 'recent', window.location.search))
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -145,7 +172,6 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
               <div className="results-awaiting__actions">
                 <Button onClick={() => onNavigate?.('events')}>
                   {t('pages.results.emptyPublishedCtaCalendar')}
-                  <ArrowRight size={16} aria-hidden />
                 </Button>
               </div>
             </section>
@@ -163,9 +189,9 @@ export default function ResultsPage({ onNavigate, events = UPCOMING_EVENTS }) {
               showCount
               sort={sort}
               sorts={resultsSorts}
-              onFilterChange={setFilter}
-              onQueryChange={setQuery}
-              onSortChange={setSort}
+              onFilterChange={handleFilterChange}
+              onQueryChange={handleQueryChange}
+              onSortChange={handleSortChange}
             />
             <ResultsArchiveList
               entries={filteredEvents}

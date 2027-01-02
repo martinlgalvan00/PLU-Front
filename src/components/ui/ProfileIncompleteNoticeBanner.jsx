@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowRight, ClipboardList, X } from 'lucide-react'
+import { ClipboardList, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { visibleProfileNotice } from '../../lib/athleteProfile.js'
 
@@ -55,7 +55,6 @@ export default function ProfileIncompleteNoticeBanner({
       {onComplete ? (
         <button type="button" className="account-verify__action" onClick={onComplete}>
           {t('account.profileNotice.action')}
-          <ArrowRight size={14} aria-hidden />
         </button>
       ) : null}
       {onDismiss ? (

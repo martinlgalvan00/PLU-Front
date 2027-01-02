@@ -1030,11 +1030,6 @@ export default function NavbarPublic({
                         </div>
                         <button type="button" role="menuitem" onClick={() => go('resources')}>
                           {t('nav.viewResources')}
-                          <ArrowRight
-                            className="plu-resources-menu__head-arrow"
-                            size={14}
-                            aria-hidden
-                          />
                         </button>
                       </div>
                       <div className="plu-resources-menu__groups" role="presentation">
@@ -1479,12 +1474,6 @@ export default function NavbarPublic({
                       <small>{t('nav.calendarSeason')}</small>
                       <strong>{t('nav.affiliate')}</strong>
                     </span>
-                    <ArrowRight
-                      className="plu-drawer__cta-arrow"
-                      size={16}
-                      strokeWidth={1.6}
-                      aria-hidden
-                    />
                   </m.button>
                 </m.header>
 

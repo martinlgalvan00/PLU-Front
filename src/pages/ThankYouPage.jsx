@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Clock3 } from 'lucide-react'
+import { CheckCircle2, Clock3 } from 'lucide-react'
 import '../styles/pages/thank-you.css'
 import Reveal from '../components/ui/Reveal.jsx'
 
@@ -20,7 +20,7 @@ export default function ThankYouPage({ onNavigate }) {
         </p>
         <div className="thank-you-page__actions">
           <button type="button" className="thank-you-page__primary" onClick={() => onNavigate?.('profile')}>
-            Ir a mi perfil <ArrowRight size={17} aria-hidden />
+            Ir a mi perfil
           </button>
           <button type="button" className="thank-you-page__secondary" onClick={() => onNavigate?.('home')}>
             Volver al inicio

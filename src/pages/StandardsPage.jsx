@@ -2,7 +2,7 @@ import '../styles/pages/institutional-pages.css'
 import '../styles/layout/design-page-notebook.css'
 import '../styles/pages/institutional-editorial.css'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Download, Search } from 'lucide-react'
+import { Download, Search } from 'lucide-react'
 import InstitutionalPageHero from '../components/layout/InstitutionalPageHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import { CLASSIFICATION_STANDARDS } from '../data/classificationStandards.js'
@@ -152,7 +152,6 @@ export default function StandardsPage({ onNavigate }) {
                 onClick={() => onNavigate?.('rulebook')}
               >
                 <span>{t('pages.standards.ctaRulebook')}</span>
-                <ArrowRight size={14} aria-hidden />
               </button>
               <button
                 type="button"
@@ -160,7 +159,6 @@ export default function StandardsPage({ onNavigate }) {
                 onClick={() => onNavigate?.('records')}
               >
                 <span>{t('pages.standards.ctaRecords')}</span>
-                <ArrowRight size={13} aria-hidden />
               </button>
             </div>
           </section>

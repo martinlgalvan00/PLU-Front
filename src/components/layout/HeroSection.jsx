@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useMemo, useState } from 'react'
 import heroDarkAvif from '../../assets/hero-statement-dark.avif'
@@ -228,14 +227,12 @@ export default function HeroSection({
         {...magneticProps}
       >
         {t('hero.ctaAffiliate')}
-        <ArrowRight size={16} aria-hidden className="hero__cta-icon motion-icon-shift__target" />
       </button>
       {/* Una sola acción principal (Afiliarme); "eventos" es enlace subordinado.
           Pitbull vive en la ficha del meet — no se repite acá. */}
       <button type="button" className="hero__events-link" onClick={() => onNavigate('events')}>
         <span className="hero__cta-label hero__cta-label--full">{t('hero.ctaEvents')}</span>
         <span className="hero__cta-label hero__cta-label--short">{t('hero.ctaEventsShort')}</span>
-        <ArrowRight size={13} aria-hidden className="hero__events-link-icon" />
       </button>
     </div>
   )

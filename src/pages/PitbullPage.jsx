@@ -6,7 +6,6 @@ import '../styles/pages/pitbull-meet.css'
 import '../styles/pages/pitbull-categories.css'
 import '../styles/layout/design-page-notebook.css'
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { LazyPhoto } from '../components/ui/LazyPhoto.jsx'
 import photoMeetFloor from '../assets/DSC00346-display.jpg'
@@ -128,7 +127,7 @@ function PitbullDossierFrameMarks() {
 
 function PitbullDossierSection({
   id,
-  index,
+  index: _index,
   eyebrow,
   title,
   lead,
@@ -147,17 +146,9 @@ function PitbullDossierSection({
         <header className={`pitbull-dossier__head${isOps ? ' pitbull-dossier__head--ops' : ''}`}>
           {isOps ? null : (
             <p className="pitbull-dossier__kicker">
-              <span className="pitbull-dossier__index" aria-hidden>
-                {index}
-              </span>
               <span className="pitbull-dossier__eyebrow">{eyebrow}</span>
             </p>
           )}
-          {framed ? (
-            <span className="pitbull-dossier__ghost-index motif-num motif-num--ghost" aria-hidden>
-              {index}
-            </span>
-          ) : null}
           <h2 id={titleId} className="pitbull-dossier__title">
             {title}
           </h2>
@@ -323,9 +314,6 @@ function PitbullSectionNav({ items, t, finished = false, onResults }) {
               aria-current={activeId === item.id ? 'location' : undefined}
               onClick={() => handleSelect(item.id)}
             >
-              <span className="pitbull-section-nav__index" aria-hidden>
-                {item.index}
-              </span>
               {item.label}
             </button>
           ))}
@@ -495,7 +483,7 @@ const PITBULL_EARLY_REGISTRATION = 85000
 function PitbullValuesSection({
   benefits = [],
   earlyPrice = null,
-  index,
+  index: _index,
   locale,
   pricing,
   registered = 0,
@@ -518,7 +506,6 @@ function PitbullValuesSection({
       id="valores"
       className="pitbull-dossier__section--values"
       eyebrow={t('pages.pitbull.valuesEyebrow')}
-      index={index}
       title={t('pages.pitbull.valuesTitle')}
       titleId="pitbull-values-title"
     >
@@ -566,7 +553,7 @@ function PitbullValuesSection({
   )
 }
 
-function PitbullExperienceSection({ t, title, lead, index, finished = false }) {
+function PitbullExperienceSection({ t, title, lead, index: _index, finished = false }) {
   const { reducedMotion } = useMotionConfig()
   const items = finished
     ? []
@@ -661,9 +648,6 @@ function PitbullExperienceSection({ t, title, lead, index, finished = false }) {
             </figure>
             <header className="pitbull-experience__masthead">
               <p className="pitbull-experience__kicker">
-                <span className="pitbull-experience__index" aria-hidden>
-                  {index ?? t('pages.pitbull.experienceIndex')}
-                </span>
                 <span>{t('pages.pitbull.experienceEyebrow')}</span>
               </p>
               <h2 id="pitbull-experience-title" className="pitbull-experience__title">
@@ -843,7 +827,6 @@ function PitbullLocationSection({ event, venue, t, title, lead: leadOverride, in
                     target="_blank"
                   >
                     {t('pages.pitbull.locationMapsLink')}
-                    <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
                   </a>
                 ) : null}
                 {wazeUrl ? (
@@ -854,7 +837,6 @@ function PitbullLocationSection({ event, venue, t, title, lead: leadOverride, in
                     target="_blank"
                   >
                     {t('pages.pitbull.locationWazeLink')}
-                    <ArrowRight size={14} aria-hidden />
                   </a>
                 ) : null}
               </nav>
@@ -866,7 +848,7 @@ function PitbullLocationSection({ event, venue, t, title, lead: leadOverride, in
   )
 }
 
-function PitbullTicketsBand({ event, index, onOpen, soon = false, blockedNote = null, t }) {
+function PitbullTicketsBand({ event, index: _index, onOpen, soon = false, blockedNote = null, t }) {
   return (
     <section
       id="entradas"
@@ -890,9 +872,6 @@ function PitbullTicketsBand({ event, index, onOpen, soon = false, blockedNote = 
       </div>
       <div className="pitbull-tickets-band__content">
         <p className="pitbull-tickets-band__kicker">
-          <span className="pitbull-tickets-band__index" aria-hidden>
-            {index ?? t('pages.pitbull.ticketsIndex')}
-          </span>
           <span className="pitbull-tickets-band__eyebrow">
             {soon && !blockedNote
               ? t('pages.pitbull.ticketsSoonEyebrow')
@@ -927,7 +906,6 @@ function PitbullTicketsBand({ event, index, onOpen, soon = false, blockedNote = 
             onClick={onOpen}
           >
             {t('pages.pitbull.ticketPassCta')}
-            <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
           </button>
         )}
       </div>
@@ -1062,7 +1040,7 @@ function PitbullInscriptionSection({
   event,
   eventStatus,
   hasActiveMembership = false,
-  index,
+  index: _index,
   locale,
   onChangePaymentMethod,
   onNavigate,
@@ -1136,7 +1114,7 @@ function PitbullInscriptionSection({
           variant="full"
           source="pitbull_page"
           className="launch-teaser--dossier"
-          indexLabel={index ?? t('pages.pitbull.inscriptionIndex')}
+          indexLabel={null}
           hideShare
           countdownLabel={t('pages.pitbull.promoSoonCountdown')}
           intro={{
@@ -1171,9 +1149,6 @@ function PitbullInscriptionSection({
         ) : null}
 
         <header className="pitbull-inscription-deck__masthead">
-          <span className="pitbull-inscription-deck__index motif-num motif-num--ghost" aria-hidden>
-            {index ?? t('pages.pitbull.inscriptionIndex')}
-          </span>
           <div className="pitbull-inscription-deck__intro">
             <p className="pitbull-inscription-deck__eyebrow">
               {t('pages.pitbull.inscriptionEyebrow')}
@@ -1302,7 +1277,6 @@ function PitbullInscriptionSection({
                       {isRegistered || observed
                         ? t('pages.pitbull.viewMyRegistration')
                         : t('pages.events.athleteStatusAction.pending_payment')}
-                      <ArrowRight size={14} aria-hidden />
                     </button>
                     {paymentPending && typeof onChangePaymentMethod === 'function' ? (
                       <button
@@ -1330,7 +1304,6 @@ function PitbullInscriptionSection({
                       onClick={onRegister}
                     >
                       {t('pages.pitbull.register')}
-                      <ArrowRight size={14} aria-hidden />
                     </button>
                     <button
                       type="button"
@@ -1371,7 +1344,6 @@ function PitbullInscriptionSection({
                       onClick={onBuyTickets}
                     >
                       {t('pages.pitbull.heroTickets')}
-                      <ArrowRight size={14} aria-hidden />
                     </button>
                     <button
                       type="button"
@@ -1381,7 +1353,6 @@ function PitbullInscriptionSection({
                       {hasActiveMembership
                         ? t('pages.pitbull.viewMyMembership')
                         : t('pages.pitbull.joinNow')}
-                      <ArrowRight size={14} aria-hidden />
                     </button>
                   </>
                 ) : isClosedOrFull ? (
@@ -1401,7 +1372,6 @@ function PitbullInscriptionSection({
                       {hasActiveMembership
                         ? t('pages.pitbull.viewMyMembership')
                         : t('pages.pitbull.joinNow')}
-                      <ArrowRight size={14} aria-hidden />
                     </button>
                   </>
                 ) : (
@@ -1450,7 +1420,7 @@ function PitbullCategoriesSection({
   t,
   title,
   lead,
-  index,
+  index: _index,
   finished = false,
 }) {
   const acts = [
@@ -1485,7 +1455,6 @@ function PitbullCategoriesSection({
       eyebrow={t(
         finished ? 'pages.pitbull.categoriesEyebrowFinished' : 'pages.pitbull.categoriesEyebrow',
       )}
-      index={index ?? t('pages.pitbull.categoriesIndex')}
       lead={
         lead ||
         t(finished ? 'pages.pitbull.categoriesDescFinished' : 'pages.pitbull.categoriesDesc')
@@ -1508,7 +1477,6 @@ function PitbullCategoriesSection({
             onClick={() => onNavigate('rulebook')}
           >
             {t('pages.pitbull.viewFullRulebook')}
-            <ArrowRight size={13} aria-hidden className="motion-icon-shift__target" />
           </button>
         </div>
 

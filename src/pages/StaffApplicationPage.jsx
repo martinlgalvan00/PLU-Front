@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
 import '../styles/pages/institutional-pages.css'
 import '../styles/pages/institutional-editorial.css'
 import '../styles/pages/staff-application.css'
@@ -489,9 +489,7 @@ export default function StaffApplicationPage({ athletes = [], onNavigate, sessio
                     <span>{submitting ? 'Enviando…' : 'Enviar postulación'}</span>
                     {submitting ? (
                       <span className="plu-spinner" aria-hidden />
-                    ) : (
-                      <ArrowRight size={15} strokeWidth={1.25} aria-hidden />
-                    )}
+                    ) : null}
                   </button>
                   {submitError ? (
                     <p className="staff-application-form__error" role="alert">

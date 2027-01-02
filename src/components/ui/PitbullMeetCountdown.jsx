@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight } from 'lucide-react'
 import { AnimatePresence, m, useInView } from 'motion/react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import {
@@ -202,7 +201,6 @@ export default function PitbullMeetCountdown({
             onClick={onScrollToInscription}
           >
             {ctaLabel || t('pages.pitbull.meetCountdownCta')}
-            <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
           </button>
         ) : null}
       </Shell>

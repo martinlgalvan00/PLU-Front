@@ -13,7 +13,6 @@ import {
   MousePointerClick,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   TrendingDown,
   TrendingUp,
   UserSearch,
@@ -1590,7 +1589,7 @@ export default function AnalyticsSection({
               <section className="admin-analytics__block" aria-labelledby="analytics-elements">
                 <header className="admin-analytics__block-head">
                   <h3 id="analytics-elements">
-                    <Sparkles size={16} aria-hidden /> {t('admin.analytics.elementsTitle')}
+                    <ClipboardList size={16} aria-hidden /> {t('admin.analytics.elementsTitle')}
                   </h3>
                   <p className="admin-analytics__block-subtitle">{t('admin.analytics.elementsLead')}</p>
                 </header>

@@ -79,7 +79,7 @@ test.describe('Pulso «¿Todo OK?»', () => {
 
       // 5) El admin lo resuelve y desaparece de «Para resolver».
       await issue.getByRole('button', { name: 'Marcar resuelto' }).click()
-      await issue.getByRole('button', { name: 'Confirmar' }).click()
+      await issue.getByRole('button', { name: 'Guardar resolución' }).click()
       await expect(issue).toHaveCount(0, { timeout: 20_000 })
       await expect(board.locator('.security-pulse__verdict')).not.toHaveAttribute(
         'data-tone',

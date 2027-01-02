@@ -182,7 +182,6 @@ describe('alta en tanda', () => {
   })
 
   it('"Listo" vuelve al listado sin preguntar por lo que ya se guardó', async () => {
-    const confirm = vi.spyOn(window, 'confirm')
     renderEvents()
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo evento' }))
     fillRequired()
@@ -192,7 +191,7 @@ describe('alta en tanda', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
 
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('list', { name: 'Evento' })).toBeTruthy()
   })
 
@@ -276,8 +275,11 @@ describe('duplicar un evento', () => {
     renderEvents()
     fireEvent.click(screen.getByRole('button', { name: 'Duplicar Copa Invierno' }))
     fireEvent.click(screen.getByRole('button', { name: /Volver a eventos/ }))
-    // El título copiado cuenta como dato cargado: se confirma el descarte.
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    // El alta arranca con la copia como firma inicial: no hay descarte que confirmar.
+    const discardDialog = screen.queryByRole('dialog', { name: 'Descartar cambios' })
+    if (discardDialog) {
+      fireEvent.click(within(discardDialog).getByRole('button', { name: 'Descartar' }))
+    }
 
     fireEvent.click(screen.getByRole('button', { name: 'Nuevo evento' }))
 
@@ -498,7 +500,6 @@ describe('medios de cobro en el alta, la lista y la publicación', () => {
       ...HIDDEN_A,
       paymentChannelOverrides: { registration: { mercado_pago: false } },
     }
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { onSetEventState } = renderEvents({}, { events: [PUBLISHED, noChannel, HIDDEN_B] })
     // La matriz de plataforma tiene que estar leída para que el aviso sea fiable.
     await waitFor(() => expect(document.querySelectorAll('.admin-event-row__pay').length).toBeGreaterThan(0))
@@ -506,10 +507,11 @@ describe('medios de cobro en el alta, la lista y la publicación', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Revisar y publicar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Publicar 2' }))
 
-    expect(confirm).toHaveBeenCalledTimes(1)
-    expect(confirm.mock.calls[0][0]).toMatch(/Copa Otoño/)
-    expect(confirm.mock.calls[0][0]).toMatch(/ningún medio de pago abierto/)
-    expect(confirm.mock.calls[0][0]).not.toMatch(/Copa Invierno/)
+    const dialog = screen.getByRole('dialog', { name: 'Publicar evento' })
+    expect(dialog.textContent).toMatch(/Copa Otoño/)
+    expect(dialog.textContent).toMatch(/ningún medio de pago abierto/)
+    expect(dialog.textContent).not.toMatch(/Copa Invierno/)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     // Es un aviso, no un bloqueo: si se rechaza, no se publica nada.
     expect(onSetEventState).not.toHaveBeenCalled()
   })
@@ -519,12 +521,16 @@ describe('medios de cobro en el alta, la lista y la publicación', () => {
       ...HIDDEN_A,
       paymentChannelOverrides: { registration: { mercado_pago: false } },
     }
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { onSetEventState } = renderEvents({}, { events: [PUBLISHED, noChannel, HIDDEN_B] })
     await waitFor(() => expect(document.querySelectorAll('.admin-event-row__pay').length).toBeGreaterThan(0))
 
     fireEvent.click(screen.getByRole('button', { name: 'Revisar y publicar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Publicar 2' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Publicar evento' })).getByRole('button', {
+        name: 'Continuar',
+      }),
+    )
 
     await waitFor(() => expect(onSetEventState).toHaveBeenCalledTimes(2))
   })

@@ -7,7 +7,7 @@ import PaymentValidationDialog from './PaymentValidationDialog.jsx'
 import { SaleReadingBadge } from './AdminStateCell.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { money } from '../../lib/format.js'
-import { notifyError, notifySuccess } from '../../lib/adminToast.js'
+import { notifyError } from '../../lib/adminToast.js'
 import {
   canValidateManualOrder,
   buildPaymentValidationItem,
@@ -87,7 +87,7 @@ export default function AdminEventPaymentsTriage({
 
   const needsCount = triage.counts.pending + triage.counts.problem
 
-  async function runTicketAction(action, successKey) {
+  async function runTicketAction(action, _successKey) {
     setTicketBusy(true)
     setTicketError('')
     try {
@@ -98,7 +98,6 @@ export default function AdminEventPaymentsTriage({
         return false
       }
       setTicketReview(null)
-      notifySuccess(t(successKey))
       await onRefresh?.()
       return true
     } catch (error) {

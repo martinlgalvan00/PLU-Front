@@ -240,7 +240,6 @@ function HelpPanelBody({
               onClick={guideIsPrimary ? runTour : runNextAction}
             >
               <span>{guideIsPrimary ? guideLabel : t(ACTION_LABEL_KEY[next.actionKey])}</span>
-              <ArrowRight size={15} strokeWidth={2.25} aria-hidden />
             </button>
             {guideIsPrimary ? <p className="help-panel__action-hint">{guideHint}</p> : null}
 
@@ -249,7 +248,6 @@ function HelpPanelBody({
                 <span>{t('help.haveAccountLabel')}</span>
                 <button type="button" className="help-panel__door-link" onClick={goToLogin}>
                   {t('help.haveAccountAction')}
-                  <ArrowRight size={13} strokeWidth={2.25} aria-hidden />
                 </button>
               </p>
             ) : null}
@@ -263,7 +261,6 @@ function HelpPanelBody({
                 <span>{t('help.spectatorLabel')}</span>
                 <button type="button" className="help-panel__door-link" onClick={goToTickets}>
                   {t('help.spectatorAction')}
-                  <ArrowRight size={13} strokeWidth={2.25} aria-hidden />
                 </button>
               </p>
             ) : null}
@@ -360,7 +357,6 @@ function HelpPanelBody({
               </div>
               <button type="button" className="help-panel__door-link" onClick={goToFaq}>
                 {t('help.faqAll')}
-                <ArrowRight size={13} strokeWidth={2.25} aria-hidden />
               </button>
             </section>
           ) : null}

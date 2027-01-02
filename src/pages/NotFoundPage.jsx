@@ -1,6 +1,6 @@
 import '../styles/pages/institutional-pages.css'
 import '../styles/pages/not-found.css'
-import { ArrowRight, Mail } from 'lucide-react'
+import { Mail } from 'lucide-react'
 import InstitutionalPageHero from '../components/layout/InstitutionalPageHero.jsx'
 import Button from '../components/ui/Button.jsx'
 import { useI18n } from '../i18n/I18nProvider.jsx'
@@ -35,7 +35,6 @@ export default function NotFoundPage({ onNavigate }) {
           >
             <Button type="button" className="not-found-page__primary" onClick={goHome}>
               {t('pages.notFound.ctaHome')}
-              <ArrowRight size={16} aria-hidden />
             </Button>
             <Button type="button" variant="ghost" onClick={goContact}>
               <Mail size={16} aria-hidden />

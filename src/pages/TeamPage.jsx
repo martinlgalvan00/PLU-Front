@@ -1,6 +1,6 @@
 import '../styles/pages/design-phase2.css'
 import '../styles/pages/team.css'
-import { ArrowRight, Mail } from 'lucide-react'
+import { Mail } from 'lucide-react'
 import PluPageHero from '../components/layout/PluPageHero.jsx'
 import Reveal from '../components/ui/Reveal.jsx'
 import { useContent } from '../hooks/useContent.js'
@@ -67,14 +67,13 @@ export default function TeamPage({ onNavigate }) {
       >
         <button type="button" className="team-cta" onClick={() => onNavigate?.('contact')}>
           <span>{t('pages.team.roleApply')}</span>
-          <ArrowRight size={16} aria-hidden />
         </button>
       </PluPageHero>
 
       <div className="team-page__body">
         {/* Quiénes somos: el mismo texto institucional confirmado que el home
-            (ABOUT_INTRO / ABOUT_PILLARS en src/lib/content). Nosotros adapta el
-            "Get Involved" de PLU USA; esto lo antecede para que la página
+            (ABOUT_INTRO / ABOUT_PILLARS en src/lib/content). Nosotros adapta la
+            página de sumarse de PLU USA; esto lo antecede para que la página
             también diga quiénes son, sin texto inventado. */}
         <Reveal
           as="section"
@@ -107,11 +106,8 @@ export default function TeamPage({ onNavigate }) {
           </header>
 
           <ul className="team-why__list">
-            {benefits.map((item, index) => (
+            {benefits.map((item) => (
               <li key={item.id}>
-                <span className="team-why__index" aria-hidden>
-                  {String(index + 1).padStart(2, '0')}
-                </span>
                 <h3>{item.title}</h3>
               </li>
             ))}
@@ -151,7 +147,6 @@ export default function TeamPage({ onNavigate }) {
                     onClick={() => onNavigate?.('contact')}
                   >
                     <span>{t('pages.team.roleApply')}</span>
-                    <ArrowRight size={14} aria-hidden />
                   </button>
                 </li>
               )
@@ -177,7 +172,6 @@ export default function TeamPage({ onNavigate }) {
             >
               <Mail size={16} aria-hidden />
               <span>{t('pages.team.ctaContact')}</span>
-              <ArrowRight size={14} aria-hidden />
             </button>
             <button
               type="button"
@@ -185,7 +179,6 @@ export default function TeamPage({ onNavigate }) {
               onClick={() => onNavigate?.('community')}
             >
               <span>{t('pages.team.ctaCommunity')}</span>
-              <ArrowRight size={13} aria-hidden />
             </button>
           </div>
         </Reveal>

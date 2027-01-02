@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CalendarClock, Flag, LockKeyhole, Unlock } from 'lucide-react'
+import AdminConfirmDialog from './AdminConfirmDialog.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { notifyError, notifySuccess } from '../../lib/adminToast.js'
 import { resolveEventPublishConfirmChecks } from '../../lib/eventPublishChecks.js'
@@ -92,6 +93,7 @@ export default function AdminEventSaleControl({
   const [busy, setBusy] = useState(false)
   const [scheduling, setScheduling] = useState(false)
   const [scheduleValue, setScheduleValue] = useState('')
+  const [pendingPublish, setPendingPublish] = useState(null)
   const editable = canEdit && Boolean(onSetEventState)
 
   if (!event) return null
@@ -102,13 +104,24 @@ export default function AdminEventSaleControl({
   const endsAt = event.endsAt ? new Date(event.endsAt) : null
   const eventOver = endsAt && !Number.isNaN(endsAt.getTime()) && endsAt < new Date()
 
-  async function apply(patch, successText) {
+  async function apply(patch, successText, { skipPublishConfirm = false } = {}) {
     if (busy || !editable) return false
     if (hasUnsavedState()) {
       notifyError(t('admin.eventQuick.unsavedState'))
       return false
     }
-    if (patch.published === true && !event.published && !confirmPublish()) return false
+    if (!skipPublishConfirm && patch.published === true && !event.published) {
+      const checks = resolveEventPublishConfirmChecks(event, sale.platform)
+      if (checks.length > 0) {
+        const lines = checks.map((code) => `• ${t(`admin.eventEditor.publishChecks.codes.${code}`)}`)
+        setPendingPublish({
+          patch,
+          successText,
+          message: `${t('admin.eventEditor.publishChecks.intro')}\n\n${lines.join('\n')}\n\n${t('admin.eventEditor.publishChecks.confirmOutro')}`,
+        })
+        return false
+      }
+    }
     setBusy(true)
     const previous = previousFor(event, patch)
     try {
@@ -132,16 +145,6 @@ export default function AdminEventSaleControl({
     } finally {
       setBusy(false)
     }
-  }
-
-  /** Publicar con el cobro incompleto: el servidor frena lo grave; acá se avisa lo demás. */
-  function confirmPublish() {
-    const checks = resolveEventPublishConfirmChecks(event, sale.platform)
-    if (checks.length === 0) return true
-    const lines = checks.map((code) => `• ${t(`admin.eventEditor.publishChecks.codes.${code}`)}`)
-    return window.confirm(
-      `${t('admin.eventEditor.publishChecks.intro')}\n\n${lines.join('\n')}\n\n${t('admin.eventEditor.publishChecks.confirmOutro')}`,
-    )
   }
 
   function openNow() {
@@ -432,6 +435,20 @@ export default function AdminEventSaleControl({
           </div>
         ) : null}
       </div>
+      {pendingPublish ? (
+        <AdminConfirmDialog
+          title={t('admin.eventEditor.confirmDialog.publishTitle')}
+          description={pendingPublish.message}
+          cancelLabel={t('admin.eventEditor.confirmDialog.cancel')}
+          confirmLabel={t('admin.eventEditor.confirmDialog.continue')}
+          onCancel={() => setPendingPublish(null)}
+          onConfirm={() => {
+            const next = pendingPublish
+            setPendingPublish(null)
+            void apply(next.patch, next.successText, { skipPublishConfirm: true })
+          }}
+        />
+      ) : null}
     </section>
   )
 }

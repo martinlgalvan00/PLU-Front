@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getStatusMeta } from '../../lib/status.js'
 import { resolveEventLogo } from '../../lib/eventMark.js'
@@ -205,7 +204,6 @@ export default function EventCard({
           }}
         >
           <span>{isLive || showTicketsCue ? actionLabel : secondaryLabel}</span>
-          <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
         </button>
       ) : null}
     </SpotlightCard>

@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCheck, MessageCircleQuestion, Shirt, UserRoundPen } from 'lucide-react'
+import { CheckCheck, MessageCircleQuestion, Shirt, UserRoundPen } from 'lucide-react'
 import {
   ACCOUNT_MEMBERSHIP_TAB,
   ACCOUNT_SHIRT_STEP,
@@ -91,7 +91,6 @@ export default function NoticeCenter({
                   onClick={open ?? (() => onNavigate?.('profile'))}
                 >
                   {action}
-                  <ArrowRight size={14} aria-hidden />
                 </button>
               </div>
             </li>

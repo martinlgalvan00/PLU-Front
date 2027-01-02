@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import AnimatedSectionHeader from '../../motion/AnimatedSectionHeader.tsx'
 
 export default function CommunitySectionHeader({
@@ -27,7 +26,6 @@ export default function CommunitySectionHeader({
       {ctaLabel && onCta ? (
         <button type="button" className="community-section__link motion-icon-shift" onClick={onCta}>
           {ctaLabel}
-          <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
         </button>
       ) : null}
     </div>

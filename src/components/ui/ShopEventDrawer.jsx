@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowRight, CalendarDays, MapPin, X } from 'lucide-react'
+import { CalendarDays, MapPin, X } from 'lucide-react'
 import Pill from './Pill.jsx'
 import TicketAvailabilityBadge from './TicketAvailabilityBadge.jsx'
 import LaunchInterestForm from './LaunchInterestForm.jsx'
@@ -183,7 +183,6 @@ export default function ShopEventDrawer({
                         onClick={() => onViewEvent(event)}
                       >
                         <span>{t('pages.shop.featuredViewDetail')}</span>
-                        <ArrowRight size={16} aria-hidden />
                       </button>
                       {closedHint !== priceLabel ? (
                         <p className="shop-event-drawer__cta-hint">{closedHint}</p>
@@ -223,7 +222,6 @@ export default function ShopEventDrawer({
                       onClick={() => onBuyTickets(event)}
                     >
                       <span>{t('pages.shop.buyTickets')}</span>
-                      <ArrowRight size={16} aria-hidden />
                     </button>
                     <p className="shop-event-drawer__cta-hint">
                       {t('pages.shop.drawerTicketsHint')}
@@ -236,7 +234,6 @@ export default function ShopEventDrawer({
                   onClick={() => onViewEvent(event)}
                 >
                   {t('pages.shop.drawerViewEvent')}
-                  <ArrowRight size={15} aria-hidden />
                 </button>
               </footer>
             </DialogFocusScope>

@@ -1591,9 +1591,11 @@
   cursor: pointer;
 }
 
-.data-table-card.data-table__row--clickable:hover {
-  border-color: var(--color-accent-celeste-border-medium);
-  box-shadow: inset 3px 0 0 var(--color-brand-celeste);
+@media (hover: hover) {
+  .data-table-card.data-table__row--clickable:hover {
+    border-color: var(--color-accent-celeste-border-medium);
+    box-shadow: inset 3px 0 0 var(--color-brand-celeste);
+  }
 }
 
 .data-table-card.data-table__row--clickable:focus-visible {

@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { PRICING } from '../../lib/constants.js'
 import { money } from '../../lib/format.js'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -31,7 +30,6 @@ export default function MembersHeroRail({ actionLabel, onAffiliate, onViewPlans,
             onClick={onAffiliate}
           >
             {actionLabel ?? rail.affiliateNow}
-            <ArrowRight size={14} aria-hidden />
           </button>
           <button
             type="button"

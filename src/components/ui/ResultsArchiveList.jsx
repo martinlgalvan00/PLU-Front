@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowRight, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import ResultsEventPanel from './ResultsEventPanel.jsx'
 import PitbullBrandMark from './PitbullBrandMark.jsx'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
@@ -132,7 +132,6 @@ function ResultsArchiveRow({ entry, isExpanded, onSelect, onNavigate, t, locale,
           ) : opensEvent ? (
             <button type="button" className="results-archive-row__action" onClick={handleAction}>
               {t('pages.results.listViewEvent')}
-              <ArrowRight size={15} aria-hidden className="results-archive-row__arrow" />
             </button>
           ) : null}
         </div>

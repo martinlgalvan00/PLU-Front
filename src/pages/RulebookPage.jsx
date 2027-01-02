@@ -2,7 +2,7 @@ import '../styles/pages/rulebook.css'
 import '../styles/pages/institutional-pages.css'
 import '../styles/pages/institutional-editorial.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, ArrowUp, BookOpen, ChevronDown } from 'lucide-react'
+import { ArrowUp, BookOpen, ChevronDown } from 'lucide-react'
 import { m, useScroll, useTransform } from 'motion/react'
 import InstitutionalPageHero from '../components/layout/InstitutionalPageHero.jsx'
 import RulebookDocShell from '../components/rulebook/RulebookDocShell.jsx'
@@ -359,7 +359,7 @@ export default function RulebookPage({ onNavigate }) {
         <Reveal as="section" variant="fade" className="rulebook-document-block" aria-labelledby="rulebook-document-title">
           <header className="rulebook-document-block__head">
             <p className="rulebook-document-block__kicker">
-              01 / {t('pages.rulebook.docSectionEyebrow')}
+              {t('pages.rulebook.docSectionEyebrow')}
             </p>
             <div className="rulebook-document-block__copy">
               <h2 id="rulebook-document-title">{t('pages.rulebook.docSectionTitle')}</h2>
@@ -435,7 +435,6 @@ export default function RulebookPage({ onNavigate }) {
             onClick={() => onNavigate?.('contact')}
           >
             {t('pages.rulebook.contactCta')}
-            <ArrowRight size={16} aria-hidden />
           </button>
         </Reveal>
       </div>

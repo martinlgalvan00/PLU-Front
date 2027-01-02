@@ -8,9 +8,9 @@ export const HOME_STATS = [
 
 export const ABOUT_INTRO = {
   eyebrow: 'Quiénes somos',
-  title: 'Un estándar para afiliar, competir y publicar.',
-  titleLead: 'Un estándar',
-  titleAccent: 'para afiliar,\ncompetir y publicar.',
+  title: 'Federación de powerlifting en Argentina.',
+  titleLead: 'Federación de powerlifting',
+  titleAccent: 'en Argentina.',
   description: 'PLU Argentina conecta atletas, gimnasios y jueces bajo el estándar PLU USA.',
   descriptionLead: 'PLU Argentina conecta atletas, gimnasios y jueces bajo el estándar PLU USA.',
   descriptionMeta: 'Afiliación anual, calendario oficial y resultados alineados a PLU USA.',
@@ -31,20 +31,14 @@ export const HOME_MEMBERSHIP = {
 
 export const HOME_RESULTS = {
   eyebrow: 'Resultados',
-  title: 'Ranking oficial, al cierre de cada meet.',
-  description:
-    'Categorías, totales y archivo histórico del calendario — con exportación lista para PLU USA.',
+  title: 'Planillas de cada meet.',
+  description: 'Categorías, totales y archivo histórico del calendario.',
+  empty: 'Todavía no hay planilla publicada. Cuando cierre el meet, el ranking queda acá.',
   metaEvent: 'Pitbull Classic',
-  metaExport: 'Export PLU USA',
-  classes: {
-    open83: 'Open · −83 kg',
-    open74: 'Open · −74 kg',
-    women63: 'Women · −63 kg',
-  },
 }
 
 export const HOME_RULEBOOK = {
-  eyebrow: 'Reglamento · Rulebook',
+  eyebrow: 'Reglamento',
   title: 'Reglas oficiales de competencia PLU.',
   description: 'Normativa, categorías y equipamiento para competir bajo un mismo criterio.',
   topics: ['Categorías', 'Divisiones', 'Equipamiento'],
@@ -53,7 +47,7 @@ export const HOME_RULEBOOK = {
 
 export const HOME_COMMUNITY = {
   eyebrow: 'Comunidad',
-  title: 'Gimnasios y atletas bajo el mismo estándar.',
+  title: 'Gimnasios y atletas.',
   description:
     'Sedes adheridas y afiliados que compiten en el calendario oficial de PLU Argentina.',
   cta: 'Ver comunidad',
@@ -137,7 +131,7 @@ export const ABOUT_PILLARS = [
   {
     id: 'ops',
     icon: 'ClipboardList',
-    title: 'Sin planillas',
+    title: 'Trámites en la plataforma',
     text: 'Afiliación, inscripción y pago en un solo lugar, para el atleta y para quien organiza.',
   },
   {
@@ -899,7 +893,7 @@ export const NATIONAL_CHAMPIONSHIP = {
       'No se trata únicamente de cuánto peso podés levantar. Se trata de todo el camino que recorriste para llegar hasta acá.',
   },
   road: {
-    eyebrow: 'Road to Nationals',
+    eyebrow: 'Camino al Nacional',
     title: 'El camino al Nacional',
     lead: 'Cómo se llega, paso a paso. Si nunca competiste en un nacional, empezá por acá.',
     steps: [

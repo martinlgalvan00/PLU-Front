@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AdminEventQuickCreate from '../src/components/admin/AdminEventQuickCreate.jsx'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
@@ -57,12 +57,11 @@ function chip(name) {
 
 describe('presets en el alta de evento', () => {
   it('arranca en blanco, sin cambiar nada, y no cuenta como draft sucio', () => {
-    const confirm = vi.spyOn(window, 'confirm')
     const { onCancel } = renderCreate()
     expect(chip('En blanco').getAttribute('aria-pressed')).toBe('true')
 
     fireEvent.click(screen.getByRole('button', { name: /Volver a eventos/ }))
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
@@ -98,12 +97,16 @@ describe('presets en el alta de evento', () => {
   })
 
   it('elegir un preset cuenta como cambio como cualquier otro', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { onCancel } = renderCreate()
     fireEvent.click(chip('Seminario / clínica'))
 
     fireEvent.click(screen.getByRole('button', { name: /Volver a eventos/ }))
-    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Descartar cambios' })).toBeTruthy()
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Descartar cambios' })).getByRole('button', {
+        name: 'Cancelar',
+      }),
+    )
     expect(onCancel).not.toHaveBeenCalled()
   })
 

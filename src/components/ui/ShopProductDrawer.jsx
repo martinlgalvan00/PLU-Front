@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, m } from 'motion/react'
-import { ArrowRight, Check, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import { CONTACT_EMAIL } from '../../lib/contact.js'
 import { money } from '../../lib/format.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
@@ -82,7 +82,6 @@ function InquiryForm({ isCourse, product, size, t }) {
         <p>{isCourse ? t('pages.shop.catalog.enrollLead') : t('pages.shop.catalog.inquireLead')}</p>
         <button type="button" className="shop-cta" onClick={() => setOpen(true)}>
           <span>{isCourse ? t('pages.shop.catalog.enroll') : t('pages.shop.catalog.inquire')}</span>
-          <ArrowRight size={15} aria-hidden />
         </button>
       </div>
     )
@@ -119,7 +118,6 @@ function InquiryForm({ isCourse, product, size, t }) {
       </label>
       <button type="submit" className="shop-cta" disabled={status === 'sending'}>
         <span>{status === 'sending' ? t('contact.submitting') : t('contact.submit')}</span>
-        <ArrowRight size={15} aria-hidden />
       </button>
       {status === 'error' ? (
         <p className="shop-drawer__error" role="alert">
@@ -153,7 +151,6 @@ function AddToOrder({ isCourse, needsSize, onAdd, onClose, onViewOrder, size, t 
         <div className="shop-drawer__added-actions">
           <button type="button" className="shop-cta" onClick={onViewOrder}>
             <span>{t(`${k}.viewOrder`)}</span>
-            <ArrowRight size={15} aria-hidden />
           </button>
           <button type="button" className="shop-link" onClick={onClose}>
             {t(`${k}.keepBrowsing`)}
@@ -178,7 +175,6 @@ function AddToOrder({ isCourse, needsSize, onAdd, onClose, onViewOrder, size, t 
         }}
       >
         <span>{isCourse ? t(`${k}.addCourse`) : t(`${k}.add`)}</span>
-        <ArrowRight size={15} aria-hidden />
       </button>
       {triedWithoutSize && needsSize && !currentSize ? (
         <p className="shop-drawer__error" role="alert">

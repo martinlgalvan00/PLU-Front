@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, MapPin } from 'lucide-react'
+import { CalendarClock, MapPin } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { getPublicEventStatus } from '../../lib/publicRegistrationPhase.js'
 import { getStatusMeta, isRegistrationOpen } from '../../lib/status.js'
@@ -92,7 +92,6 @@ export default function EventCountdown({
           {onNavigate ? (
             <button type="button" className="event-countdown__title-btn" onClick={onNavigate}>
               <span className="event-countdown__title">{event.title}</span>
-              <ArrowRight size={14} aria-hidden className="event-countdown__title-arrow" />
             </button>
           ) : (
             <h3 className="event-countdown__title">{event.title}</h3>
@@ -150,13 +149,11 @@ export default function EventCountdown({
                 onClick={onAction}
               >
                 <span>{actionLabel || t('pages.events.register')}</span>
-                <ArrowRight size={14} aria-hidden className="motion-icon-shift__target" />
               </button>
             ) : null}
             {onNavigate ? (
               <button type="button" className="event-countdown__link" onClick={onNavigate}>
                 {t('pages.events.viewFull')}
-                <ArrowRight size={13} aria-hidden />
               </button>
             ) : null}
           </div>

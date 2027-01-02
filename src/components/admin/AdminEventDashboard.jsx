@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ChevronRight, ExternalLink, Sparkles } from 'lucide-react'
+import { Check, ChevronRight, ExternalLink } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider'
 import { money } from '../../lib/format'
 import { buildEventPagePath } from '../../lib/eventPageRoute.js'
@@ -65,7 +65,6 @@ export default function AdminEventDashboard({
         <div className="admin-event-intel__top">
           <div className="admin-event-intel__headline">
             <span className="admin-event-intel__eyebrow" id={`event-intel-${event.id ?? event.slug}`}>
-              <Sparkles size={12} aria-hidden />
               {t('admin.eventDashboard.intel.eyebrow')}
             </span>
             <div className="admin-event-intel__score-row">
@@ -93,7 +92,6 @@ export default function AdminEventDashboard({
               onClick={() => onNavigate(intel.nextAction.section, intel.nextAction.chapter)}
             >
               <span>{nextActionLabel}</span>
-              <ArrowRight size={13} aria-hidden />
             </button>
           ) : null}
         </div>

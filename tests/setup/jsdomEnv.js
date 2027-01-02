@@ -84,4 +84,8 @@ registerAdminMessages('en', adminEn)
 // ningún servicio, así que no adelanta la carga de `api.js` a los `vi.doMock`.
 beforeEach(() => {
   resetMemoryCaches()
+  // Los filtros persistidos en querystring no pueden filtrar entre tests.
+  if (typeof window !== 'undefined' && window.location.search) {
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+  }
 })

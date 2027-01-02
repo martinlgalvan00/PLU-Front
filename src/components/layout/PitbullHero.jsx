@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import photoPlatformCrew from '../../assets/DSC00286-display.jpg'
 import photoPlatformCrewAvif from '../../assets/DSC00286-display.avif'
@@ -224,11 +223,6 @@ function PitbullHeroPanel({
             ) : (
               <span className="pitbull-hero-masthead__cta-label">{primaryLabel}</span>
             )}
-            {!primaryDisabled ? (
-              <span className="pitbull-hero-masthead__cta-icon" aria-hidden>
-                <ArrowRight size={15} strokeWidth={2} className="motion-icon-shift__target" />
-              </span>
-            ) : null}
           </button>
           {showJoinSecondary ? (
             <button
@@ -237,9 +231,6 @@ function PitbullHeroPanel({
               onClick={onJoin}
             >
               <span className="pitbull-hero-masthead__cta-label">{t('pages.pitbull.joinNow')}</span>
-              <span className="pitbull-hero-masthead__cta-icon" aria-hidden>
-                <ArrowRight size={15} strokeWidth={2} className="motion-icon-shift__target" />
-              </span>
             </button>
           ) : null}
           {isFinished && onShow ? (
@@ -249,7 +240,6 @@ function PitbullHeroPanel({
               onClick={onShow}
             >
               <span>{t('pages.pitbull.heroShow')}</span>
-              <ArrowRight size={14} strokeWidth={2} className="motion-icon-shift__target" aria-hidden />
             </button>
           ) : null}
         </div>

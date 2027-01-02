@@ -1,5 +1,5 @@
 import '../../styles/components/ticket-checkout-flow.css'
-import { ArrowRight, Check, ShieldCheck } from 'lucide-react'
+import { Check, ShieldCheck } from 'lucide-react'
 import { TICKET_CHECKOUT_STEPS } from '../../services/ticketCheckoutProgress.js'
 import { ticketOrderProgress } from '../../services/ticketOrderProgress.js'
 import { money } from '../../lib/format.js'
@@ -158,7 +158,6 @@ export function TicketOrderSummary({
           disabled={actionDisabled}
         >
           <span>{actionLabel}</span>
-          <ArrowRight size={16} aria-hidden />
         </button>
       </div>
 

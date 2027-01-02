@@ -1,4 +1,3 @@
-import { ArrowRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { useContent } from '../../hooks/useContent.js'
 import { useMotionConfig } from '../../motion/MotionProvider.tsx'
@@ -112,7 +111,6 @@ export default function HomeRulebookTeaser({ onNavigate, orchestrated = false })
         onClick={() => onNavigate('rulebook')}
       >
         {HOME_RULEBOOK.cta}
-        <ArrowRight size={14} aria-hidden className="home-teaser-card__link-icon" />
       </Cta>
     </Group>
   )

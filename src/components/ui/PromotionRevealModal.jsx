@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowRight, KeyRound, X } from 'lucide-react'
+import { KeyRound, X } from 'lucide-react'
 import { useI18n } from '../../i18n/I18nProvider.jsx'
 import { prefersReducedMotion } from '../../motion/useReducedMotion.ts'
 import { usePaymentModal } from '../checkout/usePaymentModal.js'
@@ -301,7 +301,6 @@ export default function PromotionRevealModal({
             {onContinue ? (
               <button type="button" className="promotion-reveal__continue" onClick={handleContinue}>
                 {continueLabel}
-                <ArrowRight size={14} aria-hidden />
               </button>
             ) : null}
             <button type="button" className="promotion-reveal__dismiss" onClick={requestClose}>

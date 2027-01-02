@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../src/i18n/I18nProvider.jsx'
 import EventsSection from '../src/pages/admin/EventsSection.jsx'
@@ -67,26 +67,29 @@ function renderEvents(events, onSetEventState) {
 
 describe('EventsSection — ocultar un evento que vende', () => {
   it('avisa que corta la venta y sugiere "En construcción"; cancelar no lo oculta', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const onSetEventState = vi.fn(async () => ({ event: SELLING, events: [SELLING] }))
     renderEvents([SELLING], onSetEventState)
 
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar Barbell Submission del sitio' }))
 
-    expect(confirm).toHaveBeenCalledTimes(1)
-    const message = confirm.mock.calls[0][0]
-    expect(message).toContain('corta la venta de inscripciones')
-    expect(message).toContain('• Barbell Submission')
-    expect(message).toContain('«En construcción»')
+    const dialog = screen.getByRole('dialog', { name: 'Ocultar evento' })
+    expect(dialog.textContent).toContain('corta la venta de inscripciones')
+    expect(dialog.textContent).toContain('• Barbell Submission')
+    expect(dialog.textContent).toContain('«En construcción»')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
     expect(onSetEventState).not.toHaveBeenCalled()
   })
 
   it('confirmado, lo oculta igual', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const onSetEventState = vi.fn(async () => ({ event: SELLING, events: [SELLING] }))
     renderEvents([SELLING], onSetEventState)
 
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar Barbell Submission del sitio' }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Ocultar evento' })).getByRole('button', {
+        name: 'Continuar',
+      }),
+    )
 
     await waitFor(() =>
       expect(onSetEventState).toHaveBeenCalledWith('barbell-submission-2027', { published: false }),
@@ -95,16 +98,14 @@ describe('EventsSection — ocultar un evento que vende', () => {
 
   it('con la venta programada también avisa', () => {
     const scheduled = { ...SELLING, registrationOpensAt: '2099-01-10T15:00:00Z' }
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderEvents([scheduled], vi.fn())
 
     fireEvent.click(screen.getByRole('button', { name: 'Ocultar Barbell Submission del sitio' }))
 
-    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Ocultar evento' })).toBeTruthy()
   })
 
   it('sin venta abierta lo oculta sin preguntar', async () => {
-    const confirm = vi.spyOn(window, 'confirm')
     const onSetEventState = vi.fn(async () => ({ event: NOT_SELLING, events: [NOT_SELLING] }))
     renderEvents([NOT_SELLING], onSetEventState)
 
@@ -113,6 +114,6 @@ describe('EventsSection — ocultar un evento que vende', () => {
     await waitFor(() =>
       expect(onSetEventState).toHaveBeenCalledWith('winter-open-2026', { published: false }),
     )
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
